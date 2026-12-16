@@ -57,6 +57,9 @@ function CrawlerDoorway.FromTags(position: Vector3, heading: Vector3, range: num
 		if distance > bestDistance or offset:Dot(heading) <= 0 then
 			continue -- too far, or behind us
 		end
+		if math.abs(instance.Position.Y - position.Y) > instance.Size.Y / 2 + 2 then
+			continue -- another floor
+		end
 		local look = flat(instance.CFrame.LookVector)
 		if look.Magnitude < 1e-3 then
 			continue

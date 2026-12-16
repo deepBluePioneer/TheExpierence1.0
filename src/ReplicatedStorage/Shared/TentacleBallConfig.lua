@@ -120,7 +120,7 @@ return table.freeze({
 	SenseAheadRange = 16, -- how far it looks ahead
 	CorridorWidth = 16, -- narrower than this (left + right space) is a corridor
 	CorridorCentering = 0.6, -- 0..1 how hard it keeps to the middle of corridors
-	DoorwayWidth = 9, -- an opening narrower than this ahead is a doorway
+	DoorwayWidth = 12, -- an opening narrower than this ahead is a doorway
 	DoorLookAhead = 10, -- how far ahead it looks for doorways
 	DoorScanStep = 0.75, -- spacing of the width samples along the route
 	DoorMinClearance = 0.4, -- an opening must be at least body width + this
