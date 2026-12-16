@@ -43,6 +43,7 @@ export type DebugDraw = {
 	Pushed: boolean,
 	Label: boolean,
 	Chunks: boolean,
+	Grips: boolean,
 }
 
 export type StepContext = {
@@ -50,6 +51,7 @@ export type StepContext = {
 	Field: DistanceField.DistanceField,
 	Characters: { Vector3 }, -- character root positions (pushers)
 	ReachTarget: Vector3?, -- nearest player's root, if any
+	GrabParams: RaycastParams, -- what grabbing hands may hold on to
 }
 
 type Limb = {
@@ -69,6 +71,14 @@ type Limb = {
 	MaskTo: number, -- last bead that moves
 	CurlDirection: Vector3, -- ball-local sideways direction for curls
 	Neighbors: { number }, -- nearby worms on the ball (contagion)
+	-- Grabbing: "None" | "Reach" (hand travelling to the grip, IK-driven) | "Hold" (tip pinned)
+	GripState: string,
+	Grip: Vector3,
+	GripNormal: Vector3,
+	ReachFrom: Vector3,
+	ReachT: number,
+	HoldTime: number,
+	TotalLength: number,
 	Rest: { number },
 	Targets: { Vector3 },
 	Bulb: BasePart,
@@ -254,6 +264,13 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 			MaskTo = segmentCount + 1,
 			CurlDirection = sideA,
 			Neighbors = {},
+			GripState = "None",
+			Grip = Vector3.zero,
+			GripNormal = Vector3.yAxis,
+			ReachFrom = Vector3.zero,
+			ReachT = 0,
+			HoldTime = 0,
+			TotalLength = rest[#rest],
 			Rest = rest,
 			Targets = table.create(segmentCount + 1, Vector3.zero),
 		}
@@ -483,8 +500,11 @@ function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepCon
 		end
 	end
 
-	-- Beads
-	for i = 2, count do
+	local pinned = chain.TipPin ~= nil
+	local lastBead = if pinned then count - 1 else count
+
+	-- Beads (a gripping tip is held, so it's skipped)
+	for i = 2, lastBead do
 		local push = surfacePush(field, positions[i], limb.BeadRadii[i], exact)
 		if push then
 			settle(i, push)
@@ -501,7 +521,9 @@ function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepCon
 				local a, b = positions[segment], positions[segment + 1]
 				local push = surfacePush(field, a:Lerp(b, t), radius, exact)
 				if push then
-					if segment == 1 then
+					if pinned and segment == count - 1 then
+						settle(segment, push) -- far end is the held tip
+					elseif segment == 1 then
 						-- Root is pinned: the far end takes it (capped so it can't fling).
 						settle(segment + 1, push * math.min(1 / t, 2))
 					else
@@ -517,7 +539,7 @@ function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepCon
 	end
 
 	-- Hand / foot / head on the end
-	if limb.Tip and count >= 2 then
+	if limb.Tip and count >= 2 and not pinned then
 		local last, before = positions[count], positions[count - 1]
 		local offset = last - before
 		if offset.Magnitude > 1e-4 then
@@ -530,7 +552,7 @@ function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepCon
 	end
 
 	if lastIteration then
-		for i = 2, count do
+		for i = 2, lastBead do
 			local p = positions[i]
 			for _, character in ctx.Characters do
 				local offset = p - character
@@ -605,6 +627,16 @@ function TentacleBall._updateLife(self: TentacleBall, dt: number, agitated: bool
 	end
 end
 
+function TentacleBall._countGrabbing(self: TentacleBall): number
+	local grabbing = 0
+	for _, limb in self.Limbs do
+		if limb.GripState ~= "None" then
+			grabbing += 1
+		end
+	end
+	return grabbing
+end
+
 function TentacleBall._countMoving(self: TentacleBall): number
 	local moving = 0
 	for _, limb in self.Limbs do
@@ -613,6 +645,101 @@ function TentacleBall._countMoving(self: TentacleBall): number
 		end
 	end
 	return moving
+end
+
+local function release(limb: Limb, flick: number)
+	local chain = limb.Chain
+	limb.GripState = "None"
+	chain.TipPin = nil
+	local count = chain.Count
+	local away = chain.Positions[count] - chain.Positions[1]
+	if away.Magnitude > 1e-3 and flick > 0 then
+		chain:Nudge(count, away.Unit * flick) -- snaps back a little as it lets go
+	end
+end
+
+-- Grabbing: limbs facing the way the ball is going reach out, grab a surface
+-- (wall, floor, ceiling, stairs) and hold on while the body moves past, then let
+-- go once stretched too far or left behind. When the ball is still, a few limbs
+-- idly grab around it; with a player close, they grab toward the player.
+function TentacleBall._updateGrabs(self: TentacleBall, dt: number, ctx: StepContext, ballCFrame: CFrame)
+	local s = self._settings
+	local limbs = self.Limbs
+	if not s.GrabEnabled then
+		for _, limb in limbs do
+			if limb.GripState ~= "None" then
+				release(limb, 0)
+			end
+		end
+		return
+	end
+
+	local center = ballCFrame.Position
+	local velocity = self.Ball.AssemblyLinearVelocity
+	local speed = velocity.Magnitude
+	local moveDir: Vector3? = if speed > s.GrabMinSpeed then velocity / speed else nil
+	if moveDir == nil and ctx.ReachTarget and (ctx.ReachTarget - center).Magnitude <= s.ReachDistance then
+		moveDir = (ctx.ReachTarget - center).Unit
+	end
+
+	-- Advance existing grabs.
+	local active = 0
+	for _, limb in limbs do
+		if limb.GripState == "Reach" then
+			limb.ReachT += dt / math.max(s.GrabReachTime, 1e-3)
+			if limb.ReachT >= 1 then
+				limb.GripState = "Hold"
+				limb.HoldTime = 0
+				limb.Chain.TipPin = limb.Grip
+			end
+			active += 1
+		elseif limb.GripState == "Hold" then
+			limb.HoldTime += dt
+			local root = ballCFrame:PointToWorldSpace(limb.LocalRoot)
+			local stretch = (limb.Grip - root).Magnitude / math.max(limb.TotalLength, 1e-3)
+			local behind = moveDir ~= nil and (limb.Grip - center):Dot(moveDir) < -self.Radius
+			if stretch > s.GrabReleaseStretch or limb.HoldTime > s.GrabMaxHold or behind then
+				release(limb, s.GrabReleaseFlick)
+			else
+				active += 1
+			end
+		end
+	end
+
+	-- Start new grabs.
+	local rng = self.Random
+	local attempts = if moveDir and speed > s.GrabMinSpeed
+		then s.GrabAttemptsPerStep
+		elseif rng:NextNumber() < s.GrabIdleRate * dt then 1
+		else 0
+	for _ = 1, attempts do
+		if active >= s.GrabMax or #limbs == 0 then
+			break
+		end
+		local limb = limbs[rng:NextInteger(1, #limbs)]
+		if limb.GripState ~= "None" then
+			continue
+		end
+		local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
+		if moveDir and outward:Dot(moveDir) < s.GrabFacing then
+			continue
+		end
+		local direction = if moveDir then outward + moveDir * s.GrabForwardBias else outward
+		if direction.Magnitude < 1e-3 then
+			continue
+		end
+		local root = ballCFrame:PointToWorldSpace(limb.LocalRoot)
+		local hit = workspace:Raycast(root, direction.Unit * (limb.TotalLength * s.GrabReachScale), ctx.GrabParams)
+		if hit then
+			limb.Grip = hit.Position + hit.Normal * 0.15
+			limb.GripNormal = hit.Normal
+			limb.ReachFrom = limb.Chain.Positions[limb.Chain.Count]
+			limb.ReachT = 0
+			limb.GripState = "Reach"
+			limb.Mode = "Idle"
+			active += 1
+		end
+	end
 end
 
 -- One fixed physics step.
@@ -634,6 +761,7 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	local wiggle = s.WiggleAmplitude * self.WiggleAmount
 	local agitated = ctx.ReachTarget ~= nil and (ctx.ReachTarget - center).Magnitude <= s.ReachDistance
 	self:_updateLife(dt, agitated)
+	self:_updateGrabs(dt, ctx, ballCFrame)
 
 	local reach: Vector3? = nil
 	if ctx.ReachTarget and (ctx.ReachTarget - center).Magnitude <= s.ReachDistance then
@@ -647,7 +775,23 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 		local root = ballCFrame:PointToWorldSpace(limb.LocalRoot)
 		chain:Integrate(root, gravity, dt, s.Damping)
 
-		if s.Stiffness > 0 then
+		-- Grabbing limbs are steered by IK (FABRIK) toward the grip; physics
+		-- (gravity, collision, length constraints) still runs on top.
+		local free = limb.GripState == "None"
+		if not free then
+			local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
+			local pole = root + outward * (limb.TotalLength * 0.5) + (limb.Grip - root) * 0.5
+			if limb.GripState == "Reach" then
+				local t = math.clamp(limb.ReachT, 0, 1)
+				local eased = t * t * (3 - 2 * t)
+				local target = limb.ReachFrom:Lerp(limb.Grip, eased) + limb.GripNormal * (s.GrabArc * math.sin(math.pi * t))
+				chain:SolveIK(target, 6, pole, s.GrabIKBlend)
+			else
+				chain:SolveIK(limb.Grip, 4, pole, s.GrabHoldBlend)
+			end
+		end
+
+		if free and s.Stiffness > 0 then
 			local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
 			local targets = limb.Targets
 			for i = 1, count do
@@ -658,7 +802,7 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 
 		-- Squirm: only while this worm is in a move, and only the beads in its mask.
 		-- Resting worms keep a faint, slow breath so nothing is ever fully dead.
-		if wiggle > 0.01 then
+		if free and wiggle > 0.01 then
 			local sideA = ballCFrame:VectorToWorldSpace(limb.LocalSideA)
 			local sideB = ballCFrame:VectorToWorldSpace(limb.LocalSideB)
 			local activity = limb.Activity
@@ -703,7 +847,7 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 		end
 
 		-- Reach: tips grope toward the nearest player.
-		if reach then
+		if free and reach then
 			for i = math.max(2, count - 1), count do
 				local toward = reach - positions[i]
 				local distance = toward.Magnitude
@@ -714,7 +858,7 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 			end
 		end
 
-		if self.Random:NextNumber() < s.TwitchChance then
+		if free and self.Random:NextNumber() < s.TwitchChance then
 			chain:Nudge(count, self.Random:NextUnitVector() * s.TwitchStrength)
 		end
 
@@ -845,6 +989,18 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 		end
 	end
 
+	-- Grips: where hands are holding (orange) or reaching to (yellow)
+	if draw.Grips then
+		for _, limb in self.Limbs do
+			if limb.GripState ~= "None" then
+				local holding = limb.GripState == "Hold"
+				Ceive.PushProperty("Color3", if holding then Color3.fromRGB(255, 140, 30) else Color3.fromRGB(255, 230, 80))
+				Ceive.Ray:Draw(limb.Chain.Positions[1], limb.Grip)
+				Ceive.Sphere:Draw(CFrame.new(limb.Grip), 0.35, 8, 360)
+			end
+		end
+	end
+
 	-- Points the distance field pushed out this frame
 	if draw.Pushed then
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 40, 40))
@@ -858,10 +1014,12 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 		Ceive.Text:Draw(
 			center + Vector3.new(0, self.Radius + 3, 0),
 			string.format(
-				"%.1f studs/s  %d worms  %d moving  wiggle %d%%",
+				"%s  %.1f studs/s  %d worms  %d moving  %d grabbing  wiggle %d%%",
+				tostring(ball:GetAttribute("CrawlState") or "-"),
 				speed,
 				#self.Limbs,
 				self:_countMoving(),
+				self:_countGrabbing(),
 				self.WiggleAmount * 100
 			),
 			18

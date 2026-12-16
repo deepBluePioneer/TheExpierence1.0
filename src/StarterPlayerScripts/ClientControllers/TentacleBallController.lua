@@ -59,6 +59,7 @@ local DebugDraw: TentacleBall.DebugDraw = {
 	Pushed = true,
 	Label = true,
 	Chunks = false,
+	Grips = true,
 }
 local GIZMO_GROUPS = {
 	{ "Body", "Body sphere (red)" },
@@ -70,6 +71,7 @@ local GIZMO_GROUPS = {
 	{ "Pushed", "Field push-outs (red dots)" },
 	{ "Label", "Speed / worm count text" },
 	{ "Chunks", "Distance-field chunks (blue)" },
+	{ "Grips", "Grips: holding (orange) / reaching (yellow)" },
 }
 
 -- Slider groups: { key, min, max, increment }. "Rebuild" groups only apply on Rebuild.
@@ -178,6 +180,47 @@ local TUNING_GROUPS = {
 	},
 }
 
+-- Server-side crawl settings: the panel sends these to TentacleBallService.
+local SERVER_GROUP = {
+	Name = "Crawl (server)",
+	Server = true,
+	Keys = {
+		{ "CrawlSpeed", 0, 40, 0.5 },
+		{ "CrawlForce", 0, 2000, 10 },
+		{ "CrawlStick", 0, 20, 0.25 },
+		{ "CrawlHover", 0, 3, 0.05 },
+		{ "CrawlSenseRange", 0, 20, 0.5 },
+		{ "ClimbBias", 0, 4, 0.05 },
+		{ "ClimbLookAhead", 0, 10, 0.25 },
+		{ "AirControl", 0, 1, 0.05 },
+		{ "AggroRange", 0, 1000, 10 },
+		{ "PathInterval", 0.1, 5, 0.05 },
+		{ "DirectChaseDistance", 0, 100, 1 },
+	},
+	Flags = { "CrawlEnabled" },
+}
+table.insert(TUNING_GROUPS, 1, SERVER_GROUP)
+table.insert(TUNING_GROUPS, 2, {
+	Name = "Grab (IK)",
+	Keys = {
+		{ "GrabMax", 0, 40, 1 },
+		{ "GrabAttemptsPerStep", 0, 10, 1 },
+		{ "GrabFacing", -1, 1, 0.05 },
+		{ "GrabForwardBias", 0, 4, 0.05 },
+		{ "GrabReachScale", 0.3, 2, 0.05 },
+		{ "GrabReachTime", 0.02, 1, 0.01 },
+		{ "GrabArc", 0, 5, 0.1 },
+		{ "GrabIKBlend", 0, 1, 0.05 },
+		{ "GrabHoldBlend", 0, 1, 0.05 },
+		{ "GrabReleaseStretch", 0.8, 2, 0.05 },
+		{ "GrabMaxHold", 0.1, 6, 0.1 },
+		{ "GrabMinSpeed", 0, 10, 0.1 },
+		{ "GrabIdleRate", 0, 10, 0.1 },
+		{ "GrabReleaseFlick", 0, 2, 0.05 },
+	},
+	Flags = { "GrabEnabled" },
+})
+
 local TentacleBallController = Knit.CreateController({ Name = "TentacleBallController" })
 
 local function makeTemplate(shape: Enum.PartType): Part
@@ -230,6 +273,12 @@ function TentacleBallController:KnitStart()
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	self._rayParams = rayParams
+
+	local grabParams = RaycastParams.new()
+	grabParams.FilterType = Enum.RaycastFilterType.Exclude
+	grabParams.RespectCanCollide = true
+	self._grabParams = grabParams
+	self._grabExclude = {} :: { Instance }
 
 	self._field = DistanceField.new({
 		CellSize = Config.FieldCellSize,
@@ -310,13 +359,23 @@ end
 function TentacleBallController:_gatherCharacters(): { Vector3 }
 	local characters = self._characters
 	table.clear(characters)
+	local exclude = self._grabExclude
+	table.clear(exclude)
+	table.insert(exclude, self._folder)
+	for ball in self._balls do
+		table.insert(exclude, ball)
+	end
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then
-			table.insert(characters, root.Position)
+		if character then
+			table.insert(exclude, character) -- hands grab the level, not players
+			local root = character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				table.insert(characters, root.Position)
+			end
 		end
 	end
+	self._grabParams.FilterDescendantsInstances = exclude
 	return characters
 end
 
@@ -362,6 +421,7 @@ function TentacleBallController:_onFrame(dt: number)
 					Field = field,
 					Characters = characters,
 					ReachTarget = nearest(characters, part.Position),
+					GrabParams = self._grabParams,
 				},
 			})
 			for _, chain in component.Chains do
@@ -422,7 +482,8 @@ function TentacleBallController:_onFrame(dt: number)
 end
 
 -- One Iris checkbox bound to a boolean in `target`.
-local function checkbox(target: { [string]: any }, key: string, label: string)
+local function checkbox(target: { [string]: any }, key: string, label: string): boolean
+	local changed = false
 	Iris.PushId(key)
 	local state = Iris.State(target[key])
 	if state:get() ~= target[key] then
@@ -431,8 +492,16 @@ local function checkbox(target: { [string]: any }, key: string, label: string)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
 	if box.checked() or box.unchecked() then
 		target[key] = state:get()
+		changed = true
 	end
 	Iris.PopId()
+	return changed
+end
+
+-- Push a server-side crawl setting to TentacleBallService (Studio / allow-listed only).
+function TentacleBallController:_sendServer(key: string)
+	local service = Knit.GetService("TentacleBallService")
+	service.SetTuning:Fire(key, Tuning[key])
 end
 
 -- Iris section inside the shared Debug window. Runs every frame the window is open.
@@ -467,11 +536,16 @@ function TentacleBallController:_drawPanel()
 			local slider = Iris.SliderNum({ key, increment, min, max }, { number = state })
 			if slider.numberChanged() then
 				Tuning[key] = state:get()
+				if group.Server then
+					self:_sendServer(key)
+				end
 			end
 			Iris.PopId()
 		end
 		for _, key in group.Flags or {} do
-			checkbox(Tuning, key, key)
+			if checkbox(Tuning, key, key) and group.Server then
+				self:_sendServer(key)
+			end
 		end
 		for _, key in group.Colors or {} do
 			Iris.PushId(key)
@@ -497,6 +571,12 @@ function TentacleBallController:_drawPanel()
 	if Iris.Button({ "Reset to defaults" }).clicked() then
 		for key, value in Config do
 			Tuning[key] = value
+		end
+		for _, entry in SERVER_GROUP.Keys do
+			self:_sendServer(entry[1])
+		end
+		for _, key in SERVER_GROUP.Flags do
+			self:_sendServer(key)
 		end
 		self._rebuild()
 	end

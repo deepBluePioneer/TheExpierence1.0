@@ -14,6 +14,9 @@
 	         so it bends at joints like an arm)
 	       - push out of a sphere (the body) and above a floor height
 	       - optional `collide` callback each iteration (world collision)
+	SolveIK(target, iterations, pole, blend): FABRIK reach for grabbing limbs.
+	TipPin: set to a world point to hold the last point there (a hand gripping
+	a surface); the chain then hangs between the root and the grip.
 ]]
 
 local EPSILON = 1e-6
@@ -27,6 +30,7 @@ type ChainData = {
 	Lengths: { number },
 	BendMin: { number },
 	Count: number,
+	TipPin: Vector3?, -- when set, the last point is held here (a grabbing hand)
 }
 
 export type VerletChain = typeof(setmetatable({} :: ChainData, VerletChain))
@@ -55,6 +59,7 @@ function VerletChain.new(root: Vector3, direction: Vector3, lengths: { number },
 		Lengths = lengths,
 		BendMin = bendMin,
 		Count = #positions,
+		TipPin = nil,
 	}
 	return setmetatable(self, VerletChain)
 end
@@ -95,7 +100,79 @@ function VerletChain.PullToward(self: VerletChain, targets: { Vector3 }, strengt
 	end
 end
 
-local function solveDistance(positions: { Vector3 }, a: number, b: number, target: number, onlyIfShorter: boolean)
+-- FABRIK (Forward And Backward Reaching IK): bend the chain so its tip reaches
+-- `target` with the root fixed. `pole` (optional) is a point the joints should
+-- bow toward (e.g. away from the body, like elbows). `blend` 0..1 mixes the IK
+-- pose into the current pose (1 = exact IK). Velocity is kept in step so the
+-- Verlet motion doesn't snap when IK lets go.
+function VerletChain.SolveIK(self: VerletChain, target: Vector3, iterations: number, pole: Vector3?, blend: number)
+	local positions, previous, lengths = self.Positions, self.Previous, self.Lengths
+	local count = self.Count
+	local root = positions[1]
+
+	local total = 0
+	for i = 1, count - 1 do
+		total += lengths[i]
+	end
+
+	local solved = table.clone(positions)
+	local toTarget = target - root
+	local reach = toTarget.Magnitude
+
+	if reach >= total or reach < EPSILON then
+		-- Out of reach: lay the chain straight toward the target.
+		local direction = if reach > EPSILON then toTarget / reach else (positions[2] - root).Unit
+		for i = 2, count do
+			solved[i] = solved[i - 1] + direction * lengths[i - 1]
+		end
+	else
+		-- Pre-bend toward the pole so the solve settles on the outward bend.
+		if pole then
+			for i = 2, count - 1 do
+				solved[i] = solved[i]:Lerp(pole, 0.35)
+			end
+		end
+		for _ = 1, iterations do
+			-- Backward: tip to target, walk to the root.
+			solved[count] = target
+			for i = count - 1, 1, -1 do
+				local direction = solved[i] - solved[i + 1]
+				local distance = direction.Magnitude
+				if distance > EPSILON then
+					solved[i] = solved[i + 1] + direction * (lengths[i] / distance)
+				end
+			end
+			-- Forward: root back in place, walk to the tip.
+			solved[1] = root
+			for i = 2, count do
+				local direction = solved[i] - solved[i - 1]
+				local distance = direction.Magnitude
+				if distance > EPSILON then
+					solved[i] = solved[i - 1] + direction * (lengths[i - 1] / distance)
+				end
+			end
+			if (solved[count] - target).Magnitude < 0.01 then
+				break
+			end
+		end
+	end
+
+	for i = 2, count do
+		local blended = positions[i]:Lerp(solved[i], blend)
+		local shift = blended - positions[i]
+		positions[i] = blended
+		previous[i] += shift * 0.9 -- carry most of the IK move, not as new velocity
+	end
+end
+
+local function solveDistance(
+	positions: { Vector3 },
+	a: number,
+	b: number,
+	target: number,
+	onlyIfShorter: boolean,
+	pinnedB: boolean
+)
 	local pa, pb = positions[a], positions[b]
 	local delta = pb - pa
 	local distance = delta.Magnitude
@@ -106,9 +183,14 @@ local function solveDistance(positions: { Vector3 }, a: number, b: number, targe
 		return
 	end
 	local correction = (distance - target) / distance
-	if a == 1 then
+	if a == 1 and pinnedB then
+		return -- both ends held
+	elseif a == 1 then
 		-- Root is pinned: the free point takes the whole correction.
 		positions[b] = pb - delta * correction
+	elseif pinnedB then
+		-- Tip is gripping: the free point takes the whole correction.
+		positions[a] = pa + delta * correction
 	else
 		local half = delta * (correction * 0.5)
 		positions[a] = pa + half
@@ -128,17 +210,23 @@ function VerletChain.Relax(
 	local positions, previous = self.Positions, self.Previous
 	local lengths, bendMin = self.Lengths, self.BendMin
 	local count = self.Count
+	local pin = self.TipPin
+	if pin then
+		positions[count] = pin
+		previous[count] = pin
+	end
 
 	for iteration = 1, iterations do
 		for i = 1, count - 1 do
-			solveDistance(positions, i, i + 1, lengths[i], false)
+			solveDistance(positions, i, i + 1, lengths[i], false, pin ~= nil and i + 1 == count)
 		end
 		for i = 1, count - 2 do
-			solveDistance(positions, i, i + 2, bendMin[i], true)
+			solveDistance(positions, i, i + 2, bendMin[i], true, pin ~= nil and i + 2 == count)
 		end
 
 		local lastIteration = iteration == iterations
-		for i = 2, count do
+		local lastFree = if pin then count - 1 else count
+		for i = 2, lastFree do
 			local position = positions[i]
 
 			local offset = position - sphereCenter

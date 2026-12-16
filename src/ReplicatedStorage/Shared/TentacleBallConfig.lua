@@ -72,8 +72,8 @@ return table.freeze({
 	WiggleAmplitude = 70, -- sideways squirm acceleration, studs/s^2
 	WiggleSpeed = 1.6, -- waves per second
 	WiggleWavelength = 0.9, -- phase shift per bead (radians)
-	WiggleFadeStart = 1.5, -- ball speed (studs/s) where squirming starts to fade
-	WiggleFadeEnd = 6, -- ball speed where squirming is gone (rolling: just flop)
+	WiggleFadeStart = 6, -- ball speed (studs/s) where squirming starts to fade
+	WiggleFadeEnd = 16, -- ball speed where squirming is gone
 	WiggleFadeOutTime = 0.15, -- seconds to calm down once it rolls
 	WiggleFadeInTime = 0.8, -- seconds to start squirming again once still
 	WiggleBurstiness = 0.6, -- 0 = steady; higher = worms surge and pause unevenly
@@ -98,6 +98,38 @@ return table.freeze({
 	BreathAmount = 0.06, -- faint sway while resting, as a fraction of WiggleAmplitude
 	ReachDistance = 18, -- tips grope toward a player closer than this
 	ReachStrength = 90, -- studs/s^2 at the tip
+
+	-- Crawl (server: TentacleBallService / TentacleCrawler). Rolling is replaced
+	-- by crawling over surfaces toward the nearest player.
+	CrawlEnabled = true,
+	CrawlSpeed = 9, -- studs/s along surfaces
+	CrawlForce = 400, -- max acceleration (studs/s^2) the crawl may apply
+	CrawlStick = 3, -- how hard it hugs the surface it's on (walls and ceilings too)
+	CrawlHover = 0.6, -- gap kept between the body and the surface
+	CrawlSenseRange = 5, -- how far past the body it can feel a surface to hold
+	ClimbBias = 1.2, -- how strongly it climbs when something blocks the way
+	ClimbLookAhead = 2, -- how far ahead it checks for walls to climb
+	AirControl = 0.15, -- steering while falling (0..1 of CrawlForce)
+	AggroRange = 300, -- chases players closer than this
+	PathInterval = 0.7, -- seconds between path recomputes
+	DirectChaseDistance = 24, -- in sight and this close: go straight at them
+
+	-- Grab (client visuals): limbs grab surfaces ahead and pull, using IK
+	GrabEnabled = true,
+	GrabMax = 10, -- most limbs reaching/holding at once
+	GrabAttemptsPerStep = 2, -- new grab tries per step while moving
+	GrabFacing = 0, -- only limbs facing the movement at least this much (-1..1) grab
+	GrabForwardBias = 1.2, -- how far forward (vs straight out) a limb reaches
+	GrabReachScale = 1.1, -- grab range as a multiple of the limb's length
+	GrabReachTime = 0.22, -- seconds for a hand to travel to its grip
+	GrabArc = 1.5, -- how high the hand lifts on the way (studs)
+	GrabIKBlend = 0.7, -- 0..1 how strongly IK steers a reaching limb
+	GrabHoldBlend = 0.35, -- 0..1 IK pull while holding (bends the limb nicely)
+	GrabReleaseStretch = 1.15, -- let go when the grip is this far beyond the limb's length
+	GrabMaxHold = 2, -- let go after this many seconds
+	GrabMinSpeed = 1, -- slower than this counts as standing still
+	GrabIdleRate = 1.5, -- idle grabs per second while still
+	GrabReleaseFlick = 0.25, -- snap when letting go
 
 	-- Creepy twitching
 	TwitchChance = 0.004,
