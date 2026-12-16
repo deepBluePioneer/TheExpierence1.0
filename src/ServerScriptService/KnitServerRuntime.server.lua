@@ -3,7 +3,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Knit = require(ReplicatedStorage.Packages.Knit)
 
-local PlaceID = 138778098643510
+local PlaceID = nil -- set to your place id to only load code in that place (nil = load everywhere)
 local ServerServices = ServerStorage.Source.ServerServices
 
 local function requireServices(directory)
@@ -22,7 +22,7 @@ local function requireServices(directory)
 end
 
 local function loadServicesForPlace(placeId)
-	if placeId == PlaceID then
+	if PlaceID == nil or placeId == PlaceID then
 		requireServices(ServerServices)
 	elseif RunService:IsStudio() then
 		warn("Studio detected with PlaceId " .. placeId .. " -- loading ServerServices for testing")

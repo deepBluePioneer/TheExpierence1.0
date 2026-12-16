@@ -1,6 +1,10 @@
-# Project place file
-/Roblox_Knit_Template.rbxlx
+# Place files (keep your place in Studio / the cloud, not in git)
+/*.rbxl
+/*.rbxlx
 
 # Roblox Studio lock files
 /*.rbxlx.lock
 /*.rbxl.lock
+
+# macOS
+.DS_Store

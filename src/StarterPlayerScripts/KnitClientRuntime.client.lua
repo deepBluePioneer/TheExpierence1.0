@@ -4,7 +4,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local StarterPlayerScripts = StarterPlayer.StarterPlayerScripts
 local Knit = require(ReplicatedStorage.Packages.Knit)
 
-local PlaceID = 138778098643510
+local PlaceID = nil -- set to your place id to only load code in that place (nil = load everywhere)
 local ClientControllers = StarterPlayerScripts.Source.ClientControllers
 
 local function requireControllers(directory)
@@ -23,7 +23,7 @@ local function requireControllers(directory)
 end
 
 local function loadControllersForPlace(placeId)
-	if placeId == PlaceID then
+	if PlaceID == nil or placeId == PlaceID then
 		requireControllers(ClientControllers)
 	elseif RunService:IsStudio() then
 		warn("Studio detected with PlaceId " .. placeId .. " -- loading ClientControllers for testing")
