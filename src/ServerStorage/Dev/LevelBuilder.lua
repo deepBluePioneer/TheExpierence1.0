@@ -8,7 +8,7 @@
 		local B = require(game.ServerStorage.Source.Dev.LevelBuilder)
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Lighting") ; B.Build("Finish")
 
 	Standards (so the crawler's senses read every space the same way):
 	  walls 2 thick, storeys 22 clear, upper floor top at y = 24
@@ -43,6 +43,8 @@ local DOOR_TAG: string = (Tags :: any).Door or "Door"
 local DOOR_BUTTON_TAG: string = (Tags :: any).DoorButton or "DoorButton"
 local PAINTING_TAG: string = (Tags :: any).Painting or "Painting"
 local GOLD_BAR_TAG: string = (Tags :: any).GoldBar or "GoldBar"
+local FLICKER_TAG: string = (Tags :: any).FlickerLight or "FlickerLight"
+local CHANDELIER_TAG: string = (Tags :: any).Chandelier or "Chandelier"
 
 local T = 2 -- wall thickness
 local H = 22 -- storey clear height
@@ -923,6 +925,107 @@ SECTIONS.Museum = function(folder)
 	displayCase(offices, -150, -32, "Vase_Chinese", 2.2)
 
 	museum.Parent = folder
+end
+
+---------------------------------------------------------------------------
+-- Lighting: about a third of the ceiling lamps flicker (LightingController
+-- reads FlickerStyle), and swaying chandeliers hang in the Great Hall and the
+-- Atrium. Chandeliers hang well above head height and don't collide, so they
+-- never touch navigation.
+---------------------------------------------------------------------------
+local FLICKER_SHARE = 0.35
+local FLICKER_STYLES = { { "Buzz", 0.5 }, { "Stutter", 0.32 }, { "Dying", 0.18 } }
+
+local function chandelier(parent: Instance, name: string, ceiling: Vector3, chain: number, radius: number, arms: number, litEvery: number)
+	local model = Instance.new("Model")
+	model.Name = name
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- mount and body stream together
+	local function piece(pieceName: string, size: Vector3, cframe: CFrame, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
+		local p = part(model, pieceName, size, cframe, color, material)
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		if shape then
+			p.Shape = shape
+		end
+		return p
+	end
+	piece("Mount", Vector3.new(2, 0.4, 2), CFrame.new(ceiling - Vector3.new(0, 0.2, 0)), BRASS, Enum.Material.Metal)
+	local top = ceiling.Y - 0.4
+	local hubY = top - chain
+	piece("Chain", Vector3.new(chain, 0.18, 0.18), CFrame.new(ceiling.X, top - chain / 2, ceiling.Z) * CFrame.Angles(0, 0, math.pi / 2), TRIM_COLOR, Enum.Material.Metal, Enum.PartType.Cylinder)
+	piece("Hub", Vector3.new(1.3, 1.3, 1.3), CFrame.new(ceiling.X, hubY, ceiling.Z), BRASS, Enum.Material.Metal, Enum.PartType.Ball)
+	piece("Finial", Vector3.new(0.5, 1.4, 0.5), CFrame.new(ceiling.X, hubY - 1.2, ceiling.Z), BRASS, Enum.Material.Metal)
+	local drop = piece("Crystal", Vector3.new(0.6, 0.6, 0.6), CFrame.new(ceiling.X, hubY - 2.1, ceiling.Z), Color3.fromRGB(220, 235, 255), Enum.Material.Glass, Enum.PartType.Ball)
+	drop.Transparency = 0.3
+	for i = 1, arms do
+		local angle = (i - 1) / arms * math.pi * 2
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local armMid = Vector3.new(ceiling.X, hubY, ceiling.Z) + out * (radius / 2)
+		piece("Arm", Vector3.new(0.2, 0.2, radius), CFrame.lookAt(armMid, armMid + out), BRASS, Enum.Material.Metal)
+		local tip = Vector3.new(ceiling.X, hubY, ceiling.Z) + out * radius
+		piece("Cup", Vector3.new(0.3, 0.7, 0.7), CFrame.new(tip + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.pi / 2), BRASS, Enum.Material.Metal, Enum.PartType.Cylinder)
+		piece("Candle", Vector3.new(0.9, 0.3, 0.3), CFrame.new(tip + Vector3.new(0, 0.75, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(240, 232, 210), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		local flame = piece("Flame", Vector3.new(0.22, 0.34, 0.22), CFrame.new(tip + Vector3.new(0, 1.35, 0)), Color3.fromRGB(255, 180, 90), Enum.Material.Neon, Enum.PartType.Ball)
+		flame.CastShadow = false
+		if (i - 1) % litEvery == 0 then
+			local light = Instance.new("PointLight")
+			light.Range = 20
+			light.Brightness = 1.4
+			light.Color = Color3.fromRGB(255, 190, 120)
+			light.Shadows = true
+			light.Parent = flame
+		end
+	end
+	model:SetAttribute("FlickerSeed", math.floor(math.abs(ceiling.X * 13 + ceiling.Z * 7)) % 997 + 11)
+	CollectionService:AddTag(model, CHANDELIER_TAG)
+	model.Parent = parent
+end
+
+SECTIONS.Lighting = function(folder)
+	local old = folder:FindFirstChild("Chandeliers")
+	if old then
+		old:Destroy()
+	end
+	-- Flicker: a seeded pick of ceiling lamps, so rebuilds choose the same ones.
+	local rng = Random.new(42)
+	local lamps = {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("BasePart") and d.Name == "Lamp" and d:FindFirstChildWhichIsA("PointLight") then
+			table.insert(lamps, d)
+		end
+	end
+	table.sort(lamps, function(a, b)
+		return if a.Position.X == b.Position.X then a.Position.Z < b.Position.Z else a.Position.X < b.Position.X
+	end)
+	local tagged = 0
+	for i, lamp in lamps do
+		CollectionService:RemoveTag(lamp, FLICKER_TAG)
+		if rng:NextNumber() < FLICKER_SHARE then
+			local roll, style = rng:NextNumber(), "Buzz"
+			for _, entry in FLICKER_STYLES do
+				if roll < entry[2] then
+					style = entry[1]
+					break
+				end
+				roll -= entry[2]
+			end
+			lamp:SetAttribute("FlickerStyle", style)
+			lamp:SetAttribute("FlickerSeed", i * 37 + 5)
+			CollectionService:AddTag(lamp, FLICKER_TAG)
+			tagged += 1
+		end
+	end
+
+	local chandeliers = Instance.new("Folder")
+	chandeliers.Name = "Chandeliers"
+	-- Great Hall: ceiling y = 22, between the ceiling lamps, over the walkway.
+	chandelier(chandeliers, "HallChandelierWest", Vector3.new(-30, H, -140), 6, 2.6, 6, 2)
+	chandelier(chandeliers, "HallChandelierEast", Vector3.new(30, H, -140), 6, 2.6, 6, 2)
+	-- Atrium: tall room (46), one big chandelier on a long chain.
+	chandelier(chandeliers, "AtriumChandelier", Vector3.new(-6, 46, 146), 16, 4, 8, 2)
+	chandeliers.Parent = folder
+	print(string.format("Lighting: %d of %d lamps flicker", tagged, #lamps))
 end
 
 SECTIONS.Finish = function(folder)

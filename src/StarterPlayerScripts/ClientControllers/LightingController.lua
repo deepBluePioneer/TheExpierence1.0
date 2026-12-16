@@ -1,0 +1,379 @@
+--!strict
+--[[
+	LightingController (client, cosmetics only)
+
+	Flickering lamps: parts tagged FlickerLight (a glowing panel with a
+	PointLight). Attribute FlickerStyle picks how it misbehaves:
+	  Buzz    - faint constant wobble
+	  Stutter - wobble plus the odd burst of rapid on/off
+	  Dying   - stutters, and sometimes goes dark for a few seconds and sputters back
+	Any lamp near the tentacle ball flickers hard on top of its style.
+
+	Swaying chandeliers: Models tagged Chandelier. The part named "Mount" stays on
+	the ceiling; every other part swings as one pendulum from the Mount's bottom,
+	so its candle lights throw moving shadows. They swing harder when the ball
+	is underneath.
+
+	Everything is computed from workspace:GetServerTimeNow() and each object's
+	seed (LightFlicker), so all players see the same flicker and sway without
+	any networking. Changes are local: the server never sees them.
+
+	Debug window (F4) section "Lights": tuning sliders, on/off switches and
+	gizmos (lamp state, chandelier pivots, ball range).
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Knit = require(ReplicatedStorage.Packages.Knit)
+local Trove = require(ReplicatedStorage.Packages.Trove)
+local Ceive = require(ReplicatedStorage.Packages.imgizmo)
+local Iris = require(ReplicatedStorage.Packages.iris)
+
+local Tags = require(ReplicatedStorage.Source.Tags)
+local LightingConfig = require(ReplicatedStorage.Source.Shared.LightingConfig)
+local LightFlicker = require(ReplicatedStorage.Source.Shared.LightFlicker)
+
+local Tuning = table.clone(LightingConfig)
+local TUNING = {
+	{ "BuzzAmount", 0, 1, 0.01 },
+	{ "BuzzRate", 0, 40, 0.5 },
+	{ "WindowTime", 1, 20, 0.25 },
+	{ "StutterChance", 0, 1, 0.01 },
+	{ "StutterTime", 0, 4, 0.05 },
+	{ "StutterRate", 2, 60, 1 },
+	{ "DropoutChance", 0, 1, 0.01 },
+	{ "DropoutTime", 0, 10, 0.1 },
+	{ "SputterTime", 0, 4, 0.05 },
+	{ "BallRange", 0, 120, 1 },
+	{ "BallFlicker", 0, 1, 0.01 },
+	{ "DarkColorBlend", 0, 1, 0.01 },
+	{ "SwayDegrees", 0, 30, 0.25 },
+	{ "SwayNearBallDegrees", 0, 45, 0.25 },
+	{ "SwayPeriod", 0.5, 15, 0.1 },
+	{ "CandleFlicker", 0, 1, 0.01 },
+	{ "MaxDistance", 50, 1000, 10 },
+}
+
+local Switches = { Flicker = true, Sway = true, BallReacts = true }
+
+local DebugDraw = { Enabled = false, Lamps = true, Chandeliers = true, BallRange = false }
+local GIZMO_GROUPS = {
+	{ "Lamps", "Flicker lamps: lit (green) to dark (red), style label" },
+	{ "Chandeliers", "Chandelier pivot and chain (cyan)" },
+	{ "BallRange", "Ball flicker range (magenta)" },
+}
+
+local DARK = Color3.fromRGB(30, 26, 22)
+local STYLES = { Buzz = true, Stutter = true, Dying = true }
+
+type Lamp = {
+	Part: BasePart,
+	Light: Light?,
+	BaseBrightness: number,
+	BaseColor: Color3,
+	Seed: number,
+	Style: LightFlicker.Style,
+	Factor: number,
+}
+
+type Chandelier = {
+	Model: Model,
+	Pivot: CFrame,
+	Parts: { BasePart },
+	Offsets: { CFrame },
+	Lights: { { Light: Light, Base: number, Seed: number } },
+	Seed: number,
+	Length: number,
+}
+
+local LightingController = Knit.CreateController({ Name = "LightingController" })
+
+function LightingController:KnitInit()
+	self._trove = Trove.new()
+	self._lamps = {} :: { [Instance]: Lamp }
+	self._chandeliers = {} :: { [Instance]: Chandelier }
+	self._balls = {} :: { BasePart }
+end
+
+local function seedFor(instance: Instance, position: Vector3): number
+	local seed = instance:GetAttribute("FlickerSeed")
+	if typeof(seed) == "number" then
+		return seed
+	end
+	-- Position-based, so every client derives the same seed.
+	return math.floor(position.X * 3.1 + position.Y * 7.7 + position.Z * 1.3) % 10007 + 1
+end
+
+---------------------------------------------------------------------------
+-- Lamps
+---------------------------------------------------------------------------
+function LightingController:_addLamp(instance: Instance)
+	if not instance:IsA("BasePart") or self._lamps[instance] then
+		return
+	end
+	local style = instance:GetAttribute("FlickerStyle")
+	local light = instance:FindFirstChildWhichIsA("Light")
+	self._lamps[instance] = {
+		Part = instance,
+		Light = light,
+		BaseBrightness = if light then light.Brightness else 1,
+		BaseColor = instance.Color,
+		Seed = seedFor(instance, instance.Position),
+		Style = if typeof(style) == "string" and STYLES[style] then style :: any else "Buzz",
+		Factor = 1,
+	}
+end
+
+function LightingController:_removeLamp(instance: Instance)
+	local lamp = self._lamps[instance]
+	if lamp then
+		self._lamps[instance] = nil
+		self:_applyLamp(lamp, 1) -- leave it as built
+	end
+end
+
+function LightingController:_applyLamp(lamp: Lamp, factor: number)
+	if math.abs(factor - lamp.Factor) < 0.01 then
+		return
+	end
+	lamp.Factor = factor
+	if lamp.Light then
+		lamp.Light.Brightness = lamp.BaseBrightness * factor
+	end
+	lamp.Part.Color = lamp.BaseColor:Lerp(DARK, (1 - factor) * Tuning.DarkColorBlend)
+end
+
+---------------------------------------------------------------------------
+-- Chandeliers
+---------------------------------------------------------------------------
+function LightingController:_addChandelier(instance: Instance)
+	if not instance:IsA("Model") or self._chandeliers[instance] then
+		return
+	end
+	local mount = instance:FindFirstChild("Mount")
+	if not (mount and mount:IsA("BasePart")) then
+		return
+	end
+	local pivot = CFrame.new(mount.Position - Vector3.new(0, mount.Size.Y / 2, 0))
+	local record: Chandelier = {
+		Model = instance,
+		Pivot = pivot,
+		Parts = {},
+		Offsets = {},
+		Lights = {},
+		Seed = seedFor(instance, pivot.Position),
+		Length = 0,
+	}
+	for _, d in instance:GetDescendants() do
+		if d:IsA("BasePart") and d ~= mount then
+			table.insert(record.Parts, d)
+			table.insert(record.Offsets, pivot:ToObjectSpace(d.CFrame))
+			record.Length = math.max(record.Length, pivot.Position.Y - d.Position.Y)
+		elseif d:IsA("Light") then
+			table.insert(record.Lights, { Light = d, Base = d.Brightness, Seed = #record.Lights + record.Seed * 3 })
+		end
+	end
+	self._chandeliers[instance] = record
+end
+
+function LightingController:_removeChandelier(instance: Instance)
+	local record = self._chandeliers[instance]
+	if record then
+		self._chandeliers[instance] = nil
+		self:_poseChandelier(record, 0, 0) -- hang straight again
+	end
+end
+
+function LightingController:_poseChandelier(record: Chandelier, ax: number, az: number)
+	local swing = record.Pivot * CFrame.Angles(ax, 0, az)
+	local cframes = table.create(#record.Parts)
+	for i, offset in record.Offsets do
+		cframes[i] = swing * offset
+	end
+	Workspace:BulkMoveTo(record.Parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+---------------------------------------------------------------------------
+-- Per frame
+---------------------------------------------------------------------------
+function LightingController:_closeness(position: Vector3): number
+	if not Switches.BallReacts or Tuning.BallRange <= 0 then
+		return 0
+	end
+	local best = 0
+	for _, ball in self._balls do
+		local d = (ball.Position - position).Magnitude
+		best = math.max(best, 1 - d / Tuning.BallRange)
+	end
+	return best
+end
+
+function LightingController:_step()
+	local t = Workspace:GetServerTimeNow()
+	local camera = Workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else Vector3.zero
+	local far = Tuning.MaxDistance
+
+	self._balls = {}
+	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
+		if ball:IsA("BasePart") and ball:IsDescendantOf(Workspace) then
+			table.insert(self._balls, ball)
+		end
+	end
+
+	for _, lamp in self._lamps do
+		if (lamp.Part.Position - eye).Magnitude > far then
+			continue
+		end
+		local factor = if Switches.Flicker
+			then LightFlicker.Factor(lamp.Seed, lamp.Style, t, Tuning, self:_closeness(lamp.Part.Position))
+			else 1
+		self:_applyLamp(lamp, factor)
+	end
+
+	for _, record in self._chandeliers do
+		if (record.Pivot.Position - eye).Magnitude > far then
+			continue
+		end
+		local body = record.Pivot.Position - Vector3.new(0, record.Length, 0)
+		local closeness = self:_closeness(body)
+		if Switches.Sway then
+			local ax, az = LightFlicker.Sway(record.Seed, t, Tuning, closeness)
+			self:_poseChandelier(record, ax, az)
+		end
+		for _, candle in record.Lights do
+			local wobble = 0.5 + 0.5 * math.noise(candle.Seed * 0.13, t * 6)
+			local gutter = if closeness > 0 then 1 - closeness * 0.5 * LightFlicker.Hash(candle.Seed, math.floor(t * 10)) else 1
+			candle.Light.Brightness = candle.Base * (1 - Tuning.CandleFlicker * wobble) * gutter
+		end
+	end
+end
+
+function LightingController:_drawGizmos()
+	if not DebugDraw.Enabled then
+		return
+	end
+	if DebugDraw.Lamps then
+		for _, lamp in self._lamps do
+			Ceive.PushProperty("Color3", Color3.fromRGB(255, 60, 60):Lerp(Color3.fromRGB(80, 255, 120), lamp.Factor))
+			Ceive.Box:Draw(lamp.Part.CFrame, lamp.Part.Size + Vector3.one * 0.3, false)
+			Ceive.Text:Draw(lamp.Part.Position - Vector3.new(0, 1.2, 0), string.format("%s %.2f", lamp.Style, lamp.Factor), 12)
+		end
+	end
+	if DebugDraw.Chandeliers then
+		Ceive.PushProperty("Color3", Color3.fromRGB(60, 230, 255))
+		for _, record in self._chandeliers do
+			local hub = record.Parts[1]
+			local body = if hub then hub.Position else record.Pivot.Position
+			Ceive.Ray:Draw(record.Pivot.Position, body)
+			Ceive.Sphere:Draw(record.Pivot, 0.5, 8, 360)
+			Ceive.Sphere:Draw(CFrame.new(record.Pivot.Position - Vector3.new(0, record.Length, 0)), 0.4, 8, 360)
+		end
+	end
+	if DebugDraw.BallRange then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 70, 255))
+		for _, ball in self._balls do
+			Ceive.Sphere:Draw(CFrame.new(ball.Position), Tuning.BallRange, 24, 360)
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Debug window
+---------------------------------------------------------------------------
+local function checkbox(target: { [string]: any }, key: string, label: string)
+	Iris.PushId(key)
+	local state = Iris.State(target[key])
+	if state:get() ~= target[key] then
+		state:set(target[key])
+	end
+	local box = Iris.Checkbox({ label }, { isChecked = state })
+	if box.checked() or box.unchecked() then
+		target[key] = state:get()
+	end
+	Iris.PopId()
+end
+
+function LightingController:_drawPanel()
+	local lamps, styles = 0, { Buzz = 0, Stutter = 0, Dying = 0 }
+	for _, lamp in self._lamps do
+		lamps += 1
+		styles[lamp.Style] += 1
+	end
+	local chandeliers = 0
+	for _ in self._chandeliers do
+		chandeliers += 1
+	end
+	Iris.Text({ string.format("%d flicker lamps (buzz %d, stutter %d, dying %d)  %d chandeliers", lamps, styles.Buzz, styles.Stutter, styles.Dying, chandeliers) })
+
+	checkbox(Switches, "Flicker", "Flicker lamps")
+	checkbox(Switches, "Sway", "Sway chandeliers")
+	checkbox(Switches, "BallReacts", "React to the tentacle ball")
+
+	Iris.SeparatorText({ "Gizmos" })
+	checkbox(DebugDraw, "Enabled", "Draw gizmos")
+	for _, group in GIZMO_GROUPS do
+		checkbox(DebugDraw, group[1], group[2])
+	end
+
+	Iris.SeparatorText({ "Tuning" })
+	for _, entry in TUNING do
+		local key, min, max, increment = entry[1], entry[2], entry[3], entry[4]
+		Iris.PushId(key)
+		local state = Iris.State(Tuning[key])
+		if state:get() ~= Tuning[key] then
+			state:set(Tuning[key])
+		end
+		if Iris.SliderNum({ key, increment, min, max }, { number = state }).numberChanged() then
+			Tuning[key] = state:get()
+		end
+		Iris.PopId()
+	end
+	if Iris.Button({ "Reset to defaults" }).clicked() then
+		for key, value in LightingConfig do
+			Tuning[key] = value
+		end
+	end
+end
+
+function LightingController:KnitStart()
+	local trove = self._trove
+
+	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.FlickerLight), function(instance)
+		self:_addLamp(instance)
+	end)
+	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.FlickerLight), function(instance)
+		self:_removeLamp(instance)
+	end)
+	for _, instance in CollectionService:GetTagged(Tags.FlickerLight) do
+		self:_addLamp(instance)
+	end
+
+	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Chandelier), function(instance)
+		self:_addChandelier(instance)
+	end)
+	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Chandelier), function(instance)
+		self:_removeChandelier(instance)
+	end)
+	for _, instance in CollectionService:GetTagged(Tags.Chandelier) do
+		self:_addChandelier(instance)
+	end
+
+	trove:Connect(RunService.RenderStepped, function()
+		self:_step()
+		self:_drawGizmos()
+	end)
+
+	trove:Add(Knit.GetController("DebugPanelController"):Register("Lights", function()
+		self:_drawPanel()
+	end))
+end
+
+function LightingController:Destroy()
+	self._trove:Destroy()
+end
+
+return LightingController
