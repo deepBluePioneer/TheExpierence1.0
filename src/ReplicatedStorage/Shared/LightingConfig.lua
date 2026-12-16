@@ -18,9 +18,9 @@ return table.freeze({
 	DarkColorBlend = 0.85, -- how far a dimmed lamp's glowing panel darkens
 
 	-- Chandeliers (Models tagged Chandelier)
-	SwayDegrees = 3.5, -- normal swing angle
-	SwayNearBallDegrees = 9, -- swing angle with the ball right underneath
-	SwayPeriod = 5, -- seconds per swing (a long chain swings slowly)
+	SwayDegrees = 8, -- normal swing angle
+	SwayNearBallDegrees = 16, -- swing angle with the ball right underneath
+	SwayPeriod = 4.2, -- seconds per swing (a long chain swings slowly)
 	CandleFlicker = 0.18, -- candle light wobble (0..1)
 	MaxDistance = 300, -- skip lights and chandeliers further than this from the camera
 })

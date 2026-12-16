@@ -934,10 +934,14 @@ end
 -- Atrium. Chandeliers hang well above head height and don't collide, so they
 -- never touch navigation.
 ---------------------------------------------------------------------------
-local FLICKER_SHARE = 0.35
-local FLICKER_STYLES = { { "Buzz", 0.5 }, { "Stutter", 0.32 }, { "Dying", 0.18 } }
+local FLICKER_SHARE = 0.65
+local FLICKER_STYLES = { { "Buzz", 0.35 }, { "Stutter", 0.4 }, { "Dying", 0.25 } }
+-- Rooms lit mainly by chandeliers: every ceiling lamp there flickers (never just
+-- Buzz) and is dimmed, so the chandelier's swinging shadows read clearly.
+local CHANDELIER_ROOMS = { { -60, 60, -170, -110 }, { -50, 50, 110, 190 } } -- Great Hall, Atrium (x0, x1, z0, z1)
+local CHANDELIER_ROOM_LAMP_SCALE = 0.45
 
-local function chandelier(parent: Instance, name: string, ceiling: Vector3, chain: number, radius: number, arms: number, litEvery: number)
+local function chandelier(parent: Instance, name: string, ceiling: Vector3, chain: number, radius: number, arms: number, coreBrightness: number, coreRange: number)
 	local model = Instance.new("Model")
 	model.Name = name
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- mount and body stream together
@@ -959,6 +963,11 @@ local function chandelier(parent: Instance, name: string, ceiling: Vector3, chai
 	piece("Finial", Vector3.new(0.5, 1.4, 0.5), CFrame.new(ceiling.X, hubY - 1.2, ceiling.Z), BRASS, Enum.Material.Metal)
 	local drop = piece("Crystal", Vector3.new(0.6, 0.6, 0.6), CFrame.new(ceiling.X, hubY - 2.1, ceiling.Z), Color3.fromRGB(220, 235, 255), Enum.Material.Glass, Enum.PartType.Ball)
 	drop.Transparency = 0.3
+	-- The core light sits just above these; letting them cast would drop one big
+	-- blob under the chandelier. The arms and candles still throw swinging spokes.
+	for _, solid in { "Hub", "Finial", "Crystal" } do
+		(model:FindFirstChild(solid) :: BasePart).CastShadow = false
+	end
 	for i = 1, arms do
 		local angle = (i - 1) / arms * math.pi * 2
 		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
@@ -969,15 +978,25 @@ local function chandelier(parent: Instance, name: string, ceiling: Vector3, chai
 		piece("Candle", Vector3.new(0.9, 0.3, 0.3), CFrame.new(tip + Vector3.new(0, 0.75, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(240, 232, 210), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		local flame = piece("Flame", Vector3.new(0.22, 0.34, 0.22), CFrame.new(tip + Vector3.new(0, 1.35, 0)), Color3.fromRGB(255, 180, 90), Enum.Material.Neon, Enum.PartType.Ball)
 		flame.CastShadow = false
-		if (i - 1) % litEvery == 0 then
-			local light = Instance.new("PointLight")
-			light.Range = 20
-			light.Brightness = 1.4
-			light.Color = Color3.fromRGB(255, 190, 120)
-			light.Shadows = true
-			light.Parent = flame
-		end
+		-- Candle glow only; the core light below casts the shadows.
+		local glow = Instance.new("PointLight")
+		glow.Range = 9
+		glow.Brightness = 0.7
+		glow.Color = Color3.fromRGB(255, 190, 120)
+		glow.Shadows = false
+		glow.Parent = flame
 	end
+	-- One strong shadow-casting light at the candle ring's height, in an
+	-- invisible part, so the room's shadows swing with the chandelier.
+	local core = piece("LightCore", Vector3.new(0.2, 0.2, 0.2), CFrame.new(ceiling.X, hubY + 1.2, ceiling.Z), BRASS, Enum.Material.SmoothPlastic)
+	core.Transparency = 1
+	core.CastShadow = false
+	local light = Instance.new("PointLight")
+	light.Range = coreRange
+	light.Brightness = coreBrightness
+	light.Color = Color3.fromRGB(255, 196, 130)
+	light.Shadows = true
+	light.Parent = core
 	model:SetAttribute("FlickerSeed", math.floor(math.abs(ceiling.X * 13 + ceiling.Z * 7)) % 997 + 11)
 	CollectionService:AddTag(model, CHANDELIER_TAG)
 	model.Parent = parent
@@ -1002,14 +1021,33 @@ SECTIONS.Lighting = function(folder)
 	local tagged = 0
 	for i, lamp in lamps do
 		CollectionService:RemoveTag(lamp, FLICKER_TAG)
-		if rng:NextNumber() < FLICKER_SHARE then
-			local roll, style = rng:NextNumber(), "Buzz"
+		local light = lamp:FindFirstChildWhichIsA("PointLight") :: PointLight
+		-- Remember the built brightness once, so re-running this never compounds the dimming.
+		local built = lamp:GetAttribute("BuiltBrightness")
+		if typeof(built) ~= "number" then
+			built = light.Brightness
+			lamp:SetAttribute("BuiltBrightness", built)
+		end
+		local inChandelierRoom = false
+		for _, r in CHANDELIER_ROOMS do
+			local p = lamp.Position
+			if p.X > r[1] and p.X < r[2] and p.Z > r[3] and p.Z < r[4] then
+				inChandelierRoom = true
+			end
+		end
+		light.Brightness = (built :: number) * (if inChandelierRoom then CHANDELIER_ROOM_LAMP_SCALE else 1)
+		local roll = rng:NextNumber()
+		if inChandelierRoom or roll < FLICKER_SHARE then
+			local pick, style = rng:NextNumber(), "Buzz"
 			for _, entry in FLICKER_STYLES do
-				if roll < entry[2] then
+				if pick < entry[2] then
 					style = entry[1]
 					break
 				end
-				roll -= entry[2]
+				pick -= entry[2]
+			end
+			if inChandelierRoom and style == "Buzz" then
+				style = "Stutter"
 			end
 			lamp:SetAttribute("FlickerStyle", style)
 			lamp:SetAttribute("FlickerSeed", i * 37 + 5)
@@ -1021,10 +1059,11 @@ SECTIONS.Lighting = function(folder)
 	local chandeliers = Instance.new("Folder")
 	chandeliers.Name = "Chandeliers"
 	-- Great Hall: ceiling y = 22, between the ceiling lamps, over the walkway.
-	chandelier(chandeliers, "HallChandelierWest", Vector3.new(-30, H, -140), 6, 2.6, 6, 2)
-	chandelier(chandeliers, "HallChandelierEast", Vector3.new(30, H, -140), 6, 2.6, 6, 2)
+	-- (name, ceiling point, chain length, arm radius, arms, core brightness, core range)
+	chandelier(chandeliers, "HallChandelierWest", Vector3.new(-30, H, -140), 8, 2.6, 6, 3, 40)
+	chandelier(chandeliers, "HallChandelierEast", Vector3.new(30, H, -140), 8, 2.6, 6, 3, 40)
 	-- Atrium: tall room (46), one big chandelier on a long chain.
-	chandelier(chandeliers, "AtriumChandelier", Vector3.new(-6, 46, 146), 16, 4, 8, 2)
+	chandelier(chandeliers, "AtriumChandelier", Vector3.new(-6, 46, 146), 18, 4, 8, 4, 55)
 	chandeliers.Parent = folder
 	print(string.format("Lighting: %d of %d lamps flicker", tagged, #lamps))
 end
