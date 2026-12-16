@@ -320,12 +320,21 @@ function TentacleCrawler._publishPath(self: TentacleCrawler)
 	if not self._tuning.PublishBrainDebug then
 		return
 	end
-	local parts = {}
+	local points = {}
 	for i = self._waypointIndex, math.min(#self._waypoints, self._waypointIndex + MAX_PUBLISHED_POINTS - 1) do
-		local p = self._waypoints[i].Position
-		table.insert(parts, string.format("%.1f,%.1f,%.1f", p.X, p.Y, p.Z))
+		table.insert(points, self._waypoints[i].Position)
 	end
-	self:_publish("PathPoints", table.concat(parts, ";"))
+	self:_publishPoints("PathPoint", points)
+end
+
+-- A point list as Name1..NameN Vector3 attributes plus NameCount (string
+-- attributes are capped at 50 characters, too short for a list).
+function TentacleCrawler._publishPoints(self: TentacleCrawler, name: string, points: { Vector3 })
+	local count = math.min(#points, MAX_PUBLISHED_POINTS)
+	for i = 1, MAX_PUBLISHED_POINTS do
+		self:_publish(name .. i, if i <= count then round(points[i]) else nil)
+	end
+	self:_publish(name .. "Count", count)
 end
 
 -- Next point to aim at: skip reached waypoints, then aim at the furthest one in
@@ -668,11 +677,7 @@ end
 
 function TentacleCrawler._publishRecovery(self: TentacleCrawler)
 	local recovery = self._recovery
-	local parts = {}
-	for _, spot in recovery.SafeSpots do
-		table.insert(parts, string.format("%.1f,%.1f,%.1f", spot.X, spot.Y, spot.Z))
-	end
-	self:_publish("SafeSpots", table.concat(parts, ";"))
+	self:_publishPoints("SafeSpot", recovery.SafeSpots)
 	self:_publish("RecoverTarget", if recovery.Phase ~= "None" then recovery.Target else nil)
 end
 

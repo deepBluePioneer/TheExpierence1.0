@@ -284,7 +284,7 @@ local RECOVERY_GROUP = {
 		{ "EmbedFit", 0.2, 1, 0.05 },
 		{ "SafeFit", 0.5, 1.2, 0.05 },
 		{ "SafeSpotSpacing", 1, 20, 0.5 },
-		{ "SafeSpotCount", 1, 30, 1 },
+		{ "SafeSpotCount", 1, 12, 1 }, -- the gizmo shows up to 12
 		{ "EscapeStep", 0.25, 4, 0.25 },
 		{ "EscapeSearchDistance", 2, 40, 1 },
 		{ "SqueezeRetarget", 0.1, 3, 0.05 },
@@ -322,13 +322,15 @@ table.insert(TUNING_GROUPS, 2, {
 
 local drawBrain: (ball: BasePart) -> ()
 
-local function parsePoints(text: any): { Vector3 }
+-- Reads a point list the server publishes as Name1..NameN plus NameCount.
+local function readPoints(ball: BasePart, name: string): { Vector3 }
 	local points = {}
-	if typeof(text) ~= "string" then
-		return points
-	end
-	for x, y, z in string.gmatch(text, "([%-%d%.]+),([%-%d%.]+),([%-%d%.]+)") do
-		table.insert(points, Vector3.new(tonumber(x) :: number, tonumber(y) :: number, tonumber(z) :: number))
+	local count = tonumber(ball:GetAttribute(name .. "Count")) or 0
+	for i = 1, count do
+		local point = ball:GetAttribute(name .. i)
+		if typeof(point) == "Vector3" then
+			table.insert(points, point)
+		end
 	end
 	return points
 end
@@ -336,7 +338,7 @@ end
 -- Path (cyan), goal (green), side/ahead space (white), last seen (red), behaviour label.
 drawBrain = function(ball: BasePart)
 	local position = ball.Position
-	local points = parsePoints(ball:GetAttribute("PathPoints"))
+	local points = readPoints(ball, "PathPoint")
 	Ceive.PushProperty("Color3", Color3.fromRGB(80, 220, 255))
 	local previous = position
 	for _, point in points do
@@ -378,7 +380,7 @@ drawBrain = function(ball: BasePart)
 
 	if DebugDraw.Recovery then
 		Ceive.PushProperty("Color3", Color3.fromRGB(90, 140, 255))
-		for _, spot in parsePoints(ball:GetAttribute("SafeSpots")) do
+		for _, spot in readPoints(ball, "SafeSpot") do
 			Ceive.Sphere:Draw(CFrame.new(spot), 0.5, 8, 360)
 		end
 		local way = ball:GetAttribute("RecoverTarget")
