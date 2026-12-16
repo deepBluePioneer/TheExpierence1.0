@@ -61,6 +61,14 @@ type Limb = {
 	Phase: number,
 	SpeedScale: number, -- each worm squirms at its own pace
 	NoiseSeed: number, -- drives its own bursts of squirming
+	-- Life: each worm rests and moves on its own schedule (see _updateLife)
+	Mode: string, -- "Idle" | "Wave" | "Curl" | "Shiver" | "Grope"
+	ModeTimer: number, -- seconds left in the current mode
+	Activity: number, -- 0..1 eased in/out so moves start and stop smoothly
+	MaskFrom: number, -- first bead that moves in this move
+	MaskTo: number, -- last bead that moves
+	CurlDirection: Vector3, -- ball-local sideways direction for curls
+	Neighbors: { number }, -- nearby worms on the ball (contagion)
 	Rest: { number },
 	Targets: { Vector3 },
 	Bulb: BasePart,
@@ -172,6 +180,25 @@ function TentacleBall.new(
 	return object
 end
 
+-- The few worms rooted closest to each worm (moves spread between them).
+local function findNeighbors(limbs: { any }, howMany: number)
+	for index, limb in limbs do
+		local scored = {}
+		for other, candidate in limbs do
+			if other ~= index then
+				table.insert(scored, { other, limb.LocalDirection:Dot(candidate.LocalDirection) })
+			end
+		end
+		table.sort(scored, function(a, b)
+			return a[2] > b[2]
+		end)
+		limb.Neighbors = {}
+		for i = 1, math.min(howMany, #scored) do
+			table.insert(limb.Neighbors, scored[i][1])
+		end
+	end
+end
+
 function TentacleBall._buildLimbs(self: TentacleBall)
 	local s = self._settings
 	local ballCFrame = self.Ball.CFrame
@@ -218,6 +245,13 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 			Phase = self.Random:NextNumber(0, TAU),
 			SpeedScale = self.Random:NextNumber(0.7, 1.3),
 			NoiseSeed = self.Random:NextNumber(0, 1000),
+			Mode = "Idle",
+			ModeTimer = self.Random:NextNumber(0, s.IdleMaxTime), -- staggered start
+			Activity = 0,
+			MaskFrom = 2,
+			MaskTo = segmentCount + 1,
+			CurlDirection = sideA,
+			Neighbors = {},
 			Rest = rest,
 			Targets = table.create(segmentCount + 1, Vector3.zero),
 		}
@@ -228,6 +262,7 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 		table.insert(self.Limbs, limb)
 		table.insert(self.Chains, chain)
 	end
+	findNeighbors(self.Limbs, 4)
 end
 
 -- Plain look: block segments, ball joints, ball bulb at the root.
@@ -506,6 +541,77 @@ function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepCon
 	end
 end
 
+-- Start a move: pick its kind, how long it lasts and which beads join in.
+function TentacleBall._startMove(self: TentacleBall, limb: Limb, agitated: boolean)
+	local s = self._settings
+	local rng = self.Random
+	local beads = limb.Chain.Count
+
+	local roll = rng:NextNumber()
+	local mode = "Wave"
+	if agitated and roll < s.GropeChance then
+		mode = "Grope"
+	elseif roll < s.GropeChance + s.CurlChance then
+		mode = "Curl"
+	elseif roll < s.GropeChance + s.CurlChance + s.ShiverChance then
+		mode = "Shiver"
+	end
+	limb.Mode = mode
+	limb.ModeTimer = rng:NextNumber(s.ActiveMinTime, s.ActiveMaxTime)
+
+	-- Only part of the worm moves: usually from somewhere along it to the tip,
+	-- sometimes just a stretch in the middle (an elbow working on its own).
+	local from = rng:NextInteger(2, beads)
+	local to = if rng:NextNumber() < 0.7 then beads else rng:NextInteger(from, beads)
+	limb.MaskFrom, limb.MaskTo = from, to
+
+	local angle = rng:NextNumber(0, TAU)
+	limb.CurlDirection = limb.LocalSideA * math.cos(angle) + limb.LocalSideB * math.sin(angle)
+end
+
+-- Per-worm life: rest, then a move, then rest... Moves spread to neighbours,
+-- and a nearby player makes everything twitchier.
+function TentacleBall._updateLife(self: TentacleBall, dt: number, agitated: boolean)
+	local s = self._settings
+	local rng = self.Random
+	local ramp = math.max(s.ActivityRampTime, 1e-3)
+	local chance = if agitated then s.AgitatedMoveRate else s.MoveRate
+
+	for _, limb in self.Limbs do
+		limb.ModeTimer -= dt
+		if limb.Mode == "Idle" then
+			limb.Activity = math.max(0, limb.Activity - dt / ramp)
+			-- After the minimum rest, start a move with some chance per second.
+			if limb.ModeTimer <= 0 and rng:NextNumber() < chance * dt then
+				self:_startMove(limb, agitated)
+				for _, neighborIndex in limb.Neighbors do
+					local neighbor = self.Limbs[neighborIndex]
+					if neighbor.Mode == "Idle" and rng:NextNumber() < s.ContagionChance then
+						-- Neighbours join a beat later, so motion ripples across the ball.
+						neighbor.ModeTimer = math.min(neighbor.ModeTimer, rng:NextNumber(0, s.ContagionDelay))
+					end
+				end
+			end
+		else
+			limb.Activity = math.min(1, limb.Activity + dt / ramp)
+			if limb.ModeTimer <= 0 then
+				limb.Mode = "Idle"
+				limb.ModeTimer = rng:NextNumber(s.IdleMinTime, s.IdleMaxTime)
+			end
+		end
+	end
+end
+
+function TentacleBall._countMoving(self: TentacleBall): number
+	local moving = 0
+	for _, limb in self.Limbs do
+		if limb.Mode ~= "Idle" then
+			moving += 1
+		end
+	end
+	return moving
+end
+
 -- One fixed physics step.
 function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	local s = self._settings
@@ -523,6 +629,8 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	local tau = if still < self.WiggleAmount then s.WiggleFadeOutTime else s.WiggleFadeInTime
 	self.WiggleAmount += (still - self.WiggleAmount) * (1 - math.exp(-dt / math.max(tau, 1e-3)))
 	local wiggle = s.WiggleAmplitude * self.WiggleAmount
+	local agitated = ctx.ReachTarget ~= nil and (ctx.ReachTarget - center).Magnitude <= s.ReachDistance
+	self:_updateLife(dt, agitated)
 
 	local reach: Vector3? = nil
 	if ctx.ReachTarget and (ctx.ReachTarget - center).Magnitude <= s.ReachDistance then
@@ -545,24 +653,47 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 			chain:PullToward(targets, s.Stiffness)
 		end
 
-		-- Squirm: a sideways wave travelling from root to tip.
-		-- Each worm has its own pace and goes through bursts and lulls (noise),
-		-- so the ball never squirms in lockstep.
+		-- Squirm: only while this worm is in a move, and only the beads in its mask.
+		-- Resting worms keep a faint, slow breath so nothing is ever fully dead.
 		if wiggle > 0.01 then
+			local sideA = ballCFrame:VectorToWorldSpace(limb.LocalSideA)
+			local sideB = ballCFrame:VectorToWorldSpace(limb.LocalSideB)
+			local activity = limb.Activity
+			activity = activity * activity * (3 - 2 * activity) -- ease in/out
+
 			local burst = 1
 			if s.WiggleBurstiness > 0 then
 				local n = math.noise(limb.NoiseSeed, ctx.Time * s.WiggleBurstRate)
 				burst = math.clamp(1 + n * 2 * s.WiggleBurstiness, 0, 1 + s.WiggleBurstiness)
 			end
-			local amplitude = wiggle * burst
-			if amplitude > 0.01 then
-				local sideA = ballCFrame:VectorToWorldSpace(limb.LocalSideA)
-				local sideB = ballCFrame:VectorToWorldSpace(limb.LocalSideB)
-				local base = ctx.Time * s.WiggleSpeed * limb.SpeedScale * TAU + limb.Phase
-				for i = 2, count do
+			local amplitude = wiggle * burst * activity
+			local breath = wiggle * s.BreathAmount
+			local base = ctx.Time * s.WiggleSpeed * limb.SpeedScale * TAU + limb.Phase
+			local curl = ballCFrame:VectorToWorldSpace(limb.CurlDirection)
+			local mode = limb.Mode
+
+			for i = 2, count do
+				local falloff = (i - 1) / (count - 1)
+				local push = sideA * (math.sin(ctx.Time * 0.6 * limb.SpeedScale + limb.Phase + i * 0.4) * breath * falloff)
+
+				if amplitude > 0.01 and i >= limb.MaskFrom and i <= limb.MaskTo then
 					local phase = base - (i - 1) * s.WiggleWavelength
-					local falloff = (i - 1) / (count - 1)
-					local push = (sideA * math.sin(phase) + sideB * math.cos(phase * 1.3)) * (amplitude * falloff)
+					if mode == "Wave" then
+						push += (sideA * math.sin(phase) + sideB * math.cos(phase * 1.3)) * (amplitude * falloff)
+					elseif mode == "Curl" then
+						-- Slowly bend to one side like a finger closing.
+						push += curl * (amplitude * s.CurlStrength * falloff)
+					elseif mode == "Shiver" then
+						local fast = ctx.Time * s.ShiverSpeed * TAU + i * 1.7 + limb.Phase
+						push += (sideA * math.sin(fast) + sideB * math.cos(fast * 1.1)) * (amplitude * s.ShiverStrength)
+					elseif mode == "Grope" then
+						-- Probe forward and back along its own length, searching.
+						local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
+						push += (outward * math.sin(phase * 0.7) + sideA * math.cos(phase)) * (amplitude * falloff)
+					end
+				end
+
+				if push.Magnitude > 1e-4 then
 					chain:Nudge(i, push * dt2)
 				end
 			end
@@ -719,7 +850,13 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 255, 255))
 		Ceive.Text:Draw(
 			center + Vector3.new(0, self.Radius + 3, 0),
-			string.format("%.1f studs/s  %d worms  wiggle %d%%", speed, #self.Limbs, self.WiggleAmount * 100),
+			string.format(
+				"%.1f studs/s  %d worms  %d moving  wiggle %d%%",
+				speed,
+				#self.Limbs,
+				self:_countMoving(),
+				self.WiggleAmount * 100
+			),
 			18
 		)
 	end

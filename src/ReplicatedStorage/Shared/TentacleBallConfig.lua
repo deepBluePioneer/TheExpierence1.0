@@ -77,6 +77,24 @@ return table.freeze({
 	WiggleFadeInTime = 0.8, -- seconds to start squirming again once still
 	WiggleBurstiness = 0.6, -- 0 = steady; higher = worms surge and pause unevenly
 	WiggleBurstRate = 0.7, -- how fast the surges come and go
+
+	-- Life: each worm rests, then makes a move, then rests again
+	MoveRate = 0.6, -- chance per second a resting worm starts moving (after its minimum rest)
+	AgitatedMoveRate = 3, -- same, while a player is within ReachDistance
+	IdleMinTime = 0.4, -- shortest rest, seconds
+	IdleMaxTime = 3.5, -- longest rest (also staggers the start)
+	ActiveMinTime = 0.4, -- shortest move
+	ActiveMaxTime = 2.2, -- longest move
+	ActivityRampTime = 0.25, -- seconds to ease into / out of a move
+	ContagionChance = 0.45, -- chance each neighbour joins in when a worm starts moving
+	ContagionDelay = 0.35, -- neighbours join within this many seconds (ripples)
+	CurlChance = 0.25, -- move types (the rest are waves)
+	ShiverChance = 0.15,
+	GropeChance = 0.35, -- only when a player is near
+	CurlStrength = 0.8,
+	ShiverSpeed = 7, -- shivers per second
+	ShiverStrength = 0.35,
+	BreathAmount = 0.06, -- faint sway while resting, as a fraction of WiggleAmplitude
 	ReachDistance = 18, -- tips grope toward a player closer than this
 	ReachStrength = 90, -- studs/s^2 at the tip
 
