@@ -130,6 +130,7 @@ local TUNING_GROUPS = {
 			{ "PointRadius", 0.05, 1, 0.05 },
 			{ "CollisionRadiusScale", 0, 1.5, 0.05 },
 			{ "SegmentProbes", 0, 4, 1 },
+			{ "CollisionPasses", 1, 12, 1 },
 			{ "CollisionFriction", 0, 1, 0.05 },
 			{ "CharacterPushRadius", 0, 6, 0.1 },
 			{ "FieldChunksPerFrame", 1, 16, 1 },

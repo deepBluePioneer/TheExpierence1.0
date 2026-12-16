@@ -99,6 +99,7 @@ type TentacleBallData = {
 	FloorY: number,
 	WiggleAmount: number, -- 0..1, fades out while rolling, returns when still
 	Pushed: { Vector3 }, -- points the distance field pushed this frame (debug)
+	_debugPushed: boolean, -- cached once per frame (attribute reads are slow)
 	_segmentCache: PartCache,
 	_jointCache: PartCache,
 	_library: LimbLibrary.LimbLibrary,
@@ -164,6 +165,7 @@ function TentacleBall.new(
 		FloorY = -math.huge,
 		WiggleAmount = 1,
 		Pushed = {},
+		_debugPushed = false,
 		_segmentCache = segmentCache,
 		_jointCache = jointCache,
 		_library = library,
@@ -433,6 +435,7 @@ end
 
 function TentacleBall.BeginFrame(self: TentacleBall)
 	table.clear(self.Pushed)
+	self._debugPushed = self._debugDraw.Pushed and self:IsDebugOn()
 end
 
 -- Push one sampled point out of the world. Returns the push (or nil).
@@ -462,7 +465,7 @@ function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepCon
 	local keep = if lastIteration then 1 - s.CollisionFriction else 1
 	local positions, previous = chain.Positions, chain.Previous
 	local count = chain.Count
-	local debugOn = lastIteration and self._debugDraw.Pushed and self:IsDebugOn()
+	local debugOn = lastIteration and self._debugPushed
 
 	local function settle(i: number, push: Vector3)
 		local p = positions[i] + push
@@ -488,9 +491,9 @@ function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepCon
 		end
 	end
 
-	-- Along segments
+	-- Along segments (final pass only: the costliest checks, least needed early)
 	local probes: number = s.SegmentProbes
-	if probes > 0 then
+	if probes > 0 and lastIteration then
 		for segment = 1, count - 1 do
 			local radius = limb.SegmentRadii[segment]
 			for j = 1, probes do
@@ -716,8 +719,12 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 		end
 
 		if s.CollideEveryIteration then
-			chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction, function(last: boolean)
-				self:_collideWorld(limb, ctx, last)
+			-- Collide only on the last CollisionPasses relax iterations.
+			local firstPass = s.Iterations - math.max(1, s.CollisionPasses) + 1
+			chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction, function(last: boolean, iteration: number)
+				if iteration >= firstPass then
+					self:_collideWorld(limb, ctx, last)
+				end
 			end)
 		else
 			chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction)

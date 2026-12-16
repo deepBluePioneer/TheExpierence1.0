@@ -123,7 +123,7 @@ function VerletChain.Relax(
 	sphereRadius: number,
 	floorY: number,
 	friction: number,
-	collide: ((lastIteration: boolean) -> ())?
+	collide: ((lastIteration: boolean, iteration: number) -> ())?
 )
 	local positions, previous = self.Positions, self.Previous
 	local lengths, bendMin = self.Lengths, self.BendMin
@@ -166,7 +166,7 @@ function VerletChain.Relax(
 		-- World collision inside the loop, so the length constraints can't
 		-- drag points back into walls after they were pushed out.
 		if collide then
-			collide(lastIteration)
+			collide(lastIteration, iteration)
 		end
 	end
 end

@@ -58,7 +58,8 @@ return table.freeze({
 	CollisionRadiusScale = 0.9, -- world-collision radius as a fraction of each piece's drawn girth
 	ExactCollision = true, -- near surfaces, measure the real parts (sharp edges, exact normals)
 	SegmentProbes = 1, -- extra collision points along each segment (0 = joints only)
-	CollideEveryIteration = true, -- collide inside each relax pass (no sinking back into walls)
+	CollideEveryIteration = true, -- collide inside the relax loop (no sinking back into walls)
+	CollisionPasses = 2, -- how many of the last relax iterations collide (cost scales with this)
 	CollisionFriction = 0.5, -- 0..1 sliding velocity removed on world contact
 	SelfCollision = true, -- worms push each other apart (spatial hash)
 	CharacterPushRadius = 2.2, -- characters shove worms out of this radius
