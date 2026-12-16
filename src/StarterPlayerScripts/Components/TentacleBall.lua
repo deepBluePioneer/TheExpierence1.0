@@ -658,6 +658,41 @@ local function release(limb: Limb, flick: number)
 	end
 end
 
+-- How grabbing changes with the server brain's behaviour (Ball attribute
+-- "Behavior"). Bias picks where hands reach: Down = steps, Side = walls,
+-- Up = climbing. Attempts/Max/Reach/Hold scale the base Grab settings.
+type GrabProfile = {
+	Attempts: number,
+	Max: number,
+	Reach: number,
+	Hold: number,
+	Down: number,
+	Side: number,
+	Up: number,
+}
+local DEFAULT_PROFILE: GrabProfile = { Attempts = 1, Max = 1, Reach = 1, Hold = 1, Down = 0, Side = 0, Up = 0 }
+local GRAB_PROFILES: { [string]: GrabProfile } = {
+	Stairs = { Attempts = 1, Max = 1, Reach = 1, Hold = 1, Down = 0.9, Side = 0, Up = 0 }, -- paw at the steps
+	Corridor = { Attempts = 1.5, Max = 1.2, Reach = 1.2, Hold = 1, Down = 0, Side = 1.2, Up = 0 }, -- both walls
+	Doorway = { Attempts = 1.5, Max = 1, Reach = 1.1, Hold = 0.7, Down = 0, Side = 1.5, Up = 0.3 }, -- the frame
+	Lunge = { Attempts = 3, Max = 2, Reach = 1.4, Hold = 0.5, Down = 0, Side = 0, Up = 0 }, -- everything forward
+	Drop = { Attempts = 0, Max = 0, Reach = 1, Hold = 1, Down = 0, Side = 0, Up = 0 }, -- let go
+	Climb = { Attempts = 1.5, Max = 1.2, Reach = 1.2, Hold = 1, Down = 0, Side = 0, Up = 1.2 },
+	Unstuck = { Attempts = 2.5, Max = 1.5, Reach = 1.3, Hold = 0.4, Down = 0, Side = 0.8, Up = 0.6 }, -- thrash
+}
+
+local function grabProfile(ball: BasePart): GrabProfile
+	if ball:GetAttribute("Climbing") == true then
+		return GRAB_PROFILES.Climb
+	end
+	local behavior = ball:GetAttribute("Behavior")
+	if typeof(behavior) ~= "string" then
+		return DEFAULT_PROFILE
+	end
+	local base = string.match(behavior, "^[^:]+") or behavior -- "Unstuck:Side" -> "Unstuck"
+	return GRAB_PROFILES[base] or DEFAULT_PROFILE
+end
+
 -- Grabbing: limbs facing the way the ball is going reach out, grab a surface
 -- (wall, floor, ceiling, stairs) and hold on while the body moves past, then let
 -- go once stretched too far or left behind. When the ball is still, a few limbs
@@ -675,6 +710,8 @@ function TentacleBall._updateGrabs(self: TentacleBall, dt: number, ctx: StepCont
 	end
 
 	local center = ballCFrame.Position
+	local profile = grabProfile(self.Ball)
+	local grabMax = math.floor(s.GrabMax * profile.Max + 0.5)
 	local velocity = self.Ball.AssemblyLinearVelocity
 	local speed = velocity.Magnitude
 	local moveDir: Vector3? = if speed > s.GrabMinSpeed then velocity / speed else nil
@@ -698,7 +735,7 @@ function TentacleBall._updateGrabs(self: TentacleBall, dt: number, ctx: StepCont
 			local root = ballCFrame:PointToWorldSpace(limb.LocalRoot)
 			local stretch = (limb.Grip - root).Magnitude / math.max(limb.TotalLength, 1e-3)
 			local behind = moveDir ~= nil and (limb.Grip - center):Dot(moveDir) < -self.Radius
-			if stretch > s.GrabReleaseStretch or limb.HoldTime > s.GrabMaxHold or behind then
+			if stretch > s.GrabReleaseStretch or limb.HoldTime > s.GrabMaxHold * profile.Hold or behind or grabMax == 0 then
 				release(limb, s.GrabReleaseFlick)
 			else
 				active += 1
@@ -709,11 +746,15 @@ function TentacleBall._updateGrabs(self: TentacleBall, dt: number, ctx: StepCont
 	-- Start new grabs.
 	local rng = self.Random
 	local attempts = if moveDir and speed > s.GrabMinSpeed
-		then s.GrabAttemptsPerStep
+		then math.floor(s.GrabAttemptsPerStep * profile.Attempts + rng:NextNumber())
 		elseif rng:NextNumber() < s.GrabIdleRate * dt then 1
 		else 0
+	local right = if moveDir then moveDir:Cross(Vector3.yAxis) else Vector3.zero
+	if right.Magnitude > 1e-3 then
+		right = right.Unit
+	end
 	for _ = 1, attempts do
-		if active >= s.GrabMax or #limbs == 0 then
+		if active >= grabMax or #limbs == 0 then
 			break
 		end
 		local limb = limbs[rng:NextInteger(1, #limbs)]
@@ -725,11 +766,17 @@ function TentacleBall._updateGrabs(self: TentacleBall, dt: number, ctx: StepCont
 			continue
 		end
 		local direction = if moveDir then outward + moveDir * s.GrabForwardBias else outward
+		-- Behaviour bias: steps below, walls to the side (the side this limb is on), up when climbing.
+		direction += Vector3.new(0, profile.Up - profile.Down, 0)
+		if profile.Side > 0 and right.Magnitude > 0 then
+			local sideSign = if outward:Dot(right) >= 0 then 1 else -1
+			direction += right * (sideSign * profile.Side)
+		end
 		if direction.Magnitude < 1e-3 then
 			continue
 		end
 		local root = ballCFrame:PointToWorldSpace(limb.LocalRoot)
-		local hit = workspace:Raycast(root, direction.Unit * (limb.TotalLength * s.GrabReachScale), ctx.GrabParams)
+		local hit = workspace:Raycast(root, direction.Unit * (limb.TotalLength * s.GrabReachScale * profile.Reach), ctx.GrabParams)
 		if hit then
 			limb.Grip = hit.Position + hit.Normal * 0.15
 			limb.GripNormal = hit.Normal
@@ -1015,7 +1062,7 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 			center + Vector3.new(0, self.Radius + 3, 0),
 			string.format(
 				"%s  %.1f studs/s  %d worms  %d moving  %d grabbing  wiggle %d%%",
-				tostring(ball:GetAttribute("CrawlState") or "-"),
+				tostring(ball:GetAttribute("Behavior") or "-"),
 				speed,
 				#self.Limbs,
 				self:_countMoving(),

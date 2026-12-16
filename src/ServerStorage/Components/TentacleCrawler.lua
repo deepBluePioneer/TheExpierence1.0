@@ -2,21 +2,19 @@
 --[[
 	TentacleCrawler (server)
 
-	Moves one tentacle ball toward the nearest player by crawling over surfaces
-	instead of rolling. The ball stays an unanchored physics part (so clients see
-	it interpolated smoothly and the engine handles contacts), driven by a
-	LinearVelocity and kept upright-ish by an AlignOrientation.
+	Moves one tentacle ball by crawling over surfaces, steered by a behaviour
+	tree that reacts to the space it's in (stairs, doorways, corridors, ledges)
+	and gets itself unstuck.
 
-	Each Heartbeat:
-	  1. pick a goal: the next path waypoint, or the player directly when close
-	     and in sight (path recomputed every PathInterval, off-thread via Promise)
-	  2. sense the nearest surface with a ring of rays
-	  3. on a surface: slide along it toward the goal; if a wall blocks the way,
-	     climb it; hug the surface with a small spring (walls, ceilings too)
-	  4. no surface within reach: let gravity take it (limited air control)
+	  CrawlerSenses  reads the space around it into a blackboard (ThinkRate/s)
+	  CrawlerBrain   behaviour tree: picks a behaviour, writes bb.Intent
+	  this module    pathfinding + turning Intent into physics every Heartbeat
 
-	The client's worms sell this: limbs reach out, grab surfaces ahead and hold
-	on while the body passes (TentacleBall component).
+	The ball stays an unanchored physics part driven by a LinearVelocity and an
+	AlignOrientation, so clients see it interpolated smoothly and the engine
+	handles contacts. It publishes Behavior / Context / Stuck attributes (limbs
+	react to these on the client) and, if PublishBrainDebug, extra attributes
+	the debug panel draws.
 ]]
 
 local PathfindingService = game:GetService("PathfindingService")
@@ -27,16 +25,20 @@ local Workspace = game:GetService("Workspace")
 local Promise = require(ReplicatedStorage.Packages.promise)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
+local CrawlerSenses = require(script.Parent.CrawlerSenses)
+local CrawlerBrain = require(script.Parent.CrawlerBrain)
+
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 local SENSE_RAYS = 18
+local MAX_PUBLISHED_POINTS = 12
 
--- Directions spread over a sphere, for sensing the nearest surface.
-local SENSE_DIRECTIONS = {}
+-- Directions spread over a sphere, for feeling for the nearest surface.
+local SURFACE_DIRECTIONS = {}
 for i = 1, SENSE_RAYS do
 	local y = 1 - (i - 0.5) / SENSE_RAYS * 2
 	local ring = math.sqrt(math.max(0, 1 - y * y))
 	local phi = i * GOLDEN_ANGLE
-	table.insert(SENSE_DIRECTIONS, Vector3.new(math.cos(phi) * ring, y, math.sin(phi) * ring))
+	table.insert(SURFACE_DIRECTIONS, Vector3.new(math.cos(phi) * ring, y, math.sin(phi) * ring))
 end
 
 local TentacleCrawler = {}
@@ -45,9 +47,11 @@ TentacleCrawler.__index = TentacleCrawler
 type CrawlerData = {
 	Ball: BasePart,
 	Radius: number,
-	State: string,
+	Blackboard: { [string]: any },
+	_brain: CrawlerBrain.Brain,
 	_tuning: { [string]: any },
 	_trove: any,
+	_pathTrove: any,
 	_velocity: LinearVelocity,
 	_align: AlignOrientation,
 	_rayParams: RaycastParams,
@@ -55,7 +59,9 @@ type CrawlerData = {
 	_waypointIndex: number,
 	_nextPathTime: number,
 	_pathPending: boolean,
+	_thinkTimer: number,
 	_facing: Vector3,
+	_published: { [string]: any },
 }
 
 export type TentacleCrawler = typeof(setmetatable({} :: CrawlerData, TentacleCrawler))
@@ -94,12 +100,20 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	rayParams.IgnoreWater = true
 
+	local radius = math.min(ball.Size.X, ball.Size.Y, ball.Size.Z) / 2
 	local self: CrawlerData = {
 		Ball = ball,
-		Radius = math.min(ball.Size.X, ball.Size.Y, ball.Size.Z) / 2,
-		State = "Idle",
+		Radius = radius,
+		Blackboard = {
+			Random = Random.new(),
+			Radius = radius,
+			Tuning = tuning,
+			Intent = { Behavior = "Idle", SpeedScale = 0, AllowClimb = true, Stick = true, Center = 0 },
+		},
+		_brain = CrawlerBrain.new(),
 		_tuning = tuning,
 		_trove = trove,
+		_pathTrove = trove:Extend(),
 		_velocity = velocity,
 		_align = align,
 		_rayParams = rayParams,
@@ -107,16 +121,23 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 		_waypointIndex = 1,
 		_nextPathTime = 0,
 		_pathPending = false,
+		_thinkTimer = 0,
 		_facing = ball.CFrame.LookVector,
+		_published = {},
 	}
 	return setmetatable(self, TentacleCrawler)
 end
 
-function TentacleCrawler._setState(self: TentacleCrawler, state: string)
-	if self.State ~= state then
-		self.State = state
-		self.Ball:SetAttribute("CrawlState", state) -- clients and debug can read it
+-- Attributes only change when the value does (they replicate to every client).
+function TentacleCrawler._publish(self: TentacleCrawler, name: string, value: any)
+	if self._published[name] ~= value then
+		self._published[name] = value
+		self.Ball:SetAttribute(name, value)
 	end
+end
+
+local function round(v: Vector3): Vector3
+	return Vector3.new(math.round(v.X * 2) / 2, math.round(v.Y * 2) / 2, math.round(v.Z * 2) / 2)
 end
 
 local function nearestTarget(position: Vector3, range: number): (BasePart?, { Instance })
@@ -139,7 +160,9 @@ local function nearestTarget(position: Vector3, range: number): (BasePart?, { In
 	return best, characters
 end
 
--- Recompute the path off-thread; the result lands whenever it's ready.
+---------------------------------------------------------------------------
+-- Pathfinding
+---------------------------------------------------------------------------
 function TentacleCrawler._requestPath(self: TentacleCrawler, from: Vector3, to: Vector3)
 	if self._pathPending then
 		return
@@ -150,7 +173,7 @@ function TentacleCrawler._requestPath(self: TentacleCrawler, from: Vector3, to: 
 		AgentRadius = radius + 0.5,
 		AgentHeight = radius * 2,
 		AgentCanJump = true,
-		WaypointSpacing = 6,
+		WaypointSpacing = 5,
 	})
 	self._trove:AddPromise(Promise.new(function(resolve, reject)
 		local ok, err = pcall(function()
@@ -163,47 +186,79 @@ function TentacleCrawler._requestPath(self: TentacleCrawler, from: Vector3, to: 
 		end
 	end)
 		:andThen(function(waypoints)
+			self._pathTrove:Clean()
 			self._waypoints = waypoints
 			self._waypointIndex = math.min(2, #waypoints)
+			-- Something moved into the route: get a new one right away.
+			self._pathTrove:Connect(path.Blocked, function(blockedIndex: number)
+				if blockedIndex >= self._waypointIndex then
+					self._nextPathTime = 0
+				end
+			end)
+			self:_publishPath()
 		end)
 		:catch(function()
-			table.clear(self._waypoints) -- fall back to heading straight at the player
+			table.clear(self._waypoints) -- head straight at the target instead
+			self:_publishPath()
 		end)
 		:finally(function()
 			self._pathPending = false
 		end))
 end
 
-function TentacleCrawler._goal(self: TentacleCrawler, position: Vector3, target: BasePart): Vector3
-	local t = self._tuning
-	local targetPosition = target.Position
-
-	-- Close and in plain sight: go straight for them.
-	local toTarget = targetPosition - position
-	if toTarget.Magnitude <= t.DirectChaseDistance then
-		local hit = Workspace:Raycast(position, toTarget, self._rayParams)
-		if hit == nil then
-			return targetPosition
-		end
+function TentacleCrawler._publishPath(self: TentacleCrawler)
+	if not self._tuning.PublishBrainDebug then
+		return
 	end
+	local parts = {}
+	for i = self._waypointIndex, math.min(#self._waypoints, self._waypointIndex + MAX_PUBLISHED_POINTS - 1) do
+		local p = self._waypoints[i].Position
+		table.insert(parts, string.format("%.1f,%.1f,%.1f", p.X, p.Y, p.Z))
+	end
+	self:_publish("PathPoints", table.concat(parts, ";"))
+end
 
-	-- Otherwise follow the path; skip waypoints we've reached.
+-- Next point to aim at: skip reached waypoints, then aim at the furthest one in
+-- clear view (so it doesn't hug every corner of the path into the walls).
+function TentacleCrawler._pathGoal(self: TentacleCrawler, position: Vector3): Vector3?
 	local waypoints = self._waypoints
+	local radius = self.Radius
+	local lift = Vector3.new(0, radius, 0)
 	while self._waypointIndex <= #waypoints do
-		local waypoint = waypoints[self._waypointIndex].Position + Vector3.new(0, self.Radius, 0)
+		local waypoint = waypoints[self._waypointIndex].Position + lift
 		local flat = Vector3.new(waypoint.X - position.X, 0, waypoint.Z - position.Z)
-		if flat.Magnitude > self.Radius + 1.5 or math.abs(waypoint.Y - position.Y) > self.Radius * 2.5 then
-			return waypoint
+		if flat.Magnitude > radius + 1.5 or math.abs(waypoint.Y - position.Y) > radius * 2.5 then
+			break
 		end
 		self._waypointIndex += 1
 	end
-	return targetPosition
+	if self._waypointIndex > #waypoints then
+		return nil
+	end
+
+	local best = waypoints[self._waypointIndex].Position + lift
+	local lookAhead: number = self._tuning.PathLookAhead
+	for i = self._waypointIndex + 1, math.min(#waypoints, self._waypointIndex + lookAhead) do
+		local candidate = waypoints[i].Position + lift
+		if math.abs(candidate.Y - position.Y) > radius * 2 then
+			break -- height change (stairs/ledges): take it step by step
+		end
+		local blocked = Workspace:Spherecast(position, radius * 0.8, candidate - position, self._rayParams)
+		if blocked then
+			break
+		end
+		best = candidate
+	end
+	return best
 end
 
--- Nearest surface within reach: distance from the ball's centre and its normal.
-function TentacleCrawler._sense(self: TentacleCrawler, position: Vector3, range: number): (number?, Vector3?)
+---------------------------------------------------------------------------
+-- Movement
+---------------------------------------------------------------------------
+-- Nearest surface within reach: distance from the centre and its normal.
+function TentacleCrawler._feelSurface(self: TentacleCrawler, position: Vector3, range: number): (number?, Vector3?)
 	local bestDistance, bestNormal = nil, nil
-	for _, direction in SENSE_DIRECTIONS do
+	for _, direction in SURFACE_DIRECTIONS do
 		local hit = Workspace:Raycast(position, direction * range, self._rayParams)
 		if hit and (bestDistance == nil or hit.Distance < bestDistance) then
 			bestDistance, bestNormal = hit.Distance, hit.Normal
@@ -212,50 +267,47 @@ function TentacleCrawler._sense(self: TentacleCrawler, position: Vector3, range:
 	return bestDistance, bestNormal
 end
 
-function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
+function TentacleCrawler._move(self: TentacleCrawler, dt: number, position: Vector3)
 	local t = self._tuning
-	local ball = self.Ball
-	local position = ball.Position
+	local bb = self.Blackboard
+	local intent = bb.Intent
 	local radius = self.Radius
-	local mass = ball.AssemblyMass
-	local maxForce = mass * t.CrawlForce
-
-	if not t.CrawlEnabled then
-		self._velocity.MaxAxesForce = Vector3.zero
-		self:_setState("Off")
-		return
-	end
-
-	local target, characters = nearestTarget(position, t.AggroRange)
-	table.insert(characters, ball)
-	self._rayParams.FilterDescendantsInstances = characters
-
-	local now = time()
-	if target and now >= self._nextPathTime then
-		self._nextPathTime = now + t.PathInterval
-		self:_requestPath(position, target.Position)
-	end
-
-	local surfaceDistance, normal = self:_sense(position, radius + t.CrawlSenseRange)
-	local supported = surfaceDistance ~= nil and normal ~= nil
+	local maxForce = self.Ball.AssemblyMass * t.CrawlForce
 
 	local desired = Vector3.zero
-	if target then
-		local toGoal = self:_goal(position, target) - position
+	if intent.Direction then
+		desired = intent.Direction
+	elseif intent.Goal then
+		local toGoal = intent.Goal - position
 		if toGoal.Magnitude > 0.5 then
 			desired = toGoal.Unit
 		end
 	end
 
-	local move = Vector3.zero
-	local state = if target then "Crawl" else "Idle"
-	if supported and normal and surfaceDistance then
+	-- Corridor centring: drift toward the side with more room.
+	if intent.Center > 0 and bb.LeftDist and bb.Right and desired.Magnitude > 0 then
+		local halfWidth = math.max((bb.LeftDist + bb.RightDist) * 0.5, 1)
+		local offset = math.clamp((bb.RightDist - bb.LeftDist) * 0.5 / halfWidth, -1, 1)
+		local nudged = desired + bb.Right * (offset * intent.Center)
+		if nudged.Magnitude > 1e-3 then
+			desired = nudged.Unit
+		end
+	end
+
+	local speed = t.CrawlSpeed * intent.SpeedScale
+	bb.WantsToMove = speed > 0.1 and desired.Magnitude > 0
+
+	local surfaceDistance, normal = self:_feelSurface(position, radius + t.CrawlSenseRange)
+	local move = desired
+	if intent.Stick and surfaceDistance and normal then
 		-- Slide along the surface we're on.
 		local along = desired - normal * desired:Dot(normal)
-		move = if along.Magnitude > 0.05 then along.Unit else desired
+		if along.Magnitude > 0.05 then
+			move = along.Unit
+		end
 
-		-- Something in the way? Climb it.
-		if desired.Magnitude > 0 then
+		-- A wall in the way: climb it (if this behaviour allows).
+		if intent.AllowClimb and desired.Magnitude > 0 then
 			local blocked = Workspace:Spherecast(position, radius * 0.9, desired * (radius + t.ClimbLookAhead), self._rayParams)
 			if blocked and blocked.Normal:Dot(normal) < 0.8 then
 				local wall = blocked.Normal
@@ -266,35 +318,110 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 				if climb.Magnitude > 1e-3 then
 					move = climb.Unit
 				end
-				state = "Climb"
+				self:_publish("Climbing", true)
+			else
+				self:_publish("Climbing", false)
 			end
 		end
 
-		-- Hug the surface: spring toward a small gap.
 		local gap = surfaceDistance - (radius + t.CrawlHover)
 		local stick = -normal * math.clamp(gap * t.CrawlStick, -t.CrawlSpeed, t.CrawlSpeed)
-		self._velocity.VectorVelocity = move * t.CrawlSpeed + stick
+		self._velocity.VectorVelocity = move * speed + stick
 		self._velocity.MaxAxesForce = Vector3.one * maxForce
 	else
-		-- Nothing to hold: fall, with a little steering.
-		local current = ball.AssemblyLinearVelocity
-		local steer = Vector3.new(desired.X, 0, desired.Z) * t.CrawlSpeed
+		-- Nothing to hold (or letting go on purpose): fall with a little steering.
+		local current = self.Ball.AssemblyLinearVelocity
+		local steer = Vector3.new(desired.X, 0, desired.Z) * speed
 		self._velocity.VectorVelocity = Vector3.new(steer.X, current.Y, steer.Z)
 		local air = maxForce * t.AirControl
 		self._velocity.MaxAxesForce = Vector3.new(air, 0, air)
-		state = "Fall"
 	end
-	self:_setState(state)
 
-	-- Turn to face where it's heading (slowly), with a slight creepy roll.
+	-- Face where it's heading (slowly), with a slight creepy wobble.
 	local flat = Vector3.new(move.X, 0, move.Z)
 	if flat.Magnitude > 0.1 then
 		self._facing = self._facing:Lerp(flat.Unit, math.min(1, dt * 3))
 	end
 	if self._facing.Magnitude > 1e-3 then
+		local now = time()
 		local wobble = CFrame.Angles(math.sin(now * 1.3) * 0.15, 0, math.sin(now * 0.9) * 0.2)
 		self._align.CFrame = CFrame.lookAt(Vector3.zero, self._facing.Unit) * wobble
 	end
+end
+
+---------------------------------------------------------------------------
+-- Frame
+---------------------------------------------------------------------------
+function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
+	local t = self._tuning
+	local bb = self.Blackboard
+	local position = self.Ball.Position
+	local now = time()
+
+	if not t.CrawlEnabled then
+		self._velocity.MaxAxesForce = Vector3.zero
+		self:_publish("Behavior", "Off")
+		return
+	end
+
+	local target, characters = nearestTarget(position, t.AggroRange)
+	table.insert(characters, self.Ball)
+	self._rayParams.FilterDescendantsInstances = characters
+
+	-- Where the route should lead: the player, or where they were last seen.
+	local navTarget: Vector3? = if target then target.Position else nil
+	if navTarget == nil and bb.LastSeen and now - (bb.LastSeenTime or -math.huge) < t.SearchTime then
+		navTarget = bb.LastSeen
+	end
+
+	local intent = bb.Intent
+	if navTarget and (now >= self._nextPathTime or intent.Repath) then
+		self._nextPathTime = now + t.PathInterval
+		local from = position + (if intent.Repath and intent.RepathOffset then intent.RepathOffset else Vector3.zero)
+		intent.Repath = false
+		self:_requestPath(from, navTarget)
+	end
+
+	-- Think a few times a second.
+	self._thinkTimer += dt
+	local thinkInterval = 1 / math.max(t.ThinkRate, 1)
+	if self._thinkTimer >= thinkInterval then
+		local thinkDt = self._thinkTimer
+		self._thinkTimer = 0
+
+		bb.Position = position
+		bb.Now = now
+		bb.PathGoal = self:_pathGoal(position)
+		local aim = bb.PathGoal or navTarget
+		local goalDirection = if aim and (aim - position).Magnitude > 1e-3 then (aim - position).Unit else Vector3.zero
+		CrawlerSenses.Sense(bb, {
+			Position = position,
+			Radius = self.Radius,
+			GoalDirection = goalDirection,
+			Waypoints = self._waypoints,
+			WaypointIndex = self._waypointIndex,
+			Target = target,
+			RayParams = self._rayParams,
+			Tuning = t,
+			Now = now,
+		})
+		self._brain:Tick(bb, thinkDt)
+
+		self:_publish("Behavior", bb.Intent.Behavior)
+		self:_publish("Context", bb.Context)
+		self:_publish("Stuck", bb.Stuck == true)
+		if t.PublishBrainDebug then
+			self:_publish("BrainTrace", table.concat(self._brain.Tree.Trace, " > "))
+			self:_publish("SenseLeft", math.round(bb.LeftDist))
+			self:_publish("SenseRight", math.round(bb.RightDist))
+			self:_publish("SenseAhead", math.round(bb.AheadDist))
+			self:_publish("Heading", round(bb.Heading))
+			self:_publish("NavGoal", if bb.Intent.Goal then round(bb.Intent.Goal) else nil)
+			self:_publish("LastSeen", if bb.LastSeen then round(bb.LastSeen) else nil)
+		end
+	end
+
+	self:_move(dt, position)
 end
 
 function TentacleCrawler.Destroy(self: TentacleCrawler)

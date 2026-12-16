@@ -60,6 +60,7 @@ local DebugDraw: TentacleBall.DebugDraw = {
 	Label = true,
 	Chunks = false,
 	Grips = true,
+	Brain = true,
 }
 local GIZMO_GROUPS = {
 	{ "Body", "Body sphere (red)" },
@@ -72,6 +73,7 @@ local GIZMO_GROUPS = {
 	{ "Label", "Speed / worm count text" },
 	{ "Chunks", "Distance-field chunks (blue)" },
 	{ "Grips", "Grips: holding (orange) / reaching (yellow)" },
+	{ "Brain", "Brain: path, goal, side/ahead senses, last seen" },
 }
 
 -- Slider groups: { key, min, max, increment }. "Rebuild" groups only apply on Rebuild.
@@ -195,11 +197,38 @@ local SERVER_GROUP = {
 		{ "AirControl", 0, 1, 0.05 },
 		{ "AggroRange", 0, 1000, 10 },
 		{ "PathInterval", 0.1, 5, 0.05 },
-		{ "DirectChaseDistance", 0, 100, 1 },
+		{ "PathLookAhead", 1, 10, 1 },
 	},
 	Flags = { "CrawlEnabled" },
 }
+local BRAIN_GROUP = {
+	Name = "Brain (server)",
+	Server = true,
+	Keys = {
+		{ "ThinkRate", 1, 30, 1 },
+		{ "SenseSideRange", 4, 60, 1 },
+		{ "SenseAheadRange", 4, 60, 1 },
+		{ "CorridorWidth", 4, 60, 0.5 },
+		{ "CorridorCentering", 0, 1, 0.05 },
+		{ "DoorwayWidth", 2, 30, 0.5 },
+		{ "DoorLookAhead", 1, 20, 0.5 },
+		{ "DoorSpeedScale", 0, 2, 0.05 },
+		{ "StairsSpeedScale", 0, 2, 0.05 },
+		{ "DropHeight", 1, 30, 0.5 },
+		{ "LungeDistance", 0, 60, 1 },
+		{ "LungeSpeedScale", 0.5, 4, 0.05 },
+		{ "SearchTime", 0, 60, 1 },
+		{ "StuckWindow", 0.3, 5, 0.1 },
+		{ "StuckDistance", 0, 10, 0.25 },
+		{ "UnstuckBackTime", 0, 3, 0.05 },
+		{ "UnstuckSideTime", 0, 3, 0.05 },
+		{ "UnstuckClimbTime", 0, 3, 0.05 },
+		{ "UnstuckRepathNudge", 0, 20, 0.5 },
+	},
+	Flags = { "PublishBrainDebug" },
+}
 table.insert(TUNING_GROUPS, 1, SERVER_GROUP)
+table.insert(TUNING_GROUPS, 2, BRAIN_GROUP)
 table.insert(TUNING_GROUPS, 2, {
 	Name = "Grab (IK)",
 	Keys = {
@@ -220,6 +249,65 @@ table.insert(TUNING_GROUPS, 2, {
 	},
 	Flags = { "GrabEnabled" },
 })
+
+local drawBrain: (ball: BasePart) -> ()
+
+local function parsePoints(text: any): { Vector3 }
+	local points = {}
+	if typeof(text) ~= "string" then
+		return points
+	end
+	for x, y, z in string.gmatch(text, "([%-%d%.]+),([%-%d%.]+),([%-%d%.]+)") do
+		table.insert(points, Vector3.new(tonumber(x) :: number, tonumber(y) :: number, tonumber(z) :: number))
+	end
+	return points
+end
+
+-- Path (cyan), goal (green), side/ahead space (white), last seen (red), behaviour label.
+drawBrain = function(ball: BasePart)
+	local position = ball.Position
+	local points = parsePoints(ball:GetAttribute("PathPoints"))
+	Ceive.PushProperty("Color3", Color3.fromRGB(80, 220, 255))
+	local previous = position
+	for _, point in points do
+		Ceive.Ray:Draw(previous, point)
+		Ceive.Sphere:Draw(CFrame.new(point), 0.25, 6, 360)
+		previous = point
+	end
+
+	local goal = ball:GetAttribute("NavGoal")
+	if typeof(goal) == "Vector3" then
+		Ceive.PushProperty("Color3", Color3.fromRGB(80, 255, 120))
+		Ceive.Arrow:Draw(position, goal, 0.3, 0.8, 8)
+	end
+
+	local heading = ball:GetAttribute("Heading")
+	if typeof(heading) == "Vector3" and heading.Magnitude > 1e-3 then
+		local forward = Vector3.new(heading.X, 0, heading.Z).Unit
+		local right = forward:Cross(Vector3.yAxis)
+		local left = tonumber(ball:GetAttribute("SenseLeft")) or 0
+		local rightDistance = tonumber(ball:GetAttribute("SenseRight")) or 0
+		local ahead = tonumber(ball:GetAttribute("SenseAhead")) or 0
+		Ceive.PushProperty("Color3", Color3.fromRGB(230, 230, 230))
+		Ceive.Ray:Draw(position, position - right * left)
+		Ceive.Ray:Draw(position, position + right * rightDistance)
+		Ceive.Ray:Draw(position, position + forward * ahead)
+	end
+
+	local lastSeen = ball:GetAttribute("LastSeen")
+	if typeof(lastSeen) == "Vector3" then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 60, 60))
+		Ceive.Sphere:Draw(CFrame.new(lastSeen), 0.6, 10, 360)
+	end
+
+	local behavior = ball:GetAttribute("Behavior")
+	if typeof(behavior) == "string" then
+		local stuck = ball:GetAttribute("Stuck") == true
+		Ceive.PushProperty("Color3", if stuck then Color3.fromRGB(255, 60, 60) else Color3.fromRGB(255, 255, 255))
+		local context = ball:GetAttribute("Context")
+		Ceive.Text:Draw(position + Vector3.new(0, 7, 0), behavior .. " / " .. tostring(context), 18)
+	end
+end
 
 local TentacleBallController = Knit.CreateController({ Name = "TentacleBallController" })
 
@@ -471,6 +559,13 @@ function TentacleBallController:_onFrame(dt: number)
 		Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 
+	-- Debug: what the server brain sees and wants (published as ball attributes)
+	if anyDebug and DebugDraw.Brain then
+		for _, entry in active do
+			drawBrain(entry.Component.Ball)
+		end
+	end
+
 	-- Debug: outline built distance-field chunks
 	if anyDebug and DebugDraw.Chunks then
 		Ceive.PushProperty("Color3", Color3.fromRGB(120, 120, 255))
@@ -479,6 +574,19 @@ function TentacleBallController:_onFrame(dt: number)
 			Ceive.Box:Draw(CFrame.new(origin + Vector3.one * (size / 2)), Vector3.one * size, false)
 		end
 	end
+end
+
+-- Brain status text for one ball, from the attributes the server publishes.
+local function brainLines(ball: BasePart): { string }
+	local function attr(name: string): string
+		local value = ball:GetAttribute(name)
+		return if value == nil then "-" else tostring(value)
+	end
+	return {
+		string.format("%s  [%s]%s", attr("Behavior"), attr("Context"), if ball:GetAttribute("Stuck") then "  STUCK" else ""),
+		"tree: " .. attr("BrainTrace"),
+		string.format("space  left %s  right %s  ahead %s", attr("SenseLeft"), attr("SenseRight"), attr("SenseAhead")),
+	}
 end
 
 -- One Iris checkbox bound to a boolean in `target`.
@@ -516,6 +624,15 @@ function TentacleBallController:_drawPanel()
 		built += 1
 	end
 	Iris.Text({ string.format("%d balls  %d worms  %d field chunks", count, worms, built) })
+
+	Iris.SeparatorText({ "Brain (server)" })
+	for _, component in self._balls do
+		Iris.PushId(component.Ball:GetFullName())
+		for _, line in brainLines(component.Ball) do
+			Iris.Text({ line })
+		end
+		Iris.PopId()
+	end
 
 	Iris.SeparatorText({ "Gizmos" })
 	checkbox(DebugDraw, "Enabled", "Draw gizmos")
@@ -572,11 +689,13 @@ function TentacleBallController:_drawPanel()
 		for key, value in Config do
 			Tuning[key] = value
 		end
-		for _, entry in SERVER_GROUP.Keys do
-			self:_sendServer(entry[1])
-		end
-		for _, key in SERVER_GROUP.Flags do
-			self:_sendServer(key)
+		for _, group in { SERVER_GROUP, BRAIN_GROUP } do
+			for _, entry in group.Keys do
+				self:_sendServer(entry[1])
+			end
+			for _, key in group.Flags do
+				self:_sendServer(key)
+			end
 		end
 		self._rebuild()
 	end

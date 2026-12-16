@@ -112,7 +112,29 @@ return table.freeze({
 	AirControl = 0.15, -- steering while falling (0..1 of CrawlForce)
 	AggroRange = 300, -- chases players closer than this
 	PathInterval = 0.7, -- seconds between path recomputes
-	DirectChaseDistance = 24, -- in sight and this close: go straight at them
+	PathLookAhead = 4, -- aim at the furthest of the next N path points in clear view
+
+	-- Brain (server behaviour tree: CrawlerBrain / CrawlerSenses)
+	ThinkRate = 10, -- brain ticks per second
+	SenseSideRange = 20, -- how far it feels to each side (corridor width)
+	SenseAheadRange = 16, -- how far it looks ahead
+	CorridorWidth = 16, -- narrower than this (left + right space) is a corridor
+	CorridorCentering = 0.6, -- 0..1 how hard it keeps to the middle of corridors
+	DoorwayWidth = 9, -- an opening narrower than this ahead is a doorway
+	DoorLookAhead = 6, -- how far ahead it checks for doorways
+	DoorSpeedScale = 0.7, -- slows down to line up with doorways
+	StairsSpeedScale = 0.75, -- slows down on stairs
+	DropHeight = 5, -- a floor this far below just ahead is a ledge
+	LungeDistance = 12, -- in sight and this close: dash at them
+	LungeSpeedScale = 1.8,
+	SearchTime = 10, -- keeps hunting the last-seen spot this long
+	StuckWindow = 1.5, -- seconds per stuck check
+	StuckDistance = 1.5, -- moved less than this in a window (while trying) = stuck
+	UnstuckBackTime = 0.5, -- unstuck: back off this long...
+	UnstuckSideTime = 0.7, -- ...then slide sideways this long...
+	UnstuckClimbTime = 0.8, -- ...then try climbing, then repath
+	UnstuckRepathNudge = 4, -- repath from this far to the side
+	PublishBrainDebug = true, -- publish sense/path attributes for the debug window
 
 	-- Grab (client visuals): limbs grab surfaces ahead and pull, using IK
 	GrabEnabled = true,
