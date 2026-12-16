@@ -8,7 +8,7 @@
 		local B = require(game.ServerStorage.Source.Dev.LevelBuilder)
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Finish")
 
 	Standards (so the crawler's senses read every space the same way):
 	  walls 2 thick, storeys 22 clear, upper floor top at y = 24
@@ -39,6 +39,8 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 
 -- Studio's command context caches modules, so an older Tags may lack Doorway.
 local DOORWAY_TAG: string = (Tags :: any).Doorway or "Doorway"
+local DOOR_TAG: string = (Tags :: any).Door or "Door"
+local DOOR_BUTTON_TAG: string = (Tags :: any).DoorButton or "DoorButton"
 
 local T = 2 -- wall thickness
 local H = 22 -- storey clear height
@@ -393,6 +395,101 @@ SECTIONS.Bridge = function(folder)
 		box(bridge, "Support", x - 1, 0, 140, x + 1, UPPER - T, 142, TRIM_COLOR)
 	end
 	bridge.Parent = folder
+end
+
+-- A door panel sitting closed in an opening, plus a wall button on each side.
+-- `along` is the wall's direction (panel X axis); `out` points to side A.
+type DoorSpec = {
+	id: string,
+	label: string,
+	center: Vector3, -- middle of the opening at floor level
+	along: Vector3,
+	width: number,
+	height: number,
+	style: string,
+	slideSign: number?,
+	buttons: { { position: Vector3, facing: Vector3 } },
+}
+
+local function installDoor(parent: Instance, spec: DoorSpec)
+	local model = Instance.new("Model")
+	model.Name = "Door_" .. spec.id
+	local center = spec.center + Vector3.new(0, spec.height / 2, 0)
+	local normal = spec.along:Cross(Vector3.yAxis) -- right x up = back (right-handed)
+	local panel = part(model, "DoorPanel", Vector3.new(spec.width - 0.1, spec.height - 0.05, 1), CFrame.fromMatrix(center, spec.along, Vector3.yAxis, normal), Color3.fromRGB(70, 74, 80), Enum.Material.DiamondPlate)
+	panel:SetAttribute("DoorId", spec.id)
+	panel:SetAttribute("Style", spec.style)
+	panel:SetAttribute("SlideSign", spec.slideSign or 1)
+	CollectionService:AddTag(panel, DOOR_TAG)
+	for i, button in spec.buttons do
+		local position = button.position
+		local plate = part(model, "ButtonPlate" .. i, Vector3.new(1.4, 1.8, 0.2), CFrame.lookAt(position - button.facing * 0.1, position + button.facing), TRIM_COLOR, Enum.Material.Metal)
+		plate.CanCollide = false
+		-- Button faces out of the wall: its LookVector is `facing`, +Z goes into the wall.
+		local knob = part(model, "Button", Vector3.new(0.8, 0.8, 0.3), CFrame.lookAt(position + button.facing * 0.1, position + button.facing * 2), Color3.fromRGB(230, 60, 50), Enum.Material.Neon)
+		knob.CanCollide = false
+		knob:SetAttribute("DoorId", spec.id)
+		knob:SetAttribute("Label", spec.label)
+		CollectionService:AddTag(knob, DOOR_BUTTON_TAG)
+	end
+	model.Parent = parent
+end
+
+SECTIONS.Doors = function(folder)
+	local doors = Instance.new("Folder")
+	doors.Name = "Doors"
+	local BUTTON_Y = 4.5
+	local X, Z = Vector3.xAxis, Vector3.zAxis
+	-- Offices: partition doors (wall x[-171,-169]) slide; buttons on both faces, beside the door.
+	for _, z in { -25, 25 } do
+		installDoor(doors, {
+			id = "Office" .. (if z < 0 then "North" else "South"),
+			label = "Office door",
+			center = Vector3.new(-170, 0, z),
+			along = Z,
+			width = DOOR,
+			height = DOOR_H,
+			style = "Slide",
+			slideSign = -1, -- toward -Z... into the partition wall beside it
+			buttons = {
+				{ position = Vector3.new(-171.05, BUTTON_Y, z + DOOR / 2 + 2), facing = -X },
+				{ position = Vector3.new(-168.95, BUTTON_Y, z + DOOR / 2 + 2), facing = X },
+			},
+		})
+	end
+	-- Offices north door (wall z[-52,-50]) into the west loop corridor.
+	installDoor(doors, {
+		id = "OfficeExit",
+		label = "Office exit",
+		center = Vector3.new(-190, 0, -51),
+		along = X,
+		width = DOOR,
+		height = DOOR_H,
+		style = "Slide",
+		slideSign = 1,
+		buttons = {
+			{ position = Vector3.new(-196.3, BUTTON_Y, -52.05), facing = -Z }, -- corridor side
+			{ position = Vector3.new(-197, BUTTON_Y, -49.95), facing = Z }, -- office side
+		},
+	})
+	-- Great Hall east and west openings (14 wide) lift like shutters.
+	for _, side in { 1, -1 } do
+		local wallX = 61 * side
+		installDoor(doors, {
+			id = if side > 0 then "HallEast" else "HallWest",
+			label = "Shutter",
+			center = Vector3.new(wallX, 0, -140),
+			along = Z,
+			width = WIDE,
+			height = DOOR_H,
+			style = "Lift",
+			buttons = {
+				{ position = Vector3.new(wallX - 1.05 * side, BUTTON_Y, -149), facing = Vector3.new(-side, 0, 0) }, -- hall side
+				{ position = Vector3.new(64 * side, BUTTON_Y, -146.95), facing = Z }, -- corridor side wall
+			},
+		})
+	end
+	doors.Parent = folder
 end
 
 SECTIONS.Finish = function(folder)

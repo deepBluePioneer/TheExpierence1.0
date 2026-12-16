@@ -49,8 +49,8 @@ function CrawlerDoorway.FromTags(position: Vector3, heading: Vector3, range: num
 	local best: Door? = nil
 	local bestDistance = range
 	for _, instance in CollectionService:GetTagged(Tags.Doorway) do
-		if not instance:IsA("BasePart") then
-			continue
+		if not instance:IsA("BasePart") or instance:GetAttribute("DoorClosed") == true then
+			continue -- a closed door: not a way through
 		end
 		local offset = flat(instance.Position - position)
 		local distance = offset.Magnitude

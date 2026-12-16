@@ -10,6 +10,7 @@ local CONTEXT_NAME = "GameplayContext"
 
 -- Every group module, in the order they run each step. To add a group, add one require line.
 local GROUPS: { any } = {
+	require(script.Doors), -- button-operated doors (state set by DoorService)
 	-- require(script.PlayerMovement), -- add groups here as features are built
 }
 

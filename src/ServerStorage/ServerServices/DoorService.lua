@@ -1,0 +1,373 @@
+--!strict
+--[[
+	DoorService (server)
+
+	Button-operated doors. Wall buttons (Tags.DoorButton) get a ProximityPrompt;
+	pressing one toggles every door (Tags.Door) with the same DoorId attribute.
+	Doors stay open until a button is pressed again.
+
+	This service owns door STATE (attributes DoorOpen / DoorChangedAt); the
+	Simulation's Doors group moves the panels from it, predicted on clients.
+
+	Safety:
+	  - prompt range and a per-button cooldown are checked on the server
+	  - a door won't close on a player or the tentacle ball: if the doorway is
+	    occupied it refuses, and a closing door that becomes blocked reopens
+	  - Locked doors ignore their buttons
+
+	The doorway marker in each opening (Tags.Doorway) gets DoorClosed = true
+	while the door blocks it, so the tentacle ball doesn't try to go through.
+
+	Dev only (Studio / DebugConfig.AllowedUserIds): SetTuning and SetAll, used
+	by the "Doors" section of the debug window.
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Knit = require(ReplicatedStorage.Packages.Knit)
+local Trove = require(ReplicatedStorage.Packages.Trove)
+
+local Tags = require(ReplicatedStorage.Source.Tags)
+local DoorConfig = require(ReplicatedStorage.Source.Shared.DoorConfig)
+local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local Doors = require(ReplicatedStorage.Source.Simulation.Doors)
+
+local MARKER_SEARCH_RADIUS = 3
+local TUNABLE = table.freeze({
+	OpenTime = true,
+	LiftClearance = true,
+	PromptHoldDuration = true,
+	MaxActivationDistance = true,
+	ButtonCooldown = true,
+	BlockPadding = true,
+})
+
+type DoorRecord = { Part: BasePart, Marker: BasePart? }
+type ButtonRecord = { Part: BasePart, Prompt: ProximityPrompt, ReadyAt: number, Trove: any }
+
+local DoorService = Knit.CreateService({
+	Name = "DoorService",
+	Client = {
+		SetTuning = Knit.CreateSignal(), -- (key, value), dev only
+		SetAll = Knit.CreateSignal(), -- (open: boolean), dev only
+	},
+})
+
+function DoorService:KnitInit()
+	self.Tuning = table.clone(DoorConfig)
+	self._trove = Trove.new()
+	self._doors = {} :: { [BasePart]: DoorRecord }
+	self._buttons = {} :: { [BasePart]: ButtonRecord }
+	self._overlap = OverlapParams.new()
+	self._overlap.FilterType = Enum.RaycastFilterType.Include
+end
+
+local function canTune(player: Player): boolean
+	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
+end
+
+local function doorId(instance: Instance): string?
+	local id = instance:GetAttribute("DoorId")
+	return if typeof(id) == "string" and id ~= "" then id else nil
+end
+
+function DoorService:_doorsWithId(id: string): { BasePart }
+	local list = {}
+	for part in self._doors do
+		if doorId(part) == id then
+			table.insert(list, part)
+		end
+	end
+	return list
+end
+
+---------------------------------------------------------------------------
+-- Doors
+---------------------------------------------------------------------------
+local function nearestMarker(position: Vector3): BasePart?
+	local best, bestDistance = nil, MARKER_SEARCH_RADIUS
+	for _, marker in CollectionService:GetTagged(Tags.Doorway) do
+		if marker:IsA("BasePart") then
+			local distance = (marker.Position - position).Magnitude
+			if distance < bestDistance then
+				best, bestDistance = marker, distance
+			end
+		end
+	end
+	return best
+end
+
+function DoorService:_applyDoorDefaults(part: BasePart)
+	local t = self.Tuning
+	if typeof(part:GetAttribute("DoorClosedCFrame")) ~= "CFrame" then
+		part:SetAttribute("DoorClosedCFrame", part.CFrame) -- placed closed in the level
+	end
+	if part:GetAttribute("DoorOpen") == nil then
+		part:SetAttribute("DoorOpen", false)
+	end
+	if part:GetAttribute("DoorChangedAt") == nil then
+		part:SetAttribute("DoorChangedAt", -1e6) -- long ago: fully at rest
+	end
+	if part:GetAttribute("DoorOpenTimeOverride") == nil then
+		part:SetAttribute("DoorOpenTime", t.OpenTime)
+	end
+	if part:GetAttribute("DoorTravelOverride") == nil then
+		local travel = if part:GetAttribute("Style") == "Lift" then part.Size.Y - t.LiftClearance else part.Size.X
+		part:SetAttribute("DoorTravel", travel)
+	end
+end
+
+function DoorService:_onDoorAdded(instance: Instance)
+	if not instance:IsA("BasePart") or self._doors[instance] then
+		return
+	end
+	self:_applyDoorDefaults(instance)
+	local closed = instance:GetAttribute("DoorClosedCFrame") :: CFrame
+	self._doors[instance] = { Part = instance, Marker = nearestMarker(closed.Position) }
+end
+
+-- Is anyone (player or tentacle ball) standing in this door's closed volume?
+function DoorService:_isBlocked(part: BasePart): boolean
+	local closed = part:GetAttribute("DoorClosedCFrame")
+	if typeof(closed) ~= "CFrame" then
+		return false
+	end
+	local include = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(include, player.Character)
+		end
+	end
+	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
+		table.insert(include, ball)
+	end
+	if #include == 0 then
+		return false
+	end
+	self._overlap.FilterDescendantsInstances = include
+	local padding = self.Tuning.BlockPadding * 2
+	local size = part.Size + Vector3.new(padding, padding, padding + 1)
+	return #Workspace:GetPartBoundsInBox(closed, size, self._overlap) > 0
+end
+
+-- Change a door's target, continuing smoothly from wherever it is now.
+function DoorService:_setOpen(part: BasePart, open: boolean, now: number)
+	if (part:GetAttribute("DoorOpen") == true) == open then
+		return
+	end
+	local progress = Doors.Progress(part, now)
+	local duration = part:GetAttribute("DoorOpenTime") :: number? or self.Tuning.OpenTime
+	-- Pick ChangedAt so Progress() equals the current progress in the new direction.
+	local alreadyDone = if open then progress else 1 - progress
+	part:SetAttribute("DoorOpen", open)
+	part:SetAttribute("DoorChangedAt", now - alreadyDone * duration)
+end
+
+---------------------------------------------------------------------------
+-- Buttons
+---------------------------------------------------------------------------
+function DoorService:_refreshButtons(id: string)
+	local doors = self:_doorsWithId(id)
+	local open = doors[1] ~= nil and doors[1]:GetAttribute("DoorOpen") == true
+	local locked = false
+	for _, door in doors do
+		locked = locked or door:GetAttribute("Locked") == true
+	end
+	for part, button in self._buttons do
+		if doorId(part) == id then
+			part:SetAttribute("DoorOpen", open)
+			part:SetAttribute("DoorLocked", locked)
+			button.Prompt.ActionText = if locked then "Locked" elseif open then "Close" else "Open"
+			button.Prompt.Enabled = not locked
+		end
+	end
+end
+
+-- Toggle every door with this id. Returns what happened, for debugging.
+function DoorService:Toggle(id: string): string
+	local doors = self:_doorsWithId(id)
+	if #doors == 0 then
+		return "no doors"
+	end
+	for _, door in doors do
+		if door:GetAttribute("Locked") == true then
+			return "locked"
+		end
+	end
+	local open = not (doors[1]:GetAttribute("DoorOpen") == true)
+	if not open then
+		for _, door in doors do
+			if self:_isBlocked(door) then
+				door:SetAttribute("DoorBlockedAt", time())
+				return "blocked"
+			end
+		end
+	end
+	local now = time()
+	for _, door in doors do
+		self:_setOpen(door, open, now)
+	end
+	self:_refreshButtons(id)
+	return if open then "opened" else "closed"
+end
+
+function DoorService:_onButtonAdded(instance: Instance)
+	if not instance:IsA("BasePart") or self._buttons[instance] then
+		return
+	end
+	local t = self.Tuning
+	local trove = Trove.new()
+	local prompt = trove:Add(Instance.new("ProximityPrompt"))
+	prompt.Name = "DoorPrompt"
+	prompt.ActionText = "Open"
+	prompt.ObjectText = (instance:GetAttribute("Label") :: string?) or "Door"
+	prompt.HoldDuration = t.PromptHoldDuration
+	prompt.MaxActivationDistance = t.MaxActivationDistance
+	prompt.RequiresLineOfSight = false
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.Parent = instance
+
+	local record: ButtonRecord = { Part = instance, Prompt = prompt, ReadyAt = 0, Trove = trove }
+	self._buttons[instance] = record
+
+	trove:Connect(prompt.Triggered, function(player: Player)
+		local now = time()
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not (root and root:IsA("BasePart")) then
+			return
+		end
+		-- The prompt enforces range on the client; check again here.
+		if (root.Position - instance.Position).Magnitude > self.Tuning.MaxActivationDistance + 3 then
+			return
+		end
+		if now < record.ReadyAt then
+			return
+		end
+		record.ReadyAt = now + self.Tuning.ButtonCooldown
+		local id = doorId(instance)
+		if id then
+			instance:SetAttribute("PressedAt", now) -- client plays the press
+			self:Toggle(id)
+		end
+	end)
+
+	local id = doorId(instance)
+	if id then
+		self:_refreshButtons(id)
+	end
+end
+
+function DoorService:_onButtonRemoved(instance: Instance)
+	local record = self._buttons[instance :: BasePart]
+	if record then
+		self._buttons[instance :: BasePart] = nil
+		record.Trove:Destroy()
+	end
+end
+
+---------------------------------------------------------------------------
+-- Every frame (outside the simulation): don't crush anyone, update markers.
+---------------------------------------------------------------------------
+function DoorService:_watch()
+	local now = time()
+	for part, record in self._doors do
+		local progress = Doors.Progress(part, now)
+		local closing = part:GetAttribute("DoorOpen") ~= true and progress > 0
+		if closing and self:_isBlocked(part) then
+			part:SetAttribute("DoorBlockedAt", now)
+			self:_setOpen(part, true, now) -- reopen
+			local id = doorId(part)
+			if id then
+				self:_refreshButtons(id)
+			end
+		end
+		local marker = record.Marker
+		if marker then
+			local closed = progress < 0.9
+			if marker:GetAttribute("DoorClosed") ~= closed then
+				marker:SetAttribute("DoorClosed", closed)
+			end
+		end
+	end
+end
+
+function DoorService:_applyTuning()
+	local t = self.Tuning
+	for part in self._doors do
+		if part:GetAttribute("DoorOpenTimeOverride") == nil then
+			part:SetAttribute("DoorOpenTime", t.OpenTime)
+		end
+		if part:GetAttribute("DoorTravelOverride") == nil and part:GetAttribute("Style") == "Lift" then
+			part:SetAttribute("DoorTravel", part.Size.Y - t.LiftClearance)
+		end
+	end
+	for _, button in self._buttons do
+		button.Prompt.HoldDuration = t.PromptHoldDuration
+		button.Prompt.MaxActivationDistance = t.MaxActivationDistance
+	end
+end
+
+function DoorService:KnitStart()
+	local trove = self._trove
+
+	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Door), function(instance)
+		self:_onDoorAdded(instance)
+	end)
+	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Door), function(instance)
+		self._doors[instance :: BasePart] = nil
+	end)
+	for _, instance in CollectionService:GetTagged(Tags.Door) do
+		self:_onDoorAdded(instance)
+	end
+
+	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.DoorButton), function(instance)
+		self:_onButtonAdded(instance)
+	end)
+	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.DoorButton), function(instance)
+		self:_onButtonRemoved(instance)
+	end)
+	for _, instance in CollectionService:GetTagged(Tags.DoorButton) do
+		self:_onButtonAdded(instance)
+	end
+
+	trove:Connect(RunService.Heartbeat, function()
+		self:_watch()
+	end)
+
+	-- Dev tools: validate everything, the client may send anything.
+	trove:Connect(self.Client.SetTuning, function(player: Player, key: unknown, value: unknown)
+		if not canTune(player) or typeof(key) ~= "string" or not TUNABLE[key] then
+			return
+		end
+		if typeof(value) ~= "number" or value ~= value or value < 0 or value > 1000 then
+			return
+		end
+		self.Tuning[key] = value
+		self:_applyTuning()
+	end)
+	trove:Connect(self.Client.SetAll, function(player: Player, open: unknown)
+		if not canTune(player) or typeof(open) ~= "boolean" then
+			return
+		end
+		local ids = {}
+		for part in self._doors do
+			local id = doorId(part)
+			if id then
+				ids[id] = true
+			end
+		end
+		for id in ids do
+			local first = self:_doorsWithId(id)[1]
+			if first and (first:GetAttribute("DoorOpen") == true) ~= open then
+				self:Toggle(id)
+			end
+		end
+	end)
+end
+
+return DoorService
