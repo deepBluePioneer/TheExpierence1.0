@@ -2,30 +2,49 @@
 --[[
 	TentacleBall component (client, visual only).
 
-	One per ball tagged Tags.TentacleBall. Builds jointed Verlet limbs pinned over
-	the ball's surface and renders them with pooled parts. Created and destroyed
-	by TentacleBallController's tag handler, so it follows the ball streaming in
-	and out.
+	One per ball tagged Tags.TentacleBall. Covers the whole ball in jointed
+	Verlet worms ("necklaces of beads") and renders them with pooled parts.
+	Created and destroyed by TentacleBallController's tag handler, so it
+	follows the ball streaming in and out.
+
+	Per fixed step, for every worm:
+	  integrate -> rest-pose pull -> squirm wave -> reach toward nearby player
+	  -> twitch -> relax (lengths, joint bend, body sphere, floor)
+	  -> world collision via the DistanceField -> push out of characters.
+	Worm-vs-worm collision (SpatialHash) runs in the controller across all balls.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
 local VerletChain = require(ReplicatedStorage.Source.Verlet.VerletChain)
+local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
+local TAU = math.pi * 2
 
 type PartCache = {
 	GetPart: (self: PartCache) -> BasePart,
 	ReturnPart: (self: PartCache, part: BasePart) -> (),
 }
 
+export type StepContext = {
+	Time: number,
+	Field: DistanceField.DistanceField,
+	Characters: { Vector3 }, -- character root positions (pushers)
+	ReachTarget: Vector3?, -- nearest player's root, if any
+}
+
 type Limb = {
 	Chain: VerletChain.VerletChain,
-	LocalRoot: Vector3, -- root point in the ball's object space
-	LocalDirection: Vector3, -- outward direction in the ball's object space
-	Rest: { number }, -- cumulative rest distance of each point from the root
-	Targets: { Vector3 }, -- scratch: rest-pose target per point
+	LocalRoot: Vector3,
+	LocalDirection: Vector3,
+	LocalSideA: Vector3,
+	LocalSideB: Vector3,
+	Phase: number,
+	Rest: { number },
+	Targets: { Vector3 },
+	Bulb: BasePart,
 	Segments: { BasePart },
 	Joints: { BasePart },
 }
@@ -37,12 +56,15 @@ type TentacleBallData = {
 	Ball: BasePart,
 	Radius: number,
 	Limbs: { Limb },
+	Chains: { VerletChain.VerletChain },
 	Random: Random,
 	StepCounter: number,
 	FloorY: number,
+	Pushed: { Vector3 }, -- points the distance field pushed this frame (debug)
 	_segmentCache: PartCache,
 	_jointCache: PartCache,
 	_settings: { [string]: any },
+	_originalColor: Color3,
 }
 
 export type TentacleBall = typeof(setmetatable({} :: TentacleBallData, TentacleBall))
@@ -64,23 +86,42 @@ local function fibonacciDirection(index: number, count: number): Vector3
 	return Vector3.new(math.cos(phi) * ring, y, math.sin(phi) * ring)
 end
 
+local function perpendicular(direction: Vector3): Vector3
+	local helper = if math.abs(direction.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis
+	return direction:Cross(helper).Unit
+end
+
+-- Enough worms that their root bulbs overlap over the whole surface.
+-- Surface 4*pi*r^2 / bulb disc pi*(b/2)^2 = 16 r^2 / b^2, with b = ratio * r.
+local function coverageLimbCount(s: { [string]: any }): number
+	local needed = math.ceil(s.Coverage * 16 / (s.RootBulbRatio * s.RootBulbRatio))
+	local count = if s.AutoLimbCount then math.max(s.LimbCount, needed) else s.LimbCount
+	return math.min(count, s.MaxLimbs)
+end
+
 function TentacleBall.new(ball: BasePart, segmentCache: PartCache, jointCache: PartCache): TentacleBall
 	local settings = readSettings(ball)
 	local radius = math.min(ball.Size.X, ball.Size.Y, ball.Size.Z) / 2
-	local random = Random.new(settings.Seed)
 
 	local self: TentacleBallData = {
 		Ball = ball,
 		Radius = radius,
 		Limbs = {},
-		Random = random,
+		Chains = {},
+		Random = Random.new(settings.Seed),
 		StepCounter = 0,
 		FloorY = -math.huge,
+		Pushed = {},
 		_segmentCache = segmentCache,
 		_jointCache = jointCache,
 		_settings = settings,
+		_originalColor = ball.Color,
 	}
 	local object = setmetatable(self, TentacleBall)
+	if settings.TintBody then
+		-- Local-only tint so any gaps read as more worm, not ball.
+		ball.Color = settings.JointColor
+	end
 	object:_buildLimbs()
 	return object
 end
@@ -89,10 +130,15 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 	local s = self._settings
 	local ballCFrame = self.Ball.CFrame
 	local segmentCount: number = s.Segments
+	local limbCount = coverageLimbCount(s)
+	local bulbSize = s.RootBulbRatio * self.Radius
+	local rootThickness = math.max(s.Thickness, bulbSize * 0.55)
 
-	for index = 1, s.LimbCount do
-		local localDirection = fibonacciDirection(index, s.LimbCount)
+	for index = 1, limbCount do
+		local localDirection = fibonacciDirection(index, limbCount)
 		local localRoot = localDirection * (self.Radius * 0.95)
+		local sideA = perpendicular(localDirection)
+		local sideB = localDirection:Cross(sideA)
 		local total = self.Random:NextNumber(s.MinLength, s.MaxLength)
 
 		local lengths = {}
@@ -110,10 +156,14 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 			s.BendRatio
 		)
 
+		local bulb = self._jointCache:GetPart()
+		bulb.Size = Vector3.one * bulbSize
+		bulb.Color = s.JointColor
+
 		local segments, joints = {}, {}
 		for segment = 1, segmentCount do
 			local t = (segment - 1) / math.max(1, segmentCount - 1)
-			local thickness = s.Thickness + (s.TipThickness - s.Thickness) * t
+			local thickness = rootThickness + (s.TipThickness - rootThickness) * t
 
 			local part = self._segmentCache:GetPart()
 			part.Size = Vector3.new(thickness, thickness, lengths[segment])
@@ -121,8 +171,7 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 			segments[segment] = part
 
 			local joint = self._jointCache:GetPart()
-			local jointSize = thickness * s.JointScale
-			joint.Size = Vector3.new(jointSize, jointSize, jointSize)
+			joint.Size = Vector3.one * (thickness * s.JointScale)
 			joint.Color = s.JointColor
 			joints[segment] = joint
 		end
@@ -131,47 +180,121 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 			Chain = chain,
 			LocalRoot = localRoot,
 			LocalDirection = localDirection,
+			LocalSideA = sideA,
+			LocalSideB = sideB,
+			Phase = self.Random:NextNumber(0, TAU),
 			Rest = rest,
 			Targets = table.create(segmentCount + 1, Vector3.zero),
+			Bulb = bulb,
 			Segments = segments,
 			Joints = joints,
 		})
+		table.insert(self.Chains, chain)
 	end
 end
 
--- Called by the controller before stepping, with the ground height under the ball.
 function TentacleBall.SetFloor(self: TentacleBall, floorY: number)
 	self.FloorY = floorY
 end
 
+function TentacleBall.BeginFrame(self: TentacleBall)
+	table.clear(self.Pushed)
+end
+
+function TentacleBall._collideWorld(self: TentacleBall, chain: VerletChain.VerletChain, ctx: StepContext)
+	local s = self._settings
+	local radius: number = s.PointRadius
+	local keep = 1 - s.CollisionFriction
+	local positions, previous = chain.Positions, chain.Previous
+	local debugOn = self:IsDebugOn()
+
+	for i = 2, chain.Count do
+		local p = positions[i]
+		local distance, gradient = ctx.Field:Sample(p)
+		if distance and gradient and distance < radius then
+			p += gradient * (radius - distance)
+			-- Kill velocity into the surface, keep some sliding along it.
+			local velocity = p - previous[i]
+			local normal = gradient * velocity:Dot(gradient)
+			previous[i] = p - (velocity - normal) * keep
+			if debugOn then
+				table.insert(self.Pushed, p)
+			end
+		end
+
+		for _, character in ctx.Characters do
+			local offset = p - character
+			local d = offset.Magnitude
+			if d < s.CharacterPushRadius and d > 1e-4 then
+				p = character + offset * (s.CharacterPushRadius / d)
+			end
+		end
+
+		positions[i] = p
+	end
+end
+
 -- One fixed physics step.
-function TentacleBall.Step(self: TentacleBall, dt: number)
+function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	local s = self._settings
 	local ballCFrame = self.Ball.CFrame
 	local center = ballCFrame.Position
 	local bodyRadius = self.Radius + s.BodyMargin
 	local gravity = Vector3.new(0, -s.Gravity, 0)
+	local dt2 = dt * dt
+
+	local reach: Vector3? = nil
+	if ctx.ReachTarget and (ctx.ReachTarget - center).Magnitude <= s.ReachDistance then
+		reach = ctx.ReachTarget
+	end
 
 	for _, limb in self.Limbs do
 		local chain = limb.Chain
+		local count = chain.Count
+		local positions = chain.Positions
 		local root = ballCFrame:PointToWorldSpace(limb.LocalRoot)
 		chain:Integrate(root, gravity, dt, s.Damping)
 
 		if s.Stiffness > 0 then
 			local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
 			local targets = limb.Targets
-			for i = 1, chain.Count do
+			for i = 1, count do
 				targets[i] = root + outward * limb.Rest[i]
 			end
 			chain:PullToward(targets, s.Stiffness)
 		end
 
+		-- Squirm: a sideways wave travelling from root to tip.
+		if s.WiggleAmplitude > 0 then
+			local sideA = ballCFrame:VectorToWorldSpace(limb.LocalSideA)
+			local sideB = ballCFrame:VectorToWorldSpace(limb.LocalSideB)
+			local base = ctx.Time * s.WiggleSpeed * TAU + limb.Phase
+			for i = 2, count do
+				local phase = base - (i - 1) * s.WiggleWavelength
+				local falloff = (i - 1) / (count - 1)
+				local push = (sideA * math.sin(phase) + sideB * math.cos(phase * 1.3)) * (s.WiggleAmplitude * falloff)
+				chain:Nudge(i, push * dt2)
+			end
+		end
+
+		-- Reach: tips grope toward the nearest player.
+		if reach then
+			for i = math.max(2, count - 1), count do
+				local toward = reach - positions[i]
+				local distance = toward.Magnitude
+				if distance > 1e-3 then
+					local weight = if i == count then 1 else 0.5
+					chain:Nudge(i, toward * (s.ReachStrength * weight * dt2 / distance))
+				end
+			end
+		end
+
 		if self.Random:NextNumber() < s.TwitchChance then
-			local kick = self.Random:NextUnitVector() * s.TwitchStrength
-			chain:Nudge(chain.Count, kick)
+			chain:Nudge(count, self.Random:NextUnitVector() * s.TwitchStrength)
 		end
 
 		chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction)
+		self:_collideWorld(chain, ctx)
 	end
 end
 
@@ -179,14 +302,14 @@ end
 function TentacleBall.Collect(self: TentacleBall, parts: { BasePart }, cframes: { CFrame })
 	for _, limb in self.Limbs do
 		local positions = limb.Chain.Positions
+		table.insert(parts, limb.Bulb)
+		table.insert(cframes, CFrame.new(positions[1]))
 		for segment, part in limb.Segments do
 			local a, b = positions[segment], positions[segment + 1]
 			local mid = (a + b) * 0.5
-			local delta = b - a
-			local cframe = if delta.Magnitude > 1e-4 then CFrame.lookAt(mid, b) else CFrame.new(mid)
+			local cframe = if (b - a).Magnitude > 1e-4 then CFrame.lookAt(mid, b) else CFrame.new(mid)
 			table.insert(parts, part)
 			table.insert(cframes, cframe)
-
 			table.insert(parts, limb.Joints[segment])
 			table.insert(cframes, CFrame.new(b))
 		end
@@ -194,7 +317,9 @@ function TentacleBall.Collect(self: TentacleBall, parts: { BasePart }, cframes: 
 end
 
 function TentacleBall.IsDebugOn(self: TentacleBall): boolean
-	return self._settings.Debug == true or self.Ball:GetAttribute("TentacleBallDebug") == true
+	return self._settings.Debug == true
+		or self.Ball:GetAttribute("TentacleBallDebug") == true
+		or workspace:GetAttribute("TentacleBallDebug") == true
 end
 
 -- imgizmo debug drawing (immediate mode: call every frame you want it visible).
@@ -207,17 +332,16 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 	local speed = flat.Magnitude
 	local forward = if speed > 0.1 then flat.Unit else ball.CFrame.LookVector
 
-	-- Body outline
 	Ceive.PushProperty("Color3", Color3.fromRGB(255, 80, 80))
 	Ceive.Sphere:Draw(ball.CFrame, self.Radius, 16, 360)
 
-	-- Movement vector (scaled velocity)
-	Ceive.PushProperty("Color3", Color3.fromRGB(80, 255, 120))
+	-- Movement vector
 	if velocity.Magnitude > 0.1 then
+		Ceive.PushProperty("Color3", Color3.fromRGB(80, 255, 120))
 		Ceive.Arrow:Draw(center, center + velocity * s.DebugVelocityScale, 0.15, 0.8, 8)
 	end
 
-	-- Forward direction and the "forward location" marker ahead of the ball
+	-- Forward direction and forward location
 	local ahead = center + forward * (self.Radius + s.DebugLookAhead)
 	Ceive.PushProperty("Color3", Color3.fromRGB(255, 220, 60))
 	Ceive.Arrow:Draw(center, center + forward * (self.Radius + 2), 0.1, 0.6, 8)
@@ -237,7 +361,7 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 		Ceive.Ray:Draw(center, Vector3.new(center.X, self.FloorY, center.Z))
 	end
 
-	-- Limb chains
+	-- Worm chains
 	Ceive.PushProperty("Color3", Color3.fromRGB(80, 200, 255))
 	for _, limb in self.Limbs do
 		local positions = limb.Chain.Positions
@@ -246,12 +370,23 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 		end
 	end
 
+	-- Points the distance field pushed out this frame
+	Ceive.PushProperty("Color3", Color3.fromRGB(255, 40, 40))
+	for _, point in self.Pushed do
+		Ceive.Sphere:Draw(CFrame.new(point), 0.2, 6, 360)
+	end
+
 	Ceive.PushProperty("Color3", Color3.fromRGB(255, 255, 255))
-	Ceive.Text:Draw(center + Vector3.new(0, self.Radius + 3, 0), string.format("%.1f studs/s", speed), 18)
+	Ceive.Text:Draw(
+		center + Vector3.new(0, self.Radius + 3, 0),
+		string.format("%.1f studs/s  %d worms", speed, #self.Limbs),
+		18
+	)
 end
 
 function TentacleBall.Destroy(self: TentacleBall)
 	for _, limb in self.Limbs do
+		self._jointCache:ReturnPart(limb.Bulb)
 		for _, part in limb.Segments do
 			self._segmentCache:ReturnPart(part)
 		end
@@ -260,6 +395,10 @@ function TentacleBall.Destroy(self: TentacleBall)
 		end
 	end
 	table.clear(self.Limbs)
+	table.clear(self.Chains)
+	if self._settings.TintBody and self.Ball.Parent then
+		self.Ball.Color = self._originalColor
+	end
 end
 
 return TentacleBall

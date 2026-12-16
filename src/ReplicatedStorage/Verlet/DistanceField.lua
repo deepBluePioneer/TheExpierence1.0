@@ -1,0 +1,272 @@
+--!strict
+--[[
+	DistanceField: a lazily built signed distance grid of the static world.
+
+	"Measure the level once": each grid point stores the distance to the nearest
+	solid surface (negative inside). A bead reads one interpolated number; if it
+	is closer than its radius, it is pushed out along the field's gradient.
+
+	Built in chunks only where needed (around Verlet bodies), a few chunks per
+	frame, from the exact shapes of nearby anchored, CanCollide parts. Chunks
+	are dropped and rebuilt when anchored parts appear or disappear nearby.
+
+	Not included: Terrain, moving or unanchored parts (handle those separately,
+	e.g. characters as spheres). Wedges, meshes and unions use their bounding box.
+]]
+
+local Workspace = game:GetService("Workspace")
+
+local DistanceField = {}
+DistanceField.__index = DistanceField
+
+type Params = {
+	CellSize: number, -- studs between grid points
+	ChunkCells: number, -- cells per chunk side
+	MaxDistance: number, -- distances are clamped to this
+	ChunksPerFrame: number, -- build budget
+	Exclude: { Instance }, -- never treated as solid (visual folders, enemies...)
+}
+
+type FieldData = {
+	CellSize: number,
+	ChunkCells: number,
+	ChunkSize: number,
+	MaxDistance: number,
+	ChunksPerFrame: number,
+	_points: number, -- grid points per chunk side (ChunkCells + 1)
+	_chunks: { [number]: buffer },
+	_queued: { [number]: boolean },
+	_queue: { number },
+	_overlap: OverlapParams,
+	Built: { [number]: Vector3 }, -- chunk key -> chunk origin (for debug drawing)
+}
+
+export type DistanceField = typeof(setmetatable({} :: FieldData, DistanceField))
+
+local OFFSET = 1024
+local function chunkKey(cx: number, cy: number, cz: number): number
+	return ((cx + OFFSET) * 2048 + (cy + OFFSET)) * 2048 + (cz + OFFSET)
+end
+
+local function keyToChunk(key: number): (number, number, number)
+	local cz = key % 2048
+	local rest = (key - cz) / 2048
+	local cy = rest % 2048
+	local cx = (rest - cy) / 2048
+	return cx - OFFSET, cy - OFFSET, cz - OFFSET
+end
+
+function DistanceField.new(params: Params): DistanceField
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = params.Exclude
+	overlap.RespectCanCollide = true
+
+	local self: FieldData = {
+		CellSize = params.CellSize,
+		ChunkCells = params.ChunkCells,
+		ChunkSize = params.CellSize * params.ChunkCells,
+		MaxDistance = params.MaxDistance,
+		ChunksPerFrame = params.ChunksPerFrame,
+		_points = params.ChunkCells + 1,
+		_chunks = {},
+		_queued = {},
+		_queue = {},
+		_overlap = overlap,
+		Built = {},
+	}
+	return setmetatable(self, DistanceField)
+end
+
+function DistanceField.SetExclude(self: DistanceField, exclude: { Instance })
+	self._overlap.FilterDescendantsInstances = exclude
+end
+
+---------------------------------------------------------------------------
+-- Shape distance functions (object space where needed)
+---------------------------------------------------------------------------
+local function boxDistance(q: Vector3, half: Vector3): number
+	local dx, dy, dz = math.abs(q.X) - half.X, math.abs(q.Y) - half.Y, math.abs(q.Z) - half.Z
+	local ox, oy, oz = math.max(dx, 0), math.max(dy, 0), math.max(dz, 0)
+	local outside = math.sqrt(ox * ox + oy * oy + oz * oz)
+	local inside = math.min(math.max(dx, dy, dz), 0)
+	return outside + inside
+end
+
+local function partDistance(part: BasePart, point: Vector3): number
+	local size = part.Size
+	if part:IsA("Part") then
+		local shape = part.Shape
+		if shape == Enum.PartType.Ball then
+			return (point - part.Position).Magnitude - math.min(size.X, size.Y, size.Z) / 2
+		elseif shape == Enum.PartType.Cylinder then
+			-- Cylinder axis is the part's X axis.
+			local q = part.CFrame:PointToObjectSpace(point)
+			local radius = math.min(size.Y, size.Z) / 2
+			local dr = math.sqrt(q.Y * q.Y + q.Z * q.Z) - radius
+			local dx = math.abs(q.X) - size.X / 2
+			local ox, orr = math.max(dx, 0), math.max(dr, 0)
+			return math.sqrt(ox * ox + orr * orr) + math.min(math.max(dx, dr), 0)
+		end
+	end
+	return boxDistance(part.CFrame:PointToObjectSpace(point), size / 2)
+end
+
+local function isStaticSolid(part: BasePart): boolean
+	if not part.Anchored or not part.CanCollide then
+		return false
+	end
+	local model = part:FindFirstAncestorOfClass("Model")
+	if model and model:FindFirstChildOfClass("Humanoid") then
+		return false
+	end
+	return true
+end
+
+---------------------------------------------------------------------------
+-- Building
+---------------------------------------------------------------------------
+function DistanceField._build(self: DistanceField, key: number)
+	local cx, cy, cz = keyToChunk(key)
+	local chunkSize, cell, points, maxDistance = self.ChunkSize, self.CellSize, self._points, self.MaxDistance
+	local origin = Vector3.new(cx, cy, cz) * chunkSize
+
+	local padding = maxDistance + cell
+	local center = origin + Vector3.one * (chunkSize / 2)
+	local candidates =
+		Workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.one * (chunkSize + padding * 2), self._overlap)
+
+	local solids = {}
+	for _, part in candidates do
+		if isStaticSolid(part) then
+			table.insert(solids, part)
+		end
+	end
+
+	local data = buffer.create(points * points * points * 4)
+	local index = 0
+	for ix = 0, points - 1 do
+		for iy = 0, points - 1 do
+			for iz = 0, points - 1 do
+				local point = origin + Vector3.new(ix, iy, iz) * cell
+				local best = maxDistance
+				for _, part in solids do
+					local d = partDistance(part, point)
+					if d < best then
+						best = d
+					end
+				end
+				buffer.writef32(data, index * 4, best)
+				index += 1
+			end
+		end
+	end
+
+	self._chunks[key] = data
+	self.Built[key] = origin
+end
+
+-- Queue every chunk overlapping a sphere so it gets built soon.
+function DistanceField.EnsureAround(self: DistanceField, position: Vector3, radius: number)
+	local size = self.ChunkSize
+	local minC = (position - Vector3.one * radius) / size
+	local maxC = (position + Vector3.one * radius) / size
+	for cx = math.floor(minC.X), math.floor(maxC.X) do
+		for cy = math.floor(minC.Y), math.floor(maxC.Y) do
+			for cz = math.floor(minC.Z), math.floor(maxC.Z) do
+				local key = chunkKey(cx, cy, cz)
+				if self._chunks[key] == nil and not self._queued[key] then
+					self._queued[key] = true
+					table.insert(self._queue, key)
+				end
+			end
+		end
+	end
+end
+
+-- Build up to ChunksPerFrame queued chunks. Call once per frame.
+function DistanceField.Process(self: DistanceField)
+	for _ = 1, self.ChunksPerFrame do
+		local key = table.remove(self._queue, 1)
+		if key == nil then
+			return
+		end
+		self._queued[key] = nil
+		self:_build(key)
+	end
+end
+
+-- Drop chunks that a part's bounds (plus MaxDistance) touch, so they rebuild.
+function DistanceField.Invalidate(self: DistanceField, part: BasePart)
+	local size = self.ChunkSize
+	local extent = part.Size.Magnitude / 2 + self.MaxDistance
+	local position = part.Position
+	local minC = (position - Vector3.one * extent) / size
+	local maxC = (position + Vector3.one * extent) / size
+	for cx = math.floor(minC.X), math.floor(maxC.X) do
+		for cy = math.floor(minC.Y), math.floor(maxC.Y) do
+			for cz = math.floor(minC.Z), math.floor(maxC.Z) do
+				local key = chunkKey(cx, cy, cz)
+				if self._chunks[key] then
+					self._chunks[key] = nil
+					self.Built[key] = nil
+				end
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Sampling
+---------------------------------------------------------------------------
+-- Returns the interpolated distance and its gradient (points away from surfaces).
+-- Returns nil if the chunk is not built yet.
+function DistanceField.Sample(self: DistanceField, position: Vector3): (number?, Vector3?)
+	local size, cell, points = self.ChunkSize, self.CellSize, self._points
+	local cx, cy, cz = math.floor(position.X / size), math.floor(position.Y / size), math.floor(position.Z / size)
+	local data = self._chunks[chunkKey(cx, cy, cz)]
+	if data == nil then
+		return nil, nil
+	end
+
+	local lx = (position.X - cx * size) / cell
+	local ly = (position.Y - cy * size) / cell
+	local lz = (position.Z - cz * size) / cell
+	local ix = math.min(math.floor(lx), points - 2)
+	local iy = math.min(math.floor(ly), points - 2)
+	local iz = math.min(math.floor(lz), points - 2)
+	local fx, fy, fz = lx - ix, ly - iy, lz - iz
+
+	local function at(x: number, y: number, z: number): number
+		return buffer.readf32(data, ((x * points + y) * points + z) * 4)
+	end
+
+	local c000, c100 = at(ix, iy, iz), at(ix + 1, iy, iz)
+	local c010, c110 = at(ix, iy + 1, iz), at(ix + 1, iy + 1, iz)
+	local c001, c101 = at(ix, iy, iz + 1), at(ix + 1, iy, iz + 1)
+	local c011, c111 = at(ix, iy + 1, iz + 1), at(ix + 1, iy + 1, iz + 1)
+
+	-- Trilinear value
+	local x00 = c000 + (c100 - c000) * fx
+	local x10 = c010 + (c110 - c010) * fx
+	local x01 = c001 + (c101 - c001) * fx
+	local x11 = c011 + (c111 - c011) * fx
+	local y0 = x00 + (x10 - x00) * fy
+	local y1 = x01 + (x11 - x01) * fy
+	local distance = y0 + (y1 - y0) * fz
+
+	-- Analytic gradient of the trilinear interpolation
+	local gx = ((c100 - c000) * (1 - fy) + (c110 - c010) * fy) * (1 - fz) + ((c101 - c001) * (1 - fy) + (c111 - c011) * fy) * fz
+	local gy = ((c010 - c000) * (1 - fx) + (c110 - c100) * fx) * (1 - fz) + ((c011 - c001) * (1 - fx) + (c111 - c101) * fx) * fz
+	local gz = y1 - y0
+	local gradient = Vector3.new(gx, gy, gz)
+	if gradient.Magnitude > 1e-6 then
+		gradient = gradient.Unit
+	else
+		gradient = Vector3.yAxis
+	end
+
+	return distance, gradient
+end
+
+return DistanceField

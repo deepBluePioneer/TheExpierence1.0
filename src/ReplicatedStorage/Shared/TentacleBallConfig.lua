@@ -1,50 +1,75 @@
 --!strict
 --[[
-	Tunables for the tentacle ball enemy's Verlet limbs (visual only).
+	Tunables for the tentacle ball enemy's Verlet worms (visual only).
 	Any number/boolean/Color3 here can be overridden per ball with an attribute of
-	the same name on the tagged ball part (e.g. ball:SetAttribute("LimbCount", 50)).
+	the same name on the tagged ball part (e.g. ball:SetAttribute("Coverage", 1.5)).
 
 	Debug gizmos: set the attribute TentacleBallDebug = true on Workspace (or on one
-	ball) to draw velocity, forward direction, ground contact and limb chains.
+	ball) to draw velocity, forward direction, ground contact, worm chains, built
+	distance-field chunks and points the field pushed out.
 ]]
 
 return table.freeze({
-	-- Limb layout
-	LimbCount = 36,
-	Segments = 4, -- segments per limb (points = Segments + 1)
-	MinLength = 3, -- total limb length range, studs
+	-- Coverage: enough worms that their root bulbs overlap over the whole ball
+	AutoLimbCount = true, -- raise LimbCount until the surface is covered
+	Coverage = 1.25, -- >1 = bulbs overlap; higher = denser
+	RootBulbRatio = 0.5, -- root bulb diameter as a fraction of ball radius
+	LimbCount = 36, -- minimum (or exact, if AutoLimbCount is false)
+	MaxLimbs = 120, -- hard cap for performance
+
+	-- Worm shape
+	Segments = 4, -- segments per worm (beads = Segments + 1)
+	MinLength = 3, -- total worm length range, studs
 	MaxLength = 9,
-	LengthJitter = 0.25, -- per-segment length variation (0..1)
-	Seed = 1337, -- same seed = same limbs on every client
+	LengthJitter = 0.25,
+	Seed = 1337, -- same seed = same worms on every client
 
 	-- Look
-	Thickness = 0.35, -- at the root
+	Thickness = 0.35, -- minimum root thickness (raised to match the bulb)
 	TipThickness = 0.12,
-	JointScale = 1.5, -- joint sphere size relative to segment thickness
+	JointScale = 1.5,
 	LimbColor = Color3.fromRGB(38, 30, 34),
 	JointColor = Color3.fromRGB(92, 58, 60),
+	TintBody = true, -- tint the ball (client only) so gaps read as worm
 
 	-- Physics
-	Gravity = 120, -- studs/s^2 (lighter than workspace gravity so limbs float a bit)
-	Damping = 0.965, -- velocity kept per step
-	Iterations = 4, -- constraint relaxation passes per step
-	Stiffness = 0.06, -- pull toward sticking straight out (0 = fully limp)
-	BendRatio = 0.55, -- how far a joint can fold (0 = fully, 1 = never)
-	GroundFriction = 0.6, -- 0..1 horizontal velocity removed on ground contact
-	BodyMargin = 0.15, -- keep points this far outside the ball surface
+	Gravity = 120,
+	Damping = 0.965,
+	Iterations = 4,
+	Stiffness = 0.06,
+	BendRatio = 0.55,
+	GroundFriction = 0.6,
+	BodyMargin = 0.15,
+
+	-- Collisions (video technique: distance field + spatial hash)
+	PointRadius = 0.3, -- bead radius for world and worm-vs-worm collision
+	CollisionFriction = 0.5, -- 0..1 sliding velocity removed on world contact
+	SelfCollision = true, -- worms push each other apart (spatial hash)
+	CharacterPushRadius = 2.2, -- characters shove worms out of this radius
+	FieldCellSize = 1, -- distance field grid spacing, studs
+	FieldChunkCells = 8, -- cells per chunk side
+	FieldMaxDistance = 4, -- distances clamped to this
+	FieldChunksPerFrame = 2, -- chunk build budget per frame
+
+	-- "Brain": squirm + reach (no pathfinding)
+	WiggleAmplitude = 70, -- sideways squirm acceleration, studs/s^2
+	WiggleSpeed = 1.6, -- waves per second
+	WiggleWavelength = 0.9, -- phase shift per bead (radians)
+	ReachDistance = 18, -- tips grope toward a player closer than this
+	ReachStrength = 90, -- studs/s^2 at the tip
 
 	-- Creepy twitching
-	TwitchChance = 0.004, -- per limb per step
-	TwitchStrength = 0.6, -- studs of instant offset at the tip
+	TwitchChance = 0.004,
+	TwitchStrength = 0.6,
 
 	-- Stepping and level of detail
-	StepRate = 60, -- fixed physics steps per second
+	StepRate = 60,
 	MaxStepsPerFrame = 4,
-	HalfRateDistance = 120, -- beyond this (camera distance) step at half rate
-	FreezeDistance = 300, -- beyond this, stop simulating and rendering updates
+	HalfRateDistance = 120,
+	FreezeDistance = 300,
 
 	-- Debug
 	Debug = false,
-	DebugVelocityScale = 0.4, -- arrow length per stud/s
-	DebugLookAhead = 8, -- studs ahead of the ball for the "forward location" marker
+	DebugVelocityScale = 0.4,
+	DebugLookAhead = 8,
 })
