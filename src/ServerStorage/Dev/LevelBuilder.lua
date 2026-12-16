@@ -8,8 +8,9 @@
 		local B = require(game.ServerStorage.Source.Dev.LevelBuilder)
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Lighting") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Alcoves") ; B.Build("Lighting") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
+		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
 
 	Standards (so the crawler's senses read every space the same way):
 	  walls 2 thick, storeys 22 clear, upper floor top at y = 24
@@ -33,6 +34,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PathfindingService = game:GetService("PathfindingService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -929,6 +931,225 @@ SECTIONS.Museum = function(folder)
 end
 
 ---------------------------------------------------------------------------
+-- Landmarks (level design pass 1): rooms that had no hero prop get one, built
+-- so it also gives hiding spots.
+--   Lobby: a reception island (half-height desks, E/W gaps wide enough for the
+--          ball) around a clock column under a downlight; it also breaks the
+--          straight lines between the four doors.
+--   Warehouse: a rusted shipping container under a cold work lamp, plus crate
+--          clusters (full and half height) with ball-sized gaps between them.
+---------------------------------------------------------------------------
+local CONTAINER_COLOR = Color3.fromRGB(128, 52, 36)
+local CRATE_COLOR = Color3.fromRGB(110, 85, 60)
+-- Warehouse crate clusters: { x, z, size, stacked size or 0 }. Clear of the west
+-- door (z = 0), the ramp foot (x 130..150, z 30..50) and the north door (x = 170).
+local WAREHOUSE_CLUSTERS = {
+	{ 146, -30, 6, 4 }, { 152, -24, 4, 0 }, { 141, -22, 3, 0 },
+	{ 212, -24, 6, 0 }, { 218, -16, 5, 0 }, { 210, -14, 3, 0 }, -- under the mezzanine
+	{ 190, 22, 6, 4 }, { 196, 16, 4, 0 },
+}
+
+local function lobbyIsland(parent: Instance)
+	local model = Instance.new("Model")
+	model.Name = "LobbyIsland"
+	model:SetAttribute("Landmark", true)
+	model.Parent = parent
+	local radius, segments = 9, 8
+	local chord = 2 * radius * math.sin(math.pi / segments)
+	for k = 0, segments - 1 do
+		local angle = (k + 0.5) * (2 * math.pi / segments)
+		local x, z = math.cos(angle) * radius, math.sin(angle) * radius
+		if math.abs(x) > radius * 0.5 then
+			continue -- leave the east and west sides open (two segments each)
+		end
+		local cf = CFrame.new(x, 1.75, z) * CFrame.Angles(0, -angle + math.pi / 2, 0)
+		part(model, "Desk", Vector3.new(chord + 0.3, 3.5, 1.4), cf, Color3.fromRGB(70, 45, 30), Enum.Material.Wood)
+		part(model, "DeskTop", Vector3.new(chord + 0.5, 0.2, 1.8), cf + Vector3.new(0, 1.85, 0), MARBLE, Enum.Material.Marble)
+	end
+	box(model, "Column", -1.5, 0, -1.5, 1.5, H, 1.5, MARBLE, Enum.Material.Marble)
+	box(model, "ColumnBand", -1.8, 12, -1.8, 1.8, 16, 1.8, BRASS, Enum.Material.Metal)
+	for _, normal in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+		local center = Vector3.new(0, 14, 0) + normal * 1.85
+		local face = part(model, "ClockFace", Vector3.new(0.2, 3.2, 3.2), CFrame.lookAt(center, center + normal) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(235, 225, 195), Enum.Material.SmoothPlastic)
+		face.Shape = Enum.PartType.Cylinder
+		face.CanCollide = false
+		-- Hands at ten to two (they never move: a stopped clock).
+		for _, hand in { { 1.2, math.rad(-60) }, { 0.9, math.rad(60) } } do
+			local up = CFrame.lookAt(center, center + normal) * CFrame.Angles(0, 0, hand[2])
+			local handPart = part(model, "ClockHand", Vector3.new(0.15, hand[1], 0.1), up * CFrame.new(0, hand[1] / 2, -0.12), TRIM_COLOR, Enum.Material.Metal)
+			handPart.CanCollide = false
+		end
+	end
+	local fixture = part(model, "Downlight", Vector3.new(2, 0.4, 2), CFrame.new(0, H - 0.2, 0), BRASS, Enum.Material.Metal)
+	fixture.CanCollide = false
+	fixture.CastShadow = false
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 70
+	light.Range = 26
+	light.Brightness = 3
+	light.Color = Color3.fromRGB(255, 214, 160)
+	light.Shadows = true
+	light.Parent = fixture
+end
+
+local function warehouseYard(parent: Instance)
+	local model = Instance.new("Model")
+	model.Name = "WarehouseYard"
+	model:SetAttribute("Landmark", true)
+	model.Parent = parent
+	-- Shipping container: 20 long, 8 wide, 8.5 tall, ribbed sides.
+	local x0, x1, z0, z1, top = 158, 178, 4, 12, 8.5
+	box(model, "Container", x0, 0, z0, x1, top, z1, CONTAINER_COLOR, Enum.Material.CorrodedMetal)
+	for x = x0 + 1, x1 - 1, 2 do
+		box(model, "Rib", x - 0.15, 0.3, z0 - 0.2, x + 0.15, top - 0.3, z0, CONTAINER_COLOR, Enum.Material.CorrodedMetal)
+		box(model, "Rib", x - 0.15, 0.3, z1, x + 0.15, top - 0.3, z1 + 0.2, CONTAINER_COLOR, Enum.Material.CorrodedMetal)
+	end
+	box(model, "DoorBar", x1, 0.5, z0 + 2.5, x1 + 0.25, top - 0.5, z0 + 2.8, TRIM_COLOR, Enum.Material.Metal)
+	box(model, "DoorBar", x1, 0.5, z1 - 2.8, x1 + 0.25, top - 0.5, z1 - 2.5, TRIM_COLOR, Enum.Material.Metal)
+	-- Cold work lamp on a cable above it (reads differently from the warm room lamps).
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local lampY = 20 -- below the mezzanine-height gloom, close enough to pool on the container
+	local cable = part(model, "Cable", Vector3.new(0.2, 46 - lampY, 0.2), CFrame.new(cx, (46 + lampY) / 2, cz), TRIM_COLOR, Enum.Material.Metal)
+	cable.CanCollide = false
+	local shade = part(model, "WorkLamp", Vector3.new(3, 1, 3), CFrame.new(cx, lampY, cz), Color3.fromRGB(40, 70, 60), Enum.Material.Metal)
+	shade.CanCollide = false
+	shade.CastShadow = false -- a light shines from its part's centre: a shadow-casting shade would block it
+	local bulb = part(model, "Bulb", Vector3.new(1, 0.4, 1), CFrame.new(cx, lampY - 0.6, cz), Color3.fromRGB(210, 230, 255), Enum.Material.Neon)
+	bulb.CanCollide = false
+	bulb.CastShadow = false
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 75
+	light.Range = 32
+	light.Brightness = 6
+	light.Color = Color3.fromRGB(200, 222, 255)
+	light.Shadows = true
+	light.Parent = bulb
+	for _, c in WAREHOUSE_CLUSTERS do
+		box(model, "Crate", c[1] - c[3] / 2, 0, c[2] - c[3] / 2, c[1] + c[3] / 2, c[3], c[2] + c[3] / 2, CRATE_COLOR, Enum.Material.WoodPlanks)
+		if c[4] > 0 then
+			local h = c[3]
+			box(model, "Crate", c[1] - c[4] / 2, h, c[2] - c[4] / 2, c[1] + c[4] / 2, h + c[4], c[2] + c[4] / 2, CRATE_COLOR, Enum.Material.WoodPlanks)
+		end
+	end
+end
+
+SECTIONS.Landmarks = function(folder)
+	local old = folder:FindFirstChild("Landmarks")
+	if old then
+		old:Destroy()
+	end
+	local landmarks = Instance.new("Folder")
+	landmarks.Name = "Landmarks"
+	lobbyIsland(landmarks)
+	warehouseYard(landmarks)
+	landmarks.Parent = folder
+end
+
+---------------------------------------------------------------------------
+-- Alcoves (level design pass 1): long corridors were single sightlines with
+-- nowhere to duck. Each alcove is a recess cut into a corridor wall (outside
+-- the 14-wide corridor, so the corridor stays clear) with a dim, dying sconce.
+-- The cuts are CSG and permanent: Build("Alcoves") skips if they exist (a full
+-- rebuild from Prepare starts clean).
+---------------------------------------------------------------------------
+local ALCOVE_SIZE = Vector3.new(8, 10, 4) -- width, height, depth beyond the wall face
+-- { point on the corridor's wall face at floor level, direction out of the wall into the corridor }
+local ALCOVE_SPOTS: { { Vector3 } } = {
+	{ Vector3.new(100, 0, -7), Vector3.zAxis }, { Vector3.new(70, 0, 7), -Vector3.zAxis }, -- east corridor
+	{ Vector3.new(-70, 0, -7), Vector3.zAxis }, { Vector3.new(-100, 0, 7), -Vector3.zAxis }, -- west corridor
+	{ Vector3.new(7, 0, -62), -Vector3.xAxis }, { Vector3.new(-7, 0, -95), Vector3.xAxis }, -- north corridor
+	{ Vector3.new(-7, 0, 62), Vector3.xAxis }, { Vector3.new(7, 0, 95), -Vector3.xAxis }, -- south corridor
+	{ Vector3.new(85, 0, -147), Vector3.zAxis }, { Vector3.new(140, 0, -133), -Vector3.zAxis }, -- loop east
+	{ Vector3.new(-100, 0, -133), -Vector3.zAxis }, { Vector3.new(-150, 0, -147), Vector3.zAxis }, -- loop west
+	{ Vector3.new(177, 0, -100), -Vector3.xAxis }, { Vector3.new(-197, 0, -100), Vector3.xAxis }, -- loop legs
+}
+
+local function alcove(parent: Instance, index: number, face: Vector3, normal: Vector3, levelFolder: Instance): boolean
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { levelFolder }
+	local probe = face + Vector3.new(0, 4.5, 0)
+	local hit = Workspace:Raycast(probe + normal * 0.5, -normal * 2, params)
+	local wall = hit and hit.Instance
+	if not (wall and wall:IsA("BasePart")) then
+		warn("alcove " .. index .. ": no wall at", face)
+		return false
+	end
+	local w, h, d = ALCOVE_SIZE.X, ALCOVE_SIZE.Y, ALCOVE_SIZE.Z
+	local across = normal:Cross(Vector3.yAxis) -- along the wall
+	local cutCenter = face + Vector3.new(0, h / 2, 0) - normal * (T / 2)
+	local cutter = Instance.new("Part")
+	cutter.Size = Vector3.new(w, h, T + 0.2)
+	cutter.CFrame = CFrame.fromMatrix(cutCenter, across, Vector3.yAxis, -normal)
+	cutter.Anchored = true
+	local ok, result = pcall(function()
+		return wall:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
+	end)
+	cutter:Destroy()
+	if not ok or result == nil then
+		warn("alcove " .. index .. " cut failed:", result)
+		return false
+	end
+	local union = result :: UnionOperation
+	union.Name = wall.Name
+	union.Anchored = true
+	union.UsePartColor = true
+	union.Color = wall.Color
+	union.Material = wall.Material
+	union.Parent = wall.Parent
+	wall:Destroy()
+
+	-- The pocket behind the cut: back wall, two side walls, a lid.
+	local model = Instance.new("Model")
+	model.Name = string.format("Alcove_%02d", index)
+	model.Parent = parent
+	local color = union.Color
+	local depthTotal = T + d
+	local function slab(name: string, center: Vector3, size: Vector3)
+		part(model, name, size, CFrame.fromMatrix(center, across, Vector3.yAxis, -normal), color)
+	end
+	slab("Back", face - normal * (depthTotal + T / 2) + Vector3.new(0, (h + T) / 2, 0), Vector3.new(w + 2 * T, h + T, T))
+	for _, side in { -1, 1 } do
+		slab("Side", face - normal * (depthTotal / 2) + across * side * (w / 2 + T / 2) + Vector3.new(0, (h + T) / 2, 0), Vector3.new(T, h + T, depthTotal))
+	end
+	slab("Lid", face - normal * (depthTotal / 2) + Vector3.new(0, h + T / 2, 0), Vector3.new(w, T, depthTotal))
+	-- Dim sconce on the back wall: tagged to flicker (LightingController), named so Lighting leaves it alone.
+	local sconcePos = face - normal * (depthTotal - 0.2) + Vector3.new(0, 7, 0)
+	local sconce = part(model, "Sconce", Vector3.new(0.8, 0.8, 0.4), CFrame.lookAt(sconcePos, sconcePos + normal), Color3.fromRGB(255, 190, 120), Enum.Material.Neon)
+	sconce.CanCollide = false
+	sconce.CastShadow = false
+	local light = Instance.new("PointLight")
+	light.Range = 10
+	light.Brightness = 0.6
+	light.Color = Color3.fromRGB(255, 180, 110)
+	light.Shadows = true
+	light.Parent = sconce
+	sconce:SetAttribute("FlickerStyle", if index % 3 == 0 then "Dying" else "Stutter")
+	sconce:SetAttribute("FlickerSeed", 500 + index * 29)
+	CollectionService:AddTag(sconce, FLICKER_TAG)
+	return true
+end
+
+SECTIONS.Alcoves = function(folder)
+	if folder:FindFirstChild("Alcoves") then
+		warn("Alcoves already cut; rebuild the level from Prepare to recut them")
+		return
+	end
+	local alcoves = Instance.new("Folder")
+	alcoves.Name = "Alcoves"
+	alcoves.Parent = folder
+	local made = 0
+	for i, spot in ALCOVE_SPOTS do
+		if alcove(alcoves, i, spot[1], spot[2], folder) then
+			made += 1
+		end
+	end
+	print(string.format("Alcoves: %d of %d cut", made, #ALCOVE_SPOTS))
+end
+
+---------------------------------------------------------------------------
 -- Lighting: about a third of the ceiling lamps flicker (LightingController
 -- reads FlickerStyle), and swaying chandeliers hang in the Great Hall and the
 -- Atrium. Chandeliers hang well above head height and don't collide, so they
@@ -1159,9 +1380,334 @@ local function check(folder: Folder): string
 	return string.format("Check: %d problem(s) in %d paintings\n%s", #problems, count, table.concat(problems, "\n"))
 end
 
+---------------------------------------------------------------------------
+-- Level design audit (read-only; the /level-iterate skill scores the level
+-- from this). Run AuditPrep first, in its own call: it turns door panels
+-- non-solid so the navigation mesh can rebuild with every door open; Audit
+-- then measures and puts the doors back.
+---------------------------------------------------------------------------
+local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium" }
+-- Raised places a player can stand (mezzanines, bridge) that the ball must reach too.
+local RAISED_SPOTS: { { any } } = {
+	{ "Warehouse mezzanine", Vector3.new(215, UPPER + 3, 0) },
+	{ "Atrium mezzanine", Vector3.new(40, UPPER + 3, 150) },
+	{ "Bridge (north-south)", Vector3.new(215, UPPER + 3, 95) },
+	{ "Bridge (east-west)", Vector3.new(130, UPPER + 3, 133) },
+}
+local AUDIT_SKIP = {
+	Wall = true, Sill = true, Lintel = true, Ceiling = true, Floor = true, Lamp = true, DoorwayMarker = true,
+	Mezzanine = true, MezzanineRail = true, Ramp = true, RampRail = true, Runner = true, Ground = true,
+}
+
+type AuditRoom = { Name: string, Model: Model, Min: Vector3, Max: Vector3, Main: boolean, Corridor: boolean }
+
+local function auditRooms(folder: Folder): { AuditRoom }
+	local rooms = {}
+	local main: { [string]: boolean } = {}
+	for _, name in MAIN_ROOMS do
+		main[name] = true
+	end
+	for _, model in folder:GetDescendants() do
+		if model:IsA("Model") and model:FindFirstChild("Ceiling") then
+			local cf, size = model:GetBoundingBox()
+			table.insert(rooms, {
+				Name = model.Name,
+				Model = model,
+				Min = cf.Position - size / 2,
+				Max = cf.Position + size / 2,
+				Main = main[model.Name] == true,
+				Corridor = string.find(model.Name, "Corridor") ~= nil or string.find(model.Name, "Loop") ~= nil or string.find(model.Name, "Bridge") ~= nil,
+			})
+		end
+	end
+	table.sort(rooms, function(a, b)
+		return a.Name < b.Name
+	end)
+	return rooms
+end
+
+local function inside(space: AuditRoom, point: Vector3, margin: number): boolean
+	return point.X >= space.Min.X - margin and point.X <= space.Max.X + margin
+		and point.Y >= space.Min.Y - margin and point.Y <= space.Max.Y + margin
+		and point.Z >= space.Min.Z - margin and point.Z <= space.Max.Z + margin
+end
+
+local function floorPoint(space: AuditRoom): Vector3
+	local c = (space.Min + space.Max) / 2
+	return Vector3.new(c.X, space.Min.Y + 3, c.Z)
+end
+
+local function auditPrep(): string
+	local count = 0
+	for _, door in CollectionService:GetTagged(DOOR_TAG) do
+		if door:IsA("BasePart") and door:GetAttribute("AuditWasCollide") == nil then
+			door:SetAttribute("AuditWasCollide", door.CanCollide)
+			door.CanCollide = false
+			count += 1
+		end
+	end
+	return string.format("AuditPrep: %d door panels non-solid; run Audit in the next call", count)
+end
+
+local function audit(folder: Folder): string
+	local lines: { string } = {}
+	local rooms = auditRooms(folder)
+	local doorways: { BasePart } = {}
+	for _, d in CollectionService:GetTagged(DOORWAY_TAG) do
+		if d:IsA("BasePart") and d:IsDescendantOf(folder) then
+			table.insert(doorways, d)
+		end
+	end
+
+	-- Graph: two spaces are linked by a doorway marker that sits in both.
+	local exits: { [string]: number } = {}
+	local edges, seen = 0, {}
+	for _, doorway in doorways do
+		local touching = {}
+		for _, space in rooms do
+			if inside(space, doorway.Position, 1.5) then
+				table.insert(touching, space)
+			end
+		end
+		for i = 1, #touching do
+			exits[touching[i].Name] = (exits[touching[i].Name] or 0) + (if #touching > 1 then 1 else 0)
+			for j = i + 1, #touching do
+				local key = touching[i].Name .. "|" .. touching[j].Name
+				if not seen[key] then
+					seen[key] = true
+					edges += 1
+				end
+			end
+		end
+	end
+	-- Components (for the loop count: cycles = edges - nodes + components).
+	local parent: { [string]: string } = {}
+	local function find(x: string): string
+		while parent[x] and parent[x] ~= x do
+			x = parent[x]
+		end
+		return x
+	end
+	for _, space in rooms do
+		parent[space.Name] = space.Name
+	end
+	for key in seen do
+		local a, b = string.match(key, "^(.-)|(.+)$")
+		if a and b then
+			parent[find(a)] = find(b)
+		end
+	end
+	local components = 0
+	for _, space in rooms do
+		if find(space.Name) == space.Name then
+			components += 1
+		end
+	end
+	local deadEnds = {}
+	table.insert(lines, "Rooms (exits = openings into another space):")
+	for _, space in rooms do
+		local n = exits[space.Name] or 0
+		if n <= 1 then
+			table.insert(deadEnds, space.Name)
+		end
+		if space.Main then
+			table.insert(lines, string.format("  %s: %d exits", space.Name, n))
+		end
+	end
+	table.insert(lines, string.format("Graph: %d spaces, %d links, %d loop(s), %d component(s); dead ends: %s",
+		#rooms, edges, edges - #rooms + components, components, if #deadEnds > 0 then table.concat(deadEnds, ", ") else "none"))
+
+	-- Reachability from the lobby, for a player and for the ball.
+	local lobby
+	for _, space in rooms do
+		if space.Name == "Lobby" then
+			lobby = space
+		end
+	end
+	local targets: { { any } } = {}
+	for _, space in rooms do
+		if space.Main and space.Name ~= "Lobby" then
+			table.insert(targets, { space.Name, floorPoint(space) })
+		end
+	end
+	for _, spot in RAISED_SPOTS do
+		table.insert(targets, spot)
+	end
+	local doorsOpen = true
+	for _, door in CollectionService:GetTagged(DOOR_TAG) do
+		if door:IsA("BasePart") and door.CanCollide then
+			doorsOpen = false
+		end
+	end
+	table.insert(lines, string.format("Reach from Lobby (doors %s):", if doorsOpen then "open" else "AS THEY ARE: run AuditPrep first"))
+	if lobby then
+		local from = floorPoint(lobby)
+		local agents = { { "player", 2, 5 }, { "ball", 3.5, 6 } }
+		local playerOnly = {}
+		for _, target in targets do
+			local results = {}
+			for _, agent in agents do
+				local path = PathfindingService:CreatePath({ AgentRadius = agent[2], AgentHeight = agent[3], AgentCanJump = true, WaypointSpacing = 5 })
+				local ok = pcall(function()
+					path:ComputeAsync(from, target[2])
+				end)
+				results[agent[1]] = ok and path.Status == Enum.PathStatus.Success
+			end
+			if results.player and not results.ball then
+				table.insert(playerOnly, target[1])
+			end
+			table.insert(lines, string.format("  %s: player %s, ball %s", target[1], if results.player then "yes" else "NO", if results.ball then "yes" else "NO"))
+		end
+		table.insert(lines, "Player-only spots: " .. (if #playerOnly > 0 then table.concat(playerOnly, ", ") else "none"))
+	end
+	for _, door in CollectionService:GetTagged(DOOR_TAG) do
+		local was = door:GetAttribute("AuditWasCollide")
+		if door:IsA("BasePart") and typeof(was) == "boolean" then
+			door.CanCollide = was
+			door:SetAttribute("AuditWasCollide", nil)
+		end
+	end
+
+	-- Straight sightlines down corridors (no breaks = nowhere to duck out of sight).
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore: { Instance } = {}
+	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
+		table.insert(ignore, ball)
+	end
+	rayParams.FilterDescendantsInstances = ignore
+	table.insert(lines, "Corridor sightlines (longest clear straight run):")
+	for _, space in rooms do
+		if space.Corridor then
+			local size = space.Max - space.Min
+			local alongX = size.X > size.Z
+			local c = floorPoint(space)
+			local axis = if alongX then Vector3.xAxis else Vector3.zAxis
+			local half = (if alongX then size.X else size.Z) / 2 - 0.5
+			local start = c - axis * half
+			local hit = Workspace:Raycast(start, axis * half * 2, rayParams)
+			local alcoveCount = 0
+			local alcoves = folder:FindFirstChild("Alcoves")
+			for _, a in if alcoves then alcoves:GetChildren() else {} do
+				if a:IsA("Model") and inside(space, a:GetPivot().Position, 7) then
+					alcoveCount += 1
+				end
+			end
+			table.insert(lines, string.format("  %s: %.0f of %.0f studs, %d alcove(s) to duck into", space.Name, if hit then hit.Distance else half * 2, half * 2, alcoveCount))
+		end
+	end
+
+	-- Hiding: solid props that block sight (full >= 5 tall, half 2.5..5), and landmarks.
+	local objects: { { any } } = {} -- { position, size, name }
+	local function addObject(inst: Instance)
+		if inst:IsA("BasePart") then
+			if inst.CanCollide and not AUDIT_SKIP[inst.Name] and inst.Transparency < 0.9 then
+				table.insert(objects, { inst.Position, inst.Size, inst.Name })
+			end
+		elseif inst:IsA("Model") then
+			local cf, size = inst:GetBoundingBox()
+			table.insert(objects, { cf.Position, size, inst.Name })
+		end
+	end
+	for _, space in rooms do
+		for _, child in space.Model:GetChildren() do
+			addObject(child)
+		end
+	end
+	for _, name in { "Core", "Museum", "Landmarks" } do
+		local group = folder:FindFirstChild(name)
+		if group then
+			for _, piece in group:GetChildren() do
+				if piece:IsA("Model") and piece:FindFirstChild("Ceiling") == nil then
+					for _, child in piece:GetChildren() do
+						addObject(child)
+					end
+				elseif piece:IsA("BasePart") then
+					addObject(piece)
+				end
+			end
+		end
+	end
+	table.insert(lines, "Main rooms: hiding (full / half), landmarks, lamps flickering:")
+	for _, space in rooms do
+		if not space.Main then
+			continue
+		end
+		local full, half = 0, 0
+		for _, object in objects do
+			local position: Vector3, size: Vector3 = object[1], object[2]
+			if inside(space, position, 0) and math.min(size.X, size.Z) >= 2 then
+				local top = position.Y + size.Y / 2 - space.Min.Y
+				if top >= 5 then
+					full += 1
+				elseif top >= 2.5 then
+					half += 1
+				end
+			end
+		end
+		local landmarks = {}
+		for _, chandelierModel in CollectionService:GetTagged(CHANDELIER_TAG) do
+			if chandelierModel:IsA("Model") and inside(space, chandelierModel:GetPivot().Position, 0) then
+				table.insert(landmarks, "chandelier")
+			end
+		end
+		for _, d in folder:GetDescendants() do
+			if d:IsA("Model") and d:GetAttribute("Landmark") == true and inside(space, d:GetPivot().Position, 0) then
+				table.insert(landmarks, d.Name)
+			end
+		end
+		local museum = folder:FindFirstChild("Museum")
+		if museum then
+			for _, d in museum:GetDescendants() do
+				if d:IsA("Model") and (string.find(d.Name, "^Statue") or string.find(d.Name, "^Bust")) and inside(space, d:GetPivot().Position, 0) then
+					table.insert(landmarks, d.Name)
+				end
+			end
+		end
+		local lamps, flicker = 0, 0
+		for _, d in space.Model:GetDescendants() do
+			if d:IsA("BasePart") and d.Name == "Lamp" then
+				lamps += 1
+				if CollectionService:HasTag(d, FLICKER_TAG) then
+					flicker += 1
+				end
+			end
+		end
+		table.insert(lines, string.format("  %s: hiding %d / %d; landmarks: %s; flicker %d of %d lamps", space.Name, full, half,
+			if #landmarks > 0 then table.concat(landmarks, ", ") else "NONE", flicker, lamps))
+	end
+
+	-- Rewards: gold nooks per area.
+	local nooks: { [string]: number } = {}
+	for _, bar in CollectionService:GetTagged(GOLD_BAR_TAG) do
+		if bar:IsA("BasePart") and bar:IsDescendantOf(folder) then
+			local where = "elsewhere"
+			for _, space in rooms do
+				if inside(space, bar.Position, 2) then
+					where = space.Name
+				end
+			end
+			nooks[where] = (nooks[where] or 0) + 1
+		end
+	end
+	local rewardParts = {}
+	for where, n in nooks do
+		table.insert(rewardParts, where .. " " .. n)
+	end
+	table.sort(rewardParts)
+	table.insert(lines, "Gold bars by space: " .. (if #rewardParts > 0 then table.concat(rewardParts, ", ") else "none"))
+	return "Audit\n" .. table.concat(lines, "\n")
+end
+
 function LevelBuilder.Build(section: string): string
 	if section == "Check" then
 		return check(level())
+	end
+	if section == "AuditPrep" then
+		return auditPrep()
+	end
+	if section == "Audit" then
+		return audit(level())
 	end
 	if section == "Prepare" then
 		local old = Workspace:FindFirstChild("Level")
