@@ -32,6 +32,18 @@ return table.freeze({
 	JointColor = Color3.fromRGB(92, 58, 60),
 	TintBody = true, -- tint the ball (client only) so gaps read as worm
 
+	-- Body parts (from folders tagged LimbDonor; falls back to blocks if none)
+	UseLimbParts = true, -- build worms from real character arms, legs and heads
+	HeadRoots = true, -- every worm grows out of a head on the ball
+	LegChance = 0.5, -- chance a worm is a leg instead of an arm
+	HeadTipChance = 0.2, -- chance a worm ends in another head instead of a hand/foot
+	MixDonorChance = 0.15, -- chance a segment comes from a different character
+	HeadScale = 1.4, -- root head height as a multiple of the bulb size
+	TipHeadScale = 0.6, -- tip heads relative to root heads
+	LimbThicknessScale = 0.8, -- limb girth relative to its natural proportions
+	LimbTipTaper = 0.7, -- girth at the tip relative to the root
+	LimbOverlap = 1.15, -- stretch pieces past their segment so elbows/knees overlap
+
 	-- Physics
 	Gravity = 120,
 	Damping = 0.965,

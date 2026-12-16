@@ -38,6 +38,7 @@ local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
 local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 local SpatialHash = require(ReplicatedStorage.Source.Verlet.SpatialHash)
 local TentacleBall = require(script.Parent.Parent.Components.TentacleBall)
+local LimbLibrary = require(script.Parent.Parent.Components.LimbLibrary)
 
 local FLOOR_RAY_LENGTH = 200
 local PRECREATED_SEGMENTS = 400
@@ -138,9 +139,17 @@ local TUNING_GROUPS = {
 			{ "TipThickness", 0.02, 1, 0.02 },
 			{ "JointScale", 0.5, 3, 0.1 },
 			{ "BendRatio", 0, 1, 0.05 },
+			{ "LegChance", 0, 1, 0.05 },
+			{ "HeadTipChance", 0, 1, 0.05 },
+			{ "MixDonorChance", 0, 1, 0.05 },
+			{ "HeadScale", 0.3, 3, 0.05 },
+			{ "TipHeadScale", 0.2, 2, 0.05 },
+			{ "LimbThicknessScale", 0.2, 2, 0.05 },
+			{ "LimbTipTaper", 0.2, 1.5, 0.05 },
+			{ "LimbOverlap", 0.8, 1.6, 0.05 },
 			{ "Seed", 1, 9999, 1 },
 		},
-		Flags = { "AutoLimbCount", "TintBody" },
+		Flags = { "AutoLimbCount", "TintBody", "UseLimbParts", "HeadRoots" },
 		Colors = { "LimbColor", "JointColor" },
 	},
 }
@@ -190,6 +199,10 @@ function TentacleBallController:KnitStart()
 		jointCache:Dispose()
 	end)
 
+	-- Character arms, legs and heads used as worm pieces.
+	local library = LimbLibrary.new(folder)
+	trove:Add(library)
+
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	self._rayParams = rayParams
@@ -217,7 +230,7 @@ function TentacleBallController:KnitStart()
 		if not instance:IsA("BasePart") or self._balls[instance] then
 			return
 		end
-		self._balls[instance] = TentacleBall.new(instance, segmentCache, jointCache, Tuning, DebugDraw)
+		self._balls[instance] = TentacleBall.new(instance, segmentCache, jointCache, library, Tuning, DebugDraw)
 	end
 	local function onRemoved(instance: Instance)
 		local component = self._balls[instance]
@@ -249,6 +262,11 @@ function TentacleBallController:KnitStart()
 			onAdded(instance)
 		end
 	end
+
+	-- Donor folders arriving later (or removed) rebuild the worms.
+	trove:Connect(library.Changed, function()
+		self._rebuild()
+	end)
 
 	trove:Add(Knit.GetController("DebugPanelController"):Register("Tentacle Ball", function()
 		self:_drawPanel()

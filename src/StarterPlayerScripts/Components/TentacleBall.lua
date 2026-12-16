@@ -18,9 +18,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local VerletChain = require(ReplicatedStorage.Source.Verlet.VerletChain)
 local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
+local LimbLibrary = require(script.Parent.LimbLibrary)
 
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 local TAU = math.pi * 2
+-- Body parts are long along +Y (shoulder/hip end up). This turns a lookAt frame
+-- (-Z toward the tip) so the part's -Y points down the worm.
+local LIMB_ALIGN = CFrame.Angles(math.pi / 2, 0, 0)
 
 type PartCache = {
 	GetPart: (self: PartCache) -> BasePart,
@@ -60,8 +64,14 @@ type Limb = {
 	Rest: { number },
 	Targets: { Vector3 },
 	Bulb: BasePart,
+	BulbIsHead: boolean,
 	Segments: { BasePart },
+	SegmentOffsets: { CFrame }, -- per-segment rotation after lookAt (limb parts only)
 	Joints: { BasePart },
+	Tip: BasePart?, -- hand, foot or head on the end (limb parts only)
+	TipLength: number,
+	TipIsHead: boolean,
+	FromLibrary: boolean,
 }
 
 local TentacleBall = {}
@@ -79,6 +89,7 @@ type TentacleBallData = {
 	Pushed: { Vector3 }, -- points the distance field pushed this frame (debug)
 	_segmentCache: PartCache,
 	_jointCache: PartCache,
+	_library: LimbLibrary.LimbLibrary,
 	_settings: { [string]: any },
 	_debugDraw: DebugDraw,
 	_originalColor: Color3,
@@ -124,6 +135,7 @@ function TentacleBall.new(
 	ball: BasePart,
 	segmentCache: PartCache,
 	jointCache: PartCache,
+	library: LimbLibrary.LimbLibrary,
 	tuning: { [string]: any },
 	debugDraw: DebugDraw
 ): TentacleBall
@@ -142,6 +154,7 @@ function TentacleBall.new(
 		Pushed = {},
 		_segmentCache = segmentCache,
 		_jointCache = jointCache,
+		_library = library,
 		_settings = settings,
 		_debugDraw = debugDraw,
 		_originalColor = ball.Color,
@@ -185,27 +198,14 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 			s.BendRatio
 		)
 
-		local bulb = self._jointCache:GetPart()
-		bulb.Size = Vector3.one * bulbSize
-		bulb.Color = s.JointColor
-
-		local segments, joints = {}, {}
-		for segment = 1, segmentCount do
-			local t = (segment - 1) / math.max(1, segmentCount - 1)
-			local thickness = rootThickness + (s.TipThickness - rootThickness) * t
-
-			local part = self._segmentCache:GetPart()
-			part.Size = Vector3.new(thickness, thickness, lengths[segment])
-			part.Color = s.LimbColor
-			segments[segment] = part
-
-			local joint = self._jointCache:GetPart()
-			joint.Size = Vector3.one * (thickness * s.JointScale)
-			joint.Color = s.JointColor
-			joints[segment] = joint
+		local limb: Limb
+		if s.UseLimbParts and self._library:HasDonors() then
+			limb = self:_dressWithBodyParts(lengths, bulbSize)
+		else
+			limb = self:_dressWithBlocks(lengths, bulbSize, rootThickness)
 		end
 
-		table.insert(self.Limbs, {
+		local data = {
 			Chain = chain,
 			LocalRoot = localRoot,
 			LocalDirection = localDirection,
@@ -216,12 +216,143 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 			NoiseSeed = self.Random:NextNumber(0, 1000),
 			Rest = rest,
 			Targets = table.create(segmentCount + 1, Vector3.zero),
-			Bulb = bulb,
-			Segments = segments,
-			Joints = joints,
-		})
+		}
+		for key, value in data do
+			(limb :: any)[key] = value
+		end
+		table.insert(self.Limbs, limb)
 		table.insert(self.Chains, chain)
 	end
+end
+
+-- Plain look: block segments, ball joints, ball bulb at the root.
+function TentacleBall._dressWithBlocks(self: TentacleBall, lengths: { number }, bulbSize: number, rootThickness: number): Limb
+	local s = self._settings
+	local count = #lengths
+	local bulb = self._jointCache:GetPart()
+	bulb.Size = Vector3.one * bulbSize
+	bulb.Color = s.JointColor
+
+	local segments, offsets, joints = {}, {}, {}
+	for segment = 1, count do
+		local t = (segment - 1) / math.max(1, count - 1)
+		local thickness = rootThickness + (s.TipThickness - rootThickness) * t
+
+		local part = self._segmentCache:GetPart()
+		part.Size = Vector3.new(thickness, thickness, lengths[segment])
+		part.Color = s.LimbColor
+		segments[segment] = part
+		offsets[segment] = CFrame.identity
+
+		local joint = self._jointCache:GetPart()
+		joint.Size = Vector3.one * (thickness * s.JointScale)
+		joint.Color = s.JointColor
+		joints[segment] = joint
+	end
+
+	return {
+		Bulb = bulb,
+		BulbIsHead = false,
+		Segments = segments,
+		SegmentOffsets = offsets,
+		Joints = joints,
+		Tip = nil,
+		TipLength = 0,
+		TipIsHead = false,
+		FromLibrary = false,
+	} :: any
+end
+
+-- Body-part look: a head at the root, then a real arm or leg (upper, lower,
+-- upper, lower...) with its hand/foot, or sometimes another head, on the end.
+function TentacleBall._dressWithBodyParts(self: TentacleBall, lengths: { number }, bulbSize: number): Limb
+	local s = self._settings
+	local library = self._library
+	local rng = self.Random
+	local donors = library.Donors
+
+	local function pickDonor(): LimbLibrary.Donor
+		return donors[rng:NextInteger(1, #donors)]
+	end
+	local function pickChain(donor: LimbLibrary.Donor, isLeg: boolean): LimbLibrary.LimbChain
+		local list = if isLeg and #donor.Legs > 0 then donor.Legs else donor.Arms
+		if #list == 0 then
+			list = donor.Legs
+		end
+		return list[rng:NextInteger(1, #list)]
+	end
+	local function headOf(donor: LimbLibrary.Donor): BasePart?
+		if donor.Head then
+			return donor.Head
+		end
+		for _, other in donors do
+			if other.Head then
+				return other.Head
+			end
+		end
+		return nil
+	end
+
+	local donor = pickDonor()
+	local isLeg = rng:NextNumber() < s.LegChance
+	local twist = CFrame.Angles(0, rng:NextNumber(0, TAU), 0)
+	local count = #lengths
+
+	-- Root bulb: a head facing out of the ball.
+	local bulb: BasePart
+	local bulbIsHead = false
+	local rootHead = if s.HeadRoots then headOf(donor) else nil
+	if rootHead then
+		bulb = library:Acquire(rootHead, bulbSize * s.HeadScale / rootHead.Size.Y, 1)
+		bulbIsHead = true
+	else
+		bulb = self._jointCache:GetPart()
+		bulb.Size = Vector3.one * bulbSize
+		bulb.Color = s.JointColor
+	end
+
+	-- Segments alternate upper/lower limb pieces, tapering toward the tip.
+	local segments, offsets = {}, {}
+	local lastScale = 1
+	for segment = 1, count do
+		local segmentDonor = if rng:NextNumber() < s.MixDonorChance then pickDonor() else donor
+		local limbChain = pickChain(segmentDonor, isLeg)
+		local template = if segment % 2 == 1 then limbChain[1] else limbChain[2]
+		local scale = lengths[segment] * s.LimbOverlap / template.Size.Y
+		local t = (segment - 1) / math.max(1, count - 1)
+		local thickness = s.LimbThicknessScale * (1 + (s.LimbTipTaper - 1) * t)
+		segments[segment] = library:Acquire(template, scale, thickness)
+		offsets[segment] = LIMB_ALIGN * twist
+		lastScale = scale * thickness
+	end
+
+	-- Tip: the hand/foot, or now and then another head.
+	local tip: BasePart? = nil
+	local tipIsHead = false
+	local tipLength = 0
+	local tipHead = if rng:NextNumber() < s.HeadTipChance then headOf(donor) else nil
+	if tipHead then
+		local scale = bulbSize * s.HeadScale * s.TipHeadScale / tipHead.Size.Y
+		tip = library:Acquire(tipHead, scale, 1)
+		tipIsHead = true
+		tipLength = tipHead.Size.Y * scale
+	else
+		local hand = pickChain(donor, isLeg)[3]
+		tip = library:Acquire(hand, lastScale, 1)
+		tipLength = hand.Size.Y * lastScale
+	end
+
+	return {
+		Bulb = bulb,
+		BulbIsHead = bulbIsHead,
+		Segments = segments,
+		SegmentOffsets = offsets,
+		Joints = {},
+		Tip = tip,
+		TipLength = tipLength,
+		TipIsHead = tipIsHead,
+		FromLibrary = true,
+	} :: any
 end
 
 function TentacleBall.SetFloor(self: TentacleBall, floorY: number)
@@ -350,18 +481,49 @@ end
 
 -- Appends this ball's parts and CFrames to the shared BulkMoveTo batch.
 function TentacleBall.Collect(self: TentacleBall, parts: { BasePart }, cframes: { CFrame })
+	local ballCFrame = self.Ball.CFrame
 	for _, limb in self.Limbs do
 		local positions = limb.Chain.Positions
+		local root = positions[1]
+
 		table.insert(parts, limb.Bulb)
-		table.insert(cframes, CFrame.new(positions[1]))
+		if limb.BulbIsHead then
+			-- Face points out of the ball.
+			local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
+			table.insert(cframes, CFrame.lookAt(root, root + outward))
+		else
+			table.insert(cframes, CFrame.new(root))
+		end
+
+		local direction = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
 		for segment, part in limb.Segments do
 			local a, b = positions[segment], positions[segment + 1]
 			local mid = (a + b) * 0.5
-			local cframe = if (b - a).Magnitude > 1e-4 then CFrame.lookAt(mid, b) else CFrame.new(mid)
+			local offset = b - a
+			local cframe = CFrame.new(mid)
+			if offset.Magnitude > 1e-4 then
+				direction = offset.Unit
+				cframe = CFrame.lookAt(mid, b) * limb.SegmentOffsets[segment]
+			end
 			table.insert(parts, part)
 			table.insert(cframes, cframe)
-			table.insert(parts, limb.Joints[segment])
-			table.insert(cframes, CFrame.new(b))
+			local joint = limb.Joints[segment]
+			if joint then
+				table.insert(parts, joint)
+				table.insert(cframes, CFrame.new(b))
+			end
+		end
+
+		local tip = limb.Tip
+		if tip then
+			local tipPosition = positions[limb.Chain.Count]
+			local center = tipPosition + direction * (limb.TipLength * 0.5)
+			table.insert(parts, tip)
+			if limb.TipIsHead then
+				table.insert(cframes, CFrame.lookAt(center, center + direction))
+			else
+				table.insert(cframes, CFrame.lookAt(center, center + direction) * limb.SegmentOffsets[1])
+			end
 		end
 	end
 end
@@ -448,13 +610,25 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 end
 
 function TentacleBall.Destroy(self: TentacleBall)
+	local library = self._library
 	for _, limb in self.Limbs do
-		self._jointCache:ReturnPart(limb.Bulb)
+		if limb.BulbIsHead then
+			library:Release(limb.Bulb)
+		else
+			self._jointCache:ReturnPart(limb.Bulb)
+		end
 		for _, part in limb.Segments do
-			self._segmentCache:ReturnPart(part)
+			if limb.FromLibrary then
+				library:Release(part)
+			else
+				self._segmentCache:ReturnPart(part)
+			end
 		end
 		for _, joint in limb.Joints do
 			self._jointCache:ReturnPart(joint)
+		end
+		if limb.Tip then
+			library:Release(limb.Tip)
 		end
 	end
 	table.clear(self.Limbs)
