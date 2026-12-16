@@ -8,7 +8,7 @@
 		local B = require(game.ServerStorage.Source.Dev.LevelBuilder)
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Finish")
 
 	Standards (so the crawler's senses read every space the same way):
 	  walls 2 thick, storeys 22 clear, upper floor top at y = 24
@@ -41,6 +41,8 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local DOORWAY_TAG: string = (Tags :: any).Doorway or "Doorway"
 local DOOR_TAG: string = (Tags :: any).Door or "Door"
 local DOOR_BUTTON_TAG: string = (Tags :: any).DoorButton or "DoorButton"
+local PAINTING_TAG: string = (Tags :: any).Painting or "Painting"
+local GOLD_BAR_TAG: string = (Tags :: any).GoldBar or "GoldBar"
 
 local T = 2 -- wall thickness
 local H = 22 -- storey clear height
@@ -490,6 +492,162 @@ SECTIONS.Doors = function(folder)
 		})
 	end
 	doors.Parent = folder
+end
+
+-- Painting spots: a point on a wall's room-facing surface and the direction out of the wall.
+local PAINTING_Y = 8
+local PAINTING_SPOTS: { { Vector3 } } = {
+	-- Lobby (doors in the middle of each wall)
+	{ Vector3.new(-22, PAINTING_Y, -40), Vector3.zAxis }, { Vector3.new(22, PAINTING_Y, -40), Vector3.zAxis },
+	{ Vector3.new(-22, PAINTING_Y, 40), -Vector3.zAxis }, { Vector3.new(22, PAINTING_Y, 40), -Vector3.zAxis },
+	{ Vector3.new(-40, PAINTING_Y, -22), Vector3.xAxis }, { Vector3.new(-40, PAINTING_Y, 22), Vector3.xAxis },
+	{ Vector3.new(40, PAINTING_Y, -22), -Vector3.xAxis }, { Vector3.new(40, PAINTING_Y, 22), -Vector3.xAxis },
+	-- Great Hall
+	{ Vector3.new(-40, PAINTING_Y, -170), Vector3.zAxis }, { Vector3.new(-14, PAINTING_Y, -170), Vector3.zAxis },
+	{ Vector3.new(14, PAINTING_Y, -170), Vector3.zAxis }, { Vector3.new(40, PAINTING_Y, -170), Vector3.zAxis },
+	{ Vector3.new(-30, PAINTING_Y, -110), -Vector3.zAxis }, { Vector3.new(30, PAINTING_Y, -110), -Vector3.zAxis },
+	-- Warehouse
+	{ Vector3.new(130, PAINTING_Y, -26), Vector3.xAxis }, { Vector3.new(130, PAINTING_Y, 26), Vector3.xAxis },
+	-- Offices
+	{ Vector3.new(-210, PAINTING_Y, -20), Vector3.xAxis }, { Vector3.new(-210, PAINTING_Y, 20), Vector3.xAxis },
+	{ Vector3.new(-130, PAINTING_Y, -26), -Vector3.xAxis }, { Vector3.new(-130, PAINTING_Y, 26), -Vector3.xAxis },
+	-- Atrium
+	{ Vector3.new(-50, PAINTING_Y, 130), Vector3.xAxis }, { Vector3.new(-50, PAINTING_Y, 150), Vector3.xAxis },
+	{ Vector3.new(-25, PAINTING_Y, 110), Vector3.zAxis }, { Vector3.new(18, PAINTING_Y, 110), Vector3.zAxis },
+	-- Corridors
+	{ Vector3.new(70, PAINTING_Y, -7), Vector3.zAxis }, { Vector3.new(100, PAINTING_Y, 7), -Vector3.zAxis },
+	{ Vector3.new(-70, PAINTING_Y, 7), -Vector3.zAxis }, { Vector3.new(-100, PAINTING_Y, -7), Vector3.zAxis },
+	{ Vector3.new(-7, PAINTING_Y, -75), Vector3.xAxis }, { Vector3.new(7, PAINTING_Y, -90), -Vector3.xAxis },
+	{ Vector3.new(7, PAINTING_Y, 75), -Vector3.xAxis }, { Vector3.new(-7, PAINTING_Y, 90), Vector3.xAxis },
+	{ Vector3.new(110, PAINTING_Y, -133), -Vector3.zAxis }, { Vector3.new(-120, PAINTING_Y, -147), Vector3.zAxis },
+}
+local HIDING_COUNT = 7
+local NOOK_SIZE = Vector3.new(3.2, 2.4, 1.3) -- width, height, depth into the wall
+
+-- Cut a recess into whatever wall is behind `face` (CSG), returning the new wall.
+local function cutNook(face: Vector3, normal: Vector3, levelFolder: Instance): boolean
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { levelFolder }
+	local hit = Workspace:Raycast(face + normal * 0.5, -normal * 2, params)
+	local wall = hit and hit.Instance
+	if not (wall and wall:IsA("BasePart")) then
+		return false
+	end
+	local center = face - normal * (NOOK_SIZE.Z / 2) + Vector3.new(0, -0.5, 0)
+	local cutter = Instance.new("Part")
+	cutter.Size = Vector3.new(NOOK_SIZE.X, NOOK_SIZE.Y, NOOK_SIZE.Z + 0.02)
+	cutter.CFrame = CFrame.lookAt(center, center + normal)
+	cutter.Anchored = true
+	local ok, result = pcall(function()
+		return wall:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
+	end)
+	cutter:Destroy()
+	if not ok or result == nil then
+		warn("nook cut failed:", result)
+		return false
+	end
+	local union = result :: UnionOperation
+	union.Name = wall.Name
+	union.Anchored = true
+	union.UsePartColor = true
+	union.Color = wall.Color
+	union.Material = wall.Material
+	union.Parent = wall.Parent
+	wall:Destroy()
+	return true
+end
+
+local function hangPainting(parent: Instance, index: number, face: Vector3, normal: Vector3, decal: Decal, hides: boolean)
+	local landscape = string.sub(decal.Name, 1, 10) == "Landscape_"
+	local canvasSize = if landscape then Vector2.new(6, 4) else Vector2.new(4, 5)
+	local border, depth = 0.5, 0.35
+	local model = Instance.new("Model")
+	model.Name = string.format("Painting_%02d", index)
+	local center = face + normal * (depth / 2 + 0.02)
+	local frame = part(model, "Frame", Vector3.new(canvasSize.X + border * 2, canvasSize.Y + border * 2, depth), CFrame.lookAt(center, center + normal), Color3.fromRGB(70, 45, 28), Enum.Material.Wood)
+	local canvasCenter = center + normal * (depth / 2 + 0.02)
+	local canvas = part(model, "Canvas", Vector3.new(canvasSize.X, canvasSize.Y, 0.04), CFrame.lookAt(canvasCenter, canvasCenter + normal), Color3.fromRGB(40, 35, 30), Enum.Material.SmoothPlastic)
+	canvas.CanCollide = false
+	canvas.Massless = true
+	local image = decal:Clone()
+	image.Face = Enum.NormalId.Front
+	image.Parent = canvas
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = frame
+	weld.Part1 = canvas
+	weld.Parent = frame
+	frame:SetAttribute("Title", decal.Name)
+	if hides then
+		frame:SetAttribute("HidesNook", true)
+		frame:SetAttribute("NookId", string.format("Nook%02d", index))
+	end
+	CollectionService:AddTag(frame, PAINTING_TAG)
+	model.Parent = parent
+end
+
+local function fillNook(parent: Instance, index: number, face: Vector3, normal: Vector3, bars: number)
+	local model = Instance.new("Model")
+	model.Name = string.format("Nook_%02d", index)
+	local back = face - normal * (NOOK_SIZE.Z - 0.03) + Vector3.new(0, -0.5, 0)
+	local lining = part(model, "Back", Vector3.new(NOOK_SIZE.X, NOOK_SIZE.Y, 0.05), CFrame.lookAt(back, back + normal), Color3.fromRGB(30, 26, 24), Enum.Material.Fabric)
+	lining.CanCollide = false
+	local floorY = face.Y - 0.5 - NOOK_SIZE.Y / 2
+	local across = normal:Cross(Vector3.yAxis)
+	for i = 1, bars do
+		local offset = (i - (bars + 1) / 2) * 0.95
+		local position = Vector3.new(face.X, floorY + 0.2, face.Z) - normal * (NOOK_SIZE.Z / 2) + across * offset
+		local bar = part(model, "GoldBar", Vector3.new(0.8, 0.4, 0.45), CFrame.lookAt(position, position + normal), Color3.fromRGB(255, 196, 50), Enum.Material.Foil)
+		bar.Reflectance = 0.25
+		bar.CanCollide = false
+		bar:SetAttribute("NookId", string.format("Nook%02d", index))
+		CollectionService:AddTag(bar, GOLD_BAR_TAG)
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 200, 90)
+		light.Range = 4
+		light.Brightness = 0.8
+		light.Parent = bar
+	end
+	model.Parent = parent
+end
+
+SECTIONS.Paintings = function(folder)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local library = assets and assets:FindFirstChild("Paintings")
+	assert(library, "ReplicatedStorage.Assets.Paintings (painting decals) is missing")
+	local decals: { Decal } = {}
+	for _, child in library:GetChildren() do
+		if child:IsA("Decal") then
+			table.insert(decals, child)
+		end
+	end
+	table.sort(decals, function(a, b)
+		return a.Name < b.Name
+	end)
+	assert(#decals > 0, "no painting decals")
+
+	local rng = Random.new(7) -- same layout every build
+	local order = {}
+	for i = 1, #PAINTING_SPOTS do
+		order[i] = i
+	end
+	rng:Shuffle(order)
+	local hiding: { [number]: boolean } = {}
+	for i = 1, math.min(HIDING_COUNT, #order) do
+		hiding[order[i]] = true
+	end
+
+	local paintings = Instance.new("Folder")
+	paintings.Name = "Paintings"
+	paintings.Parent = folder
+	for index, spot in PAINTING_SPOTS do
+		local face, normal = spot[1], spot[2]
+		local hides = hiding[index] == true and cutNook(face, normal, folder)
+		hangPainting(paintings, index, face, normal, decals[(index - 1) % #decals + 1], hides)
+		if hides then
+			fillNook(paintings, index, face, normal, rng:NextInteger(1, 3))
+		end
+	end
 end
 
 SECTIONS.Finish = function(folder)
