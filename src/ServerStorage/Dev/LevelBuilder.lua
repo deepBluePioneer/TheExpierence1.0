@@ -9,6 +9,7 @@
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
 		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Lighting") ; B.Build("Finish")
+		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
 
 	Standards (so the crawler's senses read every space the same way):
 	  walls 2 thick, storeys 22 clear, upper floor top at y = 24
@@ -1048,7 +1049,81 @@ SECTIONS.Finish = function(folder)
 	end
 end
 
+-- Read-only audit. A room model dragged in Studio leaves the paintings, plaques
+-- and props that were built for it hanging in mid-air or in its doorways.
+local function check(folder: Folder): string
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude: { Instance } = {}
+	for _, name in { "Paintings", "Museum", "Chandeliers" } do
+		local child = folder:FindFirstChild(name)
+		if child then
+			table.insert(exclude, child)
+		end
+	end
+	for _, doorway in CollectionService:GetTagged(DOORWAY_TAG) do
+		table.insert(exclude, doorway)
+	end
+	params.FilterDescendantsInstances = exclude
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Include
+	-- Doorway markers have CanQuery off, so test those with plain bounds maths.
+	local doorways: { BasePart } = {}
+	for _, doorway in CollectionService:GetTagged(DOORWAY_TAG) do
+		if doorway:IsA("BasePart") then
+			table.insert(doorways, doorway)
+		end
+	end
+	local doors: { Instance } = {}
+	for _, tag in { DOOR_TAG, DOOR_BUTTON_TAG } do
+		for _, instance in CollectionService:GetTagged(tag) do
+			table.insert(doors, instance)
+		end
+	end
+	overlap.FilterDescendantsInstances = doors
+
+	local problems: { string } = {}
+	local count = 0
+	for _, frame in CollectionService:GetTagged(PAINTING_TAG) do
+		if not (frame:IsA("BasePart") and frame:IsDescendantOf(folder)) or frame:GetAttribute("Dropped") == true then
+			continue
+		end
+		count += 1
+		local normal = frame.CFrame.LookVector
+		local back = frame.CFrame * CFrame.new(0, 0, frame.Size.Z / 2)
+		local missing = 0
+		for _, corner in { Vector2.new(-1, -1), Vector2.new(1, -1), Vector2.new(-1, 1), Vector2.new(1, 1) } do
+			local point = (back * CFrame.new(corner.X * frame.Size.X * 0.47, corner.Y * frame.Size.Y * 0.47, 0)).Position
+			local hit = Workspace:Raycast(point + normal * 0.3, -normal * 1.2, params)
+			if not hit or (hit.Position - point).Magnitude > 0.15 then
+				missing += 1
+			end
+		end
+		local name = (frame.Parent :: Instance).Name
+		if missing > 0 then
+			table.insert(problems, string.format("%s at (%.0f, %.0f): no wall behind %d of 4 corners", name, frame.Position.X, frame.Position.Z, missing))
+		end
+		local inDoorway = false
+		for _, doorway in doorways do
+			local p = doorway.CFrame:PointToObjectSpace(frame.Position)
+			if math.abs(p.X) < (doorway.Size.X + frame.Size.X) / 2 + 2 and math.abs(p.Y) < (doorway.Size.Y + frame.Size.Y) / 2 and math.abs(p.Z) < 3 then
+				inDoorway = true
+			end
+		end
+		if inDoorway or #Workspace:GetPartBoundsInBox(frame.CFrame, frame.Size + Vector3.new(6, 2, 3), overlap) > 0 then
+			table.insert(problems, string.format("%s at (%.0f, %.0f): in or next to a doorway", name, frame.Position.X, frame.Position.Z))
+		end
+	end
+	if #problems == 0 then
+		return string.format("Check: all %d paintings are on a wall and clear of doors", count)
+	end
+	return string.format("Check: %d problem(s) in %d paintings\n%s", #problems, count, table.concat(problems, "\n"))
+end
+
 function LevelBuilder.Build(section: string): string
+	if section == "Check" then
+		return check(level())
+	end
 	if section == "Prepare" then
 		local old = Workspace:FindFirstChild("Level")
 		if old then
