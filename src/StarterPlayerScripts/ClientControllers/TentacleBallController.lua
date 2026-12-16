@@ -16,7 +16,9 @@
 	Patterns: component per tag, object pool (partcache), fixed-timestep loop,
 	data-driven config (TentacleBallConfig + attributes), Trove lifecycle.
 
-	Debug: Workspace attribute "TentacleBallDebug" = true draws imgizmo gizmos.
+	Debug: the "Tentacle Ball" section of the Iris debug window (F4) tunes every
+	setting live and toggles each gizmo group. The Workspace attribute
+	"TentacleBallDebug" = true still forces gizmos on without the panel.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -29,6 +31,7 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local PartCache = require(ReplicatedStorage.Packages.partcache)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
+local Iris = require(ReplicatedStorage.Packages.iris)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
@@ -36,10 +39,105 @@ local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 local SpatialHash = require(ReplicatedStorage.Source.Verlet.SpatialHash)
 local TentacleBall = require(script.Parent.Parent.Components.TentacleBall)
 
-local STEP = 1 / Config.StepRate
 local FLOOR_RAY_LENGTH = 200
 local PRECREATED_SEGMENTS = 400
 local PRECREATED_JOINTS = 500
+
+-- Live settings: the Iris panel edits this copy; Config stays the defaults.
+local Tuning: { [string]: any } = table.clone(Config)
+
+-- Gizmo groups (name, colour shown in the label).
+local DebugDraw: TentacleBall.DebugDraw = {
+	Enabled = false,
+	Body = true,
+	Velocity = true,
+	Forward = true,
+	Spin = true,
+	Ground = true,
+	Chains = false,
+	Pushed = true,
+	Label = true,
+	Chunks = false,
+}
+local GIZMO_GROUPS = {
+	{ "Body", "Body sphere (red)" },
+	{ "Velocity", "Movement vector (green)" },
+	{ "Forward", "Forward + look-ahead (yellow)" },
+	{ "Spin", "Spin axis (purple)" },
+	{ "Ground", "Ground ray (white)" },
+	{ "Chains", "Worm chains (cyan)" },
+	{ "Pushed", "Field push-outs (red dots)" },
+	{ "Label", "Speed / worm count text" },
+	{ "Chunks", "Distance-field chunks (blue)" },
+}
+
+-- Slider groups: { key, min, max, increment }. "Rebuild" groups only apply on Rebuild.
+local TUNING_GROUPS = {
+	{
+		Name = "Physics",
+		Keys = {
+			{ "Gravity", 0, 400, 1 },
+			{ "Damping", 0.8, 1, 0.005 },
+			{ "Iterations", 1, 12, 1 },
+			{ "Stiffness", 0, 0.5, 0.01 },
+			{ "GroundFriction", 0, 1, 0.05 },
+			{ "BodyMargin", 0, 1, 0.05 },
+		},
+	},
+	{
+		Name = "Squirm + reach",
+		Keys = {
+			{ "WiggleAmplitude", 0, 300, 5 },
+			{ "WiggleSpeed", 0, 6, 0.1 },
+			{ "WiggleWavelength", 0, 3, 0.05 },
+			{ "ReachDistance", 0, 60, 1 },
+			{ "ReachStrength", 0, 400, 5 },
+			{ "TwitchChance", 0, 0.05, 0.001 },
+			{ "TwitchStrength", 0, 3, 0.1 },
+		},
+	},
+	{
+		Name = "Collision",
+		Keys = {
+			{ "PointRadius", 0.05, 1, 0.05 },
+			{ "CollisionFriction", 0, 1, 0.05 },
+			{ "CharacterPushRadius", 0, 6, 0.1 },
+			{ "FieldChunksPerFrame", 1, 16, 1 },
+		},
+		Flags = { "SelfCollision" },
+	},
+	{
+		Name = "Level of detail",
+		Keys = {
+			{ "MaxStepsPerFrame", 1, 8, 1 },
+			{ "HalfRateDistance", 0, 500, 10 },
+			{ "FreezeDistance", 0, 1000, 10 },
+			{ "DebugVelocityScale", 0, 2, 0.05 },
+			{ "DebugLookAhead", 0, 30, 1 },
+		},
+	},
+	{
+		Name = "Shape (press Rebuild)",
+		Rebuild = true,
+		Keys = {
+			{ "Coverage", 0.3, 3, 0.05 },
+			{ "RootBulbRatio", 0.1, 1.5, 0.05 },
+			{ "LimbCount", 1, 200, 1 },
+			{ "MaxLimbs", 1, 300, 1 },
+			{ "Segments", 1, 10, 1 },
+			{ "MinLength", 0.5, 20, 0.5 },
+			{ "MaxLength", 0.5, 30, 0.5 },
+			{ "LengthJitter", 0, 0.9, 0.05 },
+			{ "Thickness", 0.05, 2, 0.05 },
+			{ "TipThickness", 0.02, 1, 0.02 },
+			{ "JointScale", 0.5, 3, 0.1 },
+			{ "BendRatio", 0, 1, 0.05 },
+			{ "Seed", 1, 9999, 1 },
+		},
+		Flags = { "AutoLimbCount", "TintBody" },
+		Colors = { "LimbColor", "JointColor" },
+	},
+}
 
 local TentacleBallController = Knit.CreateController({ Name = "TentacleBallController" })
 
@@ -113,7 +211,7 @@ function TentacleBallController:KnitStart()
 		if not instance:IsA("BasePart") or self._balls[instance] then
 			return
 		end
-		self._balls[instance] = TentacleBall.new(instance, segmentCache, jointCache)
+		self._balls[instance] = TentacleBall.new(instance, segmentCache, jointCache, Tuning, DebugDraw)
 	end
 	local function onRemoved(instance: Instance)
 		local component = self._balls[instance]
@@ -133,6 +231,22 @@ function TentacleBallController:KnitStart()
 			onRemoved(instance)
 		end
 	end)
+
+	-- Destroy and recreate every ball's worms (for build-time settings).
+	self._rebuild = function()
+		local instances = {}
+		for instance in self._balls do
+			table.insert(instances, instance)
+		end
+		for _, instance in instances do
+			onRemoved(instance)
+			onAdded(instance)
+		end
+	end
+
+	trove:Add(Knit.GetController("DebugPanelController"):Register("Tentacle Ball", function()
+		self:_drawPanel()
+	end))
 
 	trove:Connect(RunService.PreRender, function(dt: number)
 		self:_onFrame(dt)
@@ -187,14 +301,14 @@ function TentacleBallController:_onFrame(dt: number)
 	for ball, component in self._balls do
 		local part = ball :: BasePart
 		local distance = (part.Position - cameraPosition).Magnitude
-		if distance <= Config.FreezeDistance then
+		if distance <= Tuning.FreezeDistance then
 			component.StepCounter += 1
 			component:BeginFrame()
 			component:SetFloor(self:_floorUnder(part))
-			field:EnsureAround(part.Position, component.Radius + Config.MaxLength + Config.FieldMaxDistance)
+			field:EnsureAround(part.Position, component.Radius + Tuning.MaxLength + Config.FieldMaxDistance)
 			table.insert(active, {
 				Component = component,
-				HalfRate = distance > Config.HalfRateDistance,
+				HalfRate = distance > Tuning.HalfRateDistance,
 				Context = {
 					Time = now,
 					Field = field,
@@ -207,10 +321,16 @@ function TentacleBallController:_onFrame(dt: number)
 			end
 		end
 	end
+	field.ChunksPerFrame = Tuning.FieldChunksPerFrame
 	field:Process()
 
+	local hash = self._hash
+	hash.Radius = Tuning.PointRadius
+	hash.CellSize = Tuning.PointRadius * 2
+
 	-- Fixed timestep
-	self._accumulator = math.min(self._accumulator + dt, STEP * Config.MaxStepsPerFrame)
+	local STEP = 1 / Tuning.StepRate
+	self._accumulator = math.min(self._accumulator + dt, STEP * Tuning.MaxStepsPerFrame)
 	local steps = 0
 	while self._accumulator >= STEP do
 		self._accumulator -= STEP
@@ -222,8 +342,8 @@ function TentacleBallController:_onFrame(dt: number)
 				entry.Component:Step(STEP * 2, entry.Context)
 			end
 		end
-		if Config.SelfCollision and #chains > 0 then
-			self._hash:Solve(chains)
+		if Tuning.SelfCollision and #chains > 0 then
+			hash:Solve(chains)
 		end
 	end
 
@@ -244,13 +364,95 @@ function TentacleBallController:_onFrame(dt: number)
 	end
 
 	-- Debug: outline built distance-field chunks
-	if anyDebug then
+	if anyDebug and DebugDraw.Chunks then
 		Ceive.PushProperty("Color3", Color3.fromRGB(120, 120, 255))
 		local size = field.ChunkSize
 		for _, origin in field.Built do
 			Ceive.Box:Draw(CFrame.new(origin + Vector3.one * (size / 2)), Vector3.one * size, false)
 		end
 	end
+end
+
+-- One Iris checkbox bound to a boolean in `target`.
+local function checkbox(target: { [string]: any }, key: string, label: string)
+	Iris.PushId(key)
+	local state = Iris.State(target[key])
+	if state:get() ~= target[key] then
+		state:set(target[key]) -- follow resets
+	end
+	local box = Iris.Checkbox({ label }, { isChecked = state })
+	if box.checked() or box.unchecked() then
+		target[key] = state:get()
+	end
+	Iris.PopId()
+end
+
+-- Iris section inside the shared Debug window. Runs every frame the window is open.
+function TentacleBallController:_drawPanel()
+	local count, worms = 0, 0
+	for _, component in self._balls do
+		count += 1
+		worms += #component.Limbs
+	end
+	local built = 0
+	for _ in self._field.Built do
+		built += 1
+	end
+	Iris.Text({ string.format("%d balls  %d worms  %d field chunks", count, worms, built) })
+
+	Iris.SeparatorText({ "Gizmos" })
+	checkbox(DebugDraw, "Enabled", "Draw gizmos")
+	for _, group in GIZMO_GROUPS do
+		checkbox(DebugDraw, group[1], group[2])
+	end
+
+	for _, group in TUNING_GROUPS do
+		Iris.PushId(group.Name)
+		Iris.Tree({ group.Name })
+		for _, entry in group.Keys do
+			local key, min, max, increment = entry[1], entry[2], entry[3], entry[4]
+			Iris.PushId(key)
+			local state = Iris.State(Tuning[key])
+			if state:get() ~= Tuning[key] then
+				state:set(Tuning[key])
+			end
+			local slider = Iris.SliderNum({ key, increment, min, max }, { number = state })
+			if slider.numberChanged() then
+				Tuning[key] = state:get()
+			end
+			Iris.PopId()
+		end
+		for _, key in group.Flags or {} do
+			checkbox(Tuning, key, key)
+		end
+		for _, key in group.Colors or {} do
+			Iris.PushId(key)
+			local state = Iris.State(Tuning[key])
+			if state:get() ~= Tuning[key] then
+				state:set(Tuning[key])
+			end
+			local picker = Iris.InputColor3({ key }, { color = state })
+			if picker.numberChanged() then
+				Tuning[key] = state:get()
+			end
+			Iris.PopId()
+		end
+		Iris.End()
+		Iris.PopId()
+	end
+
+	Iris.Separator()
+	Iris.SameLine()
+	if Iris.Button({ "Rebuild worms" }).clicked() then
+		self._rebuild()
+	end
+	if Iris.Button({ "Reset to defaults" }).clicked() then
+		for key, value in Config do
+			Tuning[key] = value
+		end
+		self._rebuild()
+	end
+	Iris.End()
 end
 
 function TentacleBallController:Destroy()

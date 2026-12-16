@@ -16,7 +16,6 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
 local VerletChain = require(ReplicatedStorage.Source.Verlet.VerletChain)
 local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 
@@ -26,6 +25,20 @@ local TAU = math.pi * 2
 type PartCache = {
 	GetPart: (self: PartCache) -> BasePart,
 	ReturnPart: (self: PartCache, part: BasePart) -> (),
+}
+
+-- Which imgizmo groups to draw (shared with the Iris panel).
+export type DebugDraw = {
+	Enabled: boolean,
+	Body: boolean,
+	Velocity: boolean,
+	Forward: boolean,
+	Spin: boolean,
+	Ground: boolean,
+	Chains: boolean,
+	Pushed: boolean,
+	Label: boolean,
+	Chunks: boolean,
 }
 
 export type StepContext = {
@@ -64,18 +77,23 @@ type TentacleBallData = {
 	_segmentCache: PartCache,
 	_jointCache: PartCache,
 	_settings: { [string]: any },
+	_debugDraw: DebugDraw,
 	_originalColor: Color3,
 }
 
 export type TentacleBall = typeof(setmetatable({} :: TentacleBallData, TentacleBall))
 
-local function readSettings(ball: BasePart): { [string]: any }
-	local settings = {}
-	for key, default in Config do
+-- Settings lookup: ball attribute override -> live Tuning (Iris panel) -> default.
+-- Overrides are read once; anything not overridden reads Tuning live via __index.
+local function readSettings(ball: BasePart, tuning: { [string]: any }): { [string]: any }
+	local overrides = {}
+	for key, value in tuning do
 		local override = ball:GetAttribute(key)
-		settings[key] = if override ~= nil and typeof(override) == typeof(default) then override else default
+		if override ~= nil and typeof(override) == typeof(value) then
+			overrides[key] = override
+		end
 	end
-	return settings
+	return setmetatable(overrides, { __index = tuning }) :: any
 end
 
 -- Evenly spread directions over a sphere (Fibonacci lattice).
@@ -99,8 +117,14 @@ local function coverageLimbCount(s: { [string]: any }): number
 	return math.min(count, s.MaxLimbs)
 end
 
-function TentacleBall.new(ball: BasePart, segmentCache: PartCache, jointCache: PartCache): TentacleBall
-	local settings = readSettings(ball)
+function TentacleBall.new(
+	ball: BasePart,
+	segmentCache: PartCache,
+	jointCache: PartCache,
+	tuning: { [string]: any },
+	debugDraw: DebugDraw
+): TentacleBall
+	local settings = readSettings(ball, tuning)
 	local radius = math.min(ball.Size.X, ball.Size.Y, ball.Size.Z) / 2
 
 	local self: TentacleBallData = {
@@ -115,6 +139,7 @@ function TentacleBall.new(ball: BasePart, segmentCache: PartCache, jointCache: P
 		_segmentCache = segmentCache,
 		_jointCache = jointCache,
 		_settings = settings,
+		_debugDraw = debugDraw,
 		_originalColor = ball.Color,
 	}
 	local object = setmetatable(self, TentacleBall)
@@ -206,7 +231,7 @@ function TentacleBall._collideWorld(self: TentacleBall, chain: VerletChain.Verle
 	local radius: number = s.PointRadius
 	local keep = 1 - s.CollisionFriction
 	local positions, previous = chain.Positions, chain.Previous
-	local debugOn = self:IsDebugOn()
+	local debugOn = self._debugDraw.Pushed and self:IsDebugOn()
 
 	for i = 2, chain.Count do
 		local p = positions[i]
@@ -317,7 +342,8 @@ function TentacleBall.Collect(self: TentacleBall, parts: { BasePart }, cframes: 
 end
 
 function TentacleBall.IsDebugOn(self: TentacleBall): boolean
-	return self._settings.Debug == true
+	return self._debugDraw.Enabled
+		or self._settings.Debug == true
 		or self.Ball:GetAttribute("TentacleBallDebug") == true
 		or workspace:GetAttribute("TentacleBallDebug") == true
 end
@@ -332,56 +358,68 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 	local speed = flat.Magnitude
 	local forward = if speed > 0.1 then flat.Unit else ball.CFrame.LookVector
 
-	Ceive.PushProperty("Color3", Color3.fromRGB(255, 80, 80))
-	Ceive.Sphere:Draw(ball.CFrame, self.Radius, 16, 360)
+	local draw = self._debugDraw
+
+	if draw.Body then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 80, 80))
+		Ceive.Sphere:Draw(ball.CFrame, self.Radius, 16, 360)
+	end
 
 	-- Movement vector
-	if velocity.Magnitude > 0.1 then
+	if draw.Velocity and velocity.Magnitude > 0.1 then
 		Ceive.PushProperty("Color3", Color3.fromRGB(80, 255, 120))
 		Ceive.Arrow:Draw(center, center + velocity * s.DebugVelocityScale, 0.15, 0.8, 8)
 	end
 
 	-- Forward direction and forward location
-	local ahead = center + forward * (self.Radius + s.DebugLookAhead)
-	Ceive.PushProperty("Color3", Color3.fromRGB(255, 220, 60))
-	Ceive.Arrow:Draw(center, center + forward * (self.Radius + 2), 0.1, 0.6, 8)
-	Ceive.Sphere:Draw(CFrame.new(ahead), 0.5, 8, 360)
+	if draw.Forward then
+		local ahead = center + forward * (self.Radius + s.DebugLookAhead)
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 220, 60))
+		Ceive.Arrow:Draw(center, center + forward * (self.Radius + 2), 0.1, 0.6, 8)
+		Ceive.Sphere:Draw(CFrame.new(ahead), 0.5, 8, 360)
+	end
 
 	-- Spin axis
 	local spin = ball.AssemblyAngularVelocity
-	if spin.Magnitude > 0.1 then
+	if draw.Spin and spin.Magnitude > 0.1 then
 		Ceive.PushProperty("Color3", Color3.fromRGB(200, 120, 255))
 		local axis = spin.Unit * (self.Radius + 1.5)
 		Ceive.Ray:Draw(center - axis, center + axis)
 	end
 
 	-- Ground contact
-	if self.FloorY > -math.huge then
+	if draw.Ground and self.FloorY > -math.huge then
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 255, 255))
 		Ceive.Ray:Draw(center, Vector3.new(center.X, self.FloorY, center.Z))
 	end
 
 	-- Worm chains
-	Ceive.PushProperty("Color3", Color3.fromRGB(80, 200, 255))
-	for _, limb in self.Limbs do
-		local positions = limb.Chain.Positions
-		for i = 1, limb.Chain.Count - 1 do
-			Ceive.Ray:Draw(positions[i], positions[i + 1])
+	if draw.Chains then
+		Ceive.PushProperty("Color3", Color3.fromRGB(80, 200, 255))
+		for _, limb in self.Limbs do
+			local positions = limb.Chain.Positions
+			for i = 1, limb.Chain.Count - 1 do
+				Ceive.Ray:Draw(positions[i], positions[i + 1])
+			end
 		end
 	end
 
 	-- Points the distance field pushed out this frame
-	Ceive.PushProperty("Color3", Color3.fromRGB(255, 40, 40))
-	for _, point in self.Pushed do
-		Ceive.Sphere:Draw(CFrame.new(point), 0.2, 6, 360)
+	if draw.Pushed then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 40, 40))
+		for _, point in self.Pushed do
+			Ceive.Sphere:Draw(CFrame.new(point), 0.2, 6, 360)
+		end
 	end
 
-	Ceive.PushProperty("Color3", Color3.fromRGB(255, 255, 255))
-	Ceive.Text:Draw(
-		center + Vector3.new(0, self.Radius + 3, 0),
-		string.format("%.1f studs/s  %d worms", speed, #self.Limbs),
-		18
-	)
+	if draw.Label then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 255, 255))
+		Ceive.Text:Draw(
+			center + Vector3.new(0, self.Radius + 3, 0),
+			string.format("%.1f studs/s  %d worms", speed, #self.Limbs),
+			18
+		)
+	end
 end
 
 function TentacleBall.Destroy(self: TentacleBall)
