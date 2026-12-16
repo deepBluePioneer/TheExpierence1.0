@@ -45,7 +45,13 @@
 
     "Workspace": {
       "$properties": {
-        "FilteringEnabled": true
+        "FilteringEnabled": true,
+        "StreamingEnabled": true,
+        "ModelStreamingBehavior": "Improved",
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea",
+        "StreamOutBehavior": "Opportunistic",
+        "StreamingMinRadius": 64,
+        "StreamingTargetRadius": 1024
       },
       "Baseplate": {
         "$className": "Part",
