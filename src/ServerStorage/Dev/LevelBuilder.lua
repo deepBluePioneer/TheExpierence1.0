@@ -8,7 +8,7 @@
 		local B = require(game.ServerStorage.Source.Dev.LevelBuilder)
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Finish")
 
 	Standards (so the crawler's senses read every space the same way):
 	  walls 2 thick, storeys 22 clear, upper floor top at y = 24
@@ -648,6 +648,281 @@ SECTIONS.Paintings = function(folder)
 			fillNook(paintings, index, face, normal, rng:NextInteger(1, 3))
 		end
 	end
+end
+
+---------------------------------------------------------------------------
+-- Museum: plaques and picture lights for every painting, the Great Hall as
+-- the main gallery (statues, busts, display cases, benches, rope lines, a
+-- runner), and a few pieces in the Lobby, Atrium and Offices. Props are
+-- solid (plinths, cases, benches, posts) but stay off doorway lanes and the
+-- hall's E-W and N-S aisles. Statue meshes are non-colliding; their plinth
+-- is the collider. Models come from ReplicatedStorage.Assets.MuseumProps
+-- (Creator Store, checked: no scripts).
+---------------------------------------------------------------------------
+local BRASS = Color3.fromRGB(176, 140, 72)
+local MARBLE = Color3.fromRGB(222, 219, 210)
+local DARK_WOOD = Color3.fromRGB(60, 40, 26)
+local VELVET = Color3.fromRGB(120, 20, 28)
+
+local PLAQUE_TITLES: { [string]: { string } } = {
+	Abramowicz_StudyOfAWoman = { "Study of a Woman in a Bonnet", "Bronisław Abramowicz, 1885" },
+	Ajdukiewicz_PortraitOfMaria = { "Portrait of Maria", "Zygmunt Ajdukiewicz, 1903" },
+	Grutzner_Falstaff = { "Falstaff", "Eduard von Grützner" },
+	Landscape_AbstractK13 = { "Abstract Landscape", "Oil on canvas" },
+	Landscape_Antique = { "Pastoral Landscape", "Unknown artist" },
+	Landscape_FoggyTrees = { "Trees in Fog", "Oil on canvas" },
+	Matejko_MariaWaleria = { "Portrait of Maria Waleria", "Jan Matejko, 1882" },
+	Matejko_OldMan = { "Head of an Old Man", "Jan Matejko, 1858" },
+	Rembrandt_1 = { "Study of a Man", "After Rembrandt" },
+	Rembrandt_3 = { "Portrait Study", "After Rembrandt" },
+	Rembrandt_SelfPortrait1660 = { "Self-Portrait", "Rembrandt, 1660" },
+	YoungWoman1884 = { "Young Woman", "1884" },
+}
+
+local function worldBounds(root: Instance): (Vector3, Vector3)
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	local parts = root:GetDescendants()
+	table.insert(parts, root)
+	for _, d in parts do
+		if d:IsA("BasePart") then
+			local half = d.Size / 2
+			for _, corner in { Vector3.new(-1, -1, -1), Vector3.new(-1, -1, 1), Vector3.new(-1, 1, -1), Vector3.new(-1, 1, 1), Vector3.new(1, -1, -1), Vector3.new(1, -1, 1), Vector3.new(1, 1, -1), Vector3.new(1, 1, 1) } do
+				local point = d.CFrame:PointToWorldSpace(half * corner)
+				lo = lo:Min(point)
+				hi = hi:Max(point)
+			end
+		end
+	end
+	return lo, hi
+end
+
+-- Clone a prop, turn it, scale it to `height` (and to fit `maxFootprint`), and stand it on `top`.
+local function placeProp(parent: Instance, name: string, top: Vector3, height: number, yaw: number, maxFootprint: number?): Vector3?
+	local library = ReplicatedStorage:FindFirstChild("Assets")
+	library = library and library:FindFirstChild("MuseumProps")
+	local source = library and library:FindFirstChild(name)
+	if not source then
+		warn("museum prop missing:", name)
+		return nil
+	end
+	local model: Model
+	if source:IsA("Model") then
+		model = source:Clone()
+	else
+		model = Instance.new("Model")
+		source:Clone().Parent = model
+	end
+	model.Name = name
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanTouch = false
+		end
+	end
+	model:PivotTo(CFrame.Angles(0, yaw, 0) * model:GetPivot().Rotation + model:GetPivot().Position)
+	local lo, hi = worldBounds(model)
+	local factor = height / (hi.Y - lo.Y)
+	if maxFootprint then
+		factor = math.min(factor, maxFootprint / math.max(hi.X - lo.X, hi.Z - lo.Z))
+	end
+	model:ScaleTo(model:GetScale() * factor)
+	lo, hi = worldBounds(model)
+	model:PivotTo(model:GetPivot() + Vector3.new(top.X - (lo.X + hi.X) / 2, top.Y - lo.Y, top.Z - (lo.Z + hi.Z) / 2))
+	model.Parent = parent
+	return hi - lo
+end
+
+local function plinth(parent: Instance, x: number, z: number, height: number, prop: string, propHeight: number, yaw: number)
+	local group = Instance.new("Model")
+	group.Name = "Plinth_" .. prop
+	group.Parent = parent
+	local size = placeProp(group, prop, Vector3.new(x, height, z), propHeight, yaw) or Vector3.new(2, 0, 2)
+	local w = math.max(2.4, math.max(size.X, size.Z) + 0.8)
+	box(group, "Base", x - w / 2 - 0.3, 0, z - w / 2 - 0.3, x + w / 2 + 0.3, 0.4, z + w / 2 + 0.3, MARBLE, Enum.Material.Marble)
+	box(group, "Column", x - w / 2, 0.4, z - w / 2, x + w / 2, height - 0.3, z + w / 2, MARBLE, Enum.Material.Marble)
+	box(group, "Cap", x - w / 2 - 0.2, height - 0.3, z - w / 2 - 0.2, x + w / 2 + 0.2, height, z + w / 2 + 0.2, MARBLE, Enum.Material.Marble)
+	if propHeight >= 6 then
+		-- Big statues get an uplight from small brass lamps at the plinth's front corners.
+		for _, s in { -1, 1 } do
+			local lampPos = Vector3.new(x + s * (w / 2 + 0.9), 0.3, z + w / 2 + 0.9)
+			local lamp = part(group, "Uplight", Vector3.new(0.6, 0.6, 0.6), CFrame.lookAt(lampPos, Vector3.new(x, height + propHeight * 0.6, z)), BRASS, Enum.Material.Metal)
+			lamp.CanCollide = false
+			local light = Instance.new("SpotLight")
+			light.Face = Enum.NormalId.Front
+			light.Angle = 60
+			light.Range = propHeight + 8
+			light.Brightness = 8
+			light.Color = Color3.fromRGB(255, 225, 185)
+			light.Shadows = true
+			light.Parent = lamp
+		end
+	end
+end
+
+local function displayCase(parent: Instance, x: number, z: number, prop: string, propHeight: number)
+	local group = Instance.new("Model")
+	group.Name = "Case_" .. prop
+	group.Parent = parent
+	box(group, "Cabinet", x - 1.6, 0, z - 1.6, x + 1.6, 3, z + 1.6, DARK_WOOD, Enum.Material.Wood)
+	box(group, "Trim", x - 1.7, 2.9, z - 1.7, x + 1.7, 3.1, z + 1.7, BRASS, Enum.Material.Metal)
+	placeProp(group, prop, Vector3.new(x, 3.1, z), propHeight, 0, 2.3)
+	local glass = part(group, "Glass", Vector3.new(3, 2.8, 3), CFrame.new(x, 4.5, z), Color3.fromRGB(200, 225, 230), Enum.Material.Glass)
+	glass.Transparency = 0.75
+	glass.CastShadow = false
+	box(group, "Lid", x - 1.6, 5.9, z - 1.6, x + 1.6, 6.05, z + 1.6, BRASS, Enum.Material.Metal)
+end
+
+local function bench(parent: Instance, x: number, z: number, alongX: boolean)
+	local group = Instance.new("Model")
+	group.Name = "Bench"
+	group.Parent = parent
+	local l, w = if alongX then 8 else 2.4, if alongX then 2.4 else 8
+	box(group, "Seat", x - l / 2, 1.8, z - w / 2, x + l / 2, 2.4, z + w / 2, DARK_WOOD, Enum.Material.Wood)
+	for _, s in { -1, 1 } do
+		local lx, lz = if alongX then x + s * (l / 2 - 0.6) else x, if alongX then z else z + s * (w / 2 - 0.6)
+		box(group, "Leg", lx - 0.3, 0, lz - (if alongX then w / 2 - 0.2 else 0.3), lx + 0.3, 1.8, lz + (if alongX then w / 2 - 0.2 else 0.3), TRIM_COLOR, Enum.Material.Metal)
+		if not alongX then
+			box(group, "Leg", lx - (w / 2 - 0.2), 0, lz - 0.3, lx + (w / 2 - 0.2), 1.8, lz + 0.3, TRIM_COLOR, Enum.Material.Metal)
+		end
+	end
+end
+
+-- Brass posts with a velvet rope between them (posts solid, rope not).
+local function ropeLine(parent: Instance, from: Vector3, to: Vector3, spacing: number)
+	local group = Instance.new("Model")
+	group.Name = "RopeLine"
+	group.Parent = parent
+	local count = math.max(1, math.round((to - from).Magnitude / spacing))
+	local last: Vector3? = nil
+	for i = 0, count do
+		local at = from:Lerp(to, i / count)
+		local base = part(group, "PostBase", Vector3.new(0.2, 1.2, 1.2), CFrame.new(at.X, 0.1, at.Z) * CFrame.Angles(0, 0, math.pi / 2), BRASS, Enum.Material.Metal)
+		base.Shape = Enum.PartType.Cylinder
+		local pole = part(group, "Post", Vector3.new(3, 0.3, 0.3), CFrame.new(at.X, 1.7, at.Z) * CFrame.Angles(0, 0, math.pi / 2), BRASS, Enum.Material.Metal)
+		pole.Shape = Enum.PartType.Cylinder
+		local knob = part(group, "Knob", Vector3.new(0.5, 0.5, 0.5), CFrame.new(at.X, 3.3, at.Z), BRASS, Enum.Material.Metal)
+		knob.Shape = Enum.PartType.Ball
+		local top = Vector3.new(at.X, 3, at.Z)
+		if last then
+			local mid = (last + top) / 2 - Vector3.new(0, 0.25, 0)
+			local rope = part(group, "Rope", Vector3.new((top - last).Magnitude, 0.22, 0.22), CFrame.lookAt(mid, mid + (top - last)) * CFrame.Angles(0, math.pi / 2, 0), VELVET, Enum.Material.Fabric)
+			rope.Shape = Enum.PartType.Cylinder
+			rope.CanCollide = false
+			rope.CastShadow = false
+		end
+		last = top
+	end
+end
+
+-- Brass title plaque under a painting and a picture light above it.
+local function dressPainting(parent: Instance, frame: BasePart)
+	local normal = frame.CFrame.LookVector
+	local wallFace = frame.Position - normal * (frame.Size.Z / 2 + 0.02)
+	local half = frame.Size.Y / 2
+
+	local plaqueCenter = wallFace + normal * 0.06 - Vector3.new(0, half + 0.75, 0)
+	local plaque = part(parent, "Plaque", Vector3.new(2.8, 0.9, 0.1), CFrame.lookAt(plaqueCenter, plaqueCenter + normal), BRASS, Enum.Material.Metal)
+	plaque.CanCollide = false
+	local title = PLAQUE_TITLES[tostring(frame:GetAttribute("Title"))] or { tostring(frame:GetAttribute("Title")), "" }
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 80
+	gui.LightInfluence = 1
+	for i, text in title do
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(0.92, if i == 1 then 0.5 else 0.32)
+		label.Position = UDim2.fromScale(0.04, if i == 1 then 0.1 else 0.6)
+		label.FontFace = Font.new("rbxasset://fonts/families/Balthazar.json", if i == 1 then Enum.FontWeight.Bold else Enum.FontWeight.Regular)
+		label.TextScaled = true
+		label.TextColor3 = Color3.fromRGB(40, 28, 12)
+		label.Text = text
+		label.Parent = gui
+	end
+	gui.Parent = plaque
+
+	local shadeCenter = wallFace + normal * 0.7 + Vector3.new(0, half + 0.5, 0)
+	local shade = part(parent, "PictureLight", Vector3.new(math.min(frame.Size.X, 3), 0.3, 0.45), CFrame.lookAt(shadeCenter, shadeCenter + normal), BRASS, Enum.Material.Metal)
+	shade.CanCollide = false
+	shade.CastShadow = false
+	local armCenter = wallFace + normal * 0.35 + Vector3.new(0, half + 0.5, 0)
+	local arm = part(parent, "LightArm", Vector3.new(0.15, 0.15, 0.7), CFrame.lookAt(armCenter, armCenter + normal), BRASS, Enum.Material.Metal)
+	arm.CanCollide = false
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 110
+	light.Range = 9
+	light.Brightness = 1.6
+	light.Color = Color3.fromRGB(255, 214, 160)
+	light.Shadows = false
+	light.Parent = shade
+end
+
+SECTIONS.Museum = function(folder)
+	local old = folder:FindFirstChild("Museum")
+	if old then
+		old:Destroy()
+	end
+	local museum = Instance.new("Folder")
+	museum.Name = "Museum"
+
+	local dressing = Instance.new("Folder")
+	dressing.Name = "PaintingDressing"
+	dressing.Parent = museum
+	for _, frame in CollectionService:GetTagged(PAINTING_TAG) do
+		if frame:IsA("BasePart") and frame:IsDescendantOf(folder) then
+			dressPainting(dressing, frame)
+		end
+	end
+
+	-- Great Hall gallery: x[-60,60] z[-170,-110]; doors S (x=0) and E/W (z=-140).
+	-- Aisles left clear: N-S x[-7,7] and E-W z[-148,-132].
+	local hall = Instance.new("Model")
+	hall.Name = "GreatHallGallery"
+	hall.Parent = museum
+	box(hall, "Runner", -4, 0, -166, 4, 0.06, -111, VELVET, Enum.Material.Fabric)
+	local runner = hall:FindFirstChild("Runner") :: BasePart
+	runner.CanCollide = false
+	runner.CanQuery = false
+	plinth(hall, -30, -157, 1.6, "Statue_ParthenonScan", 11, 0)
+	plinth(hall, 30, -157, 1.6, "Statue_Aphrodite", 9, math.pi)
+	plinth(hall, -12, -114, 4, "Bust_Greek", 2.6, math.pi)
+	plinth(hall, 12, -114, 4, "Bust_Greek", 2.6, math.pi)
+	displayCase(hall, -30, -123, "Vase_Ancient", 2.2)
+	displayCase(hall, 30, -123, "Vase_Chinese", 2.2)
+	displayCase(hall, -46, -123, "Vase_Tall", 2.2)
+	displayCase(hall, 46, -123, "Vase_Ancient", 2.2)
+	bench(hall, -18, -152, true)
+	bench(hall, 18, -152, true)
+	ropeLine(hall, Vector3.new(-40, 0, -165.5), Vector3.new(-7, 0, -165.5), 6)
+	ropeLine(hall, Vector3.new(7, 0, -165.5), Vector3.new(40, 0, -165.5), 6)
+
+	-- Lobby corners (clear of the four doors and the benches).
+	local lobby = Instance.new("Model")
+	lobby.Name = "LobbyPieces"
+	lobby.Parent = museum
+	plinth(lobby, -35, -32, 3, "Vase_Tall", 3, 0)
+	plinth(lobby, 35, -32, 3, "Vase_Chinese", 2.6, 0)
+	plinth(lobby, -35, 32, 3, "Vase_Chinese", 2.6, 0)
+	plinth(lobby, 35, 32, 3, "Vase_Tall", 3, 0)
+
+	-- Atrium: one big statue under the open ceiling, one case.
+	local atrium = Instance.new("Model")
+	atrium.Name = "AtriumPieces"
+	atrium.Parent = museum
+	plinth(atrium, -22, 150, 2, "Statue_RomanticWealth", 10, math.pi / 2)
+	displayCase(atrium, 14, 140, "Vase_Ancient", 2.2)
+
+	-- Offices: a bust in the west office, a case in the east one.
+	local offices = Instance.new("Model")
+	offices.Name = "OfficePieces"
+	offices.Parent = museum
+	plinth(offices, -190, 0, 4, "Bust_Greek", 2.6, math.pi / 2)
+	displayCase(offices, -150, -32, "Vase_Chinese", 2.2)
+
+	museum.Parent = folder
 end
 
 SECTIONS.Finish = function(folder)
