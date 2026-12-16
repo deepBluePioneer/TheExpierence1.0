@@ -55,6 +55,8 @@ type Limb = {
 	LocalSideA: Vector3,
 	LocalSideB: Vector3,
 	Phase: number,
+	SpeedScale: number, -- each worm squirms at its own pace
+	NoiseSeed: number, -- drives its own bursts of squirming
 	Rest: { number },
 	Targets: { Vector3 },
 	Bulb: BasePart,
@@ -73,6 +75,7 @@ type TentacleBallData = {
 	Random: Random,
 	StepCounter: number,
 	FloorY: number,
+	WiggleAmount: number, -- 0..1, fades out while rolling, returns when still
 	Pushed: { Vector3 }, -- points the distance field pushed this frame (debug)
 	_segmentCache: PartCache,
 	_jointCache: PartCache,
@@ -135,6 +138,7 @@ function TentacleBall.new(
 		Random = Random.new(settings.Seed),
 		StepCounter = 0,
 		FloorY = -math.huge,
+		WiggleAmount = 1,
 		Pushed = {},
 		_segmentCache = segmentCache,
 		_jointCache = jointCache,
@@ -208,6 +212,8 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 			LocalSideA = sideA,
 			LocalSideB = sideB,
 			Phase = self.Random:NextNumber(0, TAU),
+			SpeedScale = self.Random:NextNumber(0.7, 1.3),
+			NoiseSeed = self.Random:NextNumber(0, 1000),
 			Rest = rest,
 			Targets = table.create(segmentCount + 1, Vector3.zero),
 			Bulb = bulb,
@@ -268,6 +274,15 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	local gravity = Vector3.new(0, -s.Gravity, 0)
 	local dt2 = dt * dt
 
+	-- Rolling worms just flop; squirming fades out with speed and creeps back when still.
+	local speed = self.Ball.AssemblyLinearVelocity.Magnitude
+	local span = math.max(s.WiggleFadeEnd - s.WiggleFadeStart, 1e-3)
+	local still = 1 - math.clamp((speed - s.WiggleFadeStart) / span, 0, 1)
+	still = still * still * (3 - 2 * still) -- smoothstep
+	local tau = if still < self.WiggleAmount then s.WiggleFadeOutTime else s.WiggleFadeInTime
+	self.WiggleAmount += (still - self.WiggleAmount) * (1 - math.exp(-dt / math.max(tau, 1e-3)))
+	local wiggle = s.WiggleAmplitude * self.WiggleAmount
+
 	local reach: Vector3? = nil
 	if ctx.ReachTarget and (ctx.ReachTarget - center).Magnitude <= s.ReachDistance then
 		reach = ctx.ReachTarget
@@ -290,15 +305,25 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 		end
 
 		-- Squirm: a sideways wave travelling from root to tip.
-		if s.WiggleAmplitude > 0 then
-			local sideA = ballCFrame:VectorToWorldSpace(limb.LocalSideA)
-			local sideB = ballCFrame:VectorToWorldSpace(limb.LocalSideB)
-			local base = ctx.Time * s.WiggleSpeed * TAU + limb.Phase
-			for i = 2, count do
-				local phase = base - (i - 1) * s.WiggleWavelength
-				local falloff = (i - 1) / (count - 1)
-				local push = (sideA * math.sin(phase) + sideB * math.cos(phase * 1.3)) * (s.WiggleAmplitude * falloff)
-				chain:Nudge(i, push * dt2)
+		-- Each worm has its own pace and goes through bursts and lulls (noise),
+		-- so the ball never squirms in lockstep.
+		if wiggle > 0.01 then
+			local burst = 1
+			if s.WiggleBurstiness > 0 then
+				local n = math.noise(limb.NoiseSeed, ctx.Time * s.WiggleBurstRate)
+				burst = math.clamp(1 + n * 2 * s.WiggleBurstiness, 0, 1 + s.WiggleBurstiness)
+			end
+			local amplitude = wiggle * burst
+			if amplitude > 0.01 then
+				local sideA = ballCFrame:VectorToWorldSpace(limb.LocalSideA)
+				local sideB = ballCFrame:VectorToWorldSpace(limb.LocalSideB)
+				local base = ctx.Time * s.WiggleSpeed * limb.SpeedScale * TAU + limb.Phase
+				for i = 2, count do
+					local phase = base - (i - 1) * s.WiggleWavelength
+					local falloff = (i - 1) / (count - 1)
+					local push = (sideA * math.sin(phase) + sideB * math.cos(phase * 1.3)) * (amplitude * falloff)
+					chain:Nudge(i, push * dt2)
+				end
 			end
 		end
 
@@ -416,7 +441,7 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 255, 255))
 		Ceive.Text:Draw(
 			center + Vector3.new(0, self.Radius + 3, 0),
-			string.format("%.1f studs/s  %d worms", speed, #self.Limbs),
+			string.format("%.1f studs/s  %d worms  wiggle %d%%", speed, #self.Limbs, self.WiggleAmount * 100),
 			18
 		)
 	end

@@ -55,6 +55,12 @@ return table.freeze({
 	WiggleAmplitude = 70, -- sideways squirm acceleration, studs/s^2
 	WiggleSpeed = 1.6, -- waves per second
 	WiggleWavelength = 0.9, -- phase shift per bead (radians)
+	WiggleFadeStart = 1.5, -- ball speed (studs/s) where squirming starts to fade
+	WiggleFadeEnd = 6, -- ball speed where squirming is gone (rolling: just flop)
+	WiggleFadeOutTime = 0.15, -- seconds to calm down once it rolls
+	WiggleFadeInTime = 0.8, -- seconds to start squirming again once still
+	WiggleBurstiness = 0.6, -- 0 = steady; higher = worms surge and pause unevenly
+	WiggleBurstRate = 0.7, -- how fast the surges come and go
 	ReachDistance = 18, -- tips grope toward a player closer than this
 	ReachStrength = 90, -- studs/s^2 at the tip
 
