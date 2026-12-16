@@ -54,7 +54,11 @@ return table.freeze({
 	BodyMargin = 0.15,
 
 	-- Collisions (video technique: distance field + spatial hash)
-	PointRadius = 0.3, -- bead radius for world and worm-vs-worm collision
+	PointRadius = 0.3, -- bead radius for worm-vs-worm collision; minimum world-collision radius
+	CollisionRadiusScale = 0.9, -- world-collision radius as a fraction of each piece's drawn girth
+	ExactCollision = true, -- near surfaces, measure the real parts (sharp edges, exact normals)
+	SegmentProbes = 1, -- extra collision points along each segment (0 = joints only)
+	CollideEveryIteration = true, -- collide inside each relax pass (no sinking back into walls)
 	CollisionFriction = 0.5, -- 0..1 sliding velocity removed on world contact
 	SelfCollision = true, -- worms push each other apart (spatial hash)
 	CharacterPushRadius = 2.2, -- characters shove worms out of this radius

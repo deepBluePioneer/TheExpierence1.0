@@ -72,6 +72,10 @@ type Limb = {
 	TipLength: number,
 	TipIsHead: boolean,
 	FromLibrary: boolean,
+	-- Collision sizes measured from the rendered parts
+	BeadRadii: { number }, -- per chain point
+	SegmentRadii: { number }, -- per segment (for mid-segment probes)
+	TipRadius: number,
 }
 
 local TentacleBall = {}
@@ -220,6 +224,7 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 		for key, value in data do
 			(limb :: any)[key] = value
 		end
+		self:_measureCollision(limb)
 		table.insert(self.Limbs, limb)
 		table.insert(self.Chains, chain)
 	end
@@ -355,6 +360,38 @@ function TentacleBall._dressWithBodyParts(self: TentacleBall, lengths: { number 
 	} :: any
 end
 
+-- Girth of a piece: average of its two smallest dimensions, halved.
+local function girthRadius(part: BasePart): number
+	local size = part.Size
+	local a, b, c = size.X, size.Y, size.Z
+	local largest = math.max(a, b, c)
+	return (a + b + c - largest) / 4
+end
+
+-- Collision radii that match what is drawn, so thick arms don't sink into walls.
+function TentacleBall._measureCollision(self: TentacleBall, limb: Limb)
+	local s = self._settings
+	local scale: number = s.CollisionRadiusScale
+	local minimum: number = s.PointRadius
+	local count = #limb.Segments + 1
+
+	local segmentRadii = {}
+	for index, part in limb.Segments do
+		segmentRadii[index] = math.max(girthRadius(part) * scale, minimum)
+	end
+
+	local beadRadii = { minimum }
+	for i = 2, count do
+		local before = segmentRadii[i - 1] or minimum
+		local after = segmentRadii[i] or before
+		beadRadii[i] = math.max(before, after)
+	end
+
+	limb.SegmentRadii = segmentRadii
+	limb.BeadRadii = beadRadii
+	limb.TipRadius = if limb.Tip then math.max(girthRadius(limb.Tip) * scale, minimum) else 0
+end
+
 function TentacleBall.SetFloor(self: TentacleBall, floorY: number)
 	self.FloorY = floorY
 end
@@ -363,36 +400,109 @@ function TentacleBall.BeginFrame(self: TentacleBall)
 	table.clear(self.Pushed)
 end
 
-function TentacleBall._collideWorld(self: TentacleBall, chain: VerletChain.VerletChain, ctx: StepContext)
+-- Push one sampled point out of the world. Returns the push (or nil).
+local function surfacePush(field: DistanceField.DistanceField, point: Vector3, radius: number, exact: boolean): Vector3?
+	local distance, gradient
+	if exact then
+		distance, gradient = field:SampleExact(point, radius)
+	else
+		distance, gradient = field:Sample(point)
+	end
+	if distance and gradient and distance < radius then
+		return gradient * (radius - distance)
+	end
+	return nil
+end
+
+-- World collision for one worm. Runs inside every relax iteration.
+--  * every bead, sized to the body part around it
+--  * probes along each segment, so a thick forearm can't straddle a ledge edge
+--  * a probe at the hand/foot/head on the end
+-- Character pushing and friction happen on the last iteration only.
+function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepContext, lastIteration: boolean)
 	local s = self._settings
-	local radius: number = s.PointRadius
-	local keep = 1 - s.CollisionFriction
+	local chain = limb.Chain
+	local field = ctx.Field
+	local exact: boolean = s.ExactCollision
+	local keep = if lastIteration then 1 - s.CollisionFriction else 1
 	local positions, previous = chain.Positions, chain.Previous
-	local debugOn = self._debugDraw.Pushed and self:IsDebugOn()
+	local count = chain.Count
+	local debugOn = lastIteration and self._debugDraw.Pushed and self:IsDebugOn()
 
-	for i = 2, chain.Count do
-		local p = positions[i]
-		local distance, gradient = ctx.Field:Sample(p)
-		if distance and gradient and distance < radius then
-			p += gradient * (radius - distance)
-			-- Kill velocity into the surface, keep some sliding along it.
-			local velocity = p - previous[i]
-			local normal = gradient * velocity:Dot(gradient)
-			previous[i] = p - (velocity - normal) * keep
-			if debugOn then
-				table.insert(self.Pushed, p)
-			end
-		end
-
-		for _, character in ctx.Characters do
-			local offset = p - character
-			local d = offset.Magnitude
-			if d < s.CharacterPushRadius and d > 1e-4 then
-				p = character + offset * (s.CharacterPushRadius / d)
-			end
-		end
-
+	local function settle(i: number, push: Vector3)
+		local p = positions[i] + push
 		positions[i] = p
+		-- Remove velocity into the surface; on the last pass also bleed some sliding.
+		local normal = push.Unit
+		local velocity = p - previous[i]
+		local into = velocity:Dot(normal)
+		if into < 0 then
+			velocity -= normal * into
+		end
+		previous[i] = p - velocity * keep
+		if debugOn then
+			table.insert(self.Pushed, p)
+		end
+	end
+
+	-- Beads
+	for i = 2, count do
+		local push = surfacePush(field, positions[i], limb.BeadRadii[i], exact)
+		if push then
+			settle(i, push)
+		end
+	end
+
+	-- Along segments
+	local probes: number = s.SegmentProbes
+	if probes > 0 then
+		for segment = 1, count - 1 do
+			local radius = limb.SegmentRadii[segment]
+			for j = 1, probes do
+				local t = j / (probes + 1)
+				local a, b = positions[segment], positions[segment + 1]
+				local push = surfacePush(field, a:Lerp(b, t), radius, exact)
+				if push then
+					if segment == 1 then
+						-- Root is pinned: the far end takes it (capped so it can't fling).
+						settle(segment + 1, push * math.min(1 / t, 2))
+					else
+						-- Move the probe point by exactly `push`, split by leverage.
+						local wa, wb = 1 - t, t
+						local norm = wa * wa + wb * wb
+						settle(segment, push * (wa / norm))
+						settle(segment + 1, push * (wb / norm))
+					end
+				end
+			end
+		end
+	end
+
+	-- Hand / foot / head on the end
+	if limb.Tip and count >= 2 then
+		local last, before = positions[count], positions[count - 1]
+		local offset = last - before
+		if offset.Magnitude > 1e-4 then
+			local center = last + offset.Unit * (limb.TipLength * 0.5)
+			local push = surfacePush(field, center, limb.TipRadius, exact)
+			if push then
+				settle(count, push)
+			end
+		end
+	end
+
+	if lastIteration then
+		for i = 2, count do
+			local p = positions[i]
+			for _, character in ctx.Characters do
+				local offset = p - character
+				local d = offset.Magnitude
+				if d < s.CharacterPushRadius and d > 1e-4 then
+					p = character + offset * (s.CharacterPushRadius / d)
+				end
+			end
+			positions[i] = p
+		end
 	end
 end
 
@@ -474,8 +584,14 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 			chain:Nudge(count, self.Random:NextUnitVector() * s.TwitchStrength)
 		end
 
-		chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction)
-		self:_collideWorld(chain, ctx)
+		if s.CollideEveryIteration then
+			chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction, function(last: boolean)
+				self:_collideWorld(limb, ctx, last)
+			end)
+		else
+			chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction)
+			self:_collideWorld(limb, ctx, true)
+		end
 	end
 end
 

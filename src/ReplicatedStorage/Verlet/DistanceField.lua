@@ -10,8 +10,14 @@
 	frame, from the exact shapes of nearby anchored, CanCollide parts. Chunks
 	are dropped and rebuilt when anchored parts appear or disappear nearby.
 
-	Not included: Terrain, moving or unanchored parts (handle those separately,
-	e.g. characters as spheres). Wedges, meshes and unions use their bounding box.
+	Accuracy: the grid is only a fast, coarse lookup. Near a surface (within
+	`nearBand`), SampleExact re-measures against the actual parts the chunk
+	remembered, with an exact closest-surface normal, so edges and corners are
+	sharp instead of rounded by grid interpolation.
+
+	Exact shapes: blocks, balls, cylinders, wedges. CornerWedges, meshes and
+	unions use their bounding box. Not included: Terrain, moving or unanchored
+	parts (handle those separately, e.g. characters as spheres).
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -35,6 +41,7 @@ type FieldData = {
 	ChunksPerFrame: number,
 	_points: number, -- grid points per chunk side (ChunkCells + 1)
 	_chunks: { [number]: buffer },
+	_solids: { [number]: { BasePart } }, -- parts each chunk was built from (for exact sampling)
 	_queued: { [number]: boolean },
 	_queue: { number },
 	_overlap: OverlapParams,
@@ -70,6 +77,7 @@ function DistanceField.new(params: Params): DistanceField
 		ChunksPerFrame = params.ChunksPerFrame,
 		_points = params.ChunkCells + 1,
 		_chunks = {},
+		_solids = {},
 		_queued = {},
 		_queue = {},
 		_overlap = overlap,
@@ -85,31 +93,84 @@ end
 ---------------------------------------------------------------------------
 -- Shape distance functions (object space where needed)
 ---------------------------------------------------------------------------
-local function boxDistance(q: Vector3, half: Vector3): number
+-- Box SDF in object space plus its object-space gradient (outward normal).
+local function boxDistanceGradient(q: Vector3, half: Vector3): (number, Vector3)
 	local dx, dy, dz = math.abs(q.X) - half.X, math.abs(q.Y) - half.Y, math.abs(q.Z) - half.Z
-	local ox, oy, oz = math.max(dx, 0), math.max(dy, 0), math.max(dz, 0)
-	local outside = math.sqrt(ox * ox + oy * oy + oz * oz)
-	local inside = math.min(math.max(dx, dy, dz), 0)
-	return outside + inside
+	local sx = if q.X < 0 then -1 else 1
+	local sy = if q.Y < 0 then -1 else 1
+	local sz = if q.Z < 0 then -1 else 1
+	if dx > 0 or dy > 0 or dz > 0 then
+		local outside = Vector3.new(math.max(dx, 0) * sx, math.max(dy, 0) * sy, math.max(dz, 0) * sz)
+		local distance = outside.Magnitude
+		return distance, if distance > 1e-9 then outside / distance else Vector3.yAxis
+	end
+	-- Inside: nearest face.
+	if dx >= dy and dx >= dz then
+		return dx, Vector3.new(sx, 0, 0)
+	elseif dy >= dz then
+		return dy, Vector3.new(0, sy, 0)
+	end
+	return dz, Vector3.new(0, 0, sz)
 end
 
-local function partDistance(part: BasePart, point: Vector3): number
+-- Signed distance from `point` to `part`'s surface and the world-space outward normal.
+local function partDistanceGradient(part: BasePart, point: Vector3): (number, Vector3)
 	local size = part.Size
+	local cframe = part.CFrame
+
 	if part:IsA("Part") then
 		local shape = part.Shape
 		if shape == Enum.PartType.Ball then
-			return (point - part.Position).Magnitude - math.min(size.X, size.Y, size.Z) / 2
+			local offset = point - part.Position
+			local distance = offset.Magnitude
+			local normal = if distance > 1e-9 then offset / distance else Vector3.yAxis
+			return distance - math.min(size.X, size.Y, size.Z) / 2, normal
 		elseif shape == Enum.PartType.Cylinder then
 			-- Cylinder axis is the part's X axis.
-			local q = part.CFrame:PointToObjectSpace(point)
+			local q = cframe:PointToObjectSpace(point)
 			local radius = math.min(size.Y, size.Z) / 2
-			local dr = math.sqrt(q.Y * q.Y + q.Z * q.Z) - radius
+			local radial = math.sqrt(q.Y * q.Y + q.Z * q.Z)
+			local radialDir = if radial > 1e-9 then Vector3.new(0, q.Y / radial, q.Z / radial) else Vector3.yAxis
+			local dr = radial - radius
 			local dx = math.abs(q.X) - size.X / 2
-			local ox, orr = math.max(dx, 0), math.max(dr, 0)
-			return math.sqrt(ox * ox + orr * orr) + math.min(math.max(dx, dr), 0)
+			local axisDir = Vector3.new(if q.X < 0 then -1 else 1, 0, 0)
+			local localNormal: Vector3
+			local distance: number
+			if dr > 0 and dx > 0 then
+				local v = radialDir * dr + axisDir * dx
+				distance = v.Magnitude
+				localNormal = v / distance
+			elseif dr > dx then
+				distance, localNormal = dr, radialDir
+			else
+				distance, localNormal = dx, axisDir
+			end
+			return distance, cframe:VectorToWorldSpace(localNormal)
 		end
+	elseif part:IsA("WedgePart") then
+		-- Box intersected with the slope plane (slope faces up and toward -Z).
+		local q = cframe:PointToObjectSpace(point)
+		local half = size / 2
+		local boxD, boxN = boxDistanceGradient(q, half)
+		local slope = Vector3.new(0, half.Z, -half.Y)
+		local slopeLength = slope.Magnitude
+		if slopeLength > 1e-9 then
+			local slopeN = slope / slopeLength
+			local planeD = q:Dot(slopeN)
+			if planeD > boxD then
+				return planeD, cframe:VectorToWorldSpace(slopeN)
+			end
+		end
+		return boxD, cframe:VectorToWorldSpace(boxN)
 	end
-	return boxDistance(part.CFrame:PointToObjectSpace(point), size / 2)
+
+	local distance, localNormal = boxDistanceGradient(cframe:PointToObjectSpace(point), size / 2)
+	return distance, cframe:VectorToWorldSpace(localNormal)
+end
+
+local function partDistance(part: BasePart, point: Vector3): number
+	local distance = partDistanceGradient(part, point)
+	return distance
 end
 
 local function isStaticSolid(part: BasePart): boolean
@@ -163,6 +224,7 @@ function DistanceField._build(self: DistanceField, key: number)
 	end
 
 	self._chunks[key] = data
+	self._solids[key] = solids
 	self.Built[key] = origin
 end
 
@@ -209,6 +271,7 @@ function DistanceField.Invalidate(self: DistanceField, part: BasePart)
 				local key = chunkKey(cx, cy, cz)
 				if self._chunks[key] then
 					self._chunks[key] = nil
+					self._solids[key] = nil
 					self.Built[key] = nil
 				end
 			end
@@ -267,6 +330,35 @@ function DistanceField.Sample(self: DistanceField, position: Vector3): (number?,
 	end
 
 	return distance, gradient
+end
+
+-- Like Sample, but within `nearBand` of a surface it measures the real parts the
+-- chunk was built from: exact distance and exact surface normal.
+-- Returns nil if the chunk is not built yet.
+function DistanceField.SampleExact(self: DistanceField, position: Vector3, nearBand: number): (number?, Vector3?)
+	local distance, gradient = self:Sample(position)
+	if distance == nil or distance > nearBand + self.CellSize then
+		return distance, gradient
+	end
+
+	local size = self.ChunkSize
+	local key = chunkKey(math.floor(position.X / size), math.floor(position.Y / size), math.floor(position.Z / size))
+	local solids = self._solids[key]
+	if solids == nil or #solids == 0 then
+		return distance, gradient
+	end
+
+	local best, bestNormal = self.MaxDistance, gradient
+	for _, part in solids do
+		if part.Parent == nil then
+			continue
+		end
+		local d, normal = partDistanceGradient(part, position)
+		if d < best then
+			best, bestNormal = d, normal
+		end
+	end
+	return best, bestNormal
 end
 
 return DistanceField

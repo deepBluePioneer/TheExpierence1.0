@@ -13,6 +13,7 @@
 	       - minimum distance between point i and i+2 (stops a limb folding flat,
 	         so it bends at joints like an arm)
 	       - push out of a sphere (the body) and above a floor height
+	       - optional `collide` callback each iteration (world collision)
 ]]
 
 local EPSILON = 1e-6
@@ -121,7 +122,8 @@ function VerletChain.Relax(
 	sphereCenter: Vector3,
 	sphereRadius: number,
 	floorY: number,
-	friction: number
+	friction: number,
+	collide: ((lastIteration: boolean) -> ())?
 )
 	local positions, previous = self.Positions, self.Previous
 	local lengths, bendMin = self.Lengths, self.BendMin
@@ -159,6 +161,12 @@ function VerletChain.Relax(
 			end
 
 			positions[i] = position
+		end
+
+		-- World collision inside the loop, so the length constraints can't
+		-- drag points back into walls after they were pushed out.
+		if collide then
+			collide(lastIteration)
 		end
 	end
 end

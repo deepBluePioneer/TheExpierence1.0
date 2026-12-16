@@ -107,11 +107,13 @@ local TUNING_GROUPS = {
 		Name = "Collision",
 		Keys = {
 			{ "PointRadius", 0.05, 1, 0.05 },
+			{ "CollisionRadiusScale", 0, 1.5, 0.05 },
+			{ "SegmentProbes", 0, 4, 1 },
 			{ "CollisionFriction", 0, 1, 0.05 },
 			{ "CharacterPushRadius", 0, 6, 0.1 },
 			{ "FieldChunksPerFrame", 1, 16, 1 },
 		},
-		Flags = { "SelfCollision" },
+		Flags = { "SelfCollision", "ExactCollision", "CollideEveryIteration" },
 	},
 	{
 		Name = "Level of detail",
