@@ -322,12 +322,19 @@ table.insert(TUNING_GROUPS, 2, {
 
 local drawBrain: (ball: BasePart) -> ()
 
+-- The server's debug-window data lives on a "BrainDebug" child of the ball
+-- (attribute size limits); gameplay state (Behavior, Stuck...) is on the ball.
+local function debugOf(ball: BasePart, holder: string?): Instance
+	return ball:FindFirstChild(holder or "BrainDebug") or ball
+end
+
 -- Reads a point list the server publishes as Name1..NameN plus NameCount.
 local function readPoints(ball: BasePart, name: string): { Vector3 }
 	local points = {}
-	local count = tonumber(ball:GetAttribute(name .. "Count")) or 0
+	local holder = debugOf(ball, "RouteDebug") -- point lists have their own child (size limit)
+	local count = tonumber(holder:GetAttribute(name .. "Count")) or 0
 	for i = 1, count do
-		local point = ball:GetAttribute(name .. i)
+		local point = holder:GetAttribute(name .. i)
 		if typeof(point) == "Vector3" then
 			table.insert(points, point)
 		end
@@ -338,6 +345,7 @@ end
 -- Path (cyan), goal (green), side/ahead space (white), last seen (red), behaviour label.
 drawBrain = function(ball: BasePart)
 	local position = ball.Position
+	local info = debugOf(ball)
 	local points = readPoints(ball, "PathPoint")
 	Ceive.PushProperty("Color3", Color3.fromRGB(80, 220, 255))
 	local previous = position
@@ -347,19 +355,19 @@ drawBrain = function(ball: BasePart)
 		previous = point
 	end
 
-	local goal = ball:GetAttribute("NavGoal")
+	local goal = info:GetAttribute("NavGoal")
 	if typeof(goal) == "Vector3" then
 		Ceive.PushProperty("Color3", Color3.fromRGB(80, 255, 120))
 		Ceive.Arrow:Draw(position, goal, 0.3, 0.8, 8)
 	end
 
-	local heading = ball:GetAttribute("Heading")
+	local heading = info:GetAttribute("Heading")
 	if typeof(heading) == "Vector3" and heading.Magnitude > 1e-3 then
 		local forward = Vector3.new(heading.X, 0, heading.Z).Unit
 		local right = forward:Cross(Vector3.yAxis)
-		local left = tonumber(ball:GetAttribute("SenseLeft")) or 0
-		local rightDistance = tonumber(ball:GetAttribute("SenseRight")) or 0
-		local ahead = tonumber(ball:GetAttribute("SenseAhead")) or 0
+		local left = tonumber(info:GetAttribute("SenseLeft")) or 0
+		local rightDistance = tonumber(info:GetAttribute("SenseRight")) or 0
+		local ahead = tonumber(info:GetAttribute("SenseAhead")) or 0
 		Ceive.PushProperty("Color3", Color3.fromRGB(230, 230, 230))
 		Ceive.Ray:Draw(position, position - right * left)
 		Ceive.Ray:Draw(position, position + right * rightDistance)
@@ -367,15 +375,15 @@ drawBrain = function(ball: BasePart)
 	end
 
 	-- Doorway: the opening jamb to jamb (magenta), its centre, and the way through.
-	local doorCenter = ball:GetAttribute("DoorCenter")
-	local doorAcross = ball:GetAttribute("DoorAcross")
-	local doorNormal = ball:GetAttribute("DoorNormal")
+	local doorCenter = info:GetAttribute("DoorCenter")
+	local doorAcross = info:GetAttribute("DoorAcross")
+	local doorNormal = info:GetAttribute("DoorNormal")
 	if typeof(doorCenter) == "Vector3" and typeof(doorAcross) == "Vector3" and typeof(doorNormal) == "Vector3" then
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 80, 255))
 		Ceive.Ray:Draw(doorCenter - doorAcross, doorCenter + doorAcross)
 		Ceive.Sphere:Draw(CFrame.new(doorCenter), 0.4, 8, 360)
 		Ceive.Arrow:Draw(doorCenter - doorNormal * 4, doorCenter + doorNormal * 4, 0.2, 0.6, 8)
-		Ceive.Text:Draw(doorCenter + Vector3.new(0, 3, 0), tostring(ball:GetAttribute("DoorInfo")), 14)
+		Ceive.Text:Draw(doorCenter + Vector3.new(0, 3, 0), tostring(info:GetAttribute("DoorInfo")), 14)
 	end
 
 	if DebugDraw.Recovery then
@@ -383,7 +391,7 @@ drawBrain = function(ball: BasePart)
 		for _, spot in readPoints(ball, "SafeSpot") do
 			Ceive.Sphere:Draw(CFrame.new(spot), 0.5, 8, 360)
 		end
-		local way = ball:GetAttribute("RecoverTarget")
+		local way = info:GetAttribute("RecoverTarget")
 		if typeof(way) == "Vector3" then
 			Ceive.PushProperty("Color3", Color3.fromRGB(255, 150, 40))
 			Ceive.Arrow:Draw(position, way, 0.35, 1, 8)
@@ -391,7 +399,7 @@ drawBrain = function(ball: BasePart)
 		end
 	end
 
-	local lastSeen = ball:GetAttribute("LastSeen")
+	local lastSeen = info:GetAttribute("LastSeen")
 	if typeof(lastSeen) == "Vector3" then
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 60, 60))
 		Ceive.Sphere:Draw(CFrame.new(lastSeen), 0.6, 10, 360)
@@ -675,8 +683,12 @@ end
 
 -- Brain status text for one ball, from the attributes the server publishes.
 local function brainLines(ball: BasePart): { string }
+	local info = debugOf(ball)
 	local function attr(name: string): string
 		local value = ball:GetAttribute(name)
+		if value == nil then
+			value = info:GetAttribute(name)
+		end
 		return if value == nil then "-" else tostring(value)
 	end
 	return {

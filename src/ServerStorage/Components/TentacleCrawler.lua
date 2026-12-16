@@ -44,6 +44,9 @@ local DETOUR_CANDIDATES = 3 -- closed doorways tried when there's no path
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 local SENSE_RAYS = 18
 local MAX_PUBLISHED_POINTS = 12
+local MAX_DEBUG_STRING = 50
+local DEBUG_HOLDER_NAME = "BrainDebug"
+local ROUTE_HOLDER_NAME = "RouteDebug"
 local UP = Vector3.yAxis
 
 -- Directions spread over a sphere, for feeling for the nearest surface.
@@ -81,6 +84,7 @@ type CrawlerData = {
 	_pathPending: boolean,
 	_pathTarget: Vector3?,
 	_recovery: CrawlerRecovery.CrawlerRecovery,
+	_debugHolders: { [string]: Configuration },
 	_thinkTimer: number,
 	_facing: Vector3,
 	_published: { [string]: any },
@@ -161,6 +165,7 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 		_pathPending = false,
 		_pathTarget = nil,
 		_recovery = CrawlerRecovery.new(ball, radius, tuning),
+		_debugHolders = {},
 		_thinkTimer = 0,
 		_facing = ball.CFrame.LookVector,
 		_published = {},
@@ -182,11 +187,36 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 end
 
 -- Attributes only change when the value does (they replicate to every client).
+-- Gameplay state (Behavior, Context, Stuck, Climbing, Gait, Teleports) goes on
+-- the ball, which the limbs read.
 function TentacleCrawler._publish(self: TentacleCrawler, name: string, value: any)
 	if self._published[name] ~= value then
 		self._published[name] = value
 		self.Ball:SetAttribute(name, value)
 	end
+end
+
+-- Debug-window data goes on a "BrainDebug" child instead: an instance's
+-- attributes may total only 1024 bytes, and a string attribute 50 characters.
+-- Point lists (path, safe spots) go on a second child, "RouteDebug", so neither child fills up.
+function TentacleCrawler._publishDebug(self: TentacleCrawler, name: string, value: any, holderName: string?)
+	if typeof(value) == "string" and #value > MAX_DEBUG_STRING then
+		value = string.sub(value, 1, MAX_DEBUG_STRING - 3) .. "..."
+	end
+	local holderKey = holderName or DEBUG_HOLDER_NAME
+	local key = holderKey .. ":" .. name
+	if self._published[key] == value then
+		return
+	end
+	self._published[key] = value
+	local holder = self._debugHolders[holderKey]
+	if holder == nil then
+		holder = self._trove:Add(Instance.new("Configuration"))
+		holder.Name = holderKey
+		holder.Parent = self.Ball
+		self._debugHolders[holderKey] = holder
+	end
+	holder:SetAttribute(name, value)
 end
 
 local function round(v: Vector3): Vector3
@@ -332,9 +362,9 @@ end
 function TentacleCrawler._publishPoints(self: TentacleCrawler, name: string, points: { Vector3 })
 	local count = math.min(#points, MAX_PUBLISHED_POINTS)
 	for i = 1, MAX_PUBLISHED_POINTS do
-		self:_publish(name .. i, if i <= count then round(points[i]) else nil)
+		self:_publishDebug(name .. i, if i <= count then round(points[i]) else nil, ROUTE_HOLDER_NAME)
 	end
-	self:_publish(name .. "Count", count)
+	self:_publishDebug(name .. "Count", count, ROUTE_HOLDER_NAME)
 end
 
 -- Next point to aim at: skip reached waypoints, then aim at the furthest one in
@@ -647,18 +677,18 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 		self:_publish("Context", bb.Context)
 		self:_publish("Stuck", bb.Stuck == true)
 		if t.PublishBrainDebug then
-			self:_publish("BrainTrace", table.concat(self._brain.Tree.Trace, " > "))
-			self:_publish("SenseLeft", math.round(bb.LeftDist))
-			self:_publish("SenseRight", math.round(bb.RightDist))
-			self:_publish("SenseAhead", math.round(bb.AheadDist))
-			self:_publish("Heading", round(bb.Heading))
-			self:_publish("NavGoal", if bb.Intent.Goal then round(bb.Intent.Goal) else nil)
-			self:_publish("LastSeen", if bb.LastSeen then round(bb.LastSeen) else nil)
+			self:_publishDebug("BrainTrace", table.concat(self._brain.Tree.Trace, " > "))
+			self:_publishDebug("SenseLeft", math.round(bb.LeftDist))
+			self:_publishDebug("SenseRight", math.round(bb.RightDist))
+			self:_publishDebug("SenseAhead", math.round(bb.AheadDist))
+			self:_publishDebug("Heading", round(bb.Heading))
+			self:_publishDebug("NavGoal", if bb.Intent.Goal then round(bb.Intent.Goal) else nil)
+			self:_publishDebug("LastSeen", if bb.LastSeen then round(bb.LastSeen) else nil)
 			local door = bb.ActiveDoor or bb.DoorFound
-			self:_publish("DoorCenter", if door then round(door.Center) else nil)
-			self:_publish("DoorAcross", if door then door.Across * (door.Width / 2) else nil)
-			self:_publish("DoorNormal", if door then door.Normal else nil)
-			self:_publish("DoorInfo", if door then string.format("%s %.1f wide", door.Source, door.Width) else nil)
+			self:_publishDebug("DoorCenter", if door then round(door.Center) else nil)
+			self:_publishDebug("DoorAcross", if door then door.Across * (door.Width / 2) else nil)
+			self:_publishDebug("DoorNormal", if door then door.Normal else nil)
+			self:_publishDebug("DoorInfo", if door then string.format("%s %.1f wide", door.Source, door.Width) else nil)
 		end
 	end
 
@@ -678,7 +708,7 @@ end
 function TentacleCrawler._publishRecovery(self: TentacleCrawler)
 	local recovery = self._recovery
 	self:_publishPoints("SafeSpot", recovery.SafeSpots)
-	self:_publish("RecoverTarget", if recovery.Phase ~= "None" then recovery.Target else nil)
+	self:_publishDebug("RecoverTarget", if recovery.Phase ~= "None" then recovery.Target else nil)
 end
 
 function TentacleCrawler.Destroy(self: TentacleCrawler)
