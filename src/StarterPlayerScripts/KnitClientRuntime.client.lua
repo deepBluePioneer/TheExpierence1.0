@@ -4,7 +4,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local StarterPlayerScripts = StarterPlayer.StarterPlayerScripts
 local Knit = require(ReplicatedStorage.Packages.Knit)
 
-local PlaceID = nil -- set to your place id to only load code in that place (nil = load everywhere)
+local PlaceID = 121763571227638
 local ClientControllers = StarterPlayerScripts.Source.ClientControllers
 
 local function requireControllers(directory)
