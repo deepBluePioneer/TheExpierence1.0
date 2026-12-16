@@ -679,9 +679,20 @@ local GRAB_PROFILES: { [string]: GrabProfile } = {
 	Drop = { Attempts = 0, Max = 0, Reach = 1, Hold = 1, Down = 0, Side = 0, Up = 0 }, -- let go
 	Climb = { Attempts = 1.5, Max = 1.2, Reach = 1.2, Hold = 1, Down = 0, Side = 0, Up = 1.2 },
 	Unstuck = { Attempts = 2.5, Max = 1.5, Reach = 1.3, Hold = 0.4, Down = 0, Side = 0.8, Up = 0.6 }, -- thrash
+	Roll = { Attempts = 0, Max = 0, Reach = 1, Hold = 1, Down = 0, Side = 0, Up = 0 }, -- tumbling: let go, flop
+	Pause = { Attempts = 0, Max = 1, Reach = 1, Hold = 3, Down = 0, Side = 0, Up = 0 }, -- frozen: hold on, still
 }
 
 local function grabProfile(ball: BasePart): GrabProfile
+	local gait = ball:GetAttribute("Gait")
+	local behaviorName = ball:GetAttribute("Behavior")
+	if behaviorName == "Roll" then
+		return GRAB_PROFILES.Roll
+	elseif gait == "Burst" then
+		return GRAB_PROFILES.Lunge -- darting: throw limbs forward
+	elseif gait == "Pause" then
+		return GRAB_PROFILES.Pause
+	end
 	if ball:GetAttribute("Climbing") == true then
 		return GRAB_PROFILES.Climb
 	end

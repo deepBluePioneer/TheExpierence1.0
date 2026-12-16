@@ -31,6 +31,7 @@ local CrawlerBrain = require(script.Parent.CrawlerBrain)
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 local SENSE_RAYS = 18
 local MAX_PUBLISHED_POINTS = 12
+local UP = Vector3.yAxis
 
 -- Directions spread over a sphere, for feeling for the nearest surface.
 local SURFACE_DIRECTIONS = {}
@@ -54,6 +55,12 @@ type CrawlerData = {
 	_pathTrove: any,
 	_velocity: LinearVelocity,
 	_align: AlignOrientation,
+	_spin: AngularVelocity,
+	_rng: Random,
+	_seed: number,
+	_pauseUntil: number,
+	_burstUntil: number,
+	_burstAfterPause: boolean,
 	_rayParams: RaycastParams,
 	_waypoints: { PathWaypoint },
 	_waypointIndex: number,
@@ -96,6 +103,16 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 	align.CFrame = ball.CFrame.Rotation
 	align.Parent = ball
 
+	-- Rolling: spins the ball like a wheel (AlignOrientation is off meanwhile).
+	local spin = trove:Add(Instance.new("AngularVelocity"))
+	spin.Name = "RollSpin"
+	spin.Attachment0 = attachment
+	spin.RelativeTo = Enum.ActuatorRelativeTo.World
+	spin.MaxTorque = math.huge
+	spin.AngularVelocity = Vector3.zero
+	spin.Enabled = false
+	spin.Parent = ball
+
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	rayParams.IgnoreWater = true
@@ -108,7 +125,7 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 			Random = Random.new(),
 			Radius = radius,
 			Tuning = tuning,
-			Intent = { Behavior = "Idle", SpeedScale = 0, AllowClimb = true, Stick = true, Center = 0 },
+			Intent = { Behavior = "Idle", SpeedScale = 0, AllowClimb = true, Stick = true, Center = 0, Erratic = 0, Roll = false },
 		},
 		_brain = CrawlerBrain.new(),
 		_tuning = tuning,
@@ -116,6 +133,12 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 		_pathTrove = trove:Extend(),
 		_velocity = velocity,
 		_align = align,
+		_spin = spin,
+		_rng = Random.new(),
+		_seed = math.random() * 1000,
+		_pauseUntil = 0,
+		_burstUntil = 0,
+		_burstAfterPause = false,
 		_rayParams = rayParams,
 		_waypoints = {},
 		_waypointIndex = 1,
@@ -267,6 +290,63 @@ function TentacleCrawler._feelSurface(self: TentacleCrawler, position: Vector3, 
 	return bestDistance, bestNormal
 end
 
+local function noise(seed: number, x: number): number
+	return math.clamp(math.noise(seed, x) * 2, -1, 1)
+end
+
+-- Erratic pace: a slowly drifting mood (sluggish <-> frantic), lurching speed,
+-- sudden freezes and darts. `erratic` (0..1+) comes from the behaviour.
+-- Returns a speed multiplier and publishes Gait ("Pause" / "Burst" / "").
+function TentacleCrawler._gait(self: TentacleCrawler, dt: number, now: number, erratic: number): number
+	local t = self._tuning
+	if not t.ErraticEnabled or erratic <= 0 then
+		self:_publish("Gait", "")
+		return 1
+	end
+	local seed = self._seed
+	local mood = t.MoodMin + (t.MoodMax - t.MoodMin) * (0.5 + 0.5 * noise(seed, now * t.MoodRate))
+	local lurch = 1 + noise(seed + 31, now * t.LurchRate) * t.LurchAmount
+	local scale = 1 + (mood * lurch - 1) * math.min(erratic, 1)
+
+	local rng = self._rng
+	if now < self._pauseUntil then
+		self:_publish("Gait", "Pause")
+		return 0.03 -- frozen... watching
+	end
+	if self._burstAfterPause then
+		self._burstAfterPause = false
+		self._burstUntil = now + t.BurstTime
+	end
+	if now < self._burstUntil then
+		self:_publish("Gait", "Burst")
+		return scale * t.BurstSpeedScale
+	end
+	if rng:NextNumber() < t.PauseChance * erratic * dt then
+		self._pauseUntil = now + rng:NextNumber(t.PauseMin, t.PauseMax)
+		self._burstAfterPause = rng:NextNumber() < t.BurstAfterPauseChance -- freeze, then dart
+	elseif rng:NextNumber() < t.BurstChance * erratic * dt then
+		self._burstUntil = now + t.BurstTime
+	end
+	self:_publish("Gait", "")
+	return scale
+end
+
+-- Rolling: spin like a wheel along the floor; gravity does the rest.
+function TentacleCrawler._roll(self: TentacleCrawler, desired: Vector3, speed: number, maxForce: number)
+	local flat = Vector3.new(desired.X, 0, desired.Z)
+	local velocity = if flat.Magnitude > 1e-3 then flat.Unit * speed else Vector3.zero
+	self._align.Enabled = false
+	self._spin.Enabled = true
+	self._spin.AngularVelocity = UP:Cross(velocity) / self.Radius
+	local current = self.Ball.AssemblyLinearVelocity
+	self._velocity.VectorVelocity = Vector3.new(velocity.X, current.Y, velocity.Z)
+	local force = maxForce * self._tuning.RollGrip
+	self._velocity.MaxAxesForce = Vector3.new(force, 0, force)
+	if flat.Magnitude > 1e-3 then
+		self._facing = flat.Unit -- face this way when it stops rolling
+	end
+end
+
 function TentacleCrawler._move(self: TentacleCrawler, dt: number, position: Vector3)
 	local t = self._tuning
 	local bb = self.Blackboard
@@ -294,10 +374,49 @@ function TentacleCrawler._move(self: TentacleCrawler, dt: number, position: Vect
 		end
 	end
 
+	local now = time()
+	local erratic = intent.Erratic or 0
+
+	-- Swerve: weave side to side instead of a straight line.
+	if t.ErraticEnabled and erratic > 0 and desired.Magnitude > 0 then
+		local side = desired:Cross(Vector3.yAxis)
+		if side.Magnitude > 1e-3 then
+			local weave = noise(self._seed + 77, now * t.WeaveRate) * t.WeaveAmount * erratic
+			desired = (desired + side.Unit * weave).Unit
+		end
+	end
+
+	-- Door lane: steer back onto the opening's centre line.
+	local lane = intent.Lane
+	if lane and desired.Magnitude > 0 then
+		local lateral = Vector3.new(position.X - lane.Center.X, 0, position.Z - lane.Center.Z):Dot(lane.Across)
+		local corrected = desired - lane.Across * math.clamp(lateral * t.DoorLaneGain, -1.5, 1.5)
+		if corrected.Magnitude > 1e-3 then
+			desired = corrected.Unit
+		end
+	end
+
 	local speed = t.CrawlSpeed * intent.SpeedScale
 	bb.WantsToMove = speed > 0.1 and desired.Magnitude > 0
+	speed *= self:_gait(dt, now, erratic)
 
-	local surfaceDistance, normal = self:_feelSurface(position, radius + t.CrawlSenseRange)
+	if intent.Roll then
+		self:_roll(desired, speed, maxForce)
+		return
+	end
+	self._spin.Enabled = false
+	self._align.Enabled = true
+
+	local surfaceDistance, normal
+	if intent.FloorOnly then
+		-- Hold only the floor, so door frames don't drag it sideways.
+		local floor = Workspace:Raycast(position, Vector3.new(0, -(radius + t.CrawlSenseRange), 0), self._rayParams)
+		if floor then
+			surfaceDistance, normal = floor.Distance, floor.Normal
+		end
+	else
+		surfaceDistance, normal = self:_feelSurface(position, radius + t.CrawlSenseRange)
+	end
 	local move = desired
 	if intent.Stick and surfaceDistance and normal then
 		-- Slide along the surface we're on.
@@ -343,7 +462,6 @@ function TentacleCrawler._move(self: TentacleCrawler, dt: number, position: Vect
 		self._facing = self._facing:Lerp(flat.Unit, math.min(1, dt * 3))
 	end
 	if self._facing.Magnitude > 1e-3 then
-		local now = time()
 		local wobble = CFrame.Angles(math.sin(now * 1.3) * 0.15, 0, math.sin(now * 0.9) * 0.2)
 		self._align.CFrame = CFrame.lookAt(Vector3.zero, self._facing.Unit) * wobble
 	end
@@ -369,7 +487,8 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 	self._rayParams.FilterDescendantsInstances = characters
 
 	-- Where the route should lead: the player, or where they were last seen.
-	local navTarget: Vector3? = if target then target.Position else nil
+	local intentTarget: Vector3? = bb.Intent.NavTarget
+	local navTarget: Vector3? = intentTarget or (if target then target.Position else nil)
 	if navTarget == nil and bb.LastSeen and now - (bb.LastSeenTime or -math.huge) < t.SearchTime then
 		navTarget = bb.LastSeen
 	end
@@ -388,6 +507,7 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 	if self._thinkTimer >= thinkInterval then
 		local thinkDt = self._thinkTimer
 		self._thinkTimer = 0
+		bb.ThinkDt = thinkDt
 
 		bb.Position = position
 		bb.Now = now
@@ -418,6 +538,11 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 			self:_publish("Heading", round(bb.Heading))
 			self:_publish("NavGoal", if bb.Intent.Goal then round(bb.Intent.Goal) else nil)
 			self:_publish("LastSeen", if bb.LastSeen then round(bb.LastSeen) else nil)
+			local door = bb.ActiveDoor or bb.DoorFound
+			self:_publish("DoorCenter", if door then round(door.Center) else nil)
+			self:_publish("DoorAcross", if door then door.Across * (door.Width / 2) else nil)
+			self:_publish("DoorNormal", if door then door.Normal else nil)
+			self:_publish("DoorInfo", if door then string.format("%s %.1f wide", door.Source, door.Width) else nil)
 		end
 	end
 

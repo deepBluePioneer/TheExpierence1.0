@@ -121,7 +121,14 @@ return table.freeze({
 	CorridorWidth = 16, -- narrower than this (left + right space) is a corridor
 	CorridorCentering = 0.6, -- 0..1 how hard it keeps to the middle of corridors
 	DoorwayWidth = 9, -- an opening narrower than this ahead is a doorway
-	DoorLookAhead = 6, -- how far ahead it checks for doorways
+	DoorLookAhead = 10, -- how far ahead it looks for doorways
+	DoorScanStep = 0.75, -- spacing of the width samples along the route
+	DoorMinClearance = 0.4, -- an opening must be at least body width + this
+	DoorApproachDistance = 2.5, -- lines up this far in front of the opening
+	DoorPassSpeedScale = 0.8, -- speed while going through
+	DoorLaneGain = 0.6, -- how hard it steers back to the centre line
+	DoorCommitTime = 6, -- gives up on a door after this long
+	DoorCooldown = 2, -- ignores the door it just went through this long
 	DoorSpeedScale = 0.7, -- slows down to line up with doorways
 	StairsSpeedScale = 0.75, -- slows down on stairs
 	DropHeight = 5, -- a floor this far below just ahead is a ledge
@@ -135,6 +142,43 @@ return table.freeze({
 	UnstuckClimbTime = 0.8, -- ...then try climbing, then repath
 	UnstuckRepathNudge = 4, -- repath from this far to the side
 	PublishBrainDebug = true, -- publish sense/path attributes for the debug window
+
+	-- Erratic movement (server). Each behaviour scales how erratic it is
+	-- (chase 1, lunge LungeErratic, corridor 0.7, stairs 0.3, doorway 0.2).
+	ErraticEnabled = true,
+	MoodMin = 0.55, -- slowest mood (x speed): sluggish, dragging itself
+	MoodMax = 1.6, -- fastest mood: frantic
+	MoodRate = 0.08, -- how fast the mood drifts (lower = longer moods)
+	LurchAmount = 0.45, -- +/- speed wobble within a mood
+	LurchRate = 1.3,
+	WeaveAmount = 0.45, -- swerving side to side (0 = straight lines)
+	WeaveRate = 0.6,
+	PauseChance = 0.25, -- freezes per second
+	PauseMin = 0.15,
+	PauseMax = 0.8,
+	BurstAfterPauseChance = 0.6, -- freeze, then dart
+	BurstChance = 0.3, -- sudden darts per second
+	BurstTime = 0.35,
+	BurstSpeedScale = 2.4,
+	LungeErratic = 1.3,
+
+	-- Rolling (server): sometimes it just rolls at you across open floor
+	RollEnabled = true,
+	RollChance = 0.1, -- chance per second to start rolling (when allowed)
+	RollMinTime = 1.2,
+	RollMaxTime = 3.5,
+	RollSpeedScale = 2, -- x CrawlSpeed
+	RollMinDistance = 18, -- stops rolling when the player is closer than this
+	RollCooldown = 4, -- seconds before it may roll again
+	RollGrip = 0.6, -- 0..1 of CrawlForce used to steer while rolling
+
+	-- Other routes (server)
+	FlankChance = 0.15, -- per second while it can't see the player: route around to their side
+	FlankDistance = 18, -- how far to the side the flank point is
+	FlankTime = 6, -- gives up on a flank after this long
+	SearchPredictTime = 1.5, -- lost them: first checks where they were heading this many seconds on
+	SearchSweepRadius = 25, -- then sweeps random spots this far around the last sighting
+	SearchPointTime = 5, -- moves on to another spot after this long
 
 	-- Grab (client visuals): limbs grab surfaces ahead and pull, using IK
 	GrabEnabled = true,

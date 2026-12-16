@@ -11,7 +11,7 @@
 	  AheadDist                 free space straight ahead
 	  CeilingDist               free space above
 	  DropAhead, DropDepth      floor falls away just ahead
-	  DoorAhead, DoorCenter     the space ahead pinches into a doorway
+	  DoorAhead, DoorFound      a doorway on the route ahead (CrawlerDoorway.Door)
 	  StairsAhead               the route ahead steps up or down
 	  Context                   "Stairs" | "Doorway" | "Corridor" | "Room"
 	  Target, TargetPos, TargetDist, CanSee, LastSeen, LastSeenTime
@@ -19,6 +19,8 @@
 ]]
 
 local Workspace = game:GetService("Workspace")
+
+local CrawlerDoorway = require(script.Parent.CrawlerDoorway)
 
 local CrawlerSenses = {}
 
@@ -98,18 +100,18 @@ function CrawlerSenses.Sense(bb: { [string]: any }, input: SenseInput)
 	bb.DropDepth = depth
 	bb.DropAhead = depth > t.DropHeight
 
-	-- Doorway: side space a little ahead is much narrower than here.
-	local aheadPoint = position + heading * math.min(t.DoorLookAhead, math.max(bb.AheadDist - 1, 0))
-	local aheadLeft = Workspace:Raycast(aheadPoint, -right * side, params)
-	local aheadRight = Workspace:Raycast(aheadPoint, right * side, params)
-	local leftD = if aheadLeft then aheadLeft.Distance else side
-	local rightD = if aheadRight then aheadRight.Distance else side
-	local aheadWidth = leftD + rightD
-	bb.DoorAhead = aheadLeft ~= nil
-		and aheadRight ~= nil
-		and aheadWidth < t.DoorwayWidth
-		and aheadWidth < bb.Width * 0.7
-	bb.DoorCenter = aheadPoint + right * ((rightD - leftD) * 0.5)
+	-- Doorway on the route ahead: true centre, facing and width (see CrawlerDoorway).
+	-- Skip the one we just came through, and openings too narrow for the body.
+	local door = CrawlerDoorway.Find(position, heading, t, params)
+	if door then
+		local justPassed = bb.LastDoorCenter ~= nil and (door.Center - bb.LastDoorCenter).Magnitude < 3 and now < (bb.DoorCooldownUntil or 0)
+		local fits = door.Width >= radius * 2 + t.DoorMinClearance
+		if justPassed or not fits then
+			door = nil
+		end
+	end
+	bb.DoorFound = door
+	bb.DoorAhead = door ~= nil
 
 	bb.StairsAhead = stairsOnRoute(input) or stairsUnderfoot(position, heading, radius, params)
 
@@ -135,6 +137,8 @@ function CrawlerSenses.Sense(bb: { [string]: any }, input: SenseInput)
 		if bb.CanSee then
 			bb.LastSeen = target.Position
 			bb.LastSeenTime = now
+			local v = target.AssemblyLinearVelocity
+			bb.LastSeenVelocity = Vector3.new(v.X, 0, v.Z) -- to guess where they went
 		end
 	else
 		bb.TargetPos = nil

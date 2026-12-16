@@ -73,7 +73,7 @@ local GIZMO_GROUPS = {
 	{ "Label", "Speed / worm count text" },
 	{ "Chunks", "Distance-field chunks (blue)" },
 	{ "Grips", "Grips: holding (orange) / reaching (yellow)" },
-	{ "Brain", "Brain: path, goal, side/ahead senses, last seen" },
+	{ "Brain", "Brain: path, goal, senses, doorway, last seen" },
 }
 
 -- Slider groups: { key, min, max, increment }. "Rebuild" groups only apply on Rebuild.
@@ -213,6 +213,13 @@ local BRAIN_GROUP = {
 		{ "DoorwayWidth", 2, 30, 0.5 },
 		{ "DoorLookAhead", 1, 20, 0.5 },
 		{ "DoorSpeedScale", 0, 2, 0.05 },
+		{ "DoorScanStep", 0.25, 3, 0.05 },
+		{ "DoorMinClearance", 0, 4, 0.1 },
+		{ "DoorApproachDistance", 0, 10, 0.25 },
+		{ "DoorPassSpeedScale", 0, 2, 0.05 },
+		{ "DoorLaneGain", 0, 3, 0.05 },
+		{ "DoorCommitTime", 1, 20, 0.5 },
+		{ "DoorCooldown", 0, 10, 0.25 },
 		{ "StairsSpeedScale", 0, 2, 0.05 },
 		{ "DropHeight", 1, 30, 0.5 },
 		{ "LungeDistance", 0, 60, 1 },
@@ -227,8 +234,44 @@ local BRAIN_GROUP = {
 	},
 	Flags = { "PublishBrainDebug" },
 }
+local ERRATIC_GROUP = {
+	Name = "Erratic, roll, routes (server)",
+	Server = true,
+	Keys = {
+		{ "MoodMin", 0, 2, 0.05 },
+		{ "MoodMax", 0, 4, 0.05 },
+		{ "MoodRate", 0, 1, 0.01 },
+		{ "LurchAmount", 0, 1, 0.05 },
+		{ "LurchRate", 0, 5, 0.05 },
+		{ "WeaveAmount", 0, 2, 0.05 },
+		{ "WeaveRate", 0, 5, 0.05 },
+		{ "PauseChance", 0, 3, 0.05 },
+		{ "PauseMin", 0, 3, 0.05 },
+		{ "PauseMax", 0, 3, 0.05 },
+		{ "BurstAfterPauseChance", 0, 1, 0.05 },
+		{ "BurstChance", 0, 3, 0.05 },
+		{ "BurstTime", 0, 2, 0.05 },
+		{ "BurstSpeedScale", 1, 5, 0.1 },
+		{ "LungeErratic", 0, 3, 0.05 },
+		{ "RollChance", 0, 2, 0.01 },
+		{ "RollMinTime", 0, 10, 0.1 },
+		{ "RollMaxTime", 0, 10, 0.1 },
+		{ "RollSpeedScale", 0.5, 5, 0.1 },
+		{ "RollMinDistance", 0, 60, 1 },
+		{ "RollCooldown", 0, 20, 0.5 },
+		{ "RollGrip", 0, 1, 0.05 },
+		{ "FlankChance", 0, 2, 0.01 },
+		{ "FlankDistance", 0, 60, 1 },
+		{ "FlankTime", 0, 20, 0.5 },
+		{ "SearchPredictTime", 0, 5, 0.1 },
+		{ "SearchSweepRadius", 0, 80, 1 },
+		{ "SearchPointTime", 0.5, 20, 0.5 },
+	},
+	Flags = { "ErraticEnabled", "RollEnabled" },
+}
 table.insert(TUNING_GROUPS, 1, SERVER_GROUP)
 table.insert(TUNING_GROUPS, 2, BRAIN_GROUP)
+table.insert(TUNING_GROUPS, 3, ERRATIC_GROUP)
 table.insert(TUNING_GROUPS, 2, {
 	Name = "Grab (IK)",
 	Keys = {
@@ -292,6 +335,18 @@ drawBrain = function(ball: BasePart)
 		Ceive.Ray:Draw(position, position - right * left)
 		Ceive.Ray:Draw(position, position + right * rightDistance)
 		Ceive.Ray:Draw(position, position + forward * ahead)
+	end
+
+	-- Doorway: the opening jamb to jamb (magenta), its centre, and the way through.
+	local doorCenter = ball:GetAttribute("DoorCenter")
+	local doorAcross = ball:GetAttribute("DoorAcross")
+	local doorNormal = ball:GetAttribute("DoorNormal")
+	if typeof(doorCenter) == "Vector3" and typeof(doorAcross) == "Vector3" and typeof(doorNormal) == "Vector3" then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 80, 255))
+		Ceive.Ray:Draw(doorCenter - doorAcross, doorCenter + doorAcross)
+		Ceive.Sphere:Draw(CFrame.new(doorCenter), 0.4, 8, 360)
+		Ceive.Arrow:Draw(doorCenter - doorNormal * 4, doorCenter + doorNormal * 4, 0.2, 0.6, 8)
+		Ceive.Text:Draw(doorCenter + Vector3.new(0, 3, 0), tostring(ball:GetAttribute("DoorInfo")), 14)
 	end
 
 	local lastSeen = ball:GetAttribute("LastSeen")
@@ -583,7 +638,13 @@ local function brainLines(ball: BasePart): { string }
 		return if value == nil then "-" else tostring(value)
 	end
 	return {
-		string.format("%s  [%s]%s", attr("Behavior"), attr("Context"), if ball:GetAttribute("Stuck") then "  STUCK" else ""),
+		string.format(
+			"%s  [%s]  %s%s",
+			attr("Behavior"),
+			attr("Context"),
+			attr("Gait"),
+			if ball:GetAttribute("Stuck") then "  STUCK" else ""
+		),
 		"tree: " .. attr("BrainTrace"),
 		string.format("space  left %s  right %s  ahead %s", attr("SenseLeft"), attr("SenseRight"), attr("SenseAhead")),
 	}
@@ -689,7 +750,7 @@ function TentacleBallController:_drawPanel()
 		for key, value in Config do
 			Tuning[key] = value
 		end
-		for _, group in { SERVER_GROUP, BRAIN_GROUP } do
+		for _, group in { SERVER_GROUP, BRAIN_GROUP, ERRATIC_GROUP } do
 			for _, entry in group.Keys do
 				self:_sendServer(entry[1])
 			end
