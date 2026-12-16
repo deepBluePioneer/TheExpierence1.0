@@ -1,4 +1,4 @@
-# Roblox Knit Game Template
+# AirRiders
 
 Starter for new Roblox games: Rojo + Wally + Knit, with shared libraries in place.
 
