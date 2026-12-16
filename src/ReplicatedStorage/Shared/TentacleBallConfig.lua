@@ -141,6 +141,27 @@ return table.freeze({
 	UnstuckSideTime = 0.7, -- ...then slide sideways this long...
 	UnstuckClimbTime = 0.8, -- ...then try climbing, then repath
 	UnstuckRepathNudge = 4, -- repath from this far to the side
+	RepathTargetMove = 8, -- the target moved this far from where the path led: repath now
+	DoorWaitDistance = 4, -- no route but through a closed door: wait this far in front of it
+	ProwlRadius = 18, -- no route at all: creep between spots this close
+	ProwlSpotTime = 3, -- seconds per prowl spot
+	ProwlSpeedScale = 0.5,
+
+	-- Recovery (server: CrawlerRecovery). Gets it out of geometry or back to a
+	-- recent safe spot; teleports there only while no player can see.
+	RecoveryEnabled = true,
+	RecoverySampleRate = 4, -- inside-geometry checks per second
+	EmbedFit = 0.6, -- something solid inside this fraction of the body = embedded
+	SafeFit = 0.9, -- the body counts as free when this fraction of it is clear
+	SafeSpotSpacing = 4, -- remembers a safe spot every this many studs travelled
+	SafeSpotCount = 10, -- how many safe spots it remembers
+	EscapeStep = 1, -- spacing of the free-space search when embedded
+	EscapeSearchDistance = 14, -- how far it searches for free space
+	SqueezeRetarget = 0.75, -- re-searches the way out this often while squeezing
+	RecoverSpeed = 8, -- studs/s while squeezing out or returning
+	RecoverAfterUnstucks = 2, -- failed unstuck tries (without getting away) before it returns to a safe spot
+	TeleportAfter = 4, -- seconds recovering before it may teleport (only while unseen)
+	TeleportHiddenRange = 160, -- players further than this can't "see" it
 	PublishBrainDebug = true, -- publish sense/path attributes for the debug window
 
 	-- Erratic movement (server). Each behaviour scales how erratic it is

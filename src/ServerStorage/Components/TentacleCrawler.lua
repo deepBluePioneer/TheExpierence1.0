@@ -6,9 +6,17 @@
 	tree that reacts to the space it's in (stairs, doorways, corridors, ledges)
 	and gets itself unstuck.
 
-	  CrawlerSenses  reads the space around it into a blackboard (ThinkRate/s)
-	  CrawlerBrain   behaviour tree: picks a behaviour, writes bb.Intent
-	  this module    pathfinding + turning Intent into physics every Heartbeat
+	  CrawlerSenses    reads the space around it into a blackboard (ThinkRate/s)
+	  CrawlerBrain     behaviour tree: picks a behaviour, writes bb.Intent
+	  CrawlerRecovery  gets it out of geometry / back to a safe spot (overrides the brain)
+	  this module      pathfinding + turning Intent into physics every Heartbeat
+
+	Routing: paths come from PathfindingService's navigation mesh. Closed doors
+	are solid, so a target behind one has no path; then it routes to the
+	closed doorway that best lines up with the target and waits there
+	(bb.DoorWait). Any door opening or closing, or the target moving
+	RepathTargetMove, asks for a new path at once. No route at all sets
+	bb.RouteBlocked (the brain prowls nearby instead of ramming a wall).
 
 	The ball stays an unanchored physics part driven by a LinearVelocity and an
 	AlignOrientation, so clients see it interpolated smoothly and the engine
@@ -17,6 +25,7 @@
 	the debug panel draws.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +36,10 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local CrawlerSenses = require(script.Parent.CrawlerSenses)
 local CrawlerBrain = require(script.Parent.CrawlerBrain)
+local CrawlerRecovery = require(script.Parent.CrawlerRecovery)
+local Tags = require(ReplicatedStorage.Source.Tags)
+
+local DETOUR_CANDIDATES = 3 -- closed doorways tried when there's no path
 
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 local SENSE_RAYS = 18
@@ -66,6 +79,8 @@ type CrawlerData = {
 	_waypointIndex: number,
 	_nextPathTime: number,
 	_pathPending: boolean,
+	_pathTarget: Vector3?,
+	_recovery: CrawlerRecovery.CrawlerRecovery,
 	_thinkTimer: number,
 	_facing: Vector3,
 	_published: { [string]: any },
@@ -144,11 +159,26 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 		_waypointIndex = 1,
 		_nextPathTime = 0,
 		_pathPending = false,
+		_pathTarget = nil,
+		_recovery = CrawlerRecovery.new(ball, radius, tuning),
 		_thinkTimer = 0,
 		_facing = ball.CFrame.LookVector,
 		_published = {},
 	}
-	return setmetatable(self, TentacleCrawler)
+	local crawler = setmetatable(self, TentacleCrawler)
+	trove:Add(self._recovery)
+
+	-- A door opening or closing changes the routes: ask for a new path now.
+	local function watchDoorway(marker: Instance)
+		trove:Connect(marker:GetAttributeChangedSignal("DoorClosed"), function()
+			self._nextPathTime = 0
+		end)
+	end
+	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Doorway), watchDoorway)
+	for _, marker in CollectionService:GetTagged(Tags.Doorway) do
+		watchDoorway(marker)
+	end
+	return crawler
 end
 
 -- Attributes only change when the value does (they replicate to every client).
@@ -191,27 +221,51 @@ function TentacleCrawler._requestPath(self: TentacleCrawler, from: Vector3, to: 
 		return
 	end
 	self._pathPending = true
+	self._pathTarget = to
 	local radius = self.Radius
-	local path = PathfindingService:CreatePath({
-		AgentRadius = radius + 0.5,
-		AgentHeight = radius * 2,
-		AgentCanJump = true,
-		WaypointSpacing = 5,
-	})
-	self._trove:AddPromise(Promise.new(function(resolve, reject)
-		local ok, err = pcall(function()
-			path:ComputeAsync(from, to)
+	local bb = self.Blackboard
+	local function newPath(): Path
+		return PathfindingService:CreatePath({
+			AgentRadius = radius + 0.5,
+			AgentHeight = radius * 2,
+			AgentCanJump = true,
+			WaypointSpacing = 5,
+		})
+	end
+	local function compute(path: Path, goal: Vector3): Enum.PathStatus
+		local ok = pcall(function()
+			path:ComputeAsync(from, goal)
 		end)
-		if ok and path.Status == Enum.PathStatus.Success then
-			resolve(path:GetWaypoints())
-		else
-			reject(err or path.Status)
+		return if ok then path.Status else Enum.PathStatus.NoPath
+	end
+	self._trove:AddPromise(Promise.new(function(resolve, reject)
+		local path = newPath()
+		local status = compute(path, to)
+		if status == Enum.PathStatus.Success then
+			resolve(path, nil)
+			return
 		end
+		if status == Enum.PathStatus.FailStartNotEmpty then
+			reject(status)
+			return
+		end
+		-- No route: try the closed doorways that line up best with the target.
+		for _, door in self:_detourDoors(from, to) do
+			local detour = newPath()
+			if compute(detour, door.Front) == Enum.PathStatus.Success then
+				resolve(detour, door)
+				return
+			end
+		end
+		reject(status)
 	end)
-		:andThen(function(waypoints)
+		:andThen(function(path: Path, door: { [string]: any }?)
 			self._pathTrove:Clean()
+			local waypoints = path:GetWaypoints()
 			self._waypoints = waypoints
 			self._waypointIndex = math.min(2, #waypoints)
+			bb.DoorWait = door
+			bb.RouteBlocked = false
 			-- Something moved into the route: get a new one right away.
 			self._pathTrove:Connect(path.Blocked, function(blockedIndex: number)
 				if blockedIndex >= self._waypointIndex then
@@ -220,13 +274,46 @@ function TentacleCrawler._requestPath(self: TentacleCrawler, from: Vector3, to: 
 			end)
 			self:_publishPath()
 		end)
-		:catch(function()
-			table.clear(self._waypoints) -- head straight at the target instead
+		:catch(function(status)
+			table.clear(self._waypoints)
+			bb.DoorWait = nil
+			if status == Enum.PathStatus.FailStartNotEmpty then
+				self._recovery:FlagEmbedded() -- the navmesh thinks it's inside something
+			else
+				bb.RouteBlocked = true -- the brain prowls instead of ramming a wall
+			end
 			self:_publishPath()
 		end)
 		:finally(function()
 			self._pathPending = false
 		end))
+end
+
+-- Closed doorways ranked by how well they line up between here and the target,
+-- each with the floor point just in front of it (on our side) to wait at.
+function TentacleCrawler._detourDoors(self: TentacleCrawler, from: Vector3, to: Vector3): { { [string]: any } }
+	local doors = {}
+	for _, marker in CollectionService:GetTagged(Tags.Doorway) do
+		if marker:IsA("BasePart") and marker:GetAttribute("DoorClosed") == true then
+			local center = marker.Position
+			local through = marker.CFrame.LookVector
+			local side = if (from - center):Dot(through) >= 0 then 1 else -1
+			local floor = center - Vector3.new(0, marker.Size.Y / 2, 0)
+			table.insert(doors, {
+				Marker = marker,
+				Front = floor + through * (side * self._tuning.DoorWaitDistance) + Vector3.new(0, 1, 0),
+				Facing = -through * side, -- toward the door
+				Score = (center - from).Magnitude + (to - center).Magnitude,
+			})
+		end
+	end
+	table.sort(doors, function(a, b)
+		return a.Score < b.Score
+	end)
+	for i = #doors, DETOUR_CANDIDATES + 1, -1 do
+		doors[i] = nil
+	end
+	return doors
 end
 
 function TentacleCrawler._publishPath(self: TentacleCrawler)
@@ -493,8 +580,28 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 		navTarget = bb.LastSeen
 	end
 
+	-- Recovery (inside geometry / wedged) overrides everything else.
+	local command, teleported = self._recovery:Step(dt, now, bb, characters)
+	if teleported then
+		table.clear(self._waypoints)
+		self._nextPathTime = 0
+		self:_publish("Teleports", self._recovery.Teleports)
+	end
+	if t.PublishBrainDebug then
+		self:_publishRecovery()
+	end
+	if command then
+		self:_publish("Behavior", command.Behavior)
+		self:_publish("Stuck", true)
+		self:_drive(command, position)
+		return
+	end
+
 	local intent = bb.Intent
-	if navTarget and (now >= self._nextPathTime or intent.Repath) then
+	local targetMoved = navTarget ~= nil
+		and self._pathTarget ~= nil
+		and (navTarget - self._pathTarget).Magnitude > t.RepathTargetMove
+	if navTarget and (now >= self._nextPathTime or intent.Repath or targetMoved) then
 		self._nextPathTime = now + t.PathInterval
 		local from = position + (if intent.Repath and intent.RepathOffset then intent.RepathOffset else Vector3.zero)
 		intent.Repath = false
@@ -547,6 +654,26 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 	end
 
 	self:_move(dt, position)
+end
+
+-- Recovery movement: straight at the target, ignoring gravity, no brain.
+function TentacleCrawler._drive(self: TentacleCrawler, command: CrawlerRecovery.Command, position: Vector3)
+	self._spin.Enabled = false
+	self._align.Enabled = true
+	local offset = command.Target - position
+	local velocity = if offset.Magnitude > 0.2 then offset.Unit * math.min(command.Speed, offset.Magnitude * 4) else Vector3.zero
+	self._velocity.VectorVelocity = velocity
+	self._velocity.MaxAxesForce = Vector3.one * (self.Ball.AssemblyMass * self._tuning.CrawlForce)
+end
+
+function TentacleCrawler._publishRecovery(self: TentacleCrawler)
+	local recovery = self._recovery
+	local parts = {}
+	for _, spot in recovery.SafeSpots do
+		table.insert(parts, string.format("%.1f,%.1f,%.1f", spot.X, spot.Y, spot.Z))
+	end
+	self:_publish("SafeSpots", table.concat(parts, ";"))
+	self:_publish("RecoverTarget", if recovery.Phase ~= "None" then recovery.Target else nil)
 end
 
 function TentacleCrawler.Destroy(self: TentacleCrawler)

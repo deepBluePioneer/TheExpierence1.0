@@ -22,7 +22,13 @@
 	  Intent.FloorOnly   hold only the floor (don't cling to door frames)
 
 	Priority (first that applies wins, re-checked every tick):
-	  Unstuck > Lunge > Drop > Doorway > Roll > Stairs > Corridor > Chase > Search > Idle
+	  Unstuck > Lunge > Drop > Doorway > DoorWait > Prowl > Roll > Stairs > Corridor > Chase > Search > Idle
+
+	DoorWait: the only route to the player is through a closed door, so it
+	waits at the door (and repaths the moment any door changes). Prowl: no
+	route at all, so it creeps around nearby instead of ramming a wall.
+	Unstuck counts its failures in bb.UnstuckFailures; CrawlerRecovery takes
+	over after RecoverAfterUnstucks of them.
 
 	Chase sometimes flanks (routes around to the player's side) when it can't
 	see them. Search guesses where they went, then sweeps random spots nearby.
@@ -86,6 +92,7 @@ local function build(): BT.Node
 				if bb.UnstuckTimer > t.UnstuckClimbTime then
 					-- Last resort: new path from a nudged start.
 					setIntent(bb, { Repath = true, RepathOffset = right * side * t.UnstuckRepathNudge })
+					bb.UnstuckFailures = (bb.UnstuckFailures or 0) + 1
 					bb.Stuck = false
 					bb.StuckSampleTime = nil
 					return "Failure" -- done: carry on with the next behaviour this tick (Repath stays set)
@@ -326,6 +333,36 @@ local function build(): BT.Node
 		return false
 	end
 
+	-- The way is shut: go to the closed door's front and lurk there.
+	local doorWait = BT.Action("DoorWait", {
+		Tick = function(bb)
+			local door = bb.DoorWait
+			local toFront = flat(door.Front - bb.Position)
+			if toFront.Magnitude > bb.Radius * 0.5 + 1.5 then
+				setIntent(bb, { Behavior = "DoorWait:Go", Goal = bb.PathGoal or door.Front, SpeedScale = 0.8, AllowClimb = false, Erratic = 0.4 })
+			else
+				setIntent(bb, { Behavior = "DoorWait", Direction = door.Facing, SpeedScale = 0, AllowClimb = false, Erratic = 0 })
+			end
+			return "Running"
+		end,
+	})
+
+	-- No route at all: creep between spots close by (not into the wall it can't get through).
+	local prowl = BT.Action("Prowl", {
+		Tick = function(bb)
+			local t = bb.Tuning
+			local now: number = bb.Now
+			local spot: Vector3? = bb.ProwlSpot
+			if spot == nil or now >= (bb.ProwlUntil or 0) or flat(spot - bb.Position).Magnitude < bb.Radius + 1 then
+				spot = randomSpotNear(bb, bb.Position, t.ProwlRadius)
+				bb.ProwlSpot = spot
+				bb.ProwlUntil = now + t.ProwlSpotTime
+			end
+			setIntent(bb, { Behavior = "Prowl", Goal = spot, SpeedScale = t.ProwlSpeedScale, AllowClimb = true, Center = 0.4, Erratic = 0.6 })
+			return "Running"
+		end,
+	})
+
 	local idle = BT.Action("Idle", {
 		Tick = function(bb)
 			setIntent(bb, { Behavior = "Idle", SpeedScale = 0, Erratic = 0 })
@@ -365,6 +402,18 @@ local function build(): BT.Node
 				return bb.ActiveDoor ~= nil or bb.DoorAhead == true
 			end),
 			doorway,
+		}),
+		BT.Sequence("DoorWaitBranch", {
+			BT.Condition("BehindClosedDoor", function(bb)
+				return bb.DoorWait ~= nil and bb.CanSee ~= true
+			end),
+			doorWait,
+		}),
+		BT.Sequence("ProwlBranch", {
+			BT.Condition("NoRoute", function(bb)
+				return bb.RouteBlocked == true and bb.CanSee ~= true
+			end),
+			prowl,
 		}),
 		BT.Sequence("RollBranch", { BT.Condition("WantsToRoll", wantsToRoll), roll }),
 		BT.Sequence("StairsBranch", { BT.Condition("OnStairs", has("StairsAhead")), stairs }),

@@ -9,6 +9,8 @@ return table.freeze({
 	MaxActivationDistance = 8, -- prompt range (studs)
 	ButtonCooldown = 0.5, -- seconds between presses of one button
 	BlockPadding = 0.4, -- extra size on the doorway volume checked before closing
+	BlockLookAhead = 0.35, -- also stops for a tentacle ball about to roll in (seconds ahead)
+	TrappedDepth = 0.75, -- a shut door with a ball this deep inside it opens again
 
 	-- Button look (client)
 	PressDepth = 0.12, -- how far the button pushes in

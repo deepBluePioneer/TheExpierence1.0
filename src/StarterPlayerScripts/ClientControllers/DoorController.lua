@@ -33,6 +33,8 @@ local TUNING = {
 	{ "MaxActivationDistance", 2, 30, 0.5 },
 	{ "ButtonCooldown", 0, 5, 0.05 },
 	{ "BlockPadding", 0, 3, 0.05 },
+	{ "BlockLookAhead", 0, 2, 0.05 },
+	{ "TrappedDepth", 0, 3, 0.05 },
 }
 
 local DebugDraw = {

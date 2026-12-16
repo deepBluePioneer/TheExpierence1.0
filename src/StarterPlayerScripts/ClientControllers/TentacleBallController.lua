@@ -61,6 +61,7 @@ local DebugDraw: TentacleBall.DebugDraw = {
 	Chunks = false,
 	Grips = true,
 	Brain = true,
+	Recovery = true,
 }
 local GIZMO_GROUPS = {
 	{ "Body", "Body sphere (red)" },
@@ -74,6 +75,7 @@ local GIZMO_GROUPS = {
 	{ "Chunks", "Distance-field chunks (blue)" },
 	{ "Grips", "Grips: holding (orange) / reaching (yellow)" },
 	{ "Brain", "Brain: path, goal, senses, doorway, last seen" },
+	{ "Recovery", "Recovery: safe spots (blue), way out (orange)" },
 }
 
 -- Slider groups: { key, min, max, increment }. "Rebuild" groups only apply on Rebuild.
@@ -269,9 +271,34 @@ local ERRATIC_GROUP = {
 	},
 	Flags = { "ErraticEnabled", "RollEnabled" },
 }
+local RECOVERY_GROUP = {
+	Name = "Routing + recovery (server)",
+	Server = true,
+	Keys = {
+		{ "RepathTargetMove", 1, 40, 0.5 },
+		{ "DoorWaitDistance", 1, 12, 0.25 },
+		{ "ProwlRadius", 4, 60, 1 },
+		{ "ProwlSpotTime", 0.5, 10, 0.1 },
+		{ "ProwlSpeedScale", 0, 2, 0.05 },
+		{ "RecoverySampleRate", 0.5, 20, 0.5 },
+		{ "EmbedFit", 0.2, 1, 0.05 },
+		{ "SafeFit", 0.5, 1.2, 0.05 },
+		{ "SafeSpotSpacing", 1, 20, 0.5 },
+		{ "SafeSpotCount", 1, 30, 1 },
+		{ "EscapeStep", 0.25, 4, 0.25 },
+		{ "EscapeSearchDistance", 2, 40, 1 },
+		{ "SqueezeRetarget", 0.1, 3, 0.05 },
+		{ "RecoverSpeed", 1, 30, 0.5 },
+		{ "RecoverAfterUnstucks", 1, 6, 1 },
+		{ "TeleportAfter", 0, 20, 0.5 },
+		{ "TeleportHiddenRange", 0, 500, 5 },
+	},
+	Flags = { "RecoveryEnabled" },
+}
 table.insert(TUNING_GROUPS, 1, SERVER_GROUP)
 table.insert(TUNING_GROUPS, 2, BRAIN_GROUP)
 table.insert(TUNING_GROUPS, 3, ERRATIC_GROUP)
+table.insert(TUNING_GROUPS, 4, RECOVERY_GROUP)
 table.insert(TUNING_GROUPS, 2, {
 	Name = "Grab (IK)",
 	Keys = {
@@ -347,6 +374,19 @@ drawBrain = function(ball: BasePart)
 		Ceive.Sphere:Draw(CFrame.new(doorCenter), 0.4, 8, 360)
 		Ceive.Arrow:Draw(doorCenter - doorNormal * 4, doorCenter + doorNormal * 4, 0.2, 0.6, 8)
 		Ceive.Text:Draw(doorCenter + Vector3.new(0, 3, 0), tostring(ball:GetAttribute("DoorInfo")), 14)
+	end
+
+	if DebugDraw.Recovery then
+		Ceive.PushProperty("Color3", Color3.fromRGB(90, 140, 255))
+		for _, spot in parsePoints(ball:GetAttribute("SafeSpots")) do
+			Ceive.Sphere:Draw(CFrame.new(spot), 0.5, 8, 360)
+		end
+		local way = ball:GetAttribute("RecoverTarget")
+		if typeof(way) == "Vector3" then
+			Ceive.PushProperty("Color3", Color3.fromRGB(255, 150, 40))
+			Ceive.Arrow:Draw(position, way, 0.35, 1, 8)
+			Ceive.Sphere:Draw(CFrame.new(way), 0.8, 10, 360)
+		end
 	end
 
 	local lastSeen = ball:GetAttribute("LastSeen")
@@ -750,7 +790,7 @@ function TentacleBallController:_drawPanel()
 		for key, value in Config do
 			Tuning[key] = value
 		end
-		for _, group in { SERVER_GROUP, BRAIN_GROUP, ERRATIC_GROUP } do
+		for _, group in { SERVER_GROUP, BRAIN_GROUP, ERRATIC_GROUP, RECOVERY_GROUP } do
 			for _, entry in group.Keys do
 				self:_sendServer(entry[1])
 			end

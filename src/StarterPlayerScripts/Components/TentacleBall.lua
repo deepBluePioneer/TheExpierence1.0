@@ -22,6 +22,7 @@ local LimbLibrary = require(script.Parent.LimbLibrary)
 
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 local TAU = math.pi * 2
+local TELEPORT_DISTANCE = 12 -- the ball moved further than this in one frame = teleported
 -- Body parts are long along +Y (shoulder/hip end up). This turns a lookAt frame
 -- (-Z toward the tip) so the part's -Y points down the worm.
 local LIMB_ALIGN = CFrame.Angles(math.pi / 2, 0, 0)
@@ -44,6 +45,8 @@ export type DebugDraw = {
 	Label: boolean,
 	Chunks: boolean,
 	Grips: boolean,
+	Brain: boolean?,
+	Recovery: boolean?,
 }
 
 export type StepContext = {
@@ -110,6 +113,7 @@ type TentacleBallData = {
 	WiggleAmount: number, -- 0..1, fades out while rolling, returns when still
 	Pushed: { Vector3 }, -- points the distance field pushed this frame (debug)
 	_debugPushed: boolean, -- cached once per frame (attribute reads are slow)
+	_lastCenter: Vector3?,
 	_segmentCache: PartCache,
 	_jointCache: PartCache,
 	_library: LimbLibrary.LimbLibrary,
@@ -176,6 +180,7 @@ function TentacleBall.new(
 		WiggleAmount = 1,
 		Pushed = {},
 		_debugPushed = false,
+		_lastCenter = nil,
 		_segmentCache = segmentCache,
 		_jointCache = jointCache,
 		_library = library,
@@ -808,6 +813,22 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	local bodyRadius = self.Radius + s.BodyMargin
 	local gravity = Vector3.new(0, -s.Gravity, 0)
 	local dt2 = dt * dt
+
+	-- The server teleported it (recovery): carry the limbs along instead of
+	-- stretching them across the level, and let go of everything.
+	local lastCenter = self._lastCenter
+	self._lastCenter = center
+	if lastCenter and (center - lastCenter).Magnitude > TELEPORT_DISTANCE then
+		local shift = center - lastCenter
+		for _, limb in self.Limbs do
+			release(limb, 0)
+			local chain = limb.Chain
+			for i = 1, chain.Count do
+				chain.Positions[i] += shift
+				chain.Previous[i] += shift
+			end
+		end
+	end
 
 	-- Rolling worms just flop; squirming fades out with speed and creeps back when still.
 	local speed = self.Ball.AssemblyLinearVelocity.Magnitude

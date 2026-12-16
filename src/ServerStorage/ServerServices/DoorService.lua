@@ -44,6 +44,8 @@ local TUNABLE = table.freeze({
 	MaxActivationDistance = true,
 	ButtonCooldown = true,
 	BlockPadding = true,
+	BlockLookAhead = true,
+	TrappedDepth = true,
 })
 
 type DoorRecord = { Part: BasePart, Marker: BasePart? }
@@ -131,10 +133,46 @@ function DoorService:_onDoorAdded(instance: Instance)
 end
 
 -- Is anyone (player or tentacle ball) standing in this door's closed volume?
+-- How deep a tentacle ball's body reaches into a box (0 = just touching or
+-- apart). `lead` also tests where it will be that many seconds from now.
+local function ballDepth(cframe: CFrame, size: Vector3, padding: number, lead: number): number
+	local half = size / 2 + Vector3.one * padding
+	local deepest = 0
+	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
+		if not ball:IsA("BasePart") then
+			continue
+		end
+		local radius = math.min(ball.Size.X, ball.Size.Y, ball.Size.Z) / 2
+		local points = { ball.Position }
+		if lead > 0 then
+			table.insert(points, ball.Position + ball.AssemblyLinearVelocity * lead)
+		end
+		for _, point in points do
+			local p = cframe:PointToObjectSpace(point)
+			local nearest = Vector3.new(
+				math.clamp(p.X, -half.X, half.X),
+				math.clamp(p.Y, -half.Y, half.Y),
+				math.clamp(p.Z, -half.Z, half.Z)
+			)
+			deepest = math.max(deepest, radius - (p - nearest).Magnitude)
+		end
+	end
+	return deepest
+end
+
+-- Something in the way of a closing door: a character in the doorway, or a
+-- tentacle ball in (or about to roll into) the doorway or the panel's
+-- current spot.
 function DoorService:_isBlocked(part: BasePart): boolean
 	local closed = part:GetAttribute("DoorClosedCFrame")
 	if typeof(closed) ~= "CFrame" then
 		return false
+	end
+	local t = self.Tuning
+	if ballDepth(closed, part.Size, t.BlockPadding, t.BlockLookAhead) > 0
+		or ballDepth(part.CFrame, part.Size, t.BlockPadding, 0) > 0
+	then
+		return true
 	end
 	local include = {}
 	for _, player in Players:GetPlayers() do
@@ -142,14 +180,11 @@ function DoorService:_isBlocked(part: BasePart): boolean
 			table.insert(include, player.Character)
 		end
 	end
-	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
-		table.insert(include, ball)
-	end
 	if #include == 0 then
 		return false
 	end
 	self._overlap.FilterDescendantsInstances = include
-	local padding = self.Tuning.BlockPadding * 2
+	local padding = t.BlockPadding * 2
 	local size = part.Size + Vector3.new(padding, padding, padding + 1)
 	return #Workspace:GetPartBoundsInBox(closed, size, self._overlap) > 0
 end
@@ -277,8 +312,12 @@ function DoorService:_watch()
 	local now = time()
 	for part, record in self._doors do
 		local progress = Doors.Progress(part, now)
-		local closing = part:GetAttribute("DoorOpen") ~= true and progress > 0
-		if closing and self:_isBlocked(part) then
+		local shut = part:GetAttribute("DoorOpen") ~= true
+		local closing = shut and progress > 0
+		-- Fully shut with a ball stuck inside the panel (pushed in, or it
+		-- closed on it before this check): open up so it can get out.
+		local trapped = shut and progress <= 0 and ballDepth(part.CFrame, part.Size, 0, 0) > self.Tuning.TrappedDepth
+		if trapped or (closing and self:_isBlocked(part)) then
 			part:SetAttribute("DoorBlockedAt", now)
 			self:_setOpen(part, true, now) -- reopen
 			local id = doorId(part)
