@@ -17,6 +17,8 @@
 	SolveIK(target, iterations, pole, blend): FABRIK reach for grabbing limbs.
 	TipPin: set to a world point to hold the last point there (a hand gripping
 	a surface); the chain then hangs between the root and the grip.
+	Append / RemovePoint / RecomputeBend: grow or shrink the chain at run time
+	(a limb stretching out to grapple and reeling back in).
 ]]
 
 local EPSILON = 1e-6
@@ -29,6 +31,7 @@ type ChainData = {
 	Previous: { Vector3 },
 	Lengths: { number },
 	BendMin: { number },
+	BendRatio: number,
 	Count: number,
 	TipPin: Vector3?, -- when set, the last point is held here (a grabbing hand)
 }
@@ -58,10 +61,47 @@ function VerletChain.new(root: Vector3, direction: Vector3, lengths: { number },
 		Previous = previous,
 		Lengths = lengths,
 		BendMin = bendMin,
+		BendRatio = bendRatio,
 		Count = #positions,
 		TipPin = nil,
 	}
 	return setmetatable(self, VerletChain)
+end
+
+-- Adds a point after the last one: the old tip becomes a joint.
+function VerletChain.Append(self: VerletChain, position: Vector3, length: number)
+	local count = self.Count
+	self.Positions[count + 1] = position
+	self.Previous[count + 1] = position
+	self.Lengths[count] = length
+	self.Count = count + 1
+	self:RecomputeBend(count - 1)
+end
+
+-- Removes a point between the root and the tip; its neighbours join up
+-- (the segment before it now reaches the point after it).
+function VerletChain.RemovePoint(self: VerletChain, index: number)
+	local count = self.Count
+	if index < 2 or index > count - 1 then
+		return
+	end
+	table.remove(self.Positions, index)
+	table.remove(self.Previous, index)
+	table.remove(self.Lengths, index)
+	self.Count = count - 1
+	table.remove(self.BendMin)
+	self:RecomputeBend(index - 2)
+end
+
+-- Refreshes the fold limits from `from` on, after lengths changed.
+function VerletChain.RecomputeBend(self: VerletChain, from: number)
+	local lengths, bendMin, ratio = self.Lengths, self.BendMin, self.BendRatio
+	for i = math.max(1, from), self.Count - 2 do
+		bendMin[i] = (lengths[i] + lengths[i + 1]) * ratio
+	end
+	for i = self.Count - 1, #bendMin do
+		bendMin[i] = nil
+	end
 end
 
 -- Moves the root to `root`, then advances every free point by its implied velocity.

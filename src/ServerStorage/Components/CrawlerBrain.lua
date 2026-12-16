@@ -22,13 +22,17 @@
 	  Intent.FloorOnly   hold only the floor (don't cling to door frames)
 
 	Priority (first that applies wins, re-checked every tick):
-	  Unstuck > Lunge > Drop > Doorway > DoorWait > Prowl > Roll > Stairs > Corridor > Chase > Search > Idle
+	  Unstuck > Strike > Lunge > Drop > Doorway > DoorWait > Prowl > Roll > Stairs > Corridor > Chase > Search > Idle
 
 	DoorWait: the only route to the player is through a closed door, so it
 	waits at the door (and repaths the moment any door changes). Prowl: no
 	route at all, so it creeps around nearby instead of ramming a wall.
 	Unstuck counts its failures in bb.UnstuckFailures; CrawlerRecovery takes
 	over after RecoverAfterUnstucks of them.
+
+	Strike: a player in sight between StrikeMinRange and StrikeMaxRange,
+	facing it (StrikeNeedsLook / StrikeLookDot), and the cooldown over: it stops, faces them and CrawlerStrike fires a volley
+	of limbs at them (bb.StrikeRequest -> bb.Striking until it's done).
 
 	Chase sometimes flanks (routes around to the player's side) when it can't
 	see them. Search guesses where they went, then sweeps random spots nearby.
@@ -370,6 +374,29 @@ local function build(): BT.Node
 		end,
 	})
 
+	-- Stand still facing the player while CrawlerStrike runs the volley.
+	local strike = BT.Action("Strike", {
+		Enter = function(bb)
+			bb.StrikeRequest = true
+		end,
+		Tick = function(bb)
+			if bb.Striking ~= true and bb.StrikeRequest ~= true then
+				return "Success"
+			end
+			local look: Vector3? = bb.TargetPos or bb.LastSeen
+			local toward = if look then flat(look - bb.Position) else Vector3.zero
+			setIntent(bb, {
+				Behavior = "Strike",
+				Direction = if toward.Magnitude > 1e-3 then toward.Unit else nil,
+				SpeedScale = 0,
+				AllowClimb = false,
+				Center = 0,
+				Erratic = 0,
+			})
+			return "Running"
+		end,
+	})
+
 	local function has(field: string): (BT.Blackboard) -> boolean
 		return function(bb)
 			return bb[field] == true
@@ -382,6 +409,24 @@ local function build(): BT.Node
 				return bb.Stuck == true or bb.Unsticking == true
 			end),
 			unstuck,
+		}),
+		BT.Sequence("StrikeBranch", {
+			BT.Condition("CanStrike", function(bb)
+				if bb.Striking == true then
+					return true
+				end
+				local t = bb.Tuning
+				return t.StrikeEnabled == true
+					and bb.CanSee == true
+					and bb.TargetDist >= t.StrikeMinRange
+					and bb.TargetDist <= t.StrikeMaxRange
+					and bb.Now >= (bb.StrikeReadyAt or 0)
+					and (t.StrikeNeedsLook ~= true or (bb.TargetFacing or -1) >= t.StrikeLookDot)
+					and bb.Context ~= "Doorway"
+					and bb.Context ~= "Stairs"
+					and bb.Random:NextNumber() < t.StrikeChance
+			end),
+			strike,
 		}),
 		BT.Sequence("LungeBranch", {
 			BT.Condition("CloseAndVisible", function(bb)

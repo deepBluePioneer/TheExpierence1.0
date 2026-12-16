@@ -140,7 +140,13 @@ function CrawlerSenses.Sense(bb: { [string]: any }, input: SenseInput)
 			local v = target.AssemblyLinearVelocity
 			bb.LastSeenVelocity = Vector3.new(v.X, 0, v.Z) -- to guess where they went
 		end
+		-- Is the player facing it? (their character's facing: the server can't see cameras)
+		local back = Vector3.new(-toTarget.X, 0, -toTarget.Z)
+		local look = target.CFrame.LookVector
+		local facing = Vector3.new(look.X, 0, look.Z)
+		bb.TargetFacing = if back.Magnitude > 1e-3 and facing.Magnitude > 1e-3 then facing.Unit:Dot(back.Unit) else -1
 	else
+		bb.TargetFacing = -1
 		bb.TargetPos = nil
 		bb.TargetDist = math.huge
 		bb.CanSee = false

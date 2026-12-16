@@ -164,6 +164,90 @@ return table.freeze({
 	TeleportHiddenRange = 160, -- players further than this can't "see" it
 	PublishBrainDebug = true, -- publish sense/path attributes for the debug window
 
+	-- Grapple pull (server: CrawlerGrapple; client: the limb grows to reach).
+	-- Now and then it shoots one limb ahead along its route, the tip sticks
+	-- where it hits, and the ball is pulled along the line to it.
+	GrappleEnabled = true,
+	GrappleCheckInterval = 0.5, -- how often it considers grappling (seconds)
+	GrappleChance = 0.45, -- chance per check, when everything else allows it
+	GrappleCooldown = 2.5, -- seconds after a pull before the next
+	GrappleRange = 45, -- furthest it shoots
+	GrappleMinDistance = 14, -- closer than this: just crawl
+	GrappleUpBias = 0.12, -- aims a little up, so it also catches walls and ceilings
+	GrappleSpread = 0.08, -- random aim spread
+	GrappleShootSpeed = 110, -- studs/s the tip flies out
+	GrappleBraceScale = 0.25, -- crawl speed while the limb is out
+	GrapplePullSpeed = 42, -- top speed of the pull
+	GrapplePullAccel = 120, -- how fast the pull gets up to speed
+	GrappleRelease = 3, -- lets go this far from where it is hauled to (a radius off the anchor)
+	-- Client (the stretching limb)
+	GrappleSegmentLength = 2.2, -- a new segment grows every this many studs
+	GrappleMaxSegments = 24, -- most extra segments on one limb
+	GrappleSlack = 1.04, -- limb length vs the straight line (more = more sag)
+	GrappleRetractSpeed = 60, -- studs/s it reels back in after letting go
+	GrappleLimbsMin = 2, -- each shot fires a random number of limbs between these
+	GrappleLimbsMax = 4,
+	GrappleAnchorSpread = 3.5, -- the extra limbs land this far around the anchor
+	GrappleStagger = 0.07, -- seconds between each extra limb leaving
+
+	-- Strike (server: CrawlerStrike; client: the limbs that shoot at the player).
+	-- In sight and in range: it stops, rears up (telegraph), then fires a
+	-- volley of limbs at the player one after another, each winding up first,
+	-- holds them out a moment, reels them in and carries on.
+	StrikeEnabled = true,
+	StrikeMinRange = 14, -- closer than this it lunges instead
+	StrikeMaxRange = 40,
+	StrikeCooldown = 7, -- seconds after a strike before the next
+	StrikeChance = 0.12, -- chance per think tick once in range and ready
+	StrikeTelegraphTime = 0.8, -- standing still, rearing up, before the first shot
+	StrikeShotsMin = 2, -- a random number of shots between these
+	StrikeShotsMax = 4,
+	StrikeWindupTime = 0.35, -- each limb coils and shivers this long before it flies
+	StrikeIntervalMin = 0.2, -- random gap after each shot before the next limb winds up
+	StrikeIntervalMax = 0.6,
+	StrikeShotSpeed = 90, -- studs/s the limb flies at the player
+	StrikeLead = 0.7, -- 0..1 how much it aims ahead of a moving player
+	StrikeMaxLead = 8, -- never leads by more than this
+	StrikeOvershoot = 4, -- a miss flies this far past where the player was
+	StrikeHitRadius = 2.5, -- the player this close to the limb's line when it arrives = hit
+	StrikeDamage = 0, -- per hit (0 = no damage yet)
+	StrikeKnockback = 0, -- studs/s shove per hit (0 = none)
+	StrikeHoldTime = 0.5, -- the last limb stays out this long before everything reels in
+	StrikeNeedsLook = true, -- only strikes while the player is facing it
+	StrikeLookDot = 0.5, -- how directly they must face it (1 = dead on, 0.5 = within 60 degrees)
+	-- Client
+	StrikeCoil = 60, -- how hard a winding-up limb pulls back
+	StrikeShiver = 90, -- how hard it shakes while winding up
+	StrikeShiverSpeed = 14, -- shakes per second
+	StrikeRear = 30, -- telegraph: limbs facing the player pull back this hard
+	StrikeDropTime = 0.45, -- a limb that hit nothing goes limp and falls this long, then reels in
+
+	-- Probe (server: CrawlerProbe; client: the limb that snakes along the route).
+	-- While idle, prowling or waiting at a closed door it stops and feels
+	-- around: one limb snakes through the level along a pathfinding route to a
+	-- random spot, hovers there, then slides back the way it came. If its tip
+	-- comes near a player it can see, it knows where they are.
+	ProbeEnabled = true,
+	ProbeCheckInterval = 1, -- how often it considers probing (seconds)
+	ProbeChance = 0.3, -- chance per check when it's allowed
+	ProbeCooldown = 6, -- seconds after a probe before the next
+	ProbeMinLength = 35, -- shortest route worth probing
+	ProbeMaxLength = 120, -- the limb never gets longer than this
+	ProbeHeight = 3, -- floats this far above the floor
+	ProbeAgentRadius = 1.2, -- route clearance (thin: it fits where the ball can't)
+	ProbeRiseTime = 0.4, -- the limb lifts and sways before it sets off
+	ProbeSpeed = 14, -- studs/s the tip travels out
+	ProbeHoldTime = 3, -- hovers (and gropes about) this long at the end
+	ProbeRetractSpeed = 28, -- studs/s sliding back
+	ProbeAbortSpeed = 60, -- studs/s when it snaps back (found someone, or got busy)
+	ProbeSenseRadius = 6, -- a player this close to the tip (and in its sight) is found
+	-- Client
+	ProbeWiggle = 0.8, -- side-to-side slither (studs)
+	ProbeWiggleSpeed = 2.5, -- waves per second
+	ProbeWiggleWavelength = 0.35, -- waves per stud along the limb
+	ProbeMaxSegments = 60, -- segment cap for the probing limb (ProbeMaxLength / GrappleSegmentLength)
+	ProbeRise = 35, -- how hard the limb lifts and sways before it sets off
+
 	-- Erratic movement (server). Each behaviour scales how erratic it is
 	-- (chase 1, lunge LungeErratic, corridor 0.7, stairs 0.3, doorway 0.2).
 	ErraticEnabled = true,

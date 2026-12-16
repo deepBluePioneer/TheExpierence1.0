@@ -62,6 +62,9 @@ local DebugDraw: TentacleBall.DebugDraw = {
 	Grips = true,
 	Brain = true,
 	Recovery = true,
+	Grapple = true,
+	Strike = true,
+	Probe = true,
 }
 local GIZMO_GROUPS = {
 	{ "Body", "Body sphere (red)" },
@@ -76,6 +79,9 @@ local GIZMO_GROUPS = {
 	{ "Grips", "Grips: holding (orange) / reaching (yellow)" },
 	{ "Brain", "Brain: path, goal, senses, doorway, last seen" },
 	{ "Recovery", "Recovery: safe spots (blue), way out (orange)" },
+	{ "Grapple", "Grapple: line + anchor, last aim (magenta)" },
+	{ "Strike", "Strike: target + hit radius, last shot, phase (red)" },
+	{ "Probe", "Probe: route, tip + sense radius (green)" },
 }
 
 -- Slider groups: { key, min, max, increment }. "Rebuild" groups only apply on Rebuild.
@@ -295,10 +301,111 @@ local RECOVERY_GROUP = {
 	},
 	Flags = { "RecoveryEnabled" },
 }
+local STRIKE_GROUP = {
+	Name = "Strike attack (server)",
+	Server = true,
+	Keys = {
+		{ "StrikeMinRange", 0, 60, 1 },
+		{ "StrikeMaxRange", 5, 120, 1 },
+		{ "StrikeCooldown", 0, 30, 0.5 },
+		{ "StrikeChance", 0, 1, 0.01 },
+		{ "StrikeTelegraphTime", 0, 3, 0.05 },
+		{ "StrikeShotsMin", 1, 10, 1 },
+		{ "StrikeShotsMax", 1, 10, 1 },
+		{ "StrikeWindupTime", 0, 2, 0.05 },
+		{ "StrikeIntervalMin", 0, 2, 0.05 },
+		{ "StrikeIntervalMax", 0, 3, 0.05 },
+		{ "StrikeShotSpeed", 10, 300, 5 },
+		{ "StrikeLead", 0, 1, 0.05 },
+		{ "StrikeMaxLead", 0, 30, 0.5 },
+		{ "StrikeOvershoot", 0, 15, 0.5 },
+		{ "StrikeHitRadius", 0.5, 8, 0.25 },
+		{ "StrikeDamage", 0, 100, 1 },
+		{ "StrikeKnockback", 0, 150, 5 },
+		{ "StrikeHoldTime", 0, 3, 0.05 },
+		{ "StrikeLookDot", -1, 1, 0.05 },
+	},
+	Flags = { "StrikeEnabled", "StrikeNeedsLook" },
+}
+local PROBE_GROUP = {
+	Name = "Probe (server)",
+	Server = true,
+	Keys = {
+		{ "ProbeCheckInterval", 0.1, 5, 0.1 },
+		{ "ProbeChance", 0, 1, 0.05 },
+		{ "ProbeCooldown", 0, 30, 0.5 },
+		{ "ProbeMinLength", 4, 150, 1 },
+		{ "ProbeMaxLength", 10, 250, 1 },
+		{ "ProbeHeight", 0, 10, 0.25 },
+		{ "ProbeAgentRadius", 0.5, 4, 0.1 },
+		{ "ProbeRiseTime", 0, 2, 0.05 },
+		{ "ProbeSpeed", 1, 80, 1 },
+		{ "ProbeHoldTime", 0, 10, 0.1 },
+		{ "ProbeRetractSpeed", 1, 120, 1 },
+		{ "ProbeAbortSpeed", 1, 200, 5 },
+		{ "ProbeSenseRadius", 0, 20, 0.5 },
+	},
+	Flags = { "ProbeEnabled" },
+}
+local GRAPPLE_GROUP = {
+	Name = "Grapple pull (server)",
+	Server = true,
+	Keys = {
+		{ "GrappleCheckInterval", 0.1, 3, 0.05 },
+		{ "GrappleChance", 0, 1, 0.05 },
+		{ "GrappleCooldown", 0, 10, 0.1 },
+		{ "GrappleRange", 5, 120, 1 },
+		{ "GrappleMinDistance", 2, 60, 1 },
+		{ "GrappleUpBias", -0.5, 1, 0.02 },
+		{ "GrappleSpread", 0, 0.5, 0.01 },
+		{ "GrappleShootSpeed", 10, 400, 5 },
+		{ "GrappleBraceScale", 0, 1, 0.05 },
+		{ "GrapplePullSpeed", 5, 120, 1 },
+		{ "GrapplePullAccel", 5, 500, 5 },
+		{ "GrappleRelease", 0, 10, 0.25 },
+	},
+	Flags = { "GrappleEnabled" },
+}
 table.insert(TUNING_GROUPS, 1, SERVER_GROUP)
 table.insert(TUNING_GROUPS, 2, BRAIN_GROUP)
 table.insert(TUNING_GROUPS, 3, ERRATIC_GROUP)
 table.insert(TUNING_GROUPS, 4, RECOVERY_GROUP)
+table.insert(TUNING_GROUPS, 5, GRAPPLE_GROUP)
+table.insert(TUNING_GROUPS, 6, STRIKE_GROUP)
+table.insert(TUNING_GROUPS, 7, {
+	Name = "Strike limbs (client)",
+	Keys = {
+		{ "StrikeCoil", 0, 300, 5 },
+		{ "StrikeShiver", 0, 400, 5 },
+		{ "StrikeShiverSpeed", 0, 40, 0.5 },
+		{ "StrikeRear", 0, 200, 5 },
+		{ "StrikeDropTime", 0, 2, 0.05 },
+	},
+})
+table.insert(TUNING_GROUPS, 8, PROBE_GROUP)
+table.insert(TUNING_GROUPS, 9, {
+	Name = "Probe limb (client)",
+	Keys = {
+		{ "ProbeWiggle", 0, 4, 0.05 },
+		{ "ProbeWiggleSpeed", 0, 10, 0.1 },
+		{ "ProbeWiggleWavelength", 0, 2, 0.05 },
+		{ "ProbeMaxSegments", 4, 120, 1 },
+		{ "ProbeRise", 0, 150, 5 },
+	},
+})
+table.insert(TUNING_GROUPS, 10, {
+	Name = "Grapple limb (client)",
+	Keys = {
+		{ "GrappleSegmentLength", 0.5, 8, 0.1 },
+		{ "GrappleMaxSegments", 1, 60, 1 },
+		{ "GrappleSlack", 1, 1.4, 0.01 },
+		{ "GrappleRetractSpeed", 5, 300, 5 },
+		{ "GrappleLimbsMin", 1, 12, 1 },
+		{ "GrappleLimbsMax", 1, 12, 1 },
+		{ "GrappleAnchorSpread", 0, 12, 0.25 },
+		{ "GrappleStagger", 0, 0.5, 0.01 },
+	},
+})
 table.insert(TUNING_GROUPS, 2, {
 	Name = "Grab (IK)",
 	Keys = {
@@ -804,7 +911,7 @@ function TentacleBallController:_drawPanel()
 		for key, value in Config do
 			Tuning[key] = value
 		end
-		for _, group in { SERVER_GROUP, BRAIN_GROUP, ERRATIC_GROUP, RECOVERY_GROUP } do
+		for _, group in { SERVER_GROUP, BRAIN_GROUP, ERRATIC_GROUP, RECOVERY_GROUP, GRAPPLE_GROUP, STRIKE_GROUP, PROBE_GROUP } do
 			for _, entry in group.Keys do
 				self:_sendServer(entry[1])
 			end

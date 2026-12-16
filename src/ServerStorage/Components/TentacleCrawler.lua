@@ -9,6 +9,9 @@
 	  CrawlerSenses    reads the space around it into a blackboard (ThinkRate/s)
 	  CrawlerBrain     behaviour tree: picks a behaviour, writes bb.Intent
 	  CrawlerRecovery  gets it out of geometry / back to a safe spot (overrides the brain)
+	  CrawlerGrapple   now and then shoots a limb ahead and hauls itself along it
+	  CrawlerStrike    the ranged attack: stops and fires a volley of limbs at a player
+	  CrawlerProbe     idle feeling around: one limb snakes along a route and back
 	  this module      pathfinding + turning Intent into physics every Heartbeat
 
 	Routing: paths come from PathfindingService's navigation mesh. Closed doors
@@ -37,6 +40,9 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local CrawlerSenses = require(script.Parent.CrawlerSenses)
 local CrawlerBrain = require(script.Parent.CrawlerBrain)
 local CrawlerRecovery = require(script.Parent.CrawlerRecovery)
+local CrawlerGrapple = require(script.Parent.CrawlerGrapple)
+local CrawlerStrike = require(script.Parent.CrawlerStrike)
+local CrawlerProbe = require(script.Parent.CrawlerProbe)
 local Tags = require(ReplicatedStorage.Source.Tags)
 
 local DETOUR_CANDIDATES = 3 -- closed doorways tried when there's no path
@@ -84,6 +90,13 @@ type CrawlerData = {
 	_pathPending: boolean,
 	_pathTarget: Vector3?,
 	_recovery: CrawlerRecovery.CrawlerRecovery,
+	_grapple: CrawlerGrapple.CrawlerGrapple,
+	_grappleContext: CrawlerGrapple.Context,
+	_strike: CrawlerStrike.CrawlerStrike,
+	_strikeContext: CrawlerStrike.Context,
+	_probe: CrawlerProbe.CrawlerProbe,
+	_probeContext: CrawlerProbe.Context,
+	_moveScale: number,
 	_debugHolders: { [string]: Configuration },
 	_thinkTimer: number,
 	_facing: Vector3,
@@ -165,6 +178,13 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 		_pathPending = false,
 		_pathTarget = nil,
 		_recovery = CrawlerRecovery.new(ball, radius, tuning),
+		_grapple = nil :: any,
+		_grappleContext = nil :: any,
+		_strike = nil :: any,
+		_strikeContext = nil :: any,
+		_probe = nil :: any,
+		_probeContext = nil :: any,
+		_moveScale = 1,
 		_debugHolders = {},
 		_thinkTimer = 0,
 		_facing = ball.CFrame.LookVector,
@@ -172,6 +192,36 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 	}
 	local crawler = setmetatable(self, TentacleCrawler)
 	trove:Add(self._recovery)
+	self._grapple = trove:Add(CrawlerGrapple.new(ball, radius, tuning, function(name: string, value: any)
+		crawler:_publish(name, value)
+	end))
+	self._strike = trove:Add(CrawlerStrike.new(ball, radius, tuning, function(name: string, value: any)
+		crawler:_publish(name, value)
+	end))
+	self._probe = trove:Add(CrawlerProbe.new(ball, radius, tuning, function(name: string, value: any)
+		crawler:_publish(name, value)
+	end, function(name: string, value: any)
+		crawler:_publishDebug(name, value, "ProbeRoute")
+	end))
+	self._probeContext = {
+		Position = ball.Position,
+		Blackboard = self.Blackboard,
+		RayParams = rayParams,
+		Allowed = false,
+	}
+	self._strikeContext = {
+		Position = ball.Position,
+		Blackboard = self.Blackboard,
+		RayParams = rayParams,
+		Target = nil,
+	}
+	self._grappleContext = {
+		Position = ball.Position,
+		Blackboard = self.Blackboard,
+		RayParams = rayParams,
+		Waypoints = self._waypoints,
+		WaypointIndex = 1,
+	}
 
 	-- A door opening or closing changes the routes: ask for a new path now.
 	local function watchDoorway(marker: Instance)
@@ -522,7 +572,7 @@ function TentacleCrawler._move(self: TentacleCrawler, dt: number, position: Vect
 		end
 	end
 
-	local speed = t.CrawlSpeed * intent.SpeedScale
+	local speed = t.CrawlSpeed * intent.SpeedScale * self._moveScale
 	bb.WantsToMove = speed > 0.1 and desired.Magnitude > 0
 	speed *= self:_gait(dt, now, erratic)
 
@@ -622,6 +672,9 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 	-- Recovery (inside geometry / wedged) overrides everything else.
 	local command, teleported = self._recovery:Step(dt, now, bb, characters)
 	if teleported then
+		self._probe:Abort(Workspace:GetServerTimeNow())
+		self._grapple:Cancel(now)
+		self._strike:Stop(now, bb, 0.5)
 		table.clear(self._waypoints)
 		self._nextPathTime = 0
 		self:_publish("Teleports", self._recovery.Teleports)
@@ -630,9 +683,12 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 		self:_publishRecovery()
 	end
 	if command then
+		self._probe:Abort(Workspace:GetServerTimeNow())
+		self._grapple:Cancel(now)
+		self._strike:Stop(now, bb, 0.5)
 		self:_publish("Behavior", command.Behavior)
 		self:_publish("Stuck", true)
-		self:_drive(command, position)
+		self:_drive(command.Target, command.Speed, position)
 		return
 	end
 
@@ -692,15 +748,74 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 		end
 	end
 
+	-- Strike: the brain holds it still (SpeedScale 0) facing the player while
+	-- the volley runs. Something more important took over: stop it.
+	local strike = self._strike
+	if strike:IsActive() and bb.Intent.Behavior ~= "Strike" then
+		strike:Stop(now, bb, 0.5)
+	end
+	local strikeContext = self._strikeContext
+	strikeContext.Position = position
+	strikeContext.Target = target
+	strike:Step(now, strikeContext)
+	if t.PublishBrainDebug then
+		self:_publishDebug("StrikeAim", if strike.LastAim then round(strike.LastAim) else nil)
+	end
+	local probe = self._probe
+	local serverNow = Workspace:GetServerTimeNow()
+	if strike:IsActive() or bb.StrikeRequest == true then
+		probe:Abort(serverNow)
+		self._grapple:Cancel(now)
+		self._moveScale = 1
+		self:_move(dt, position)
+		return
+	end
+
+	-- Probe: while idling / prowling / waiting it may stop and feel around
+	-- with one limb (it stays still until the limb is back).
+	local behavior = bb.Intent.Behavior
+	local base = if typeof(behavior) == "string" then string.match(behavior, "^[^:]+") else nil
+	local probeContext = self._probeContext
+	probeContext.Position = position
+	probeContext.Allowed = (base == "Idle" or base == "Prowl" or base == "DoorWait") and bb.CanSee ~= true
+	probe:Step(serverNow, probeContext)
+	if probe:IsActive() then
+		self._grapple:Cancel(now)
+		self._moveScale = 0
+		self:_move(dt, position)
+		return
+	end
+
+	-- Grapple: brace while the limb flies out, then get hauled along it.
+	local grappleContext = self._grappleContext
+	grappleContext.Position = position
+	grappleContext.Waypoints = self._waypoints -- replaced on each new path
+	grappleContext.WaypointIndex = self._waypointIndex
+	local grapple = self._grapple:Step(dt, now, grappleContext)
+	if t.PublishBrainDebug then
+		local aim = self._grapple.Aim
+		self:_publishDebug("GrappleAim", if aim then round(aim) else nil)
+	end
+	if grapple and grapple.Pull then
+		self:_publish("Climbing", false)
+		self:_drive(grapple.Target, grapple.Speed, position)
+		local flat = Vector3.new(grapple.Target.X - position.X, 0, grapple.Target.Z - position.Z)
+		if flat.Magnitude > 0.1 then
+			self._facing = flat.Unit
+			self._align.CFrame = CFrame.lookAt(Vector3.zero, flat.Unit)
+		end
+		return
+	end
+	self._moveScale = if grapple then grapple.BraceScale else 1
 	self:_move(dt, position)
 end
 
--- Recovery movement: straight at the target, ignoring gravity, no brain.
-function TentacleCrawler._drive(self: TentacleCrawler, command: CrawlerRecovery.Command, position: Vector3)
+-- Straight at the target, ignoring gravity, no brain (recovery, grapple pull).
+function TentacleCrawler._drive(self: TentacleCrawler, target: Vector3, speed: number, position: Vector3)
 	self._spin.Enabled = false
 	self._align.Enabled = true
-	local offset = command.Target - position
-	local velocity = if offset.Magnitude > 0.2 then offset.Unit * math.min(command.Speed, offset.Magnitude * 4) else Vector3.zero
+	local offset = target - position
+	local velocity = if offset.Magnitude > 0.2 then offset.Unit * math.min(speed, offset.Magnitude * 4) else Vector3.zero
 	self._velocity.VectorVelocity = velocity
 	self._velocity.MaxAxesForce = Vector3.one * (self.Ball.AssemblyMass * self._tuning.CrawlForce)
 end
