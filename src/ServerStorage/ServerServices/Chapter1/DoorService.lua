@@ -36,6 +36,7 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local DoorConfig = require(ReplicatedStorage.Source.Shared.DoorConfig)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 local Doors = require(ReplicatedStorage.Source.Simulation.Doors)
+local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 
 local MARKER_SEARCH_RADIUS = 3
 local WATCH_INTERVAL = 1 / 30 -- seconds between door safety checks
@@ -290,7 +291,7 @@ function DoorService:_onButtonAdded(instance: Instance)
 	prompt.MaxActivationDistance = t.MaxActivationDistance
 	prompt.RequiresLineOfSight = false
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.Parent = instance
+	prompt.Parent = PromptLocation.Parent(instance)
 
 	local record: ButtonRecord = { Part = instance, Prompt = prompt, ReadyAt = 0, Trove = trove }
 	self._buttons[instance] = record
@@ -303,7 +304,7 @@ function DoorService:_onButtonAdded(instance: Instance)
 			return
 		end
 		-- The prompt enforces range on the client; check again here.
-		if (root.Position - instance.Position).Magnitude > self.Tuning.MaxActivationDistance + 3 then
+		if (root.Position - PromptLocation.Position(instance)).Magnitude > self.Tuning.MaxActivationDistance + 3 then
 			return
 		end
 		if now < record.ReadyAt then

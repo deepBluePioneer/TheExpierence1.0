@@ -31,6 +31,7 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local HidingConfig = require(ReplicatedStorage.Source.Shared.HidingConfig)
 local HidingSpots = require(ReplicatedStorage.Source.Shared.HidingSpots)
+local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 
 local Tuning = HidingSpots.Tuning
 local PRY_RATTLE_MAX = 6 -- seconds a pry can rattle without a flush (the ball gave up)
@@ -113,11 +114,18 @@ function HidingController:_onSpotAdded(instance: Instance)
 			end
 		end
 	end
-	-- The prompt sits at the spot's exit point, where the simulation measures Reach from.
+	-- The prompt sits on the model's PromptLocation part if it has one, else at
+	-- the spot's exit point. The simulation measures Reach from the exit point
+	-- either way, so a PromptLocation must stay within Reach of it.
 	local trove = Trove.new()
-	local attachment = trove:Add(Instance.new("Attachment"))
-	attachment.Name = "HidePromptPoint"
-	attachment.CFrame = instance.CFrame:ToObjectSpace(HidingSpots.Exit(instance))
+	local location = PromptLocation.Find(instance)
+	local attachment: Attachment? = nil
+	if not location then
+		local point = trove:Add(Instance.new("Attachment"))
+		point.Name = "HidePromptPoint"
+		point.CFrame = instance.CFrame:ToObjectSpace(HidingSpots.Exit(instance))
+		attachment = point
+	end
 	local prompt = trove:Add(Instance.new("ProximityPrompt"))
 	prompt.ActionText = "Hide"
 	prompt.ObjectText = if HidingSpots.Type(instance) == "Cabinet" then "Cabinet" else "Under the table"
@@ -140,8 +148,12 @@ function HidingController:_onSpotAdded(instance: Instance)
 	trove:Connect(prompt.PromptHidden, function()
 		fireHide(false)
 	end)
-	prompt.Parent = attachment
-	attachment.Parent = instance
+	if attachment then
+		prompt.Parent = attachment
+		attachment.Parent = instance
+	else
+		prompt.Parent = location :: BasePart
+	end
 	self._visuals[instance] = { Spot = instance, Doors = doors, Prompt = prompt, Trove = trove }
 end
 

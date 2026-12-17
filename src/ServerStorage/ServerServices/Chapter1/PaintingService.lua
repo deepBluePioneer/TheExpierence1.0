@@ -30,6 +30,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local PaintingConfig = require(ReplicatedStorage.Source.Shared.PaintingConfig)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 
 local TUNABLE = table.freeze({
 	PullHoldDuration = true,
@@ -82,7 +83,7 @@ end
 local function inRange(player: Player, part: BasePart, range: number): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	return root ~= nil and root:IsA("BasePart") and (root.Position - part.Position).Magnitude <= range + 3
+	return root ~= nil and root:IsA("BasePart") and (root.Position - PromptLocation.Position(part)).Magnitude <= range + 3
 end
 
 function PaintingService:_paintingFor(id: string): PaintingRecord?
@@ -136,7 +137,7 @@ function PaintingService:_onPaintingAdded(instance: Instance)
 		prompt.MaxActivationDistance = self.Tuning.MaxActivationDistance
 		prompt.RequiresLineOfSight = false
 		prompt.Enabled = instance:GetAttribute("Dropped") ~= true
-		prompt.Parent = instance
+		prompt.Parent = PromptLocation.Parent(instance)
 		record.Prompt = prompt
 		record.Trove:Connect(prompt.Triggered, function(player: Player)
 			if inRange(player, instance, self.Tuning.MaxActivationDistance) then
@@ -216,7 +217,7 @@ function PaintingService:_onBarAdded(instance: Instance)
 	prompt.HoldDuration = self.Tuning.TakeHoldDuration
 	prompt.MaxActivationDistance = self.Tuning.MaxActivationDistance
 	prompt.RequiresLineOfSight = false
-	prompt.Parent = instance
+	prompt.Parent = PromptLocation.Parent(instance)
 	local record: BarRecord = { Part = instance, Prompt = prompt, Taken = false, Trove = trove }
 	self._bars[instance] = record
 	prompt.Enabled = self:_nookOpen(nookId(instance))

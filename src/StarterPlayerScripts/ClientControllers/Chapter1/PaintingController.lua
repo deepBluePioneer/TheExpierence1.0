@@ -23,6 +23,7 @@ local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local PaintingConfig = require(ReplicatedStorage.Source.Shared.PaintingConfig)
+local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 
 -- Mirror of the server's tuning, for the panel (changes are sent to PaintingService).
 local Tuning = table.clone(PaintingConfig)
@@ -122,7 +123,7 @@ function PaintingController:_render(now: number)
 	if DebugDraw.Bars then
 		for _, bar in CollectionService:GetTagged(Tags.GoldBar) do
 			if bar:IsA("BasePart") then
-				local prompt = bar:FindFirstChildOfClass("ProximityPrompt")
+				local prompt = PromptLocation.Prompt(bar)
 				local open = prompt ~= nil and prompt.Enabled
 				Ceive.PushProperty("Color3", if open then Color3.fromRGB(80, 255, 120) else Color3.fromRGB(255, 70, 60))
 				Ceive.Box:Draw(bar.CFrame, bar.Size + Vector3.one * 0.15, false)
