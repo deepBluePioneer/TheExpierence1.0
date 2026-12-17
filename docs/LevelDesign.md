@@ -72,3 +72,65 @@ Also added: read-only `AuditPrep` / `Audit` sections in LevelBuilder. They repor
 - **Audit:** count thin cover such as the desk ring segments (merge adjacent parts before applying the footprint test).
 - **Untested in play:** the crawler's corridor sense may briefly read an alcove as a wider space (its Context could flick from Corridor to Room). Watch for it in the next playtest.
 - **`/new-feature` follow-up:** ambient audio telegraphing, meaning distant wet crawling sounds that grow as the ball approaches. That needs a runtime system, so it isn't a layout change.
+
+---
+
+## Pass 2 (2026-12-17, focus: the new CC0 museum props)
+
+The 20 CC0 props uploaded on 2026-12-17 (`assets/models/museum/CREDITS.md`) were inserted into the place's prop library, `ReplicatedStorage.Assets.MuseumProps`, next to the existing statues and vases. They were unlinked from their packages and tagged with `AssetId` and `Licence` attributes. The Poly Pizza pieces had come in default grey, so their glTF material colours were reapplied: marble column, brass bell, gold chalice, slate statues. Every one of the 20 is now used in the level.
+
+### Scorecard
+
+| Group | Before | After | Evidence |
+|---|---|---|---|
+| Theme | 2 | **3** | The Offices now read as the curator's study and the Warehouse as the museum's deaccessioned store, so every main room has its own museum sub-theme. Corridors are still plain. |
+| Pacing | 2 | 2 | Unchanged. |
+| Signposting | 2 | 2 | The Offices' landmark is now the curator's desk, not a lone bust. It sits in the west office, so it is not visible from the east door. The Atrium gains the bronze court. |
+| Boundaries | 3 | 3 | Unchanged. |
+| Vistas | 2 | 2 | The bronze court is laid out to read from the Atrium mezzanine. |
+| Visual language | 2 | 2 | The green banker's lamp is used only on the curator's desk. Uplights stay warm brass. |
+| Telegraphing | 2 | 2 | One knocked-over statue beside its empty pallet in the Warehouse. A static trace, not a runtime cue. |
+| Set pieces | 2 | 2 | None added. |
+| Gates | 2 | 2 | Unchanged. |
+| Objectives and rewards | 2 | 2 | Unchanged. |
+| Non-linearity and loops | 3 | 3 | 15 spaces, 17 links, 3 loops, no dead ends. |
+| Verticality | 3 | 3 | The ball still reaches every room, both mezzanines and both bridge legs. No player-only spots. |
+| Linear sections | 2 | 2 | Unchanged. |
+| Hiding (cover) | 2 | 2 | Full/half: Atrium 4/0 → 7/1, Offices 2/4 → 3/5, Warehouse 10/4 → 12/6. Clustered, with gaps of 8+ studs for the ball. |
+| Interiors | 2 | 2 | Unchanged. |
+| Mechanics | 2 | 2 | Statue meshes never collide. Plinths, pallets and invisible colliders are the solid parts, so props behave as they look. |
+
+Check stayed at 34 of 34 paintings OK. Reachability, the loop count and the dead-end count are unchanged. All 7 door panels were restored after the audit.
+
+### Changes
+
+New section `Exhibits`, built after `Landmarks`, with helpers `exhibitBase`, `collider`, `clipLamp`, `palletStatue` and `toppledStatue`:
+
+1. **Offices: the curator's study** (`curatorStudy`).
+   - A 12 × 5 desk island in the west office (half-height, `Landmark`) under a green banker's lamp.
+   - On the desk: a standing frame, the bell, the chalice and the wooden elephant.
+   - The bull and horse heads stand on tall wooden plinths by the west wall, with uplights.
+   - The desk replaces the Greek bust that stood at (-190, 0). It stays clear of the crawlspace and both partition doors.
+   - Guidelines: theme (room sub-theme), landmark, half-height hiding.
+2. **Atrium: the bronze sculpture court** (`bronzeCourt`).
+   - The ray, whale and shark on low slate plinths with uplights (`Landmark`), between the north-door lane and the ramp rail.
+   - The ceramic vase on the round column under the mezzanine.
+   - Guidelines: landmark visible from the door, and clustered hiding with ball-sized gaps (the Atrium had no half-height cover).
+3. **Warehouse: the deaccessioned store** (`deaccessionStore`).
+   - The stag and the horse on shipping pallets, with invisible colliders (full-height cover).
+   - A crate with two framed paintings leaning on it.
+   - The fox knocked over beside its empty pallet.
+   - Two small brass clip lamps.
+   - Guidelines: theme (the warehouse belongs to the museum), cover, and a physical trace of the ball for telegraphing.
+
+Also in `Museum`:
+- The second Great Hall bust is now `Bust_Marble`.
+- The Great Hall's fourth case and the Atrium case hold the brass vases.
+- The Lobby's south-west plinth holds the concrete cat.
+
+### Left over / next passes
+- **Offices signposting:** the desk can't be seen from the east door. A glimpse through the partition doors (a light spilling through, or a plaque on the partition) would signpost it.
+- **Warehouse lighting:** in the edit view the Warehouse is almost black. The clip lamps and room lamps are on, but the store has not been checked under in-game lighting. Check it at the next playtest and raise the clip lamps (Brightness 2.5) if it doesn't read.
+- **Telegraphing:** the toppled fox is static. A `/new-feature` follow-up could let the ball knock exhibits over as it passes (props tagged and unanchored on contact), which would make the trace real.
+- **Still open from pass 1:** the bridge (no hiding, no view), gold in the Lobby and loops, and the audit undercounting thin cover.
+- **Studio:** the prop library and the rebuilt sections live in the open place. Save the place to keep them.

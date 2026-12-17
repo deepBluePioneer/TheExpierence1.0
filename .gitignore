@@ -12,3 +12,7 @@
 # Downloaded / prepared audio (uploaded to Roblox; see assets/audio/CREDITS.md)
 assets/audio/raw/
 assets/audio/ready/
+
+# Downloaded museum props (uploaded to Roblox; see assets/models/museum/CREDITS.md)
+assets/models/museum/raw/
+assets/models/museum/ready/

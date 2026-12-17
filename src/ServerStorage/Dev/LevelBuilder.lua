@@ -9,7 +9,7 @@
 		local B = require(game.ServerStorage.Source.Dev.LevelBuilder)
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
 
@@ -669,7 +669,9 @@ end
 -- solid (plinths, cases, benches, posts) but stay off doorway lanes and the
 -- hall's E-W and N-S aisles. Statue meshes are non-colliding; their plinth
 -- is the collider. Models come from ReplicatedStorage.Assets.MuseumProps
--- (Creator Store, checked: no scripts).
+-- (Creator Store, checked: no scripts; plus CC0 props from Poly Haven and
+-- Poly Pizza uploaded by the team, listed with their asset ids in
+-- assets/models/museum/CREDITS.md).
 ---------------------------------------------------------------------------
 local BRASS = Color3.fromRGB(176, 140, 72)
 local MARBLE = Color3.fromRGB(222, 219, 210)
@@ -901,11 +903,11 @@ SECTIONS.Museum = function(folder)
 	plinth(hall, -30, -157, 1.6, "Statue_ParthenonScan", 11, 0)
 	plinth(hall, 30, -157, 1.6, "Statue_Aphrodite", 9, math.pi)
 	plinth(hall, -12, -114, 4, "Bust_Greek", 2.6, math.pi)
-	plinth(hall, 12, -114, 4, "Bust_Greek", 2.6, math.pi)
+	plinth(hall, 12, -114, 4, "Bust_Marble", 2.6, math.pi)
 	displayCase(hall, -30, -123, "Vase_Ancient", 2.2)
 	displayCase(hall, 30, -123, "Vase_Chinese", 2.2)
 	displayCase(hall, -46, -123, "Vase_Tall", 2.2)
-	displayCase(hall, 46, -123, "Vase_Ancient", 2.2)
+	displayCase(hall, 46, -123, "Vase_Brass02", 2.2)
 	bench(hall, -18, -152, true)
 	bench(hall, 18, -152, true)
 	ropeLine(hall, Vector3.new(-40, 0, -165.5), Vector3.new(-7, 0, -165.5), 6)
@@ -917,7 +919,7 @@ SECTIONS.Museum = function(folder)
 	lobby.Parent = museum
 	plinth(lobby, -35, -32, 3, "Vase_Tall", 3, 0)
 	plinth(lobby, 35, -32, 3, "Vase_Chinese", 2.6, 0)
-	plinth(lobby, -35, 32, 3, "Vase_Chinese", 2.6, 0)
+	plinth(lobby, -35, 32, 3, "Statue_Cat", 2.6, 0)
 	plinth(lobby, 35, 32, 3, "Vase_Tall", 3, 0)
 
 	-- Atrium: one big statue under the open ceiling, one case.
@@ -925,13 +927,12 @@ SECTIONS.Museum = function(folder)
 	atrium.Name = "AtriumPieces"
 	atrium.Parent = museum
 	plinth(atrium, -22, 150, 2, "Statue_RomanticWealth", 10, math.pi / 2)
-	displayCase(atrium, 14, 140, "Vase_Ancient", 2.2)
+	displayCase(atrium, 14, 140, "Vase_Brass03", 2.2)
 
-	-- Offices: a bust in the west office, a case in the east one.
+	-- Offices: a case in the east one (the west office is the curator's study, section Exhibits).
 	local offices = Instance.new("Model")
 	offices.Name = "OfficePieces"
 	offices.Parent = museum
-	plinth(offices, -190, 0, 4, "Bust_Greek", 2.6, math.pi / 2)
 	displayCase(offices, -150, -32, "Vase_Chinese", 2.2)
 
 	museum.Parent = folder
@@ -1052,6 +1053,204 @@ SECTIONS.Landmarks = function(folder)
 	lobbyIsland(landmarks)
 	warehouseYard(landmarks)
 	landmarks.Parent = folder
+end
+
+---------------------------------------------------------------------------
+-- Exhibits (level design pass 2): the CC0 museum props (assets/models/museum)
+-- give three rooms a sub-theme and a hero piece.
+--   Offices: the curator's study. A desk island under a green banker's lamp
+--            (half-height hiding, the room's landmark) with the curator's
+--            curios on it, and two trophy heads on tall plinths by the west wall.
+--   Atrium: a bronze sculpture court. Three low plinths (half-height hiding)
+--           with the ray, whale and shark, ball-sized gaps between them, and
+--           a vase on a round column under the mezzanine.
+--   Warehouse: the deaccessioned store. Statues on pallets waiting to be
+--              shipped (full-height cover), a crate of framed paintings, and
+--              one statue knocked over (a trace that something came through).
+-- Statue meshes never collide (placeProp); plinths, pallets and invisible
+-- colliders do. Everything stays clear of doorway lanes, ramps, paintings
+-- and the hiding spots.
+---------------------------------------------------------------------------
+local GREEN_SHADE = Color3.fromRGB(30, 90, 55)
+local BRONZE_BASE = Color3.fromRGB(48, 44, 40)
+
+-- A prop on a box plinth; `front` (unit, horizontal) adds a brass uplight on that side.
+local function exhibitBase(parent: Instance, x: number, z: number, height: number, prop: string, propHeight: number, yaw: number, maxFootprint: number?, front: Vector3?, color: Color3?, material: Enum.Material?): Model
+	local group = Instance.new("Model")
+	group.Name = "Base_" .. prop
+	group.Parent = parent
+	local size = placeProp(group, prop, Vector3.new(x, height, z), propHeight, yaw, maxFootprint) or Vector3.new(2, 0, 2)
+	local w = math.max(2.4, math.max(size.X, size.Z) + 0.8)
+	local c, m = color or MARBLE, material or Enum.Material.Marble
+	box(group, "Base", x - w / 2 - 0.3, 0, z - w / 2 - 0.3, x + w / 2 + 0.3, 0.4, z + w / 2 + 0.3, c, m)
+	box(group, "Column", x - w / 2, 0.4, z - w / 2, x + w / 2, height - 0.3, z + w / 2, c, m)
+	box(group, "Cap", x - w / 2 - 0.2, height - 0.3, z - w / 2 - 0.2, x + w / 2 + 0.2, height, z + w / 2 + 0.2, c, m)
+	if front then
+		local lampPos = Vector3.new(x, 0.3, z) + front * (w / 2 + 1.4)
+		local lamp = part(group, "Uplight", Vector3.new(0.6, 0.6, 0.6), CFrame.lookAt(lampPos, Vector3.new(x, height + propHeight * 0.6, z)), BRASS, Enum.Material.Metal)
+		lamp.CanCollide = false
+		lamp.CastShadow = false
+		local light = Instance.new("SpotLight")
+		light.Face = Enum.NormalId.Front
+		light.Angle = 55
+		light.Range = height + propHeight + 8
+		light.Brightness = 6
+		light.Color = Color3.fromRGB(255, 225, 185)
+		light.Shadows = true
+		light.Parent = lamp
+	end
+	return group
+end
+
+-- An invisible solid block standing in for a non-colliding statue mesh.
+local function collider(parent: Instance, x: number, z: number, w: number, d: number, y0: number, y1: number)
+	local c = part(parent, "Collider", Vector3.new(math.max(w, 0.5), math.max(y1 - y0, 0.5), math.max(d, 0.5)), CFrame.new(x, (y0 + y1) / 2, z), Color3.new(1, 1, 1))
+	c.Transparency = 1
+	c.CastShadow = false
+end
+
+-- A clip lamp on a crate or pallet edge: a small warm pool, so the store reads in the dark.
+local function clipLamp(parent: Instance, at: Vector3, target: Vector3)
+	local lamp = part(parent, "ClipLamp", Vector3.new(0.45, 0.45, 0.6), CFrame.lookAt(at, target), BRASS, Enum.Material.Metal)
+	lamp.CanCollide = false
+	lamp.CastShadow = false -- the light shines from the part's centre; a shadow-casting shell would block it
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Front
+	light.Angle = 70
+	light.Range = 16
+	light.Brightness = 2.5
+	light.Color = Color3.fromRGB(255, 205, 150)
+	light.Shadows = true
+	light.Parent = lamp
+end
+
+-- A statue standing on a shipping pallet (the warehouse's waiting exhibits).
+local function palletStatue(parent: Instance, x: number, z: number, prop: string, propHeight: number, yaw: number, maxFootprint: number)
+	local group = Instance.new("Model")
+	group.Name = "Pallet_" .. prop
+	group.Parent = parent
+	box(group, "Pallet", x - 3, 0, z - 3, x + 3, 0.6, z + 3, CRATE_COLOR, Enum.Material.WoodPlanks)
+	local size = placeProp(group, prop, Vector3.new(x, 0.6, z), propHeight, yaw, maxFootprint) or Vector3.new(2, propHeight, 2)
+	collider(group, x, z, math.min(size.X, 5) * 0.7, math.min(size.Z, 5) * 0.7, 0.6, 0.6 + size.Y * 0.9)
+end
+
+-- The same, knocked onto its side off its pallet.
+local function toppledStatue(parent: Instance, x: number, z: number, prop: string, propHeight: number, yaw: number)
+	local group = Instance.new("Model")
+	group.Name = "Toppled_" .. prop
+	group.Parent = parent
+	box(group, "Pallet", x - 3, 0, z - 9, x + 3, 0.6, z - 3, CRATE_COLOR, Enum.Material.WoodPlanks)
+	placeProp(group, prop, Vector3.new(x, 0, z), propHeight, yaw)
+	local statue = group:FindFirstChild(prop)
+	if statue and statue:IsA("Model") then
+		local lo, hi = worldBounds(statue)
+		local centre = (lo + hi) / 2
+		statue:PivotTo(CFrame.new(centre) * CFrame.Angles(0, 0, math.rad(84)) * CFrame.new(-centre) * statue:GetPivot())
+		lo, hi = worldBounds(statue)
+		statue:PivotTo(statue:GetPivot() + Vector3.new(x - (lo.X + hi.X) / 2, -lo.Y, z - (lo.Z + hi.Z) / 2))
+		lo, hi = worldBounds(statue)
+		collider(group, x, z, (hi.X - lo.X) * 0.8, (hi.Z - lo.Z) * 0.6, 0, (hi.Y - lo.Y) * 0.8)
+	end
+end
+
+local function curatorStudy(parent: Instance)
+	local model = Instance.new("Model")
+	model.Name = "CuratorStudy"
+	model.Parent = parent
+	-- West office x[-210,-171]. Desk clear of the crawlspace (z -15..-9) and both partition doors.
+	local desk = Instance.new("Model")
+	desk.Name = "CuratorDesk"
+	desk:SetAttribute("Landmark", true)
+	desk.Parent = model
+	local x0, x1, z0, z1 = -197, -185, -0.5, 4.5
+	box(desk, "Desk", x0, 0, z0, x1, 2.8, z1, Color3.fromRGB(70, 45, 30), Enum.Material.Wood)
+	box(desk, "DeskTop", x0 - 0.3, 2.8, z0 - 0.3, x1 + 0.3, 3.1, z1 + 0.3, DARK_WOOD, Enum.Material.Wood)
+	local blotter = part(desk, "Blotter", Vector3.new(4, 0.05, 2.4), CFrame.new(-191, 3.13, 2), GREEN_SHADE, Enum.Material.Leather)
+	blotter.CanCollide = false
+	placeProp(desk, "Frame_Standing", Vector3.new(-195.5, 3.1, 3.2), 1.4, math.pi / 2)
+	placeProp(desk, "Relic_Bell", Vector3.new(-188.5, 3.1, 0.8), 0.9, 0)
+	placeProp(desk, "Relic_Chalice", Vector3.new(-186.6, 3.1, 3.2), 1.2, 0)
+	placeProp(desk, "Statue_WoodenElephant", Vector3.new(-191, 3.15, 2.2), 1.1, math.pi / 2, 1.6)
+	-- Banker's lamp: brass stem, green glass shade, a small warm pool on the desk.
+	local stem = part(desk, "LampStem", Vector3.new(0.2, 1.4, 0.2), CFrame.new(-193.5, 3.8, 0.6), BRASS, Enum.Material.Metal)
+	stem.CanCollide = false
+	local shade = part(desk, "LampShade", Vector3.new(1.6, 0.35, 0.7), CFrame.new(-193.5, 4.6, 0.9), GREEN_SHADE, Enum.Material.Glass)
+	shade.CanCollide = false
+	shade.CastShadow = false
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 100
+	light.Range = 10
+	light.Brightness = 3
+	light.Color = Color3.fromRGB(255, 220, 160)
+	light.Shadows = true
+	light.Parent = shade
+	local glow = Instance.new("PointLight")
+	glow.Range = 7
+	glow.Brightness = 0.6
+	glow.Color = Color3.fromRGB(120, 255, 170)
+	glow.Parent = shade
+	-- Trophy heads on tall plinths by the west wall, between the paintings and the desks.
+	exhibitBase(model, -207, -30, 4.5, "Head_Bull", 2.6, math.pi / 2, 3, Vector3.xAxis, DARK_WOOD, Enum.Material.Wood)
+	exhibitBase(model, -207, 30, 4.5, "Head_Horse", 2.6, math.pi / 2, 3, Vector3.xAxis, DARK_WOOD, Enum.Material.Wood)
+end
+
+local function bronzeCourt(parent: Instance)
+	local model = Instance.new("Model")
+	model.Name = "BronzeCourt"
+	model:SetAttribute("Landmark", true)
+	model.Parent = parent
+	-- Between the N door lane and the ramp (rail at z 175.5); gaps of 8+ for the ball.
+	exhibitBase(model, -10, 162, 2.8, "Statue_BronzeRay", 3.2, math.pi / 2, 5, -Vector3.zAxis, BRONZE_BASE, Enum.Material.Slate)
+	exhibitBase(model, 8, 163, 2.8, "Statue_BronzeWhale", 5, math.pi / 6, 7.5, -Vector3.zAxis, BRONZE_BASE, Enum.Material.Slate)
+	exhibitBase(model, 28, 161, 2.8, "Statue_BronzeShark", 3.2, -math.pi / 8, 6, -Vector3.zAxis, BRONZE_BASE, Enum.Material.Slate)
+	-- A vase on a round column under the mezzanine.
+	local pedestal = Instance.new("Model")
+	pedestal.Name = "ColumnVase"
+	pedestal.Parent = model
+	local colSize = placeProp(pedestal, "Column_Round", Vector3.new(40, 0, 124), 3.4, 0, 2.6) or Vector3.new(2.6, 3.4, 2.6)
+	collider(pedestal, 40, 124, colSize.X * 0.8, colSize.Z * 0.8, 0, colSize.Y)
+	placeProp(pedestal, "Vase_Ceramic", Vector3.new(40, colSize.Y, 124), 2.4, 0, 1.8)
+end
+
+local function deaccessionStore(parent: Instance)
+	local model = Instance.new("Model")
+	model.Name = "DeaccessionStore"
+	model.Parent = parent
+	-- South-west, clear of the west door lane, cabinet 6 and the ramp foot (x 140, z 36..50).
+	palletStatue(model, 148, 24, "Statue_StagLow", 7, math.pi / 2, 5)
+	-- A crate of framed paintings beside it, two frames leaning on its east face.
+	box(model, "Crate", 154, 0, 22, 158, 4, 28, CRATE_COLOR, Enum.Material.WoodPlanks)
+	local frames = Instance.new("Model")
+	frames.Name = "LeaningFrames"
+	frames.Parent = model
+	for i, spec in { { "Frame_Hanging", 23.5, 3.6 }, { "Frame_Fancy", 26.5, 3.2 } } do
+		placeProp(frames, spec[1], Vector3.new(158.6 + i * 0.25, 0, spec[2]), spec[3], 0, 3)
+		local f = frames:FindFirstChild(spec[1])
+		if f and f:IsA("Model") then
+			local lo, hi = worldBounds(f)
+			local foot = Vector3.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2)
+			f:PivotTo(CFrame.new(foot) * CFrame.Angles(0, 0, math.rad(-12)) * CFrame.new(-foot) * f:GetPivot())
+		end
+	end
+	-- Centre east, between the container and the mezzanine crates.
+	palletStatue(model, 188, -8, "Statue_HorseLow", 7, -math.pi / 2, 6)
+	toppledStatue(model, 197, -1, "Statue_FoxLow", 4.5, 0)
+	clipLamp(model, Vector3.new(154.4, 4.3, 22.4), Vector3.new(148, 5, 24))
+	clipLamp(model, Vector3.new(185.4, 0.9, -10.6), Vector3.new(190, 5, -6))
+end
+
+SECTIONS.Exhibits = function(folder)
+	local old = folder:FindFirstChild("Exhibits")
+	if old then
+		old:Destroy()
+	end
+	local exhibits = Instance.new("Folder")
+	exhibits.Name = "Exhibits"
+	curatorStudy(exhibits)
+	bronzeCourt(exhibits)
+	deaccessionStore(exhibits)
+	exhibits.Parent = folder
 end
 
 ---------------------------------------------------------------------------
@@ -2186,7 +2385,7 @@ local function audit(folder: Folder): string
 			addObject(child)
 		end
 	end
-	for _, name in { "Core", "Museum", "Landmarks" } do
+	for _, name in { "Core", "Museum", "Landmarks", "Exhibits" } do
 		local group = folder:FindFirstChild(name)
 		if group then
 			for _, piece in group:GetChildren() do
