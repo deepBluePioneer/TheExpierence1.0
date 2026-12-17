@@ -30,6 +30,7 @@ local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local Timer = require(ReplicatedStorage.Packages.timer)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local DoorConfig = require(ReplicatedStorage.Source.Shared.DoorConfig)
@@ -37,6 +38,8 @@ local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 local Doors = require(ReplicatedStorage.Source.Simulation.Doors)
 
 local MARKER_SEARCH_RADIUS = 3
+local WATCH_INTERVAL = 1 / 30 -- seconds between door safety checks
+
 local TUNABLE = table.freeze({
 	OpenTime = true,
 	LiftClearance = true,
@@ -250,6 +253,29 @@ function DoorService:Toggle(id: string): string
 	return if open then "opened" else "closed"
 end
 
+-- Open or close every door with this id from game code (e.g. the elevator at
+-- the start of a round). Ignores Locked; still refuses to close on someone.
+function DoorService:SetOpen(id: string, open: boolean): string
+	local doors = self:_doorsWithId(id)
+	if #doors == 0 then
+		return "no doors"
+	end
+	if not open then
+		for _, door in doors do
+			if self:_isBlocked(door) then
+				door:SetAttribute("DoorBlockedAt", time())
+				return "blocked"
+			end
+		end
+	end
+	local now = time()
+	for _, door in doors do
+		self:_setOpen(door, open, now)
+	end
+	self:_refreshButtons(id)
+	return if open then "opened" else "closed"
+end
+
 function DoorService:_onButtonAdded(instance: Instance)
 	if not instance:IsA("BasePart") or self._buttons[instance] then
 		return
@@ -374,9 +400,12 @@ function DoorService:KnitStart()
 		self:_onButtonAdded(instance)
 	end
 
-	trove:Connect(RunService.Heartbeat, function()
+	-- Door safety (reopen on a trapped/blocked ball, DoorClosed markers) runs on a Timer.
+	local watchTimer = trove:Add(Timer.new(WATCH_INTERVAL))
+	trove:Connect(watchTimer.Tick, function()
 		self:_watch()
 	end)
+	watchTimer:StartNow()
 
 	-- Dev tools: validate everything, the client may send anything.
 	trove:Connect(self.Client.SetTuning, function(player: Player, key: unknown, value: unknown)

@@ -12,6 +12,4 @@ return table.freeze({
 
 	-- Client
 	ToastTime = 1.6, -- seconds the "+N gold" message shows
-	DropSoundId = "", -- leave "" for none
-	CollectSoundId = "",
 })

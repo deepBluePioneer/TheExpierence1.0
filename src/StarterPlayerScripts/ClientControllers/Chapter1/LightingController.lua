@@ -68,6 +68,7 @@ local GIZMO_GROUPS = {
 
 local DARK = Color3.fromRGB(30, 26, 22)
 local STYLES = { Buzz = true, Stutter = true, Dying = true }
+local LAMP_SOUND_RANGE = 24 -- studs: lamps closer than this hum (SoundConfig Light.Buzz Max is 22)
 
 type Lamp = {
 	Part: BasePart,
@@ -77,6 +78,7 @@ type Lamp = {
 	Seed: number,
 	Style: LightFlicker.Style,
 	Factor: number,
+	Buzz: any?, -- AudioController loop while you're near
 }
 
 type Chandelier = {
@@ -124,6 +126,7 @@ function LightingController:_addLamp(instance: Instance)
 		Seed = seedFor(instance, instance.Position),
 		Style = if typeof(style) == "string" and STYLES[style] then style :: any else "Buzz",
 		Factor = 1,
+		Buzz = nil,
 	}
 end
 
@@ -131,6 +134,10 @@ function LightingController:_removeLamp(instance: Instance)
 	local lamp = self._lamps[instance]
 	if lamp then
 		self._lamps[instance] = nil
+		if lamp.Buzz then
+			lamp.Buzz:Stop()
+			lamp.Buzz = nil
+		end
 		self:_applyLamp(lamp, 1) -- leave it as built
 	end
 end
@@ -211,6 +218,16 @@ function LightingController:_closeness(position: Vector3): number
 	return best
 end
 
+-- Lamps within LAMP_SOUND_RANGE get a buzz loop; it stops once you're further away.
+function LightingController:_lampSound(lamp: Lamp, distance: number)
+	if distance <= LAMP_SOUND_RANGE and lamp.Buzz == nil then
+		lamp.Buzz = self._audio:Loop("Light.Buzz", lamp.Part, 0)
+	elseif distance > LAMP_SOUND_RANGE + 4 and lamp.Buzz then
+		lamp.Buzz:Stop(0.3)
+		lamp.Buzz = nil
+	end
+end
+
 function LightingController:_step()
 	local t = Workspace:GetServerTimeNow()
 	local camera = Workspace.CurrentCamera
@@ -225,13 +242,23 @@ function LightingController:_step()
 	end
 
 	for _, lamp in self._lamps do
-		if (lamp.Part.Position - eye).Magnitude > far then
+		local distance = (lamp.Part.Position - eye).Magnitude
+		self:_lampSound(lamp, distance)
+		if distance > far then
 			continue
 		end
-		local factor = if Switches.Flicker
-			then LightFlicker.Factor(lamp.Seed, lamp.Style, t, Tuning, self:_closeness(lamp.Part.Position))
-			else 1
+		local closeness = self:_closeness(lamp.Part.Position)
+		local factor = if Switches.Flicker then LightFlicker.Factor(lamp.Seed, lamp.Style, t, Tuning, closeness) else 1
+		local before = lamp.Factor
 		self:_applyLamp(lamp, factor)
+		-- Sounds: the buzz swells as it flickers; a spark on a hard drop,
+		-- crackle when the ball is what's doing it.
+		if lamp.Buzz then
+			lamp.Buzz:SetVolume(0.5 + (1 - math.clamp(factor, 0, 1)) * 1.5, 0.05)
+		end
+		if before >= 0.6 and factor < 0.3 and distance < LAMP_SOUND_RANGE * 2 then
+			self._audio:Play(if closeness > 0.4 then "Light.Crackle" else "Light.Spark", lamp.Part)
+		end
 	end
 
 	for _, record in self._chandeliers do
@@ -341,6 +368,7 @@ end
 
 function LightingController:KnitStart()
 	local trove = self._trove
+	self._audio = Knit.GetController("AudioController")
 
 	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.FlickerLight), function(instance)
 		self:_addLamp(instance)

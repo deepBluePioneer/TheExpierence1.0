@@ -22,7 +22,12 @@
 	  Intent.FloorOnly   hold only the floor (don't cling to door frames)
 
 	Priority (first that applies wins, re-checked every tick):
-	  Unstuck > Strike > Lunge > Drop > Doorway > DoorWait > Prowl > Roll > Stairs > Corridor > Chase > Search > Idle
+	  Unstuck > Strike > Lunge > Drop > Doorway > DoorWait > Prowl > CheckHide > Roll > Stairs > Corridor > Chase > Search > Idle
+
+	CheckHide: CrawlerHide set bb.HideSuspect (it saw someone hide, its probe
+	touched an occupied cabinet, or it's searching near one). It goes to the
+	spot's front, faces it and pries for HidePryTime, then sets bb.HideFlushNow
+	(CrawlerHide pulls whoever is inside out).
 
 	DoorWait: the only route to the player is through a closed door, so it
 	waits at the door (and repaths the moment any door changes). Prowl: no
@@ -374,6 +379,40 @@ local function build(): BT.Node
 		end,
 	})
 
+	-- Go to a suspected hiding spot and pry it open.
+	local checkHide = BT.Action("CheckHide", {
+		Tick = function(bb)
+			local t = bb.Tuning
+			local suspect = bb.HideSuspect
+			local toFront = flat(suspect.Front - bb.Position)
+			if toFront.Magnitude > bb.Radius * 0.5 + t.HidePryReach then
+				bb.HidePryStart = nil
+				setIntent(bb, {
+					Behavior = "CheckHide:Go",
+					NavTarget = suspect.Front,
+					Goal = bb.PathGoal or suspect.Front,
+					SpeedScale = t.HideCheckSpeedScale,
+					AllowClimb = true,
+					Erratic = 0.4,
+				})
+				return "Running"
+			end
+			bb.HidePryStart = bb.HidePryStart or bb.Now
+			local toSpot = flat(suspect.Center - bb.Position)
+			setIntent(bb, {
+				Behavior = "CheckHide:Pry",
+				Direction = if toSpot.Magnitude > 1e-3 then toSpot.Unit else nil,
+				SpeedScale = 0,
+				Erratic = 0,
+			})
+			if bb.Now - bb.HidePryStart >= t.HidePryTime then
+				bb.HideFlushNow = true
+				return "Success"
+			end
+			return "Running"
+		end,
+	})
+
 	-- Stand still facing the player while CrawlerStrike runs the volley.
 	local strike = BT.Action("Strike", {
 		Enter = function(bb)
@@ -459,6 +498,12 @@ local function build(): BT.Node
 				return bb.RouteBlocked == true and bb.CanSee ~= true
 			end),
 			prowl,
+		}),
+		BT.Sequence("CheckHideBranch", {
+			BT.Condition("SuspectsHidingSpot", function(bb)
+				return bb.HideSuspect ~= nil and bb.CanSee ~= true and bb.HideFlushNow ~= true
+			end),
+			checkHide,
 		}),
 		BT.Sequence("RollBranch", { BT.Condition("WantsToRoll", wantsToRoll), roll }),
 		BT.Sequence("StairsBranch", { BT.Condition("OnStairs", has("StairsAhead")), stairs }),

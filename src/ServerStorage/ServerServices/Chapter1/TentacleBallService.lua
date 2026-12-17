@@ -8,12 +8,18 @@
 	Tuning: the crawl settings live in Shared/TentacleBallConfig. The server
 	keeps a live copy; the client's Iris debug panel can change it through
 	SetTuning, which only works in Studio or for DebugConfig.AllowedUserIds.
+
+	Enable / disable (dev, SetEnabled): disabling takes every ball out of the
+	game (parented to nil, kept here), so its crawler, its client tentacles and
+	everything that finds it by tag stop. Enabling puts each back at the spot it
+	started from. workspace attribute TentacleBallEnabled shows the state.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
@@ -109,6 +115,18 @@ local SERVER_KEYS = table.freeze({
 	StrikeNeedsLook = true,
 	StrikeLookDot = true,
 	ProbeEnabled = true,
+	ProbeFindsCabinetChance = true,
+	HideRevealDistance = true,
+	HideGrabDistance = true,
+	HideSawWindow = true,
+	HideSawRadius = true,
+	HideSuspectTime = true,
+	HidePryReach = true,
+	HidePryTime = true,
+	HideCheckSpeedScale = true,
+	HideCheckCooldown = true,
+	HideSearchCheckChance = true,
+	HideSearchCheckRadius = true,
 	ProbeCheckInterval = true,
 	ProbeChance = true,
 	ProbeCooldown = true,
@@ -166,12 +184,16 @@ local TentacleBallService = Knit.CreateService({
 	Name = "TentacleBallService",
 	Client = {
 		SetTuning = Knit.CreateSignal(), -- (key: string, value: number | boolean), dev only
+		SetEnabled = Knit.CreateSignal(), -- (enabled: boolean), dev only
 	},
 })
 
 function TentacleBallService:KnitInit()
 	self._trove = Trove.new()
 	self._crawlers = {} :: { [Instance]: any }
+	self._spawns = {} :: { [BasePart]: { CFrame: CFrame, Parent: Instance } } -- where each ball started
+	self._parked = {} :: { BasePart } -- balls taken out while disabled
+	self.Enabled = true
 	self.Tuning = table.clone(Config)
 end
 
@@ -185,6 +207,9 @@ function TentacleBallService:KnitStart()
 	local function onAdded(instance: Instance)
 		if not instance:IsA("BasePart") or self._crawlers[instance] then
 			return
+		end
+		if self._spawns[instance] == nil and instance.Parent then
+			self._spawns[instance] = { CFrame = instance.CFrame, Parent = instance.Parent }
 		end
 		self._crawlers[instance] = TentacleCrawler.new(instance, self.Tuning)
 	end
@@ -207,6 +232,13 @@ function TentacleBallService:KnitStart()
 		end
 	end)
 
+	Workspace:SetAttribute("TentacleBallEnabled", self.Enabled)
+	trove:Connect(self.Client.SetEnabled, function(player: Player, enabled: unknown)
+		if canTune(player) and typeof(enabled) == "boolean" then
+			self:SetEnabled(enabled)
+		end
+	end)
+
 	-- Validate everything: the client may send anything.
 	trove:Connect(self.Client.SetTuning, function(player: Player, key: unknown, value: unknown)
 		if not canTune(player) or typeof(key) ~= "string" or not SERVER_KEYS[key] then
@@ -221,6 +253,52 @@ function TentacleBallService:KnitStart()
 		end
 		self.Tuning[key] = value
 	end)
+end
+
+-- Another system (a security camera) saw a player at position: every ball that
+-- can't see a player itself treats it as a fresh sighting and goes there to
+-- search (CrawlerBrain's Search reads LastSeen / LastSeenTime).
+function TentacleBallService:Alert(position: Vector3)
+	local now = time()
+	for _, crawler in self._crawlers do
+		local bb = crawler.Blackboard
+		if bb and not bb.CanSee then
+			bb.LastSeen = position
+			bb.LastSeenTime = now
+			bb.LastSeenVelocity = Vector3.zero
+		end
+	end
+end
+
+-- Turns the ball monster on or off entirely (see header).
+function TentacleBallService:SetEnabled(enabled: boolean)
+	if enabled == self.Enabled then
+		return
+	end
+	self.Enabled = enabled
+	if enabled then
+		for _, ball in self._parked do
+			local spawn = self._spawns[ball]
+			if spawn then
+				ball.AssemblyLinearVelocity = Vector3.zero
+				ball.AssemblyAngularVelocity = Vector3.zero
+				ball.CFrame = spawn.CFrame
+				ball.Parent = spawn.Parent -- tag pattern re-adds its crawler
+			end
+		end
+		table.clear(self._parked)
+	else
+		for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
+			if ball:IsA("BasePart") and ball:IsDescendantOf(Workspace) then
+				if self._spawns[ball] == nil and ball.Parent then
+					self._spawns[ball] = { CFrame = ball.CFrame, Parent = ball.Parent }
+				end
+				table.insert(self._parked, ball)
+				ball.Parent = nil -- tag pattern removes its crawler (and clients' tentacles)
+			end
+		end
+	end
+	Workspace:SetAttribute("TentacleBallEnabled", enabled)
 end
 
 return TentacleBallService

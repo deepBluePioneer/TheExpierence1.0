@@ -8,3 +8,7 @@
 
 # macOS
 .DS_Store
+
+# Downloaded / prepared audio (uploaded to Roblox; see assets/audio/CREDITS.md)
+assets/audio/raw/
+assets/audio/ready/

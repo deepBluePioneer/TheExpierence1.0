@@ -11,6 +11,7 @@ local CONTEXT_NAME = "GameplayContext"
 -- Every group module, in the order they run each step. To add a group, add one require line.
 local GROUPS: { any } = {
 	require(script.Doors), -- button-operated doors (state set by DoorService)
+	require(script.Hiding), -- hide in cabinets / under tables (Hide prompt, Leave button); the tentacle ball can pull you out
 	-- require(script.PlayerMovement), -- add groups here as features are built
 }
 
@@ -27,16 +28,24 @@ local function ensureInputContext(player: Player)
 		context = Instance.new("InputContext")
 		context.Name = CONTEXT_NAME
 	end
-	assert(context ~= nil)
+	assert(context ~= nil, "GameplayContext missing")
 	for _, group in GROUPS do
 		for _, spec in group.Actions or {} do
 			if context:FindFirstChild(spec.Name) == nil then
 				local action = Instance.new("InputAction")
 				action.Name = spec.Name
 				action.Type = spec.Type
-				for _, key in spec.Keys do
+				for _, key in spec.Keys or {} do
 					local binding = Instance.new("InputBinding")
 					binding.KeyCode = key
+					binding.Parent = action
+				end
+				-- Scriptable = true: a binding named "Scriptable" that client code drives with
+				-- InputBinding:Fire(state), e.g. from a ProximityPrompt on a world object.
+				if spec.Scriptable then
+					local binding = Instance.new("InputBinding")
+					binding.Name = "Scriptable"
+					binding.Type = Enum.InputBindingType.Scriptable
 					binding.Parent = action
 				end
 				action.Parent = context

@@ -31,6 +31,7 @@ export type SenseInput = {
 	Waypoints: { PathWaypoint },
 	WaypointIndex: number,
 	Target: BasePart?,
+	Revealed: boolean?, -- a crawlspace hider close enough to see under the table
 	RayParams: RaycastParams,
 	Tuning: { [string]: any },
 	Now: number,
@@ -133,8 +134,9 @@ function CrawlerSenses.Sense(bb: { [string]: any }, input: SenseInput)
 		bb.TargetPos = target.Position
 		bb.TargetDist = toTarget.Magnitude
 		local blocker = Workspace:Raycast(position, toTarget, params)
-		bb.CanSee = blocker == nil or blocker.Instance:IsDescendantOf(target.Parent :: Instance)
+		bb.CanSee = input.Revealed == true or blocker == nil or blocker.Instance:IsDescendantOf(target.Parent :: Instance)
 		if bb.CanSee then
+			bb.LastSeenRoot = target
 			bb.LastSeen = target.Position
 			bb.LastSeenTime = now
 			local v = target.AssemblyLinearVelocity

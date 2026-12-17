@@ -3,11 +3,22 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local StarterPlayerScripts = StarterPlayer.StarterPlayerScripts
 local Knit = require(ReplicatedStorage.Packages.Knit)
+local Places = require(ReplicatedStorage.Source.Shared.Places)
 
-local PlaceID = 121763571227638
 local ClientControllers = StarterPlayerScripts.Source.ClientControllers
 
-local function requireControllers(directory)
+-- Top-level controllers load in every place; a folder named after a place key
+-- (Hub, Chapter1, ...) loads only in that place. In Studio, an unknown place
+-- (a local file) loads every folder for testing.
+local current = Places.Current()
+local loadAll = current == nil and RunService:IsStudio()
+if current == nil then
+	warn("[KnitClientRuntime] Unrecognized Place ID " .. game.PlaceId .. if loadAll
+		then " -- Studio: loading every place's controllers for testing"
+		else " -- loading shared controllers only")
+end
+
+local function requireControllers(directory: Instance)
 	for _, controller in ipairs(directory:GetChildren()) do
 		if controller:IsA("ModuleScript") and controller.Name:match("Controller$") then
 			local ok, err = pcall(require, controller)
@@ -17,27 +28,17 @@ local function requireControllers(directory)
 				warn("[KnitClientRuntime] FAILED to load controller: " .. controller.Name .. " -- " .. tostring(err))
 			end
 		elseif controller:IsA("Folder") then
-			requireControllers(controller)
+			if not Places.IsPlaceFolder(controller.Name) or controller.Name == current or loadAll then
+				requireControllers(controller)
+			end
 		end
 	end
 end
 
-local function loadControllersForPlace(placeId)
-	if PlaceID == nil or placeId == PlaceID then
-		requireControllers(ClientControllers)
-	elseif RunService:IsStudio() then
-		warn("Studio detected with PlaceId " .. placeId .. " -- loading ClientControllers for testing")
-		requireControllers(ClientControllers)
-	else
-		warn("Unrecognized Place ID: " .. placeId .. ", no controllers loaded")
-		return
-	end
-end
-
-loadControllersForPlace(game.PlaceId)
+requireControllers(ClientControllers)
 
 Knit.Start():andThen(function()
-	print("Knit Started on the Client")
+	print("Knit Started on the Client (" .. tostring(current) .. ")")
 end):catch(function(err)
 	warn("Error starting Knit: ", err)
 end)

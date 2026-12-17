@@ -28,6 +28,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
+local Timer = require(ReplicatedStorage.Packages.timer)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local PartCache = require(ReplicatedStorage.Packages.partcache)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
@@ -37,8 +38,8 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
 local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 local SpatialHash = require(ReplicatedStorage.Source.Verlet.SpatialHash)
-local TentacleBall = require(script.Parent.Parent.Components.TentacleBall)
-local LimbLibrary = require(script.Parent.Parent.Components.LimbLibrary)
+local TentacleBall = require((script:FindFirstAncestor("ClientControllers") :: Instance).Parent.Components.TentacleBall)
+local LimbLibrary = require((script:FindFirstAncestor("ClientControllers") :: Instance).Parent.Components.LimbLibrary)
 
 local FLOOR_RAY_LENGTH = 200
 local PRECREATED_SEGMENTS = 400
@@ -344,8 +345,26 @@ local PROBE_GROUP = {
 		{ "ProbeRetractSpeed", 1, 120, 1 },
 		{ "ProbeAbortSpeed", 1, 200, 5 },
 		{ "ProbeSenseRadius", 0, 20, 0.5 },
+		{ "ProbeFindsCabinetChance", 0, 1, 0.05 },
 	},
 	Flags = { "ProbeEnabled" },
+}
+local HIDE_GROUP = {
+	Name = "Hiding players (server)",
+	Server = true,
+	Keys = {
+		{ "HideRevealDistance", 0, 40, 0.5 },
+		{ "HideGrabDistance", 0, 30, 0.5 },
+		{ "HideSawWindow", 0, 10, 0.1 },
+		{ "HideSawRadius", 0, 60, 1 },
+		{ "HideSuspectTime", 1, 90, 1 },
+		{ "HidePryReach", 0.5, 10, 0.25 },
+		{ "HidePryTime", 0, 8, 0.1 },
+		{ "HideCheckSpeedScale", 0.2, 3, 0.05 },
+		{ "HideCheckCooldown", 0, 120, 1 },
+		{ "HideSearchCheckChance", 0, 3, 0.05 },
+		{ "HideSearchCheckRadius", 0, 120, 1 },
+	},
 }
 local GRAPPLE_GROUP = {
 	Name = "Grapple pull (server)",
@@ -383,7 +402,8 @@ table.insert(TUNING_GROUPS, 7, {
 	},
 })
 table.insert(TUNING_GROUPS, 8, PROBE_GROUP)
-table.insert(TUNING_GROUPS, 9, {
+table.insert(TUNING_GROUPS, 9, HIDE_GROUP)
+table.insert(TUNING_GROUPS, 10, {
 	Name = "Probe limb (client)",
 	Keys = {
 		{ "ProbeWiggle", 0, 4, 0.05 },
@@ -393,7 +413,7 @@ table.insert(TUNING_GROUPS, 9, {
 		{ "ProbeRise", 0, 150, 5 },
 	},
 })
-table.insert(TUNING_GROUPS, 10, {
+table.insert(TUNING_GROUPS, 11, {
 	Name = "Grapple limb (client)",
 	Keys = {
 		{ "GrappleSegmentLength", 0.5, 8, 0.1 },
@@ -624,6 +644,8 @@ function TentacleBallController:KnitStart()
 		end
 	end)
 
+	self:_startSounds()
+
 	-- Destroy and recreate every ball's worms (for build-time settings).
 	self._rebuild = function()
 		local instances = {}
@@ -688,6 +710,126 @@ local function nearest(points: { Vector3 }, to: Vector3): Vector3?
 		end
 	end
 	return best
+end
+
+---------------------------------------------------------------------------
+-- Sounds (AudioController keys Ball.* and Music.Chase)
+---------------------------------------------------------------------------
+local SOUND_STEP = 1 / 15
+local CHASE_MUSIC_RANGE = 120 -- studs: chase music is full when it's on top of you, silent beyond
+-- A one-shot when the brain switches into a behaviour; repeated ones space themselves by Cooldown.
+local ENTER_CUES: { [string]: string } = {
+	Chase = "Ball.Spotted",
+	Strike = "Ball.Strike",
+	CheckHide = "Ball.CheckHide",
+	Drop = "Ball.Thud",
+	Lunge = "Ball.Thud",
+}
+local REPEAT_CUES: { [string]: string } = {
+	Prowl = "Ball.Prowl",
+	Search = "Ball.Search",
+	DoorWait = "Ball.Prowl",
+}
+
+type BallSound = { Move: any?, Behavior: string?, Last: Vector3 }
+
+function TentacleBallController:_startSounds()
+	local trove = self._trove
+	local audio = Knit.GetController("AudioController")
+	self._audio = audio
+	self._ballSounds = {} :: { [BasePart]: BallSound }
+	self._chaseMusic = audio:Loop("Music.Chase", nil, 0)
+	self._lastHealth = nil :: number?
+
+	local function added(instance: Instance)
+		if not instance:IsA("BasePart") or self._ballSounds[instance] then
+			return
+		end
+		self._ballSounds[instance] = { Move = audio:Loop("Ball.Move", instance, 0), Behavior = nil, Last = instance.Position }
+	end
+	local function removed(instance: Instance)
+		local sound = self._ballSounds[instance :: BasePart]
+		if sound then
+			self._ballSounds[instance :: BasePart] = nil
+			if sound.Move then
+				sound.Move:Stop(0.3)
+			end
+		end
+	end
+	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.TentacleBall), added)
+	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.TentacleBall), removed)
+	for _, instance in CollectionService:GetTagged(Tags.TentacleBall) do
+		added(instance)
+	end
+	trove:Add(function()
+		for instance in self._ballSounds do
+			removed(instance)
+		end
+		if self._chaseMusic then
+			self._chaseMusic:Stop()
+		end
+	end)
+
+	local timer = trove:Add(Timer.new(SOUND_STEP))
+	trove:Connect(timer.Tick, function()
+		self:_updateSounds(SOUND_STEP)
+	end)
+	timer:StartNow()
+end
+
+function TentacleBallController:_updateSounds(dt: number)
+	local audio = self._audio
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local me = if root and root:IsA("BasePart") then root.Position else nil
+	local chase = 0
+	local closest = math.huge
+
+	for ball, sound in self._ballSounds do
+		local position = ball.Position
+		local speed = (position - sound.Last).Magnitude / dt
+		sound.Last = position
+		local behavior = ball:GetAttribute("Behavior")
+		local active = typeof(behavior) == "string" and behavior ~= "Off" and behavior ~= "Idle"
+		-- Slither: louder and higher as it moves faster.
+		if sound.Move then
+			local amount = if active then math.clamp(speed / 25, 0.15, 1) else 0
+			sound.Move:SetVolume(amount, 0.2)
+			sound.Move:SetPitch(0.85 + amount * 0.35)
+		end
+		if typeof(behavior) == "string" then
+			if behavior ~= sound.Behavior then
+				local cue = ENTER_CUES[behavior]
+				if cue and sound.Behavior ~= nil then
+					audio:Play(cue, if cue == "Ball.Spotted" then nil else ball)
+				end
+				sound.Behavior = behavior
+			end
+			local repeating = REPEAT_CUES[behavior]
+			if repeating then
+				audio:Play(repeating, ball) -- its Cooldown spaces them
+			end
+		end
+		if me then
+			local distance = (position - me).Magnitude
+			closest = math.min(closest, distance)
+			if behavior == "Chase" or behavior == "Strike" or behavior == "Lunge" then
+				chase = math.max(chase, 1 - distance / CHASE_MUSIC_RANGE)
+			end
+		end
+	end
+
+	if self._chaseMusic then
+		self._chaseMusic:SetVolume(math.clamp(chase, 0, 1), if chase > 0 then 0.5 else 3)
+	end
+
+	-- Hit: your health drops with a ball close by.
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local health = if humanoid then humanoid.Health else nil
+	if health and self._lastHealth and health < self._lastHealth and closest < 30 then
+		audio:Play("Ball.Hit", nil)
+	end
+	self._lastHealth = health
 end
 
 function TentacleBallController:_onFrame(dt: number)
@@ -845,6 +987,14 @@ function TentacleBallController:_drawPanel()
 	for _ in self._field.Built do
 		built += 1
 	end
+	-- Whole-monster switch (server takes the ball out of the game / puts it back at its start).
+	local enabled = Workspace:GetAttribute("TentacleBallEnabled") ~= false
+	Iris.SameLine({})
+	if Iris.Button({ if enabled then "Disable ball monster" else "Enable ball monster" }).clicked() then
+		Knit.GetService("TentacleBallService").SetEnabled:Fire(not enabled)
+	end
+	Iris.Text({ if enabled then "Ball monster: ON" else "Ball monster: OFF" })
+	Iris.End()
 	Iris.Text({ string.format("%d balls  %d worms  %d field chunks", count, worms, built) })
 
 	Iris.SeparatorText({ "Brain (server)" })
@@ -911,11 +1061,11 @@ function TentacleBallController:_drawPanel()
 		for key, value in Config do
 			Tuning[key] = value
 		end
-		for _, group in { SERVER_GROUP, BRAIN_GROUP, ERRATIC_GROUP, RECOVERY_GROUP, GRAPPLE_GROUP, STRIKE_GROUP, PROBE_GROUP } do
+		for _, group in { SERVER_GROUP, BRAIN_GROUP, ERRATIC_GROUP, RECOVERY_GROUP, GRAPPLE_GROUP, STRIKE_GROUP, PROBE_GROUP, HIDE_GROUP } do
 			for _, entry in group.Keys do
 				self:_sendServer(entry[1])
 			end
-			for _, key in group.Flags do
+			for _, key in (group :: any).Flags or {} do
 				self:_sendServer(key)
 			end
 		end

@@ -1,5 +1,5 @@
 [package]
-name = "arin3/airriders"
+name = "arin3/string-bean"
 version = "0.1.0"
 registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"

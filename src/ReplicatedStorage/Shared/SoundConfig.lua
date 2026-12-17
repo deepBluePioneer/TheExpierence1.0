@@ -1,0 +1,154 @@
+--!strict
+--[[
+	SoundConfig: the catalogue of every sound in the game, by key.
+
+	Code never uses asset ids: it plays keys through AudioController
+	(Play(key, at?) for one-shots, Loop(key, at?) for loops). An empty Asset
+	is silent, so a key can be wired up before its sound exists.
+
+	Entry fields (defaults in DEFAULTS):
+	  Asset        "rbxassetid://..." ("" = silent)
+	  Bus          "Ambience" | "Sfx" | "Music" | "Ui"
+	  Volume       0..3
+	  Loop         true for beds, hums, rotors, sirens
+	  Pitch        playback speed
+	  PitchJitter  ± random pitch per play (one-shots)
+	  Min, Max     3D distance: full volume within Min, silent beyond Max
+	  Cooldown     seconds before the same key can play again (one-shots)
+
+	Sources: free sites only (CC0 / Pixabay licence / royalty-free), credited
+	in assets/audio/CREDITS.md with the Roblox id each was uploaded as.
+]]
+
+export type Bus = "Ambience" | "Sfx" | "Music" | "Ui"
+
+export type Entry = {
+	Asset: string,
+	Bus: Bus,
+	Volume: number,
+	Loop: boolean,
+	Pitch: number,
+	PitchJitter: number,
+	Min: number,
+	Max: number,
+	Cooldown: number,
+}
+
+local DEFAULTS: Entry = {
+	Asset = "",
+	Bus = "Sfx",
+	Volume = 1,
+	Loop = false,
+	Pitch = 1,
+	PitchJitter = 0,
+	Min = 6,
+	Max = 60,
+	Cooldown = 0,
+}
+
+-- key = { Bus, Volume, Loop?, overrides... }; Asset ids are filled in as sounds are uploaded.
+local SOUNDS: { [string]: { [string]: any } } = {
+	-- Room ambience beds (2D, crossfaded by AmbienceController)
+	["Ambience.Lobby"] = { Asset = "rbxassetid://116908081391348", Bus = "Ambience", Volume = 0.5, Loop = true },
+	["Ambience.GreatHall"] = { Asset = "rbxassetid://77607872060489", Bus = "Ambience", Volume = 0.55, Loop = true },
+	["Ambience.Warehouse"] = { Asset = "rbxassetid://75719005522624", Bus = "Ambience", Volume = 0.5, Loop = true },
+	["Ambience.Offices"] = { Asset = "rbxassetid://120208857072931", Bus = "Ambience", Volume = 0.45, Loop = true },
+	["Ambience.Atrium"] = { Asset = "rbxassetid://114605703857486", Bus = "Ambience", Volume = 0.5, Loop = true },
+	["Ambience.Corridor"] = { Asset = "rbxassetid://111096487819513", Bus = "Ambience", Volume = 0.4, Loop = true },
+	-- Random one-shots around the room you're in (3D)
+	["Ambience.Creak"] = { Asset = "rbxassetid://86626940110866", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.12, Min = 10, Max = 90 },
+	["Ambience.Drip"] = { Asset = "rbxassetid://134842398963037", Bus = "Ambience", Volume = 0.5, PitchJitter = 0.15, Min = 4, Max = 45 },
+	["Ambience.Thud"] = { Asset = "rbxassetid://86958233354998", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.1, Min = 15, Max = 120 },
+	["Ambience.Pipe"] = { Asset = "rbxassetid://90566816309299", Bus = "Ambience", Volume = 0.5, PitchJitter = 0.1, Min = 10, Max = 90 },
+
+	-- Lamps
+	["Light.Buzz"] = { Asset = "rbxassetid://75182712879907", Volume = 0.35, Loop = true, Min = 2, Max = 22 },
+	["Light.Spark"] = { Asset = "rbxassetid://138037957155307", Volume = 0.7, PitchJitter = 0.15, Min = 3, Max = 40, Cooldown = 0.25 },
+	["Light.Crackle"] = { Asset = "rbxassetid://138037957155307", Volume = 0.6, PitchJitter = 0.1, Min = 3, Max = 40, Cooldown = 0.6 },
+
+	-- Doors
+	["Door.Button"] = { Asset = "rbxassetid://128858050235029", Volume = 0.8, PitchJitter = 0.05, Min = 3, Max = 40 },
+	["Door.Denied"] = { Asset = "rbxassetid://120770903602919", Volume = 0.7, Min = 3, Max = 40 },
+	["Door.Open"] = { Asset = "rbxassetid://77379981762554", Volume = 0.9, PitchJitter = 0.05, Min = 8, Max = 80 },
+	["Door.Close"] = { Asset = "rbxassetid://98022697042429", Volume = 0.9, PitchJitter = 0.05, Min = 8, Max = 80 },
+
+	-- Elevator (start of the round)
+	["Elevator.Hum"] = { Asset = "", Volume = 0.6, Loop = true, Min = 6, Max = 40 },
+	["Elevator.Jolt"] = { Asset = "", Volume = 0.9, Min = 6, Max = 40 },
+	["Elevator.Ding"] = { Asset = "", Volume = 0.8, Min = 6, Max = 60 },
+
+	-- Paintings and gold
+	["Painting.Drop"] = { Asset = "rbxassetid://127621352803954", Volume = 0.9, PitchJitter = 0.08, Min = 8, Max = 80 },
+	["Gold.Pickup"] = { Asset = "rbxassetid://70685155012156", Volume = 0.8, PitchJitter = 0.04, Min = 4, Max = 40 },
+
+	-- Hiding
+	["Hide.Enter"] = { Asset = "rbxassetid://98136568403452", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },
+	["Hide.Exit"] = { Asset = "rbxassetid://82967651715496", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },
+	["Hide.Heartbeat"] = { Asset = "rbxassetid://130597023254925", Bus = "Ui", Volume = 0.8, Loop = true },
+	["Hide.Breath"] = { Asset = "rbxassetid://137181731155690", Bus = "Ui", Volume = 0.35, Loop = true },
+
+	-- Tentacle ball
+	["Ball.Move"] = { Asset = "rbxassetid://85695127706048", Volume = 0.8, Loop = true, Min = 8, Max = 90 },
+	["Ball.Prowl"] = { Asset = "rbxassetid://85326891670753", Volume = 0.6, PitchJitter = 0.12, Min = 8, Max = 70, Cooldown = 2 },
+	["Ball.Spotted"] = { Asset = "rbxassetid://91718092925411", Bus = "Music", Volume = 0.9, Cooldown = 6 },
+	["Ball.Search"] = { Asset = "rbxassetid://85326891670753", Volume = 0.6, PitchJitter = 0.1, Min = 8, Max = 70, Cooldown = 3 },
+	["Ball.Strike"] = { Asset = "rbxassetid://120667355393069", Volume = 0.9, PitchJitter = 0.08, Min = 8, Max = 90, Cooldown = 0.8 },
+	["Ball.CheckHide"] = { Asset = "rbxassetid://82760752466510", Volume = 0.8, PitchJitter = 0.08, Min = 6, Max = 60, Cooldown = 2 },
+	["Ball.Thud"] = { Asset = "rbxassetid://119771616994223", Volume = 0.9, PitchJitter = 0.1, Min = 10, Max = 100, Cooldown = 0.5 },
+	["Ball.Hit"] = { Asset = "rbxassetid://133297473612156", Bus = "Ui", Volume = 0.9, PitchJitter = 0.06, Cooldown = 0.3 },
+	["Music.Chase"] = { Asset = "rbxassetid://71160199544516", Bus = "Music", Volume = 0.7, Loop = true },
+
+	-- Security cameras
+	["Camera.Servo"] = { Asset = "rbxassetid://107287945325410", Volume = 0.3, Loop = true, Min = 3, Max = 30 },
+	["Camera.Beep"] = { Asset = "rbxassetid://76544280089603", Volume = 0.6, Min = 4, Max = 50 },
+	["Camera.Siren"] = { Asset = "rbxassetid://110946158383845", Volume = 0.8, Loop = true, Min = 10, Max = 120 },
+	["Camera.AlarmLayer"] = { Asset = "rbxassetid://116143354947149", Bus = "Music", Volume = 0.5, Loop = true },
+	["Camera.PowerDown"] = { Asset = "rbxassetid://77354606621054", Volume = 0.6, Min = 4, Max = 50 },
+
+	-- Security bots
+	["Bot.Rotor"] = { Asset = "rbxassetid://94487926023136", Volume = 0.6, Loop = true, Min = 6, Max = 80 },
+	["Bot.Launch"] = { Asset = "rbxassetid://91591662856657", Volume = 0.8, Min = 6, Max = 80 },
+	["Bot.LockOn"] = { Asset = "rbxassetid://111578164488761", Volume = 0.7, Min = 6, Max = 70, Cooldown = 1.5 },
+	["Bot.Scan"] = { Asset = "rbxassetid://107523938951503", Volume = 0.5, PitchJitter = 0.05, Min = 6, Max = 70, Cooldown = 2.5 },
+	["Bot.PowerDown"] = { Asset = "rbxassetid://121321495990076", Volume = 0.6, Min = 6, Max = 70 },
+	["Bot.Shot"] = { Asset = "rbxassetid://73036641392196", Volume = 0.8, PitchJitter = 0.08, Min = 6, Max = 120 },
+	["Bot.Impact"] = { Asset = "rbxassetid://131554003472219", Volume = 0.6, PitchJitter = 0.15, Min = 3, Max = 45 },
+
+	-- Screen UI
+	["Ui.Click"] = { Asset = "rbxassetid://115150232316011", Bus = "Ui", Volume = 0.6 },
+	["Ui.AlarmSting"] = { Asset = "rbxassetid://130254568878691", Bus = "Ui", Volume = 0.8, Cooldown = 3 },
+	["Ui.MeterTick"] = { Asset = "rbxassetid://104971505830022", Bus = "Ui", Volume = 0.4, Cooldown = 0.12 },
+	["Ui.GoldToast"] = { Asset = "rbxassetid://87218197967215", Bus = "Ui", Volume = 0.6 },
+}
+
+local catalogue: { [string]: Entry } = {}
+for key, fields in SOUNDS do
+	local entry = table.clone(DEFAULTS)
+	for name, value in fields do
+		(entry :: any)[name] = value
+	end
+	catalogue[key] = table.freeze(entry)
+end
+
+return table.freeze({
+	Sounds = table.freeze(catalogue),
+	Buses = table.freeze({ "Ambience", "Sfx", "Music", "Ui" }),
+	-- Bus volumes and effects (AudioController reads its live copy).
+	Mix = table.freeze({
+		Master = 1,
+		Ambience = 0.8,
+		Sfx = 1,
+		Music = 0.7,
+		Ui = 0.9,
+		MuffleDb = -24, -- high/mid cut on Ambience + Sfx while hidden
+		FadeTime = 2, -- seconds for ambience crossfades
+	}),
+	-- Reverb presets on the Ambience + Sfx buses, chosen by the room you're in.
+	Reverb = table.freeze({
+		None = table.freeze({ DecayTime = 0.3, WetLevel = -60 }),
+		Room = table.freeze({ DecayTime = 0.8, WetLevel = -14 }),
+		Corridor = table.freeze({ DecayTime = 1.4, WetLevel = -11 }),
+		Hall = table.freeze({ DecayTime = 3.2, WetLevel = -8 }),
+		Warehouse = table.freeze({ DecayTime = 2.4, WetLevel = -9 }),
+	}),
+})

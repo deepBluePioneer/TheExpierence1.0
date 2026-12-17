@@ -20,6 +20,4 @@ return table.freeze({
 	LockedColor = Color3.fromRGB(240, 170, 40),
 
 	-- Sounds (client); leave "" for none
-	MoveSoundId = "",
-	ButtonSoundId = "",
 })

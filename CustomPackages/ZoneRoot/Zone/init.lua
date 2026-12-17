@@ -17,7 +17,9 @@ local collectiveWorldModelModule = zoneControllerModule.CollectiveWorldModel
 local ZoneController = require(zoneControllerModule)
 local referenceLocation = (game:GetService("RunService"):IsClient() and "Client") or "Server"
 local referencePresent = referenceObject and referenceObject:FindFirstChild(referenceLocation)
-if referencePresent then
+-- (Local fix) never redirect to this same module: a stale reference left in
+-- ReplicatedStorage (e.g. by Edit-mode use in Studio) would require itself.
+if referencePresent and referenceObject.Value ~= script then
 	return require(referenceObject.Value)
 end
 

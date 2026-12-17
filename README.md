@@ -1,4 +1,4 @@
-# AirRiders
+# String Bean
 
 Starter for new Roblox games: Rojo + Wally + Knit, with shared libraries in place.
 

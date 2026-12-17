@@ -13,12 +13,13 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local Iris = require(ReplicatedStorage.Packages.iris)
+local Promise = require(ReplicatedStorage.Packages.promise)
+local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local PaintingConfig = require(ReplicatedStorage.Source.Shared.PaintingConfig)
@@ -52,51 +53,43 @@ function PaintingController:KnitInit()
 	self._trove = Trove.new()
 end
 
-local function playSound(id: string, parent: Instance)
-	if id == "" then
-		return
-	end
-	local sound = Instance.new("Sound")
-	sound.SoundId = id
-	sound.RollOffMaxDistance = 60
-	sound.Parent = parent
-	sound:Play()
-	sound.Ended:Once(function()
-		sound:Destroy()
-	end)
-end
-
--- "+N gold" message that rises and fades.
+-- "+N gold" message that rises and fades (Fusion: a tweened 0 -> 1 progress drives it).
 function PaintingController:_toast(amount: number)
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	if not playerGui then
 		return
 	end
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "GoldToast"
-	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
-	local label = Instance.new("TextLabel")
-	label.AnchorPoint = Vector2.new(0.5, 0.5)
-	label.Position = UDim2.fromScale(0.5, 0.62)
-	label.Size = UDim2.fromOffset(320, 48)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = 30
-	label.TextColor3 = Color3.fromRGB(255, 205, 70)
-	label.TextStrokeTransparency = 0.4
-	label.Text = string.format("+%d gold", amount)
-	label.Parent = gui
-	gui.Parent = playerGui
-	local tween = TweenService:Create(
-		label,
-		TweenInfo.new(Tuning.ToastTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-		{ Position = UDim2.fromScale(0.5, 0.52), TextTransparency = 1, TextStrokeTransparency = 1 }
-	)
-	tween.Completed:Once(function()
+	local New, Children, Value, Computed, Tween = Fusion.New, Fusion.Children, Fusion.Value, Fusion.Computed, Fusion.Tween
+	local goal = Value(0)
+	local progress = Tween(goal, TweenInfo.new(Tuning.ToastTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In))
+	local gui = New("ScreenGui")({
+		Name = "GoldToast",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		Parent = playerGui,
+		[Children] = {
+			New("TextLabel")({
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromOffset(320, 48),
+				BackgroundTransparency = 1,
+				Font = Enum.Font.GothamBold,
+				TextSize = 30,
+				TextColor3 = Color3.fromRGB(255, 205, 70),
+				Text = string.format("+%d gold", amount),
+				Position = Computed(function()
+					return UDim2.fromScale(0.5, 0.62 - 0.1 * progress:get())
+				end),
+				TextTransparency = progress,
+				TextStrokeTransparency = Computed(function()
+					return 0.4 + 0.6 * progress:get()
+				end),
+			}),
+		},
+	})
+	goal:set(1)
+	self._trove:AddPromise(Promise.delay(Tuning.ToastTime):andThen(function()
 		gui:Destroy()
-	end)
-	tween:Play()
+	end))
 end
 
 function PaintingController:_render(now: number)
@@ -210,27 +203,17 @@ end
 
 function PaintingController:KnitStart()
 	local trove = self._trove
+	self._audio = Knit.GetController("AudioController")
 	local service = Knit.GetService("PaintingService")
 
 	trove:Connect(service.Collected, function(amount: number, position: Vector3)
 		self:_toast(amount)
-		if Tuning.CollectSoundId ~= "" then
-			-- The bar is already gone: play from where it was, then clean up.
-			local anchor = Instance.new("Attachment")
-			anchor.WorldPosition = position
-			anchor.Parent = workspace.Terrain
-			playSound(Tuning.CollectSoundId, anchor)
-			local sound = anchor:FindFirstChildOfClass("Sound")
-			if sound then
-				sound.Ended:Once(function()
-					anchor:Destroy()
-				end)
-			end
-		end
+		self._audio:Play("Gold.Pickup", position)
+		self._audio:Play("Ui.GoldToast", nil)
 	end)
 	trove:Connect(service.Dropped, function(frame: BasePart)
 		if frame then
-			playSound(Tuning.DropSoundId, frame)
+			self._audio:Play("Painting.Drop", frame)
 		end
 	end)
 

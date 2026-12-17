@@ -245,6 +245,7 @@ return table.freeze({
 	ProbeWiggle = 0.8, -- side-to-side slither (studs)
 	ProbeWiggleSpeed = 2.5, -- waves per second
 	ProbeWiggleWavelength = 0.35, -- waves per stud along the limb
+	ProbeFindsCabinetChance = 0.4, -- the probe's tip touching an occupied cabinet finds them this often
 	ProbeMaxSegments = 60, -- segment cap for the probing limb (ProbeMaxLength / GrappleSegmentLength)
 	ProbeRise = 35, -- how hard the limb lifts and sways before it sets off
 
@@ -316,4 +317,18 @@ return table.freeze({
 	Debug = false,
 	DebugVelocityScale = 0.4,
 	DebugLookAhead = 8,
+
+	-- Hiding players (server: CrawlerHide + the brain's CheckHide). The player
+	-- side (Hide key, stun, ...) is HidingConfig.
+	HideRevealDistance = 10, -- it sees a crawlspace hider this close (cabinets: never)
+	HideGrabDistance = 8.5, -- and drags them out from this close
+	HideSawWindow = 2, -- saw a player this many seconds before they hid: checks that spot
+	HideSawRadius = 18, -- ...if the spot is this close to where it last saw them
+	HideSuspectTime = 25, -- gives up on a suspected spot after this long
+	HidePryReach = 3, -- pries from this close to the spot's front
+	HidePryTime = 1.6, -- seconds of rattling before the doors fly open
+	HideCheckSpeedScale = 1.1, -- speed heading to a suspected spot
+	HideCheckCooldown = 20, -- won't search-check the same cabinet again for this long
+	HideSearchCheckChance = 0.35, -- per second while searching: check a cabinet nearby
+	HideSearchCheckRadius = 30, -- ...within this distance
 })

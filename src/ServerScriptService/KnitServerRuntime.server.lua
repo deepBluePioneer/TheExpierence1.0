@@ -2,11 +2,22 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Knit = require(ReplicatedStorage.Packages.Knit)
+local Places = require(ReplicatedStorage.Source.Shared.Places)
 
-local PlaceID = 121763571227638
 local ServerServices = ServerStorage.Source.ServerServices
 
-local function requireServices(directory)
+-- Top-level services load in every place; a folder named after a place key
+-- (Hub, Chapter1, ...) loads only in that place. In Studio, an unknown place
+-- (a local file) loads every folder for testing.
+local current = Places.Current()
+local loadAll = current == nil and RunService:IsStudio()
+if current == nil then
+	warn("[KnitServerRuntime] Unrecognized Place ID " .. game.PlaceId .. if loadAll
+		then " -- Studio: loading every place's services for testing"
+		else " -- loading shared services only")
+end
+
+local function requireServices(directory: Instance)
 	for _, service in ipairs(directory:GetChildren()) do
 		if service:IsA("ModuleScript") and service.Name:match("Service$") then
 			local ok, err = pcall(require, service)
@@ -16,27 +27,17 @@ local function requireServices(directory)
 				warn("[KnitServerRuntime] FAILED to load service: " .. service.Name .. " -- " .. tostring(err))
 			end
 		elseif service:IsA("Folder") then
-			requireServices(service)
+			if not Places.IsPlaceFolder(service.Name) or service.Name == current or loadAll then
+				requireServices(service)
+			end
 		end
 	end
 end
 
-local function loadServicesForPlace(placeId)
-	if PlaceID == nil or placeId == PlaceID then
-		requireServices(ServerServices)
-	elseif RunService:IsStudio() then
-		warn("Studio detected with PlaceId " .. placeId .. " -- loading ServerServices for testing")
-		requireServices(ServerServices)
-	else
-		warn("Unrecognized Place ID: " .. placeId .. ", no services loaded")
-		return
-	end
-end
-
-loadServicesForPlace(game.PlaceId)
+requireServices(ServerServices)
 
 Knit.Start():andThen(function()
-	print("Knit Started on the Server")
+	print("Knit Started on the Server (" .. tostring(current) .. ")")
 end):catch(function(err)
 	warn("Error starting Knit:", err)
 end)

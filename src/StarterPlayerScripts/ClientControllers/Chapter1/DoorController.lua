@@ -58,20 +58,6 @@ function DoorController:KnitInit()
 	self._buttons = {} :: { [BasePart]: ButtonState }
 end
 
-local function playSound(id: string, parent: Instance)
-	if id == "" then
-		return
-	end
-	local sound = Instance.new("Sound")
-	sound.SoundId = id
-	sound.RollOffMaxDistance = 80
-	sound.Parent = parent
-	sound:Play()
-	sound.Ended:Once(function()
-		sound:Destroy()
-	end)
-end
-
 function DoorController:_onButtonAdded(instance: Instance)
 	if not instance:IsA("BasePart") or self._buttons[instance] then
 		return
@@ -96,7 +82,10 @@ function DoorController:_renderButtons(now: number)
 		local pressedAt = part:GetAttribute("PressedAt")
 		if typeof(pressedAt) == "number" and pressedAt ~= state.LastPressedAt then
 			state.LastPressedAt = pressedAt
-			playSound(Tuning.ButtonSoundId, part)
+			self._audio:Play("Door.Button", part)
+			if part:GetAttribute("DoorLocked") == true then
+				self._audio:Play("Door.Denied", part)
+			end
 		end
 		local t = (now - state.LastPressedAt) / math.max(Tuning.PressTime, 1e-3)
 		local push = if t >= 0 and t < 1 then math.sin(t * math.pi) * Tuning.PressDepth else 0
@@ -218,6 +207,7 @@ end
 
 function DoorController:KnitStart()
 	local trove = self._trove
+	self._audio = Knit.GetController("AudioController")
 
 	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.DoorButton), function(instance)
 		self:_onButtonAdded(instance)
@@ -233,7 +223,7 @@ function DoorController:KnitStart()
 	local function watchDoor(instance: Instance)
 		if instance:IsA("BasePart") then
 			trove:Connect(instance:GetAttributeChangedSignal("DoorOpen"), function()
-				playSound(Tuning.MoveSoundId, instance)
+				self._audio:Play(if instance:GetAttribute("DoorOpen") == true then "Door.Open" else "Door.Close", instance)
 			end)
 		end
 	end

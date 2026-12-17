@@ -2,13 +2,14 @@
 --[[
 	LevelBuilder (dev tool, never required by the game)
 
-	Builds the chase level into Workspace.Level from Studio's command bar or
+	Builds the chase level into Workspace.Level of the "Chapter: 1" place (open
+	that place in Studio, not the Hub Place) from the command bar or
 	the MCP, one section per call:
 
 		local B = require(game.ServerStorage.Source.Dev.LevelBuilder)
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Alcoves") ; B.Build("Lighting") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
 
@@ -260,7 +261,13 @@ SECTIONS.Core = function(folder)
 		doors = { { side = "N", at = 0 }, { side = "S", at = 0 }, { side = "E", at = 0 }, { side = "W", at = 0 } },
 	})
 	room(core, { name = "NorthCorridor", x0 = -7, x1 = 7, z0 = -108, z1 = -42, color = hallway, open = { "N", "S" } })
-	room(core, { name = "SouthCorridor", x0 = -7, x1 = 7, z0 = 42, z1 = 108, color = hallway, open = { "N", "S" } })
+	room(core, {
+		name = "SouthCorridor",
+		x0 = -7, x1 = 7, z0 = 42, z1 = 108,
+		color = hallway,
+		open = { "N", "S" },
+		doors = { { side = "E", at = 62, width = DOOR, height = 10 } }, -- the start elevator (section Elevator)
+	})
 	room(core, { name = "EastCorridor", x0 = 42, x1 = 128, z0 = -7, z1 = 7, color = hallway, open = { "E", "W" } })
 	room(core, { name = "WestCorridor", x0 = -128, x1 = -42, z0 = -7, z1 = 7, color = hallway, open = { "E", "W" } })
 	-- Benches against the lobby walls, clear of the doors.
@@ -1150,6 +1157,359 @@ SECTIONS.Alcoves = function(folder)
 end
 
 ---------------------------------------------------------------------------
+-- Hiding spots (Simulation/Hiding, HidingController, CrawlerHide). Two kinds:
+--   Cabinet     a wardrobe / locker against a wall: fully hidden, but the ball
+--               pries it open if it saw you get in (or its probe finds you)
+--   Crawlspace  a cloth-draped exhibit table: you lie under it, hidden unless
+--               the ball comes within HideRevealDistance
+-- Each candidate snaps to the wall / floor it names and is only built if its
+-- footprint and the space in front are clear (no props, paintings, frames) and
+-- it is well away from every doorway and door button. Safe to rebuild.
+---------------------------------------------------------------------------
+local HIDING_SPOT_TAG: string = (Tags :: any).HidingSpot or "HidingSpot"
+local HIDE_DOOR_CLEARANCE = 10 -- studs from any doorway marker / door / button
+local CABINET = { W = 6, H = 10, D = 4 }
+local CRAWL_TABLE = { L = 9, D = 6, Top = 3.4 }
+local DIRS = { N = -Vector3.zAxis, S = Vector3.zAxis, E = Vector3.xAxis, W = -Vector3.xAxis }
+
+-- { x, z, dir, y? }: cabinets name the wall they back onto; tables the way their open side faces.
+-- (Paintings, plinths, rope lines and doorways rule out most walls; these were
+-- picked from the gaps, and the checks below still skip any that collide.)
+local CABINET_SPOTS = {
+	{ -12, -30, "N" }, { 12, 30, "S" }, -- Lobby (between the door and the paintings)
+	{ -52, -122, "W" }, { 52, -122, "E" }, -- Great Hall
+	{ 136, -14, "W" }, { 136, 14, "W" }, { 224, 30, "E" }, -- Warehouse lockers (the last under the mezzanine)
+	{ -150, -40, "N" }, { -190, 40, "S" }, { -205, 12, "W" }, { -136, 18, "E" }, -- Offices
+	{ -40, 182, "S" }, { 40, 182, "S" }, { -44, 172, "W" }, -- Atrium
+}
+local CRAWL_SPOTS = {
+	{ -22, -16, "E" }, { 22, 16, "W" }, -- Lobby
+	{ -40, -138, "E" }, { 40, -138, "W" }, -- Great Hall
+	{ 150, -22, "S" }, { 210, 30, "W" }, -- Warehouse
+	{ -190, -12, "E" }, { -150, 2, "W" }, -- Offices
+	{ 22, 150, "W" }, -- Atrium
+}
+local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
+
+local function hideParams(ignore: { Instance }): OverlapParams
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local list = table.clone(ignore)
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if baseplate then
+		table.insert(list, baseplate)
+	end
+	params.FilterDescendantsInstances = list
+	return params
+end
+
+local function nearDoorway(position: Vector3): boolean
+	for _, tag in { DOORWAY_TAG, DOOR_TAG, DOOR_BUTTON_TAG } do
+		for _, instance in CollectionService:GetTagged(tag) do
+			if instance:IsA("BasePart") and instance:IsDescendantOf(Workspace) then
+				local offset = instance.Position - position
+				if Vector3.new(offset.X, 0, offset.Z).Magnitude < HIDE_DOOR_CLEARANCE and math.abs(offset.Y) < 16 then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function floorAt(x: number, z: number, y: number, levelFolder: Instance): (number?, Instance?)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	local list: { Instance } = { levelFolder }
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if baseplate then
+		table.insert(list, baseplate)
+	end
+	params.FilterDescendantsInstances = list
+	local hit = Workspace:Raycast(Vector3.new(x, y + 8, z), Vector3.new(0, -16, 0), params)
+	if hit then
+		return hit.Position.Y, hit.Instance
+	end
+	return nil, nil
+end
+
+local function boxClear(cframe: CFrame, size: Vector3, params: OverlapParams): boolean
+	return #Workspace:GetPartBoundsInBox(cframe, size, params) == 0
+end
+
+local function hideAnchor(parent: Instance, id: string, kind: string, pose: CFrame, exit: CFrame, eye: CFrame)
+	local anchor = part(parent, "HideAnchor", Vector3.new(2, 2, 1), pose, Color3.new(1, 0, 1))
+	anchor.Transparency = 1
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.CastShadow = false
+	anchor:SetAttribute("HideId", id)
+	anchor:SetAttribute("HideType", kind)
+	anchor:SetAttribute("Exit", exit)
+	anchor:SetAttribute("Eye", eye)
+	CollectionService:AddTag(anchor, HIDING_SPOT_TAG)
+end
+
+local function hideModel(parent: Instance, name: string): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- doors + anchor arrive together
+	model.Parent = parent
+	return model
+end
+
+local function cabinet(parent: Instance, index: number, spec: { any }, levelFolder: Instance): string?
+	local x, z, wallDir = spec[1], spec[2], DIRS[spec[3]]
+	local floorY, floorPart = floorAt(x, z, spec[4] or 0, levelFolder)
+	if floorY == nil then
+		return "no floor"
+	end
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Include
+	rayParams.FilterDescendantsInstances = { levelFolder }
+	local hit = Workspace:Raycast(Vector3.new(x, floorY + 5, z), wallDir * 30, rayParams)
+	if hit == nil or hit.Normal:Dot(-wallDir) < 0.95 then
+		return "no wall"
+	end
+	local c = CABINET
+	local out = hit.Normal
+	local base = Vector3.new(hit.Position.X, floorY, hit.Position.Z) + out * (c.D / 2 + 0.05)
+	local frame = CFrame.lookAt(base + Vector3.new(0, c.H / 2, 0), base + Vector3.new(0, c.H / 2, 0) + out)
+	if nearDoorway(base) then
+		return "near a doorway"
+	end
+	for _, painting in CollectionService:GetTagged(PAINTING_TAG) do
+		if painting:IsA("BasePart") and painting:IsDescendantOf(levelFolder) then
+			local offset = painting.Position - base
+			if Vector3.new(offset.X, 0, offset.Z).Magnitude < HIDE_PAINTING_CLEARANCE then
+				return "in front of a painting"
+			end
+		end
+	end
+	local params = hideParams({ hit.Instance, floorPart :: Instance })
+	if not boxClear(frame * CFrame.new(0, 0.3, 0), Vector3.new(c.W + 0.6, c.H - 0.4, c.D - 0.2), params) then
+		return "blocked"
+	end
+	if not boxClear(frame * CFrame.new(0, -c.H / 2 + 3.3, -(c.D / 2 + 3)), Vector3.new(c.W, 6, 5.5), params) then
+		return "front blocked"
+	end
+
+	local id = "Cabinet" .. index
+	local model = hideModel(parent, id)
+	local wood = Color3.fromRGB(72, 50, 36)
+	local dark = Color3.fromRGB(40, 28, 22)
+	local function panel(name: string, offset: CFrame, size: Vector3, color: Color3): Part
+		return part(model, name, size, frame * offset, color, Enum.Material.Wood)
+	end
+	panel("Back", CFrame.new(0, 0, c.D / 2 - 0.2), Vector3.new(c.W, c.H, 0.4), dark)
+	panel("SideL", CFrame.new(-c.W / 2 + 0.2, 0, 0), Vector3.new(0.4, c.H, c.D), wood)
+	panel("SideR", CFrame.new(c.W / 2 - 0.2, 0, 0), Vector3.new(0.4, c.H, c.D), wood)
+	panel("Top", CFrame.new(0, c.H / 2 - 0.3, 0), Vector3.new(c.W + 0.4, 0.6, c.D + 0.3), dark)
+	panel("Bottom", CFrame.new(0, -c.H / 2 + 0.3, 0), Vector3.new(c.W, 0.6, c.D), dark)
+	panel("Crown", CFrame.new(0, c.H / 2 + 0.25, -0.1), Vector3.new(c.W + 0.8, 0.5, c.D + 0.5), wood)
+	-- Two door leaves (HidingController swings them on their outer edges). They
+	-- don't collide (they move on clients only); an invisible seal keeps people out.
+	for _, side in { -1, 1 } do
+		local door = panel(if side < 0 then "DoorL" else "DoorR", CFrame.new(side * (c.W / 4 - 0.05), 0.05, -c.D / 2 + 0.15), Vector3.new(c.W / 2 - 0.35, c.H - 1.1, 0.2), wood)
+		door.CanCollide = false
+		local knob = part(model, "Knob", Vector3.new(0.25, 0.25, 0.25), door.CFrame * CFrame.new(-side * (c.W / 4 - 0.55), 0, -0.2), Color3.fromRGB(180, 150, 80), Enum.Material.Metal)
+		knob.CanCollide = false
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = door
+		weld.Part1 = knob
+		weld.Parent = knob
+		knob.Anchored = false
+		knob.Massless = true
+	end
+	local seal = panel("Seal", CFrame.new(0, 0, -c.D / 2 + 0.15), Vector3.new(c.W - 0.8, c.H - 1.2, 0.2), wood)
+	seal.Transparency = 1
+	seal.CanQuery = false
+
+	local pose = frame * CFrame.new(0, -c.H / 2 + 3.6, 0.2) -- root about 3 above the cabinet floor
+	local eye = CFrame.lookAt((frame * CFrame.new(0, -c.H / 2 + 5.2, -c.D / 2 - 0.35)).Position, (frame * CFrame.new(0, -c.H / 2 + 4.6, -c.D / 2 - 10)).Position)
+	local exitPos = base + out * (c.D / 2 + 2.5) + Vector3.new(0, 3, 0)
+	hideAnchor(model, id, "Cabinet", pose, CFrame.lookAt(exitPos, exitPos + out), eye)
+	return nil
+end
+
+local function crawlTable(parent: Instance, index: number, spec: { any }, levelFolder: Instance): string?
+	local x, z, out = spec[1], spec[2], DIRS[spec[3]]
+	local floorY, floorPart = floorAt(x, z, spec[4] or 0, levelFolder)
+	if floorY == nil then
+		return "no floor"
+	end
+	local d = CRAWL_TABLE
+	local center = Vector3.new(x, floorY, z)
+	local frame = CFrame.lookAt(center, center + out) -- -Z (LookVector) = the open side
+	if nearDoorway(center) then
+		return "near a doorway"
+	end
+	local params = hideParams({ floorPart :: Instance })
+	if not boxClear(frame * CFrame.new(0, d.Top / 2 + 0.3, 0), Vector3.new(d.L + 2, d.Top, d.D + 2), params) then
+		return "blocked"
+	end
+	if not boxClear(frame * CFrame.new(0, 3.3, -(d.D / 2 + 3.5)), Vector3.new(d.L, 6, 5), params) then
+		return "front blocked"
+	end
+
+	local id = "Crawlspace" .. index
+	local model = hideModel(parent, id)
+	local wood = Color3.fromRGB(64, 44, 32)
+	local cloth = Color3.fromRGB(96, 22, 28)
+	local function piece(name: string, offset: CFrame, size: Vector3, color: Color3, material: Enum.Material): Part
+		return part(model, name, size, frame * offset, color, material)
+	end
+	piece("Top", CFrame.new(0, d.Top - 0.2, 0), Vector3.new(d.L, 0.4, d.D), wood, Enum.Material.Wood)
+	piece("Cloth", CFrame.new(0, d.Top + 0.03, 0), Vector3.new(d.L + 0.3, 0.08, d.D + 0.3), cloth, Enum.Material.Fabric)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			piece("Leg", CFrame.new(sx * (d.L / 2 - 0.4), (d.Top - 0.4) / 2, sz * (d.D / 2 - 0.4)), Vector3.new(0.5, d.Top - 0.4, 0.5), wood, Enum.Material.Wood)
+		end
+	end
+	-- Cloth hangs on the back and both ends; a short valance at the front.
+	local drop = d.Top - 0.7
+	piece("SkirtBack", CFrame.new(0, 0.7 + drop / 2, d.D / 2 + 0.12), Vector3.new(d.L + 0.3, drop, 0.08), cloth, Enum.Material.Fabric)
+	for _, sx in { -1, 1 } do
+		piece("SkirtEnd", CFrame.new(sx * (d.L / 2 + 0.12), 0.7 + drop / 2, 0), Vector3.new(0.08, drop, d.D + 0.3), cloth, Enum.Material.Fabric)
+	end
+	local valance = piece("Valance", CFrame.new(0, d.Top - 0.45, -d.D / 2 - 0.12), Vector3.new(d.L + 0.3, 0.7, 0.08), cloth, Enum.Material.Fabric)
+	valance.CanCollide = false
+
+	-- Lying face down, head toward the open side.
+	local posePos = center + Vector3.new(0, 1.05, 0) - out * 0.4
+	local right = out:Cross(Vector3.yAxis)
+	local pose = CFrame.fromMatrix(posePos, right, out)
+	local eyePos = center + out * (d.D / 2 - 0.3) + Vector3.new(0, 1.3, 0)
+	local eye = CFrame.lookAt(eyePos, eyePos + out * 10 - Vector3.new(0, 0.6, 0))
+	local exitPos = center + out * (d.D / 2 + 2.5) + Vector3.new(0, 3, 0)
+	hideAnchor(model, id, "Crawlspace", pose, CFrame.lookAt(exitPos, exitPos + out), eye)
+	return nil
+end
+
+SECTIONS.HidingSpots = function(folder)
+	local old = folder:FindFirstChild("HidingSpots")
+	if old then
+		old:Destroy()
+	end
+	local spots = Instance.new("Folder")
+	spots.Name = "HidingSpots"
+	spots.Parent = folder
+	local report = {}
+	local made = 0
+	for i, spec in CABINET_SPOTS do
+		local why = cabinet(spots, i, spec, folder)
+		if why then
+			table.insert(report, string.format("cabinet %d (%d, %d) skipped: %s", i, spec[1], spec[2], why))
+		else
+			made += 1
+		end
+	end
+	for i, spec in CRAWL_SPOTS do
+		local why = crawlTable(spots, i, spec, folder)
+		if why then
+			table.insert(report, string.format("table %d (%d, %d) skipped: %s", i, spec[1], spec[2], why))
+		else
+			made += 1
+		end
+	end
+	print(string.format("HidingSpots: %d of %d built\n%s", made, #CABINET_SPOTS + #CRAWL_SPOTS, table.concat(report, "\n")))
+end
+
+---------------------------------------------------------------------------
+-- Security cameras (SecurityCameraService, SecurityCameraController). Each
+-- camera is a wall-mounted Model (Mount, Arm, Head, Lens) tagged
+-- SecurityCamera; its Pivot attribute is the head's hinge (LookVector into the
+-- room). Its DockId names the DroneDock its drones launch from, and the
+-- DroneArena (the room box the drones stay inside). Data-driven:
+-- add rooms by adding rows. Safe to rebuild.
+---------------------------------------------------------------------------
+local SECURITY_CAMERA_TAG: string = (Tags :: any).SecurityCamera or "SecurityCamera"
+local DRONE_DOCK_TAG: string = (Tags :: any).DroneDock or "DroneDock"
+local DRONE_ARENA_TAG: string = (Tags :: any).DroneArena or "DroneArena"
+local CAMERA_HEIGHT = 17
+
+-- { name, x, z, inward (direction into the room), dockId, phase (0-1) }
+local CAMERA_SPOTS = {
+	{ "GreatHallCamNW", -35, -170, Vector3.zAxis, "GreatHall", 0 },
+	{ "GreatHallCamSE", 35, -110, -Vector3.zAxis, "GreatHall", 0.5 },
+}
+-- { dockId, x, y, z, inward }
+local DRONE_DOCKS = {
+	{ "GreatHall", 0, 18, -170, Vector3.zAxis },
+}
+-- The room a dock's drones are kept inside (interior bounds): { dockId, x0, x1, y0, y1, z0, z1 }
+local DRONE_ARENAS = {
+	{ "GreatHall", -60, 60, 0, 22, -170, -110 },
+}
+
+local function securityCamera(parent: Instance, spec: { any })
+	local name, x, z, inward, dockId, phase = spec[1], spec[2], spec[3], spec[4], spec[5], spec[6]
+	local wall = Vector3.new(x, CAMERA_HEIGHT, z)
+	local model = Instance.new("Model")
+	model.Name = name
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	local dark = Color3.fromRGB(35, 36, 40)
+	local light = Color3.fromRGB(200, 200, 195)
+	local face = CFrame.lookAt(wall, wall + inward)
+	part(model, "Mount", Vector3.new(1.6, 1.6, 0.4), face * CFrame.new(0, 0, -0.2), dark, Enum.Material.Metal)
+	part(model, "Arm", Vector3.new(0.35, 0.35, 1.2), face * CFrame.new(0, 0, -0.9), dark, Enum.Material.Metal)
+	local pivot = face * CFrame.new(0, -0.4, -1.8)
+	local head = part(model, "Head", Vector3.new(1.2, 1.1, 2.2), pivot, light, Enum.Material.SmoothPlastic)
+	local lens = part(model, "Lens", Vector3.new(0.7, 0.7, 0.3), pivot * CFrame.new(0, 0, -1.2), Color3.fromRGB(20, 20, 30), Enum.Material.Glass)
+	for _, p in { model:FindFirstChild("Mount"), model:FindFirstChild("Arm"), head, lens } do
+		local bp = p :: BasePart
+		bp.CanCollide = false
+		bp.CanTouch = false
+		bp.CastShadow = false
+	end
+	model.PrimaryPart = model:FindFirstChild("Mount") :: BasePart
+	model:SetAttribute("Pivot", pivot)
+	model:SetAttribute("DockId", dockId)
+	model:SetAttribute("Phase", phase)
+	CollectionService:AddTag(model, SECURITY_CAMERA_TAG)
+	model.Parent = parent
+end
+
+SECTIONS.Cameras = function(folder)
+	local old = folder:FindFirstChild("SecurityCameras")
+	if old then
+		old:Destroy()
+	end
+	local cameras = Instance.new("Folder")
+	cameras.Name = "SecurityCameras"
+	for _, spec in CAMERA_SPOTS do
+		securityCamera(cameras, spec)
+	end
+	for _, spec in DRONE_DOCKS do
+		local id, x, y, z, inward = spec[1], spec[2], spec[3], spec[4], spec[5]
+		local at = Vector3.new(x, y, z)
+		local dock = part(cameras, "DroneDock_" .. id, Vector3.new(6, 1.6, 0.5), CFrame.lookAt(at + inward * 0.25, at + inward * 2), Color3.fromRGB(30, 32, 36), Enum.Material.DiamondPlate)
+		dock.CanCollide = false
+		dock.CanTouch = false
+		dock:SetAttribute("DockId", id)
+		CollectionService:AddTag(dock, DRONE_DOCK_TAG)
+		local slot = part(dock, "Slot", Vector3.new(5, 0.4, 0.1), dock.CFrame * CFrame.new(0, 0, -0.3), Color3.fromRGB(255, 60, 40), Enum.Material.Neon)
+		slot.CanCollide = false
+		slot.CanQuery = false
+		slot.CanTouch = false
+	end
+	for _, spec in DRONE_ARENAS do
+		local id, x0, x1, y0, y1, z0, z1 = spec[1], spec[2], spec[3], spec[4], spec[5], spec[6], spec[7]
+		local arena = part(cameras, "DroneArena_" .. id, Vector3.new(x1 - x0, y1 - y0, z1 - z0), CFrame.new((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Color3.fromRGB(80, 220, 255))
+		arena.Transparency = 1
+		arena.CanCollide = false
+		arena.CanQuery = false -- the server builds a ZoneRoot zone from its box, outside Workspace
+		arena.CanTouch = false
+		arena.CastShadow = false
+		arena:SetAttribute("DockId", id)
+		CollectionService:AddTag(arena, DRONE_ARENA_TAG)
+	end
+	cameras.Parent = folder
+	print(string.format("Cameras: %d cameras, %d drone docks, %d arenas", #CAMERA_SPOTS, #DRONE_DOCKS, #DRONE_ARENAS))
+end
+
+---------------------------------------------------------------------------
 -- Lighting: about a third of the ceiling lamps flicker (LightingController
 -- reads FlickerStyle), and swaying chandeliers hang in the Great Hall and the
 -- Atrium. Chandeliers hang well above head height and don't collide, so they
@@ -1289,6 +1649,210 @@ SECTIONS.Lighting = function(folder)
 	print(string.format("Lighting: %d of %d lamps flicker", tagged, #lamps))
 end
 
+---------------------------------------------------------------------------
+-- Elevator: where every round starts (GameFlowService / ElevatorController).
+-- A cab off the south corridor's east wall (doors at z 62), 22 x 20 inside
+-- and 12 tall, with a window in its back wall onto a small dark fake shaft
+-- whose light bars (Tags.ShaftLight) the client scrolls past during the ride.
+-- The cab never moves. Its two door panels are ordinary Tags.Door panels
+-- (DoorId "Elevator", Locked: no buttons), opened by GameFlowService.
+---------------------------------------------------------------------------
+local ELEVATOR_TAG: string = (Tags :: any).Elevator or "Elevator"
+local ELEVATOR_DISPLAY_TAG: string = (Tags :: any).ElevatorDisplay or "ElevatorDisplay"
+local ELEVATOR_LIGHT_TAG: string = (Tags :: any).ElevatorLight or "ElevatorLight"
+local SHAFT_LIGHT_TAG: string = (Tags :: any).ShaftLight or "ShaftLight"
+local ELEVATOR = {
+	DoorZ = 62, -- middle of the opening in the corridor wall (x 7..9)
+	DoorWidth = DOOR,
+	DoorHeight = 10,
+	Cab = { x0 = 9, x1 = 31, z0 = 52, z1 = 72, height = 12 }, -- inside
+	ShaftX1 = 41, -- the fake shaft runs x 33..41 behind the cab's back wall
+	Window = { z0 = 56, z1 = 68, y0 = 3.5, y1 = 10.5 },
+	SpawnAt = Vector3.new(20, 0, 62),
+	DoorOpenTime = 2.2,
+}
+local CAB_WALL = Color3.fromRGB(112, 108, 100)
+local CAB_FLOOR = Color3.fromRGB(64, 62, 60)
+local SHAFT_DARK = Color3.fromRGB(26, 26, 28)
+
+local function invisible(p: BasePart)
+	p.Transparency = 1
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+end
+
+-- Cut the door opening into the corridor wall (older builds were made
+-- before the Core spec had it). Does nothing when it's already open.
+local function cutElevatorOpening(levelFolder: Instance, keep: Instance)
+	local e = ELEVATOR
+	local cutCFrame = CFrame.new(8, e.DoorHeight / 2, e.DoorZ)
+	local cutSize = Vector3.new(2.4, e.DoorHeight, e.DoorWidth)
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { keep }
+	for _, wall in Workspace:GetPartBoundsInBox(cutCFrame, cutSize - Vector3.new(0.2, 0.2, 0.2), params) do
+		if not wall:IsDescendantOf(levelFolder) or wall.Name ~= "Wall" or CollectionService:HasTag(wall, DOORWAY_TAG) then
+			continue
+		end
+		local cutter = Instance.new("Part")
+		cutter.Size = cutSize
+		cutter.CFrame = cutCFrame
+		cutter.Anchored = true
+		local ok, result = pcall(function()
+			return wall:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
+		end)
+		cutter:Destroy()
+		if ok and result then
+			local union = result :: UnionOperation
+			union.Name = wall.Name
+			union.Anchored = true
+			union.UsePartColor = true
+			union.Color = wall.Color
+			union.Material = wall.Material
+			union.Parent = wall.Parent
+			wall:Destroy()
+		else
+			warn("elevator opening cut failed:", result)
+		end
+	end
+	-- Lintel and doorway marker, unless the wall already had this opening.
+	local hasMarker = false
+	for _, m in CollectionService:GetTagged(DOORWAY_TAG) do
+		if m:IsA("BasePart") and (m.Position - Vector3.new(8, e.DoorHeight / 2, e.DoorZ)).Magnitude < 2 then
+			hasMarker = true
+		end
+	end
+	if not hasMarker then
+		marker(keep, Vector3.new(8, e.DoorHeight / 2, e.DoorZ), e.DoorWidth, e.DoorHeight, false)
+	end
+end
+
+SECTIONS.Elevator = function(folder)
+	local old = folder:FindFirstChild("Elevator")
+	if old then
+		old:Destroy()
+	end
+	local e = ELEVATOR
+	local c = e.Cab
+	local model = Instance.new("Model")
+	model.Name = "Elevator"
+	model.Parent = folder -- in the level now, so the cut below can tell it apart
+	cutElevatorOpening(folder, model)
+
+	local top = 24 -- outer box height (the shaft's top)
+	local x0, x1, z0, z1 = c.x0, e.ShaftX1, c.z0, c.z1
+	-- Outer walls: north and south run the whole length, east closes the shaft.
+	box(model, "Wall", 9, 0, z0 - T, x1 + T, top, z0, CAB_WALL)
+	box(model, "Wall", 9, 0, z1, x1 + T, top, z1 + T, CAB_WALL)
+	box(model, "Wall", x1, 0, z0, x1 + T, top, z1, SHAFT_DARK, Enum.Material.Metal)
+	box(model, "Roof", 9, top, z0 - T, x1 + T, top + T, z1 + T, TRIM_COLOR)
+	-- The cab's back wall (x 31..33) with the window onto the shaft.
+	local w = e.Window
+	local bx0, bx1 = c.x1, c.x1 + T
+	box(model, "BackWall", bx0, 0, z0, bx1, top, w.z0, CAB_WALL)
+	box(model, "BackWall", bx0, 0, w.z1, bx1, top, z1, CAB_WALL)
+	box(model, "BackWall", bx0, 0, w.z0, bx1, w.y0, w.z1, CAB_WALL)
+	box(model, "BackWall", bx0, w.y1, w.z0, bx1, top, w.z1, CAB_WALL)
+	local glass = part(model, "Window", Vector3.new(0.2, w.y1 - w.y0, w.z1 - w.z0), CFrame.new(bx0 + 0.4, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2), Color3.fromRGB(150, 180, 190), Enum.Material.Glass)
+	glass.Transparency = 0.55
+	box(model, "WindowFrame", bx0 - 0.15, w.y0 - 0.3, w.z0 - 0.3, bx0 + 0.05, w.y0, w.z1 + 0.3, TRIM_COLOR, Enum.Material.Metal)
+	box(model, "WindowFrame", bx0 - 0.15, w.y1, w.z0 - 0.3, bx0 + 0.05, w.y1 + 0.3, w.z1 + 0.3, TRIM_COLOR, Enum.Material.Metal)
+	-- Cab floor, ceiling and the ceiling light.
+	box(model, "CabFloor", x0, 0, z0, c.x1, 0.1, z1, CAB_FLOOR, Enum.Material.DiamondPlate)
+	box(model, "CabCeiling", 7, c.height, z0, c.x1, c.height + 1, z1, TRIM_COLOR, Enum.Material.Metal)
+	local cx, cz = (x0 + c.x1) / 2, (z0 + z1) / 2
+	local lamp = part(model, "CabLight", Vector3.new(5, 0.2, 5), CFrame.new(cx, c.height - 0.1, cz), Color3.fromRGB(178, 164, 140), Enum.Material.Neon)
+	lamp.CanCollide = false
+	lamp.CastShadow = false
+	local light = Instance.new("PointLight")
+	light.Range = 26
+	light.Brightness = 1.3
+	light.Color = Color3.fromRGB(255, 226, 190)
+	light.Shadows = true
+	light.Parent = lamp
+	CollectionService:AddTag(lamp, ELEVATOR_LIGHT_TAG)
+	-- Handrails (no collision, so they never snag anyone).
+	local rail = Color3.fromRGB(176, 140, 72)
+	for _, spec in {
+		{ Vector3.new(c.x1 - x0 - 4, 0.3, 0.3), Vector3.new(cx, 3.4, z0 + 0.5) },
+		{ Vector3.new(c.x1 - x0 - 4, 0.3, 0.3), Vector3.new(cx, 3.4, z1 - 0.5) },
+		{ Vector3.new(0.3, 0.3, z1 - z0 - 4), Vector3.new(c.x1 - 0.5, 3.4, cz) },
+	} do
+		local bar = part(model, "Handrail", spec[1], CFrame.new(spec[2]), rail, Enum.Material.Metal)
+		bar.CanCollide = false
+	end
+	-- Floor display above the doors (the client draws on its Right face, into the cab).
+	local display = part(model, "FloorDisplay", Vector3.new(0.3, 1.4, 4), CFrame.new(9.15, e.DoorHeight + 0.9, e.DoorZ), Color3.fromRGB(12, 12, 14), Enum.Material.SmoothPlastic)
+	display.CanCollide = false
+	display:SetAttribute("Face", "Right")
+	CollectionService:AddTag(display, ELEVATOR_DISPLAY_TAG)
+
+	-- Door panels: two halves sliding apart into the wall.
+	local half = e.DoorWidth / 2
+	for i, sign in { -1, 1 } do
+		local center = Vector3.new(8, e.DoorHeight / 2, e.DoorZ + sign * half / 2)
+		local panel = part(model, "ElevatorDoor" .. i, Vector3.new(half - 0.05, e.DoorHeight - 0.05, 1), CFrame.fromMatrix(center, Vector3.zAxis, Vector3.yAxis, -Vector3.xAxis), Color3.fromRGB(150, 152, 156), Enum.Material.Metal)
+		panel:SetAttribute("DoorId", "Elevator")
+		panel:SetAttribute("Style", "Slide")
+		panel:SetAttribute("SlideSign", sign)
+		panel:SetAttribute("Locked", true)
+		panel:SetAttribute("DoorOpenTimeOverride", true)
+		panel:SetAttribute("DoorOpenTime", e.DoorOpenTime)
+		CollectionService:AddTag(panel, DOOR_TAG)
+	end
+
+	-- The fake shaft: dark, with light bars and a floor beam the client scrolls down.
+	local span = top
+	local shaftX = (bx1 + x1) / 2
+	for i, y in { 2, 9.3, 16.6 } do
+		local bar = part(model, "ShaftLight" .. i, Vector3.new(0.4, 0.35, z1 - z0 - 2), CFrame.new(x1 - 0.6, y, cz), Color3.fromRGB(235, 240, 255), Enum.Material.Neon)
+		invisible(bar)
+		bar.Transparency = 0
+		bar:SetAttribute("Span", span)
+		bar:SetAttribute("Bottom", 0)
+		CollectionService:AddTag(bar, SHAFT_LIGHT_TAG)
+	end
+	local beam = part(model, "ShaftBeam", Vector3.new(x1 - bx1 - 0.4, 1.4, z1 - z0 - 0.4), CFrame.new(shaftX, 13, cz), SHAFT_DARK, Enum.Material.Metal)
+	invisible(beam)
+	beam.Transparency = 0
+	beam:SetAttribute("Span", span)
+	beam:SetAttribute("Bottom", 0)
+	CollectionService:AddTag(beam, SHAFT_LIGHT_TAG)
+	for _, z in { z0 + 2, z1 - 2 } do
+		box(model, "ShaftRail", x1 - 1.2, 0, z - 0.4, x1, top, z + 0.4, Color3.fromRGB(60, 60, 64), Enum.Material.Metal)
+	end
+
+	-- The cab's zone (GameFlowService) and its own ambience.
+	local inside = CFrame.new(cx, c.height / 2, cz)
+	local insideSize = Vector3.new(c.x1 - x0 - 1, c.height, z1 - z0 - 1)
+	local zone = part(model, "ElevatorZone", insideSize, inside, Color3.fromRGB(255, 200, 60))
+	invisible(zone)
+	CollectionService:AddTag(zone, ELEVATOR_TAG)
+	local ambience = part(model, "AmbienceZone_Elevator", insideSize, inside, Color3.fromRGB(120, 200, 255))
+	invisible(ambience)
+	ambience:SetAttribute("Room", "Elevator")
+	ambience:SetAttribute("Bed", "Ambience.Corridor")
+	ambience:SetAttribute("Reverb", "Room")
+	CollectionService:AddTag(ambience, (Tags :: any).AmbienceZone or "AmbienceZone")
+
+	-- Spawn in the cab (Finish does the same for fresh builds).
+	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+	if spawn then
+		spawn.CFrame = CFrame.new(e.SpawnAt + Vector3.new(0, spawn.Size.Y / 2, 0))
+		spawn.Transparency = 1
+		spawn.CanCollide = false
+		spawn.Neutral = true
+		for _, child in spawn:GetChildren() do
+			if child:IsA("Decal") then
+				child:Destroy()
+			end
+		end
+	end
+	print("Elevator: built off the south corridor (doors at z " .. e.DoorZ .. ")")
+end
+
 SECTIONS.Finish = function(folder)
 	-- Spawn in the lobby: reuse the old one from the backup if it went there.
 	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
@@ -1299,7 +1863,15 @@ SECTIONS.Finish = function(folder)
 	end
 	local spawnPart = spawn :: SpawnLocation
 	spawnPart.Anchored = true
-	spawnPart.CFrame = CFrame.new(0, spawnPart.Size.Y / 2, 24)
+	spawnPart.CFrame = CFrame.new(ELEVATOR.SpawnAt + Vector3.new(0, spawnPart.Size.Y / 2, 0))
+	spawnPart.Transparency = 1 -- the round starts in the elevator; no pad on its floor
+	spawnPart.CanCollide = false
+	spawnPart.Neutral = true
+	for _, child in spawnPart:GetChildren() do
+		if child:IsA("Decal") then
+			child:Destroy()
+		end
+	end
 	spawnPart.Parent = folder
 	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
 		if ball:IsA("BasePart") and ball:IsDescendantOf(Workspace) then
@@ -1697,6 +2269,47 @@ local function audit(folder: Folder): string
 	table.sort(rewardParts)
 	table.insert(lines, "Gold bars by space: " .. (if #rewardParts > 0 then table.concat(rewardParts, ", ") else "none"))
 	return "Audit\n" .. table.concat(lines, "\n")
+end
+
+---------------------------------------------------------------------------
+-- Audio: an invisible AmbienceZone box per room/corridor (its interior), for
+-- AmbienceController (room bed crossfades, reverb, random one-shots). Zones
+-- are never queryable: the client builds ZoneRoot zones from their boxes.
+---------------------------------------------------------------------------
+local AMBIENCE_ZONE_TAG: string = (Tags :: any).AmbienceZone or "AmbienceZone"
+-- Room model name -> { bed sound key, reverb preset }; anything else by kind.
+local AMBIENCE_ROOMS: { [string]: { string } } = {
+	Lobby = { "Ambience.Lobby", "Room" },
+	GreatHall = { "Ambience.GreatHall", "Hall" },
+	Warehouse = { "Ambience.Warehouse", "Warehouse" },
+	Offices = { "Ambience.Offices", "Room" },
+	Atrium = { "Ambience.Atrium", "Hall" },
+}
+local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
+
+SECTIONS.Audio = function(folder)
+	local old = folder:FindFirstChild("Ambience")
+	if old then
+		old:Destroy()
+	end
+	local zones = Instance.new("Folder")
+	zones.Name = "Ambience"
+	for _, space in auditRooms(folder) do
+		local spec = AMBIENCE_ROOMS[space.Name] or (if space.Corridor then AMBIENCE_CORRIDOR else AMBIENCE_ROOMS.Lobby)
+		local size = space.Max - space.Min - Vector3.new(2, 0, 2) -- inside the walls
+		local zone = part(zones, "AmbienceZone_" .. space.Name, size, CFrame.new((space.Min + space.Max) / 2), Color3.fromRGB(120, 200, 255))
+		zone.Transparency = 1
+		zone.CanCollide = false
+		zone.CanQuery = false
+		zone.CanTouch = false
+		zone.CastShadow = false
+		zone:SetAttribute("Room", space.Name)
+		zone:SetAttribute("Bed", spec[1])
+		zone:SetAttribute("Reverb", spec[2])
+		CollectionService:AddTag(zone, AMBIENCE_ZONE_TAG)
+	end
+	zones.Parent = folder
+	print(string.format("Audio: %d ambience zones", #zones:GetChildren()))
 end
 
 function LevelBuilder.Build(section: string): string

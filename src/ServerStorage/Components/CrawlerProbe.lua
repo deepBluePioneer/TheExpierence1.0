@@ -31,6 +31,8 @@ local Workspace = game:GetService("Workspace")
 local Promise = require(ReplicatedStorage.Packages.promise)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ProbeRoute = require(ReplicatedStorage.Source.Shared.ProbeRoute)
+local HidingSpots = require(ReplicatedStorage.Source.Shared.HidingSpots)
+local CrawlerHide = require(script.Parent.CrawlerHide)
 
 local CrawlerProbe = {}
 CrawlerProbe.__index = CrawlerProbe
@@ -70,6 +72,7 @@ type ProbeData = {
 	_phaseEnd: number,
 	_nextSense: number,
 	_routePoints: number,
+	_rolled: { [Instance]: number }, -- cabinet hider -> the probe that already tried to find them
 }
 
 export type CrawlerProbe = typeof(setmetatable({} :: ProbeData, CrawlerProbe))
@@ -94,6 +97,7 @@ function CrawlerProbe.new(ball: BasePart, radius: number, tuning: { [string]: an
 		_phaseEnd = 0,
 		_nextSense = 0,
 		_routePoints = 0,
+		_rolled = {},
 	}
 	return setmetatable(self, CrawlerProbe)
 end
@@ -247,16 +251,37 @@ function CrawlerProbe.Abort(self: CrawlerProbe, now: number)
 	end
 end
 
--- The tip feels for players it can see.
+-- The tip feels for players: ones in the open it can see; under a table it
+-- finds them; a cabinet only maybe (ProbeFindsCabinetChance, once per probe),
+-- and then it wants to pry that cabinet open.
 function CrawlerProbe._sense(self: CrawlerProbe, tip: Vector3, ctx: Context): Vector3?
-	local radius = self._tuning.ProbeSenseRadius
+	local t = self._tuning
+	local radius = t.ProbeSenseRadius
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-		if root and root:IsA("BasePart") then
-			local offset = root.Position - tip
-			if offset.Magnitude <= radius and Workspace:Raycast(tip, offset, ctx.RayParams) == nil then
+		if root == nil or not root:IsA("BasePart") then
+			continue
+		end
+		local offset = root.Position - tip
+		if offset.Magnitude > radius then
+			continue
+		end
+		local id, kind = HidingSpots.StateOf(root)
+		if id == "" then
+			if Workspace:Raycast(tip, offset, ctx.RayParams) == nil then
 				return root.Position
+			end
+		elseif kind == "Crawlspace" then
+			return root.Position
+		elseif self._rolled[root] ~= self._timing.Start then
+			self._rolled[root] = self._timing.Start
+			local spot = HidingSpots.ById(id)
+			if spot and self._rng:NextNumber() < t.ProbeFindsCabinetChance then
+				local bb = ctx.Blackboard
+				bb.HideSuspect = CrawlerHide.Suspect(spot, self.Radius, bb.Now or time(), t.HideSuspectTime)
+				bb.HidePryStart = nil
+				return spot.Position
 			end
 		end
 	end

@@ -12,6 +12,7 @@
 	  CrawlerGrapple   now and then shoots a limb ahead and hauls itself along it
 	  CrawlerStrike    the ranged attack: stops and fires a volley of limbs at a player
 	  CrawlerProbe     idle feeling around: one limb snakes along a route and back
+	  CrawlerHide      hiding players: who it can see, which spot to check, prying them out
 	  this module      pathfinding + turning Intent into physics every Heartbeat
 
 	Routing: paths come from PathfindingService's navigation mesh. Closed doors
@@ -43,6 +44,7 @@ local CrawlerRecovery = require(script.Parent.CrawlerRecovery)
 local CrawlerGrapple = require(script.Parent.CrawlerGrapple)
 local CrawlerStrike = require(script.Parent.CrawlerStrike)
 local CrawlerProbe = require(script.Parent.CrawlerProbe)
+local CrawlerHide = require(script.Parent.CrawlerHide)
 local Tags = require(ReplicatedStorage.Source.Tags)
 
 local DETOUR_CANDIDATES = 3 -- closed doorways tried when there's no path
@@ -96,6 +98,7 @@ type CrawlerData = {
 	_strikeContext: CrawlerStrike.Context,
 	_probe: CrawlerProbe.CrawlerProbe,
 	_probeContext: CrawlerProbe.Context,
+	_hide: CrawlerHide.CrawlerHide,
 	_moveScale: number,
 	_debugHolders: { [string]: Configuration },
 	_thinkTimer: number,
@@ -184,6 +187,7 @@ function TentacleCrawler.new(ball: BasePart, tuning: { [string]: any }): Tentacl
 		_strikeContext = nil :: any,
 		_probe = nil :: any,
 		_probeContext = nil :: any,
+		_hide = CrawlerHide.new(radius, tuning),
 		_moveScale = 1,
 		_debugHolders = {},
 		_thinkTimer = 0,
@@ -273,8 +277,10 @@ local function round(v: Vector3): Vector3
 	return Vector3.new(math.round(v.X * 2) / 2, math.round(v.Y * 2) / 2, math.round(v.Z * 2) / 2)
 end
 
-local function nearestTarget(position: Vector3, range: number): (BasePart?, { Instance })
-	local best, bestDistance = nil, range
+-- The nearest player it can perceive (hiders in cabinets can't be; crawlspace
+-- hiders only up close: `revealed`).
+local function nearestTarget(position: Vector3, range: number, tuning: { [string]: any }): (BasePart?, { Instance }, boolean)
+	local best, bestDistance, bestRevealed = nil, range, false
 	local characters = {}
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -284,13 +290,14 @@ local function nearestTarget(position: Vector3, range: number): (BasePart?, { In
 			local humanoid = character:FindFirstChildOfClass("Humanoid")
 			if root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
 				local distance = (root.Position - position).Magnitude
-				if distance < bestDistance then
-					best, bestDistance = root, distance
+				local visible, revealed = CrawlerHide.Visible(root, position, tuning)
+				if visible and distance < bestDistance then
+					best, bestDistance, bestRevealed = root, distance, revealed
 				end
 			end
 		end
 	end
-	return best, characters
+	return best, characters, bestRevealed
 end
 
 ---------------------------------------------------------------------------
@@ -658,7 +665,7 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 		return
 	end
 
-	local target, characters = nearestTarget(position, t.AggroRange)
+	local target, characters, revealed = nearestTarget(position, t.AggroRange, t)
 	table.insert(characters, self.Ball)
 	self._rayParams.FilterDescendantsInstances = characters
 
@@ -723,11 +730,13 @@ function TentacleCrawler.Step(self: TentacleCrawler, dt: number)
 			Waypoints = self._waypoints,
 			WaypointIndex = self._waypointIndex,
 			Target = target,
+			Revealed = revealed,
 			RayParams = self._rayParams,
 			Tuning = t,
 			Now = now,
 		})
 		self._brain:Tick(bb, thinkDt)
+		self._hide:Step(bb, now, thinkDt, position, target, revealed)
 
 		self:_publish("Behavior", bb.Intent.Behavior)
 		self:_publish("Context", bb.Context)

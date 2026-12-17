@@ -9,5 +9,16 @@ return table.freeze({
 	FlickerLight = "FlickerLight", -- ceiling lamp part with a PointLight; FlickerStyle ("Buzz" | "Stutter" | "Dying"), FlickerSeed
 	Chandelier = "Chandelier", -- swaying chandelier Model; its "Mount" part stays fixed, the rest swings from it
 	Doorway = "Doorway", -- optional invisible marker part in a door opening (Size.X = width, LookVector = through)
+	HidingSpot = "HidingSpot", -- invisible anchor part of a hiding spot (its CFrame = the hidden pose); HideId, HideType ("Cabinet" | "Crawlspace"), Exit, Eye; FlushAt / PryStart set by the ball
+	TeleportQueue = "TeleportQueue", -- hub queue zone part; Place = a Places key, MaxPlayers 1-4, Exit (CFrame outside the zone); server sets QueueCount, QueueEndsAt, QueueState
+	SecurityCamera = "SecurityCamera", -- wall camera Model (Head, Lens parts); Pivot (CFrame), DockId; server sets CameraState, Detect, TargetUserId, AimYaw, AimPitch, AlarmUntil
+	DroneDock = "DroneDock", -- part a camera's drones launch from and return to; DockId (LookVector = out into the room)
+	AmbienceZone = "AmbienceZone", -- invisible room box: Bed (sound key), Reverb (preset), Room
+	DroneArena = "DroneArena", -- invisible box a dock's drones stay inside (their room); DockId
+	SecurityDrone = "SecurityDrone", -- a flying drone part the server spawns on an alarm; DroneState, TargetUserId, Goal
+	Elevator = "Elevator", -- invisible box inside the start elevator's cab (GameFlowService makes a zone of it)
+	ElevatorDisplay = "ElevatorDisplay", -- floor display part above the elevator doors (client builds its SurfaceGui; Face attribute)
+	ElevatorLight = "ElevatorLight", -- the cab's ceiling light (neon part with a PointLight); flickers during the ride
+	ShaftLight = "ShaftLight", -- a light bar in the fake shaft behind the cab window; Span (studs it loops over)
 	LimbDonor = "LimbDonor", -- folder of one character's Head/arm/leg parts (ReplicatedStorage.Assets.LimbDonors)
 })

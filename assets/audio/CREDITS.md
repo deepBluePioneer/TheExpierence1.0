@@ -1,0 +1,61 @@
+# Audio credits
+
+Every sound in `src/ReplicatedStorage/Shared/SoundConfig.lua`, where it came from, and the Roblox asset id it was uploaded as. Every source here is CC0 (public domain), so no in-game credit is required. Credit is listed anyway.
+
+Uploaded to the TwinBowGames group (1013116533) through the Open Cloud Assets API. The files are Freesound's high-quality MP3 previews, saved in `assets/audio/raw/` (not in git).
+
+| Key(s) | Sound | Author | Licence | Roblox id |
+|---|---|---|---|---|
+| Ambience.Lobby | [room tone night ambience rumble](https://freesound.org/people/The_Sound_Side/sounds/379925/) | The_Sound_Side | CC0 | 116908081391348 |
+| Ambience.GreatHall | [Room Tone, Sci Fi, Large Hall](https://freesound.org/people/Kinoton/sounds/353159/) | Kinoton | CC0 | 77607872060489 |
+| Ambience.Warehouse | [Large Warehouse/Factory Ambience](https://freesound.org/people/fimrod/sounds/278987/) | fimrod | CC0 | 75719005522624 |
+| Ambience.Offices | [ambient low hum (aircon)](https://freesound.org/people/TimBahrij/sounds/234918/) | TimBahrij | CC0 | 120208857072931 |
+| Ambience.Atrium | [Cave Ambience Loop](https://freesound.org/people/hushless/sounds/770379/) | hushless | CC0 | 114605703857486 |
+| Ambience.Corridor | [Room white noise](https://freesound.org/people/Littleboot/sounds/147300/) | Littleboot | CC0 | 111096487819513 |
+| Ambience.Creak | [Wood Creak Single V2](https://freesound.org/people/Rudmer_Rotteveel/sounds/502504/) | Rudmer_Rotteveel | CC0 | 86626940110866 |
+| Light.Buzz | [Fluorescent lightbulb hum buzz (Extended)](https://freesound.org/people/Developer_Jake/sounds/638895/) | Developer_Jake | CC0 | 75182712879907 |
+| Light.Spark, Light.Crackle | [Lights Flicker on and some electrical Noises](https://freesound.org/people/mmaruska/sounds/232446/) | mmaruska | CC0 | 138037957155307 |
+| Ball.Move | [Tentacle Slime Sounds](https://freesound.org/people/bicyclemark/sounds/540301/) | bicyclemark | CC0 | 85695127706048 |
+| Ball.Prowl, Ball.Search | [Slime 26](https://freesound.org/people/Archos/sounds/433835/) | Archos | CC0 | 85326891670753 |
+| Ball.Spotted | [Braam](https://freesound.org/people/unfa/sounds/647712/) | unfa | CC0 | 91718092925411 |
+
+Replaced: Ball.Spotted was first [Jumpscare Scream](https://freesound.org/people/Breviceps/sounds/587354/) by Breviceps, which Roblox moderation rejected.
+
+## Batch 2
+
+| Key(s) | Sound | Author | Licence | Roblox ID |
+|---|---|---|---|---|
+| Ambience.Drip | [Water Drip](https://freesound.org/people/spanrucker/sounds/466559/) | spanrucker | CC0 | 134842398963037 |
+| Ambience.Thud | [Thump_003.wav](https://freesound.org/people/Brokenphono/sounds/344152/) | Brokenphono | CC0 | 86958233354998 |
+| Ambience.Pipe | [Metal Creak 4.wav](https://freesound.org/people/ingudios/sounds/119468/) | ingudios | CC0 | 90566816309299 |
+| Door.Button | [Button Press](https://freesound.org/people/Blankened/sounds/846144/) | Blankened | CC0 | 128858050235029 |
+| Door.Denied | [Access Denied.wav](https://freesound.org/people/phatkatz4/sounds/362570/) | phatkatz4 | CC0 | 120770903602919 |
+| Door.Open | [SLIDING_DOOR_OPENING_1-2.aif](https://freesound.org/people/mistorcaveman/sounds/154725/) | mistorcaveman | CC0 | 77379981762554 |
+| Door.Close | [Door Closing](https://freesound.org/people/Foxfire-/sounds/702169/) | Foxfire- | CC0 | 98022697042429 |
+| Painting.Drop | [Picture frame dropped on wood floor, shatters.wav](https://freesound.org/people/SpliceSound/sounds/156578/) | SpliceSound | CC0 | 127621352803954 |
+| Gold.Pickup | [Coin Pickup Sound V 0.2](https://freesound.org/people/Davidsraba/sounds/347174/) | Davidsraba | CC0 | 70685155012156 |
+| Hide.Enter | [Wooden_Door_Squeak_04](https://freesound.org/people/BlondPanda/sounds/778462/) | BlondPanda | CC0 | 98136568403452 |
+| Hide.Exit | [creaking-door-open01.flac](https://freesound.org/people/Aiyumi/sounds/244425/) | Aiyumi | CC0 | 82967651715496 |
+| Hide.Heartbeat | [Loop_SimulatedHeartbeat_Normal.wav](https://freesound.org/people/RavenWolfProds/sounds/547434/) | RavenWolfProds | CC0 | 130597023254925 |
+| Hide.Breath | [Male_Breath_Fast_Loop_Stereo.wav](https://freesound.org/people/Nox_Sound/sounds/554907/) | Nox_Sound | CC0 | 137181731155690 |
+| Ball.Strike | [whoosh.wav](https://freesound.org/people/lartti/sounds/511593/) | lartti | CC0 | 120667355393069 |
+| Ball.CheckHide | [Wood_Scraping_Little.aif](https://freesound.org/people/RutgerMuller/sounds/104012/) | RutgerMuller | CC0 | 82760752466510 |
+| Ball.Thud | [BODY FALL - V HVY - DIRT](https://freesound.org/people/leonelmail/sounds/504626/) | leonelmail | CC0 | 119771616994223 |
+| Ball.Hit | [Punch impact sound.wav](https://freesound.org/people/ms107/sounds/266823/) | ms107 | CC0 | 133297473612156 |
+| Music.Chase | [Suspense Music Loop](https://freesound.org/people/Ncone/sounds/730224/) | Ncone | CC0 | 71160199544516 |
+| Camera.Servo | [Servo 7](https://freesound.org/people/JoontheFloof/sounds/740245/) | JoontheFloof | CC0 | 107287945325410 |
+| Camera.Beep | [Beep Touch.wav](https://freesound.org/people/IndigoRay/sounds/339133/) | IndigoRay | CC0 | 76544280089603 |
+| Camera.Siren | [Digital Siren Alarm Loop.wav](https://freesound.org/people/bbrocer/sounds/389510/) | bbrocer | CC0 | 110946158383845 |
+| Camera.AlarmLayer | [Tension and Progress Drum Loop at 120bpm](https://freesound.org/people/bassimat/sounds/843467/) | bassimat | CC0 | 116143354947149 |
+| Camera.PowerDown | [sci fi device powers down](https://freesound.org/people/squidge316/sounds/443465/) | squidge316 | CC0 | 77354606621054 |
+| Bot.Rotor | [Big Slow Heavy Drone Hovering Idle Loop](https://freesound.org/people/qubodup/sounds/854382/) | qubodup | CC0 | 94487926023136 |
+| Bot.Launch | [up swish x2 HZA 07-03-2019.wav](https://freesound.org/people/hz37/sounds/463766/) | hz37 | CC0 | 91591662856657 |
+| Bot.LockOn | [Target Acquired Lock Beeps](https://freesound.org/people/Qvantor/sounds/883522/) | Qvantor | CC0 | 111578164488761 |
+| Bot.Scan | [Scanner.ogg](https://freesound.org/people/egomassive/sounds/536801/) | egomassive | CC0 | 107523938951503 |
+| Bot.PowerDown | [MnG - Power Down.wav](https://freesound.org/people/SergeyIonov/sounds/467405/) | SergeyIonov | CC0 | 121321495990076 |
+| Bot.Shot | [laser shot](https://freesound.org/people/AlaskaRobotics/sounds/221560/) | AlaskaRobotics | CC0 | 73036641392196 |
+| Bot.Impact | [Bullet impact ground (subsonic) SFX](https://freesound.org/people/modusmogulus/sounds/789388/) | modusmogulus | CC0 | 131554003472219 |
+| Ui.Click | [UI_Click.wav](https://freesound.org/people/finix473/sounds/546974/) | finix473 | CC0 | 115150232316011 |
+| Ui.AlarmSting | [Sci-Fi Alert 06.wav](https://freesound.org/people/Glitchedtones/sounds/375980/) | Glitchedtones | CC0 | 130254568878691 |
+| Ui.MeterTick | [Warm Lo-Fi Tick](https://freesound.org/people/bassimat/sounds/858801/) | bassimat | CC0 | 104971505830022 |
+| Ui.GoldToast | [victory chime](https://freesound.org/people/1bob/sounds/717771/) | 1bob | CC0 | 87218197967215 |
