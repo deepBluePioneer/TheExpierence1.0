@@ -2564,7 +2564,7 @@ local ART_ROOM_SETS: { [string]: { string } } = {
 	GreatHall = { "OldMasters", "Landscapes" },
 	Lobby = { "OldMasters", "StillLife" },
 	Offices = { "StillLife", "OldMasters" },
-	Atrium = { "Landscapes" },
+	Atrium = { "Landscapes", "Nature" },
 	Warehouse = { "Landscapes" },
 	HallOfFossils = { "Nature" },
 	ArmsArmour = { "Medieval" },
@@ -2676,7 +2676,14 @@ end
 type WallFace = { Origin: Vector3, Normal: Vector3, Along: Vector3, Length: number, Bottom: number, Top: number, Wall: BasePart }
 
 local function wallFace(wall: BasePart, roomCenter: Vector3): WallFace?
-	local size = wall.Size
+	-- World-axis extents: rooms the relayout turned 90 degrees have walls whose local
+	-- X runs along world Z.
+	local cf = wall.CFrame
+	local half = wall.Size / 2
+	local function extent(axis: Vector3): number
+		return 2 * (math.abs(cf.RightVector:Dot(axis)) * half.X + math.abs(cf.UpVector:Dot(axis)) * half.Y + math.abs(cf.LookVector:Dot(axis)) * half.Z)
+	end
+	local size = Vector3.new(extent(Vector3.xAxis), extent(Vector3.yAxis), extent(Vector3.zAxis))
 	local alongX = size.X > size.Z
 	if math.min(size.X, size.Z) > T + 0.5 or math.max(size.X, size.Z) < 6 then
 		return nil -- not a straight wall segment, or too short for art

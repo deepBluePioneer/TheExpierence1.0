@@ -80,3 +80,23 @@ Public-domain artworks downloaded on 2026-12-18 and uploaded to Roblox as Images
 | Nature | Leaping Laelaps | Charles R. Knight | 1897 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Laelaps-Charles_Knight-1897.jpg) | 77238209120140 |
 | Nature | The Bull | Paulus Potter | 1650 | [Art Institute of Chicago](https://www.artic.edu/artworks/72) | 107969048382767 |
 | Nature | Marigold and Rashomon Flowers | Kubo Shunman | 1810s | [Art Institute of Chicago](https://www.artic.edu/artworks/23378) | 106008655918476 |
+| Nature | Sea Anemones (Actiniae) | Ernst Haeckel | 1904 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Haeckel_Actiniae.jpg) | 107881054431641 |
+| Nature | Discomedusae | Ernst Haeckel | 1904 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Haeckel_Discomedusae_8.jpg) | 81237681370253 |
+| Nature | Sea Snails (Prosobranchia) | Ernst Haeckel | 1904 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Kunstformen_der_Natur_(Tafel_53)_BHL47388241.jpg) | 80901743188461 |
+| Nature | Liverworts (Hepaticae) | Ernst Haeckel | 1904 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Kunstformen_der_Natur_(Tafel_82)_BHL47388399.jpg) | 121384968157029 |
+| Nature | Narcomedusae | Ernst Haeckel | 1904 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Narcomedusae_Tafel_16_Kunstformen_der_Natur_Ernst_Haeckel.jpg) | 117512389839377 |
+| Nature | Dalmatian Pelican | Edward Lear | 1837 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Dalmatian_Pelican_Pelecanus_crispus_Edward_Lear_1837.jpg) | 76705671618013 |
+| Nature | Sloth | Albertus Seba | 1734 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Locupletissimi_rerum_naturalium_thesauri_v1_XXXIV.jpg) | 109272771442710 |
+| Nature | The Little American Fox | Johann Daniel Meyer | c. 1752 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Meyer_Zeit-Vertreib_3_Tafel_17.jpg) | 125390919776300 |
+| Nature | Californian Vulture | Robert Havell after John James Audubon | 1838 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Robert_Havell_after_John_James_Audubon,_Californian_Vulture,_1838,_NGA_32567.jpg) | 78394511531056 |
+| Nature | Gannet | Robert Havell after John James Audubon | 1836 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Robert_Havell_after_John_James_Audubon,_Gannet,_1836,_NGA_32467.jpg) | 132070014539238 |
+| Nature | Hawk Owl | Robert Havell after John James Audubon | 1837 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Robert_Havell_after_John_James_Audubon,_Hawk_Owl,_1837,_NGA_32519.jpg) | 108042803962405 |
+| Nature | Passenger Pigeon | Robert Havell after John James Audubon | 1829 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Robert_Havell_after_John_James_Audubon,_Passenger_Pigeon,_1829,_NGA_32203.jpg) | 99355548102012 |
+| Nature | Pinnated Grous | Robert Havell after John James Audubon | 1834 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Robert_Havell_after_John_James_Audubon,_Pinnated_Grous,_1834,_NGA_32327.jpg) | 113472581236800 |
+| Nature | White Ibis | Robert Havell after John James Audubon | 1834 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Robert_Havell_after_John_James_Audubon,_White_Ibis,_1834,_NGA_32360.jpg) | 126137651215802 |
+| Nature | Goldfinch on a Fig Branch | Maria Sibylla Merian | c. 1693–1700 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Goldfinch_on_a_Fig_branch_bearing_fruit_-_Merian_-_Herolt_-_ca_1693-1700.png) | 73800923019719 |
+| Nature | Metamorphosis of the Silkworm | Maria Sibylla Merian | c. 1679 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Maria_Sibylla_Merian_-_Metamorphose_des_Seidenspinners.jpg) | 85604067117333 |
+| Nature | The Rocu Tree with Caterpillars and Moths | Maria Sibylla Merian | 1705 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:The_Rocu_Tree_with_Caterpillars,_Moths,_and_Butterflies,_by_Maria_Sibylla_Merian_(Getty_109B00).jpg) | 126235071949046 |
+| Nature | Dinosaurs Fighting | Édouard Riou | 1865 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Dinosaurs_fighting_-_The_World_before_the_Deluge_(1865),_plate_XXI_-_BL.jpg) | 114396980233107 |
+| Nature | Pterodactyls | Édouard Riou | 1865 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Pterodactyls_-_The_World_before_the_Deluge_(1865),_plate_XVI,_opposite_210_-_BL.jpg) | 76585881488275 |
+| Nature | Magnolia and Blue Grosbeak | Mark Catesby | 1731–43 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Catesby_Natural_History_of_Carolina_plate_39_Magnolia_virginiana_and_Blue_Grosbeak.jpg) | 95008487853800 |
