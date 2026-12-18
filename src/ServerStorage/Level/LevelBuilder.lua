@@ -2716,7 +2716,10 @@ local function artFits(face: WallFace, center: Vector3, width: number, height: n
 	local boxSize = Vector3.new(width + 1, height + 1, ART_CLEARANCE)
 	local boxCF = CFrame.lookAt(center + face.Normal * (ART_CLEARANCE / 2 + 0.05), center + face.Normal * 5)
 	for _, hit in Workspace:GetPartBoundsInBox(boxCF, boxSize, params) do
-		if not ART_STRUCTURE[hit.Name] then
+		-- Another wall standing in front of this one (a partition meeting it) blocks the
+		-- frame; only the wall it hangs on doesn't (the box starts just off its face).
+		local otherWall = (hit.Name == "Wall" or hit.Name == "Lintel" or hit.Name == "Sill") and hit ~= face.Wall
+		if not ART_STRUCTURE[hit.Name] or otherWall then
 			return false
 		end
 	end
