@@ -238,3 +238,31 @@ A new room, the Egyptian Hall (x -190..-75, z 100..190, 30 tall, sandstone walls
 - The walls show Old Masters portraits. An Egyptian art set (CC0 museum tomb-painting facsimiles) would suit the room better.
 - No playtest yet with the hall.
 - Next: the Hall of Flight & Space, then the Greenhouse (plan agreed 2026-12-17).
+
+## Pass 7 (2026-12-17): era wings, wave 5, the Hall of Flight & Space
+
+A new room, the Hall of Flight & Space (x 62..200, z 62..121.5, 44 tall, steel-grey walls, a dark floor at the space end), fills the empty block east of the Atrium and south of the east corridor, under the upper bridge's west end.
+
+| Group | Before | After | Evidence |
+|---|---|---|---|
+| Theme (sub-themes) | 3 | 3 | A fifth wing with its own read: aircraft and spacecraft hanging overhead, regolith daises |
+| Landmarks | 3 | 3 | The uplit Saturn V at the east end, visible from both doors, with the gold Lunar Module in front; the Shuttle hangs over the centre |
+| Non-linearity and loops | 3 | 3 | 29 spaces, 35 links, 7 loops (was 6), no dead ends; player and ball reach the hall |
+| Cover → hiding | 2 | 2 | Audit: 18 full / 0 half; two cabinets and a crawlspace added (HidingSpots 38) |
+| Verticality | 2 | 3 | Nine craft hang between y 18 and 41 on cables; you look up as you cross the floor |
+
+### Changes
+- **Assets:** 18 models (10 CC-BY, 5 CC0, 3 NASA; `assets/models/space/CREDITS.md`) in a new `Space` set. Seven came untextured and were painted. The "P-12" file was really two Stearman trainers, so one was kept as `Plane_Stearman`.
+- **LevelBuilder:**
+  - `SECTIONS.Wings`: the hall, `FlightLinkCorridor` to a new ground door in the Atrium's east wall (z 116), `FlightNorthCorridor` to a new south door in the east corridor (x 115), wing signs on both, `SPACE_EXHIBITS` (floor) and `SPACE_HANGING` (aircraft and spacecraft).
+  - New helper `hangFromCeiling`: places the craft, its plaque by a wall, and 2–4 cables from where a ray from above meets the craft. The cables are added after the folder is in Workspace so the rays can land.
+  - Registered in `MAIN_ROOMS`, `AMBIENCE_ROOMS` (Atrium bed, hall reverb) and `ART_ROOM_SETS` (Landscapes for now).
+  - Signs and plaques name missions and craft only, never NASA (its insignia must not suggest endorsement).
+- **Tools:** `soupweld.sh` (weld + simplify, reads Draco and quantised meshes, sloppy fallback) is now in the opencloud-upload skill.
+
+### Left over
+- The planned Warehouse south-wall door didn't fit (the ramp runs along that wall), so the second exit goes north to the east corridor instead.
+- Seventeen of the new textures logged "no content representation" during the build. They are probably still processing on Roblox. Check them again, the astronaut in particular, and republish if any stays blank.
+- The astronaut is a cartoon figure. A realistic suit would fit the hall better.
+- No playtest yet with the hall.
+- Next: the prop and label pass, then lighting, audio, the Greenhouse, the Hall of Legends, and the ball AI.

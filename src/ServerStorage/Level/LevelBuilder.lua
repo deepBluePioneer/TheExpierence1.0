@@ -34,14 +34,16 @@
 	              |                    |               |
 	          west corridor      north corridor   [Warehouse C] ramp -> mezzanine
 	              +----------[ Lobby A ]--east corridor--+          |
-	                               |                          upper bridge
-	                         south corridor                        |
-	                          [Atrium E] mezzanine <---------------+
+	                               |               |            upper bridge
+	                         south corridor   [Flight & Space]       |
+	                          [Atrium E]----link---+  (under the     |
+	                           mezzanine <-------------bridge)-------+
 	   [Egyptian Hall]---link---  ramp down
 	   (south of the Offices, loop corridor up to the east office)
 
 	Wings (SECTIONS.Wings): Hall of Fossils north of the Great Hall, Arms & Armour
-	and the East Asian Gallery either side of it, the Egyptian Hall west of the Atrium.
+	and the East Asian Gallery either side of it, the Egyptian Hall west of the Atrium,
+	the Hall of Flight & Space east of it (craft hang on cables from its 44-high ceiling).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -384,7 +386,13 @@ SECTIONS.Core = function(folder)
 		open = { "N", "S" },
 		doors = { { side = "E", at = 62, width = DOOR, height = 10 } }, -- the start elevator (section Elevator)
 	})
-	room(core, { name = "EastCorridor", x0 = 42, x1 = 128, z0 = -7, z1 = 7, color = hallway, open = { "E", "W" } })
+	room(core, {
+		name = "EastCorridor",
+		x0 = 42, x1 = 128, z0 = -7, z1 = 7,
+		color = hallway,
+		open = { "E", "W" },
+		doors = { { side = "S", at = 115, width = DOOR } }, -- the Hall of Flight & Space (section Wings)
+	})
 	room(core, { name = "WestCorridor", x0 = -128, x1 = -42, z0 = -7, z1 = 7, color = hallway, open = { "E", "W" } })
 	-- Benches against the lobby walls, clear of the doors.
 	for _, x in { -28, 28 } do
@@ -496,6 +504,7 @@ SECTIONS.Atrium = function(folder)
 		doors = {
 			{ side = "N", at = 0 },
 			{ side = "W", at = 150 }, -- the Egyptian Hall
+			{ side = "E", at = 116, width = DOOR }, -- the Hall of Flight & Space
 			{ side = "E", at = 133, bottom = UPPER, height = 16 }, -- upper bridge -> mezzanine
 		},
 	})
@@ -1311,6 +1320,7 @@ local FOSSIL_FLOOR = Color3.fromRGB(92, 84, 72)
 local ARMOUR_WALL = Color3.fromRGB(70, 74, 82)
 local LACQUER_WALL = Color3.fromRGB(104, 42, 36)
 local SANDSTONE_WALL = Color3.fromRGB(176, 148, 104)
+local FLIGHT_WALL = Color3.fromRGB(70, 74, 82)
 local SIGN_PLATE = Color3.fromRGB(28, 30, 38)
 local SIGN_SERIF = "rbxasset://fonts/families/Balthazar.json"
 
@@ -1509,6 +1519,97 @@ local function placeExhibits(parent: Instance, exhibits: { Exhibit }, kicker: st
 	end
 end
 
+-- Hall of Flight & Space: aviation at the west (Atrium) end, space at the east.
+-- Floor pieces stand on daises and in cases; aircraft and spacecraft hang on
+-- steel cables (hangFromCeiling). No agency name or insignia on signs or plaques.
+local SPACE_DAIS = Color3.fromRGB(120, 118, 112) -- grey regolith
+local SPACE_FLOOR = Color3.fromRGB(22, 24, 36)
+local SPACE_EXHIBITS: { Exhibit } = {
+	{ kind = "dais", prop = "Craft_LunarModule", x = 160, z = 92, h = 9, base = 1, max = 10, facing = -Vector3.xAxis },
+	{ kind = "dais", prop = "Rocket_SaturnV", x = 192, z = 92, h = 26, base = 1, max = 6, facing = -Vector3.xAxis },
+	{ kind = "dais", prop = "Capsule_Apollo11", x = 178, z = 70, h = 5, base = 0.8, max = 7, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Rover_Curiosity", x = 178, z = 113, h = 5, base = 0.8, max = 10, facing = -Vector3.zAxis },
+	{ kind = "plinth", prop = "Figure_Astronaut", x = 146, z = 68, h = 6, base = 2, facing = Vector3.zAxis },
+	{ kind = "case", prop = "Helmet_Space", x = 132, z = 118, h = 1.5, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Gloves_Apollo11", x = 140, z = 118, h = 1.2, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Rock_Lunar10022", x = 148, z = 118, h = 0.9, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Rock_Lunar12019", x = 156, z = 118, h = 0.9, facing = -Vector3.zAxis },
+}
+-- y: the craft's lowest point. h / max as for Exhibit (height cap, footprint cap).
+-- plaque: { x, z, facing x, facing z } where its label stands (by a wall), facing the room.
+type Hanging = { prop: string, x: number, z: number, y: number, h: number, max: number, facing: Vector3, plaque: { number }, kicker: string }
+local SPACE_HANGING: { Hanging } = {
+	{ prop = "Craft_Shuttle", x = 128, z = 92, y = 24, h = 16, max = 30, facing = -Vector3.xAxis, plaque = { 122, 66, 0, 1 }, kicker = "Space Flight" },
+	{ prop = "Plane_WrightFlyer", x = 80, z = 84, y = 18, h = 5, max = 16, facing = Vector3.xAxis, plaque = { 76, 66, 0, 1 }, kicker = "Flight" },
+	{ prop = "Plane_SpiritStLouis", x = 100, z = 104, y = 20, h = 5, max = 18, facing = toward(100, 104, 70, 90), plaque = { 100, 118.5, 0, -1 }, kicker = "Flight" },
+	{ prop = "Plane_Stearman", x = 78, z = 110, y = 23, h = 5, max = 12, facing = Vector3.xAxis, plaque = { 84, 118.5, 0, -1 }, kicker = "Flight" },
+	{ prop = "Plane_BellX1", x = 104, z = 74, y = 27, h = 5, max = 13, facing = toward(104, 74, 70, 100), plaque = { 98, 66, 0, 1 }, kicker = "Flight" },
+	{ prop = "Craft_Hubble", x = 166, z = 76, y = 28, h = 13, max = 10, facing = -Vector3.xAxis, plaque = { 162, 66, 0, 1 }, kicker = "Space Flight" },
+	{ prop = "Craft_Voyager", x = 160, z = 110, y = 30, h = 8, max = 12, facing = -Vector3.xAxis, plaque = { 166, 118.5, 0, -1 }, kicker = "Space Flight" },
+	{ prop = "Craft_Sputnik", x = 146, z = 84, y = 32, h = 5, max = 6, facing = -Vector3.xAxis, plaque = { 138, 66, 0, 1 }, kicker = "Space Flight" },
+	{ prop = "Craft_GOES", x = 186, z = 112, y = 30, h = 9, max = 10, facing = -Vector3.xAxis, plaque = { 192, 118.5, 0, -1 }, kicker = "Space Flight" },
+}
+local CABLE_COLOR = Color3.fromRGB(150, 152, 156)
+
+-- A MuseumProps craft hanging from the ceiling at `ceilingY` on 2-4 steel cables.
+-- Cables start where a ray from above meets the craft (nose/tail, and wingtips
+-- when it is wider than long), so they never float in the air. No collision.
+-- The rays need the craft in Workspace, so this returns a function that adds the
+-- cables, to call once the section's folder is parented.
+local function hangFromCeiling(parent: Instance, h: Hanging, ceilingY: number): () -> ()
+	local group = Instance.new("Model")
+	group.Name = "Hanging_" .. h.prop
+	group.Parent = parent
+	local size = placeProp(group, h.prop, Vector3.new(h.x, h.y, h.z), h.h, h.facing, h.max)
+	local spot = h.plaque
+	plaque(parent, h.prop, Vector3.new(spot[1], 0, spot[2]), Vector3.new(spot[3], 0, spot[4]), h.kicker)
+	local craft = group:FindFirstChildWhichIsA("Model")
+	if not (size and craft) then
+		return function() end
+	end
+	return function()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { craft }
+		local across = h.facing:Cross(Vector3.yAxis)
+		local long = math.abs(h.facing.X) * size.X + math.abs(h.facing.Z) * size.Z
+		local wide = math.abs(across.X) * size.X + math.abs(across.Z) * size.Z
+		local center = Vector3.new(h.x, 0, h.z)
+		local anchors = { center + h.facing * long * 0.3, center - h.facing * long * 0.3 }
+		if wide > long * 0.8 then
+			table.insert(anchors, center + across * wide * 0.3)
+			table.insert(anchors, center - across * wide * 0.3)
+		end
+		local made = 0
+		for _, a in anchors do
+			local hit: RaycastResult? = nil
+			for _, t in { 1, 0.75, 0.5, 0.25 } do -- a thin fuselage: slide toward the centre until the ray lands
+				local p = center:Lerp(a, t)
+				hit = Workspace:Raycast(Vector3.new(p.X, ceilingY, p.Z), Vector3.new(0, -(ceilingY - h.y + 1), 0), params)
+				if hit then
+					break
+				end
+			end
+			if hit then
+				local top = hit.Position
+				local length = ceilingY - top.Y
+				local cable = part(group, "Cable", Vector3.new(0.12, length, 0.12), CFrame.new(top.X, top.Y + length / 2, top.Z), CABLE_COLOR, Enum.Material.Metal)
+				local plate = part(group, "CablePlate", Vector3.new(1, 0.2, 1), CFrame.new(top.X, ceilingY - 0.1, top.Z), CABLE_COLOR, Enum.Material.Metal)
+				for _, p in { cable, plate } do
+					p.CanCollide = false
+					p.CanQuery = false
+					p.CanTouch = false
+					p.CastShadow = false
+				end
+				made += 1
+			end
+		end
+		if made == 0 then
+			warn(string.format("Hanging %s: no cable found a surface", h.prop))
+		end
+	end
+end
+
 SECTIONS.Wings = function(folder)
 	local old = folder:FindFirstChild("Wings")
 	if old then
@@ -1583,7 +1684,31 @@ SECTIONS.Wings = function(folder)
 	box(egypt, "Runner", -176, 0, 146, -75, 0.06, 154, EGYPT_RUNNER, Enum.Material.Sandstone) -- from the Atrium door to the gilded coffin
 	placeExhibits(egypt, EGYPT_EXHIBITS, "Ancient Egypt", EGYPT_DAIS)
 
+	-- Hall of Flight & Space: east of the Atrium, under the upper bridge's west
+	-- end. Joins the Atrium (west door) and the east corridor (north door), so
+	-- Lobby -> Atrium -> Flight -> east corridor -> Lobby is a new loop.
+	local flight = room(wings, {
+		name = "FlightHall",
+		x0 = 62, x1 = 200, z0 = 62, z1 = 121.5,
+		height = 44,
+		color = FLIGHT_WALL,
+		doors = { { side = "N", at = 115 }, { side = "W", at = 116 } },
+	})
+	room(wings, { name = "FlightLinkCorridor", x0 = 52, x1 = 60, z0 = 109, z1 = 123, color = link, open = { "E", "W" } })
+	room(wings, { name = "FlightNorthCorridor", x0 = 108, x1 = 122, z0 = 9, z1 = 60, color = link, open = { "N", "S" } })
+	wingSign(wings, Vector3.new(49.85, 17.5, 116), -Vector3.xAxis, "Flight & Space", "Aviation & Spaceflight")
+	wingSign(wings, Vector3.new(115, 17.5, 7.15), Vector3.zAxis, "Flight & Space", "Aviation & Spaceflight")
+	box(flight, "SpaceFloor", 140, 0, 62, 200, 0.06, 121.5, SPACE_FLOOR, Enum.Material.Slate) -- the space end
+	placeExhibits(flight, SPACE_EXHIBITS, "Space Flight", SPACE_DAIS)
+	local cables = {}
+	for _, h in SPACE_HANGING do
+		table.insert(cables, hangFromCeiling(flight, h, 44))
+	end
+
 	wings.Parent = folder
+	for _, addCables in cables do
+		addCables()
+	end
 end
 
 SECTIONS.Alcoves = function(folder)
@@ -1632,6 +1757,7 @@ local CABINET_SPOTS = {
 	{ -100, -246, "N" }, { -186, -176, "W" }, -- Arms & Armour
 	{ 92, -246, "N" }, { 186, -218, "E" }, -- East Asian Gallery
 	{ -186, 112, "W" }, { -78, 112, "E" }, -- Egyptian Hall
+	{ 66, 70, "W" }, { 196, 70, "E" }, -- Hall of Flight & Space
 }
 local CRAWL_SPOTS = {
 	{ -22, -16, "E" }, { 22, 16, "W" }, -- Lobby
@@ -1643,6 +1769,7 @@ local CRAWL_SPOTS = {
 	{ -128, -214, "E" }, -- Arms & Armour
 	{ 140, -208, "W" }, -- East Asian Gallery
 	{ -96, 124, "E" }, -- Egyptian Hall
+	{ 92, 114, "N" }, -- Hall of Flight & Space
 }
 local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
 
@@ -1935,6 +2062,7 @@ local ART_ROOM_SETS: { [string]: { string } } = {
 	ArmsArmour = { "Medieval" },
 	EastAsianGallery = { "EastAsian" },
 	EgyptianHall = { "OldMasters" },
+	FlightHall = { "Landscapes" },
 }
 local ART_CORRIDOR_SETS = { "Landscapes", "StillLife", "OldMasters" }
 local ART_SALON = { GreatHall = true, Lobby = true }
@@ -2567,7 +2695,7 @@ end
 -- non-solid so the navigation mesh can rebuild with every door open; Audit
 -- then measures and puts the doors back.
 ---------------------------------------------------------------------------
-local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall" }
+local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall", "FlightHall" }
 -- Raised places a player can stand (mezzanines, bridge) that the ball must reach too.
 local RAISED_SPOTS: { { any } } = {
 	{ "Warehouse mezzanine", Vector3.new(215, UPPER + 3, 0) },
@@ -2904,6 +3032,7 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	ArmsArmour = { "Ambience.GreatHall", "Hall" },
 	EastAsianGallery = { "Ambience.Offices", "Room" },
 	EgyptianHall = { "Ambience.GreatHall", "Hall" },
+	FlightHall = { "Ambience.Atrium", "Hall" },
 }
 local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
 
