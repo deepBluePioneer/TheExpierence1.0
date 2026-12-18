@@ -4633,7 +4633,13 @@ SECTIONS.Relayout = function(folder)
 	local built: { [string]: Model } = {}
 	for _, spec in Plan.ROOMS do
 		if movedRooms[spec.name] == nil then
-			built[spec.name] = room(plan, spec)
+			local model = room(plan, spec)
+			built[spec.name] = model
+			-- Wall stubs where an open end is wider than the room it opens into.
+			local top = (model:GetAttribute("RoomMax") :: Vector3).Y
+			for _, fill in spec.fills or {} do
+				box(model, "Wall", fill.x0, 0, fill.z0, fill.x1, top, fill.z1, spec.color)
+			end
 		end
 	end
 

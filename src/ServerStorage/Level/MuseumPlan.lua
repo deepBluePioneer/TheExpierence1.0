@@ -224,6 +224,8 @@ Plan.ROOMS = {
 		color = LINK,
 		open = { "E" },
 		doors = { { side = "S", at = -282 } },
+		-- The open east end is 2.5 wider than the Flight Hall (z1 -68.5 + its wall): close the rest.
+		fills = { { x0 = -234, x1 = -232, z0 = -66.5, z1 = -62 } },
 	},
 	{
 		name = "AsiaWestCorridor",
