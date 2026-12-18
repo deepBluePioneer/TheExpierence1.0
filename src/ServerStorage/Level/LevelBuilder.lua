@@ -3458,6 +3458,59 @@ SECTIONS.Materials = function(folder)
 			end
 		end
 	end
+	-- Thresholds: each finish stops at its room's inner wall face, so the floor under
+	-- a doorway (the wall's thickness, and any space between back-to-back walls)
+	-- would show the baseplate. A stone sill runs from one room's floor to the next,
+	-- a hair below the finishes so they never z-fight.
+	local boxes: { { Vector3 } } = {}
+	for _, roomModel in levelRooms(folder) do
+		local lo, hi = roomModel:GetAttribute("RoomMin"), roomModel:GetAttribute("RoomMax")
+		if typeof(lo) == "Vector3" and typeof(hi) == "Vector3" then
+			table.insert(boxes, { lo, hi })
+		end
+	end
+	local function onFloor(p: Vector3): boolean
+		for _, b in boxes do
+			if p.X > b[1].X and p.X < b[2].X and p.Z > b[1].Z and p.Z < b[2].Z and math.abs(p.Y - b[1].Y) < 1 then
+				return true
+			end
+		end
+		return false
+	end
+	local thresholds = 0
+	for _, doorway in CollectionService:GetTagged(DOORWAY_TAG) do
+		if doorway:IsA("BasePart") and doorway:IsDescendantOf(folder) then
+			local look = doorway.CFrame.LookVector
+			local n = Vector3.new(look.X, 0, look.Z)
+			local floorY = doorway.Position.Y - doorway.Size.Y / 2
+			if n.Magnitude > 0.5 then
+				n = n.Unit
+				local c = Vector3.new(doorway.Position.X, floorY, doorway.Position.Z)
+				local function reach(dir: Vector3): number?
+					for d = 0, 10, 0.25 do
+						if onFloor(c + dir * d) then
+							return d
+						end
+					end
+					return nil
+				end
+				local ahead, behind = reach(n), reach(-n)
+				if (ahead == nil) ~= (behind == nil) then -- a door onto no room (the lift cab): cover the wall
+					ahead, behind = ahead or T + 0.3, behind or T + 0.3
+				end
+				if ahead and behind and ahead + behind > 0 then
+					local length = ahead + behind + 0.6
+					local mid = c + n * ((ahead - behind) / 2) + Vector3.new(0, 0.015, 0)
+					local sill = part(floors, "Threshold", Vector3.new(doorway.Size.X, 0.03, length), CFrame.lookAt(mid, mid + n), Color3.fromRGB(150, 144, 134))
+					skin(sill, "SB_MarbleFloor")
+					sill.CanCollide = false
+					sill.CanQuery = false
+					sill.CanTouch = false
+					thresholds += 1
+				end
+			end
+		end
+	end
 	floors.Parent = folder
 	-- Exhibit furniture: marble plinths, dark wood cabinets.
 	for _, d in folder:GetDescendants() do
@@ -3477,7 +3530,7 @@ SECTIONS.Materials = function(folder)
 			end
 		end
 	end
-	print(string.format("Materials: %d variants; %d room floors, %d wall parts, %d plinth and case parts", #game:GetService("MaterialService"):GetChildren(), rooms, walls, cases))
+	print(string.format("Materials: %d variants; %d room floors, %d thresholds, %d wall parts, %d plinth and case parts", #game:GetService("MaterialService"):GetChildren(), rooms, thresholds, walls, cases))
 end
 
 SECTIONS.Lighting = function(folder)
