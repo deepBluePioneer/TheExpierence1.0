@@ -266,3 +266,24 @@ A new room, the Hall of Flight & Space (x 62..200, z 62..121.5, 44 tall, steel-g
 - The astronaut is a cartoon figure. A realistic suit would fit the hall better.
 - No playtest yet with the hall.
 - Next: the prop and label pass, then lighting, audio, the Greenhouse, the Hall of Legends, and the ball AI.
+
+## Pass 8 (2026-12-17): props and labels
+
+The user asked that every prop be positioned correctly and every museum label make sense and face the visitor, not a wall.
+
+Audit before: 93 placed exhibit props, none clipping a wall, floating, facing a wall or blocking a doorway (the toppled fox in the Warehouse floats on purpose). Of 62 plaques, 4 faced a wall about 1 stud away: the Anubis guardians and the guardian lions face their doors from just inside, so the plaque landed between exhibit and wall. 21 exhibit groups in the original galleries had no plaque.
+
+| Group | Before | After | Evidence |
+|---|---|---|---|
+| Signposting | 3 | 3 | Every exhibit is labelled (101 plaques, was 80) |
+| Readable, consistent mechanics | 2 | 3 | PropCheck: 0 issues (was 4 wall-facing plaques, 22 unlabelled groups) |
+
+### Changes
+- **New section `Plaques`** (after Wings, the whole level in Workspace):
+  - Any plaque whose text faces something solid within 4 studs, sits on another prop, or stands within 3 studs of a doorway moves to the first good spot around its exhibit. It tries the front, then the front corners, then the sides, taking whichever side of a pair has more open floor ahead.
+  - Exhibit groups without a plaque get one, with a kicker by room: Classical Antiquities (Great Hall), Decorative Arts (Lobby), Bronze Court (Atrium), Curiosities (Offices). Storage props stay unlabelled.
+- **New read-only `Build("PropCheck")`**, to run with Check after every new room. It reports plaques facing a wall or in a doorway, props clipping walls, floating, facing a wall or blocking a doorway, and exhibit groups without a plaque.
+- Result: the Anubis plaques face the sand runner from either side, and the lion plaques flank the red runner. 21 new plaques. The plaque's only solid part is a 0.12-high foot, so nothing narrows a path.
+
+### Left over
+- None from this pass. Next: the lighting pass.

@@ -16,8 +16,9 @@
 		B.Build("All") -- Prepare, then every section below in order
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Plaques") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
+		B.Build("PropCheck") -- read-only: plaques facing walls or in doorways, props clipping/floating/facing walls, exhibits without plaques
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
 
 	Standards (so the crawler's senses read every space the same way):
@@ -1711,6 +1712,193 @@ SECTIONS.Wings = function(folder)
 	end
 end
 
+---------------------------------------------------------------------------
+-- Plaques: every exhibit gets a label a visitor can read. Runs after Wings, with
+-- the whole level in Workspace (it casts rays):
+--   * a plaque whose text faces a wall, or that stands in a doorway or on
+--     another prop, moves to the first good spot around its exhibit: front,
+--     front corners, then the sides (facing the walkway, never the exhibit's back)
+--   * an exhibit group without a plaque (the original galleries) gets one,
+--     with a kicker for its room
+-- Storage props (Warehouse pallets, the curator's desk, leaning frames) stay unlabelled.
+---------------------------------------------------------------------------
+local PLAQUE_GROUP_PREFIXES = { "Plinth_", "Case_", "Base_", "Dais_" }
+local PLAQUE_GROUP_PROPS: { [string]: string } = { ColumnVase = "Vase_Ceramic" } -- groups not named after their prop
+local PLAQUE_ROOM_KICKERS: { [string]: string } = {
+	GreatHall = "Classical Antiquities",
+	Lobby = "Decorative Arts",
+	Atrium = "Bronze Court",
+	Offices = "Curiosities",
+}
+local PLAQUE_CLEAR_AHEAD = 4 -- studs free in front of the text
+local PLAQUE_DOOR_CLEARANCE = 3
+local PLAQUE_SIZE = Vector3.new(5.4, 2, 1.6) -- the stand, with a little margin
+
+local function exhibitProp(group: Instance): string?
+	if PLAQUE_GROUP_PROPS[group.Name] then
+		return PLAQUE_GROUP_PROPS[group.Name]
+	end
+	for _, prefix in PLAQUE_GROUP_PREFIXES do
+		if group.Name:sub(1, #prefix) == prefix then
+			return group.Name:sub(#prefix + 1)
+		end
+	end
+	return nil
+end
+
+-- Is `foot` (text facing `dir`) readable: nothing solid just in front of the
+-- text or under the stand, and clear of every doorway?
+local function plaqueSpotOk(folder: Instance, foot: Vector3, dir: Vector3, ignore: { Instance }): boolean
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+	local eye = foot + Vector3.new(0, 1.2, 0)
+	if Workspace:Raycast(eye, dir * PLAQUE_CLEAR_AHEAD, params) then
+		return false
+	end
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = ignore
+	for _, hit in Workspace:GetPartBoundsInBox(CFrame.lookAt(eye, eye + dir), PLAQUE_SIZE, overlap) do
+		if hit:IsDescendantOf(folder) and (hit.CanCollide or hit:FindFirstAncestorWhichIsA("Model") and (hit:FindFirstAncestorWhichIsA("Model") :: Model).Name:match("^Plaque_")) then
+			return false
+		end
+	end
+	for _, door in CollectionService:GetTagged(DOORWAY_TAG) do
+		if door:IsA("BasePart") and door:IsDescendantOf(folder) then
+			local rel = door.CFrame:PointToObjectSpace(foot)
+			if math.abs(rel.X) < door.Size.X / 2 + PLAQUE_DOOR_CLEARANCE and math.abs(rel.Z) < door.Size.Z / 2 + PLAQUE_DOOR_CLEARANCE then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- The first readable spot around `group` for a plaque, as (foot, text direction).
+local function plaqueSpot(folder: Instance, group: Instance, facing: Vector3, ignore: { Instance }): (Vector3?, Vector3?)
+	local lo, hi = worldBounds(group)
+	local center = Vector3.new((lo.X + hi.X) / 2, 0, (lo.Z + hi.Z) / 2)
+	local hx, hz = (hi.X - lo.X) / 2, (hi.Z - lo.Z) / 2
+	local across = facing:Cross(Vector3.yAxis)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+	-- Front first; then the front corners, then the sides, each pair taking the
+	-- side with more open floor ahead (the walkway, not a wall or the next exhibit).
+	for _, tier in { { facing }, { (facing + across).Unit, (facing - across).Unit }, { across, -across } } do
+		local bestFoot, bestDir, bestOpen = nil, nil, -1
+		for _, dir in tier do
+			local reach = math.abs(dir.X) * hx + math.abs(dir.Z) * hz
+			local foot = center + dir * (reach + 2.2)
+			foot = Vector3.new(foot.X, lo.Y, foot.Z)
+			if plaqueSpotOk(folder, foot, dir, ignore) then
+				local hit = Workspace:Raycast(foot + Vector3.new(0, 1.2, 0), dir * 30, params)
+				local open = if hit then hit.Distance else 30
+				if open > bestOpen then
+					bestFoot, bestDir, bestOpen = foot, dir, open
+				end
+			end
+		end
+		if bestFoot then
+			return bestFoot, bestDir
+		end
+	end
+	return nil, nil
+end
+
+local function roomKicker(folder: Instance, at: Vector3): string?
+	for roomName, kicker in PLAQUE_ROOM_KICKERS do
+		local roomModel = folder:FindFirstChild(roomName, true)
+		local ceiling = roomModel and roomModel:FindFirstChild("Ceiling")
+		if ceiling and ceiling:IsA("BasePart") then
+			local rel = ceiling.CFrame:PointToObjectSpace(at)
+			if math.abs(rel.X) < ceiling.Size.X / 2 and math.abs(rel.Z) < ceiling.Size.Z / 2 then
+				return kicker
+			end
+		end
+	end
+	return nil
+end
+
+SECTIONS.Plaques = function(folder)
+	local old = folder:FindFirstChild("Plaques")
+	if old then
+		old:Destroy()
+	end
+	local added = Instance.new("Folder")
+	added.Name = "Plaques"
+	added.Parent = folder
+	local plaques: { Model } = {}
+	local groups: { Instance } = {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("Model") then
+			if d.Name:match("^Plaque_") then
+				table.insert(plaques, d)
+			elseif exhibitProp(d) and not (d.Parent and d.Parent:IsA("Model") and exhibitProp(d.Parent)) then
+				table.insert(groups, d)
+			end
+		end
+	end
+	local moved, made, stuck = 0, 0, {}
+	local used: { [Model]: boolean } = {}
+	for _, group in groups do
+		local prop = exhibitProp(group) :: string
+		local model = group:FindFirstChild(prop, true)
+		if not (model and model:IsA("Model")) then
+			continue
+		end
+		local look = model:GetPivot().LookVector
+		local facing = Vector3.new(look.X, 0, look.Z)
+		facing = if facing.Magnitude > 1e-3 then facing.Unit else Vector3.zAxis
+		local lo, hi = worldBounds(group)
+		local center = (lo + hi) / 2
+		-- Its plaque: the nearest unused Plaque_<prop> within 10 studs.
+		local mine: Model? = nil
+		local best = 10
+		for _, plaqueModel in plaques do
+			if not used[plaqueModel] and plaqueModel.Name == "Plaque_" .. prop then
+				local d = (plaqueModel:GetPivot().Position - center) * Vector3.new(1, 0, 1)
+				if d.Magnitude < best then
+					best, mine = d.Magnitude, plaqueModel
+				end
+			end
+		end
+		if mine then
+			used[mine] = true
+			local pivot = mine:GetPivot()
+			local foot = pivot.Position
+			local dir = Vector3.new(pivot.LookVector.X, 0, pivot.LookVector.Z).Unit
+			if not plaqueSpotOk(folder, foot, dir, { group, mine }) then
+				local spot, spotDir = plaqueSpot(folder, group, facing, { group, mine })
+				if spot and spotDir then
+					mine:PivotTo(CFrame.lookAt(spot, spot + spotDir))
+					moved += 1
+				else
+					table.insert(stuck, prop)
+				end
+			end
+		else
+			local kicker = roomKicker(folder, center)
+			if kicker then
+				local spot, spotDir = plaqueSpot(folder, group, facing, { group })
+				if spot and spotDir then
+					plaque(added, prop, spot, spotDir, kicker)
+					made += 1
+				else
+					table.insert(stuck, prop)
+				end
+			end
+		end
+	end
+	if #stuck > 0 then
+		warn("Plaques: no readable spot for " .. table.concat(stuck, ", "))
+	end
+	return string.format("Plaques: %d moved, %d added, %d without a spot", moved, made, #stuck)
+end
+
 SECTIONS.Alcoves = function(folder)
 	if folder:FindFirstChild("Alcoves") then
 		warn("Alcoves already cut; rebuild the level from Prepare to recut them")
@@ -3064,7 +3252,7 @@ end
 -- The order "All" builds in: later sections cut into or dress earlier ones.
 local BUILD_ORDER = {
 	"Core", "Hall", "Warehouse", "Offices", "Loops", "Atrium", "Bridge", "Doors", "Paintings", "Museum",
-	"Landmarks", "Exhibits", "Wings", "Alcoves", "HidingSpots", "Cameras", "Art", "Lighting", "Audio", "Elevator", "Finish",
+	"Landmarks", "Exhibits", "Wings", "Plaques", "Alcoves", "HidingSpots", "Cameras", "Art", "Lighting", "Audio", "Elevator", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.
@@ -3098,9 +3286,128 @@ function LevelBuilder.BuildRuntime(): string
 	return table.concat(report, "\n")
 end
 
+-- Read-only: every placed exhibit and plaque against the house rules (run with
+-- Check after each new room). Plaques must face open floor and stay out of
+-- doorways; props must not clip walls, float or sink (Toppled_ ones may), face
+-- a wall or block a doorway; exhibit groups need a plaque.
+local function propCheck(folder: Instance): string
+	local issues = {}
+	local exhibitNames: { [string]: boolean } = {}
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	for _, setName in EXHIBIT_SETS do
+		local set = assets and assets:FindFirstChild(setName)
+		for _, m in if set then set:GetChildren() else {} do
+			exhibitNames[m.Name] = true
+		end
+	end
+	local walls = {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("BasePart") and d.Name == "Wall" then
+			table.insert(walls, d)
+		end
+	end
+	local wallRay = RaycastParams.new()
+	wallRay.FilterType = Enum.RaycastFilterType.Include
+	wallRay.FilterDescendantsInstances = walls
+	local wallBox = OverlapParams.new()
+	wallBox.FilterType = Enum.RaycastFilterType.Include
+	wallBox.FilterDescendantsInstances = walls
+	local doors = {}
+	for _, door in CollectionService:GetTagged(DOORWAY_TAG) do
+		if door:IsA("BasePart") and door:IsDescendantOf(folder) then
+			table.insert(doors, door)
+		end
+	end
+	local function inDoorway(at: Vector3, pad: number): boolean
+		for _, door in doors do
+			local rel = door.CFrame:PointToObjectSpace(at)
+			if math.abs(rel.X) < door.Size.X / 2 + pad and math.abs(rel.Z) < door.Size.Z / 2 + pad then
+				return true
+			end
+		end
+		return false
+	end
+	local plaqued: { [string]: { Vector3 } } = {}
+	local plaques, props, groups = 0, 0, 0
+	for _, d in folder:GetDescendants() do
+		if not d:IsA("Model") then
+			continue
+		end
+		local at = d:GetPivot().Position
+		local where = string.format("%s (%.0f, %.0f)", d.Name, at.X, at.Z)
+		if d.Name:match("^Plaque_") then
+			plaques += 1
+			local prop = d.Name:sub(8)
+			plaqued[prop] = plaqued[prop] or {}
+			table.insert(plaqued[prop], at)
+			local look = d:GetPivot().LookVector
+			local dir = Vector3.new(look.X, 0, look.Z)
+			if dir.Magnitude > 0.3 and Workspace:Raycast(at + Vector3.new(0, 1.2, 0), dir.Unit * 3, wallRay) then
+				table.insert(issues, "PLAQUE faces a wall: " .. where)
+			end
+			if inDoorway(at, 2) then
+				table.insert(issues, "PLAQUE in a doorway: " .. where)
+			end
+		elseif exhibitNames[d.Name] and not (d.Parent and exhibitNames[d.Parent.Name]) then
+			props += 1
+			local lo, hi = worldBounds(d)
+			local size, center = hi - lo, (lo + hi) / 2
+			local inner = size - Vector3.one * 0.8
+			if inner.X > 0 and inner.Y > 0 and inner.Z > 0 and #Workspace:GetPartBoundsInBox(CFrame.new(center), inner, wallBox) > 0 then
+				table.insert(issues, "PROP clips a wall: " .. where)
+			end
+			if not (d.Parent and d.Parent.Name:match("^Toppled_")) and not (d.Parent and d.Parent.Name:match("^Hanging_")) then
+				local down = RaycastParams.new()
+				down.FilterType = Enum.RaycastFilterType.Exclude
+				down.FilterDescendantsInstances = { d }
+				local hit = Workspace:Raycast(Vector3.new(center.X, lo.Y + 0.5, center.Z), Vector3.new(0, -8, 0), down)
+				if not hit or hit.Distance > 1.5 then
+					table.insert(issues, "PROP floats: " .. where)
+				end
+			end
+			local look = d:GetPivot().LookVector
+			local front = Vector3.new(look.X, 0, look.Z)
+			if front.Magnitude > 0.5 then
+				front = front.Unit
+				local reach = math.abs(front.X) * size.X / 2 + math.abs(front.Z) * size.Z / 2
+				if Workspace:Raycast(Vector3.new(center.X, lo.Y + size.Y / 2, center.Z), front * (reach + 3), wallRay) then
+					table.insert(issues, "PROP faces a wall: " .. where)
+				end
+			end
+			if inDoorway(center, math.max(size.X, size.Z) / 2 + 2) then
+				table.insert(issues, "PROP blocks a doorway: " .. where)
+			end
+		elseif exhibitProp(d) and not (d.Parent and d.Parent:IsA("Model") and exhibitProp(d.Parent)) then
+			groups += 1
+		end
+	end
+	for _, d in folder:GetDescendants() do
+		if d:IsA("Model") and exhibitProp(d) and not (d.Parent and d.Parent:IsA("Model") and exhibitProp(d.Parent)) then
+			local prop = exhibitProp(d) :: string
+			local lo, hi = worldBounds(d)
+			local at = (lo + hi) / 2
+			local radius = math.max(hi.X - lo.X, hi.Z - lo.Z) / 2 + 6 -- a big dais puts its plaque further out
+			local found = false
+			for _, p in plaqued[prop] or {} do
+				if ((p - at) * Vector3.new(1, 0, 1)).Magnitude < radius then
+					found = true
+				end
+			end
+			if not found then
+				table.insert(issues, string.format("NO PLAQUE: %s (%.0f, %.0f)", d.Name, at.X, at.Z))
+			end
+		end
+	end
+	table.sort(issues)
+	return string.format("PropCheck: %d props, %d exhibit groups, %d plaques; %d issue(s)\n%s", props, groups, plaques, #issues, table.concat(issues, "\n"))
+end
+
 function LevelBuilder.Build(section: string): string
 	if section == "Check" then
 		return check(level())
+	end
+	if section == "PropCheck" then
+		return propCheck(level())
 	end
 	if section == "AuditPrep" then
 		return auditPrep()
