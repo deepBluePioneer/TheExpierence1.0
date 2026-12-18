@@ -2972,12 +2972,23 @@ SECTIONS.Art = function(folder)
 				local out = if corridor then 4 else 6
 				local at = face.Origin + face.Normal * out + Vector3.new(0, mountY - face.Origin.Y, 0)
 				local aim = face.Origin + Vector3.new(0, face.Bottom + 8 - face.Origin.Y, 0)
-				local strip = part(roomModel, "PaintingWash", Vector3.new(math.max(face.Length - 2, 2), 0.2, 0.2), CFrame.lookAt(at, aim), BRASS, Enum.Material.SmoothPlastic)
-				strip.Transparency = 1
+				-- A bronze linear wash bar hung from the ceiling on two brass rods; its lens
+				-- (Fixtures.glow) lights up with the room's switch.
+				local length = math.max(face.Length - 2, 2)
+				local strip = part(roomModel, "PaintingWash", Vector3.new(length, 0.6, 0.8), CFrame.lookAt(at, aim), Color3.fromRGB(58, 50, 42), Enum.Material.Metal)
 				strip.CanCollide = false
-				strip.CanQuery = false
 				strip.CanTouch = false
 				strip.CastShadow = false
+				local roomTop = roomModel:GetAttribute("RoomMax")
+				if typeof(roomTop) == "Vector3" and roomTop.Y > at.Y + 0.6 then
+					for _, side in { -1, 1 } do
+						local foot = at + face.Along * side * math.max(length / 2 - 1.5, 0)
+						local rod = part(roomModel, "WashRod", Vector3.new(0.16, roomTop.Y - foot.Y, 0.16), CFrame.new(foot.X, (roomTop.Y + foot.Y) / 2, foot.Z), BRASS, Enum.Material.Metal)
+						rod.CanCollide = false
+						rod.CanTouch = false
+						rod.CastShadow = false
+					end
+				end
 				local wash = Instance.new("SurfaceLight")
 				wash.Face = Enum.NormalId.Front
 				wash.Angle = 75
@@ -3073,6 +3084,8 @@ local ROOM_LIGHTING: { [string]: LightRecipe } = {
 	Offices = { fixture = "Tube", color = LIGHT_TUBE, brightness = 0.7, range = 30, flicker = 0.85 },
 	AssyrianRooms = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.75, range = 30, drop = 6 },
 	GreekRooms = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 30, sconce = "Sconce_Brass", sconceSpacing = 22 },
+	-- The long front hall to the Greenhouse: corridor domes, much brighter (3 x BrightnessBoost 1.5 = 4.5).
+	FrontHallWestCorridor = { fixture = "Lamp_Ceiling", color = LIGHT_CORRIDOR, brightness = 3, range = 28 },
 }
 -- Corridors and loop links: dim cold domes and exit signs.
 local CORRIDOR_LIGHTING: LightRecipe = { fixture = "Lamp_Ceiling", color = LIGHT_CORRIDOR, brightness = 0.4, range = 28 }
@@ -3647,8 +3660,8 @@ function Fixtures.glow(holder: BasePart, light: Light)
 			end
 		end
 	end
-	-- A solid spotlight head (picture lights, uplights, track heads...) gets a lens.
-	if light:IsA("SpotLight") and holder.Transparency < 1 and holder.Material ~= Enum.Material.Neon then
+	-- A solid light head (picture lights, uplights, track heads, wash bars...) gets a lens.
+	if (light:IsA("SpotLight") or light:IsA("SurfaceLight")) and holder.Transparency < 1 and holder.Material ~= Enum.Material.Neon then
 		Fixtures.addLens(holder, light, color)
 	end
 end
