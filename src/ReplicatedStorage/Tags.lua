@@ -25,5 +25,7 @@ return table.freeze({
 	StormWindow = "StormWindow", -- a window's glass (or a glass roof's sky point): Room, Kind ("Window" | "Roof"); holds ObjectValue Flash (-> a FlashSource part with a SpotLight aimed in) and Attachment Rain (rain-on-glass sound)
 	RainEmitter = "RainEmitter", -- invisible part outside a window or over a glass roof; its ParticleEmitter rains while you're near
 	Spider = "Spider", -- invisible anchored root of a wandering spider (server moves it over floors, walls, ceilings); the client draws the rigged model and its IK legs on it; Speed, Paused
+	LightFixture = "LightFixture", -- part holding a light fixture's light(s): Room, Emergency (exit/emergency: stays on); its lights have WantsShadow (the client's shadow budget picks which cast)
+	LightSwitch = "LightSwitch", -- a light switch's plate; Room (the room it switches); its Model has a PromptLocation and a Toggle part
 	LimbDonor = "LimbDonor", -- folder of one character's Head/arm/leg parts (ReplicatedStorage.Assets.LimbDonors)
 })

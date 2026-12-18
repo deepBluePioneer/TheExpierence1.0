@@ -18,12 +18,21 @@
 	seed (LightFlicker), so all players see the same flicker and sway without
 	any networking. Changes are local: the server never sees them.
 
+	Shadow budget: every fixture light (parts tagged LightFixture, lights
+	with WantsShadow) can cast shadows, but Future renders a shadow map per
+	casting light, so every ShadowRefresh seconds only the ShadowBudget best
+	lights for the camera cast: lights whose range reaches the camera first,
+	then the nearest, favouring those in front. Only Shadows is touched, so
+	flicker, sway and light switches are unaffected.
+
 	Debug window (F4) section "Lights": tuning sliders, on/off switches and
-	gizmos (lamp state, chandelier pivots, ball range).
+	gizmos (lamp state, chandelier pivots, ball range, shadow casters), and a
+	local Ambient preview with a print button for the level grade.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
@@ -32,6 +41,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local Iris = require(ReplicatedStorage.Packages.iris)
 local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
+local Timer = require(ReplicatedStorage.Packages.timer)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local LightingConfig = require(ReplicatedStorage.Source.Shared.LightingConfig)
@@ -56,12 +66,16 @@ local TUNING = {
 	{ "SwayPeriod", 0.5, 15, 0.1 },
 	{ "CandleFlicker", 0, 1, 0.01 },
 	{ "MaxDistance", 50, 1000, 10 },
+	{ "ShadowBudget", 0, 96, 1 },
+	{ "ShadowRefresh", 0.05, 2, 0.05 },
+	{ "ShadowReach", 0, 200, 5 },
 }
 
 local Switches = { Flicker = true, Sway = true, BallReacts = true }
 
-local DebugDraw = { Enabled = false, Lamps = true, Chandeliers = true, BallRange = false }
+local DebugDraw = { Enabled = false, Lamps = true, Chandeliers = true, BallRange = false, Shadows = true }
 local GIZMO_GROUPS = {
+	{ "Shadows", "Lights casting shadows now (yellow)" },
 	{ "Lamps", "Flicker lamps: lit (green) to dark (red), style label" },
 	{ "Chandeliers", "Chandelier pivot and chain (cyan)" },
 	{ "BallRange", "Ball flicker range (magenta)" },
@@ -99,6 +113,88 @@ function LightingController:KnitInit()
 	self._lamps = {} :: { [Instance]: Lamp }
 	self._chandeliers = {} :: { [Instance]: Chandelier }
 	self._balls = {} :: { BasePart }
+	self._fixtures = {} :: { [BasePart]: { Light } } -- LightFixture part -> its WantsShadow lights
+	self._casting = {} :: { [Light]: boolean }
+	self._fixtureLights = 0
+	self._grade = { Ambient = 0 } -- local Ambient preview (0..255 grey)
+end
+
+---------------------------------------------------------------------------
+-- Shadow budget
+---------------------------------------------------------------------------
+function LightingController:_addFixture(instance: Instance)
+	if not instance:IsA("BasePart") or self._fixtures[instance] then
+		return
+	end
+	local lights = {}
+	for _, d in instance:GetChildren() do
+		if d:IsA("Light") and d:GetAttribute("WantsShadow") == true then
+			d.Shadows = false -- the budget turns it on
+			table.insert(lights, d)
+		end
+	end
+	self._fixtures[instance] = lights
+	self._fixtureLights += #lights
+end
+
+function LightingController:_removeFixture(instance: Instance)
+	local lights = self._fixtures[instance :: BasePart]
+	if lights then
+		self._fixtures[instance :: BasePart] = nil
+		self._fixtureLights -= #lights
+		for _, light in lights do
+			self._casting[light] = nil
+		end
+	end
+end
+
+-- Pick the lights that cast shadows this refresh.
+function LightingController:_pickShadows()
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local eye, look = camera.CFrame.Position, camera.CFrame.LookVector
+	local reach = Tuning.ShadowReach
+	local candidates: { { Light: Light, Score: number } } = {}
+	for holder, lights in self._fixtures do
+		local offset = holder.Position - eye
+		local distance = offset.Magnitude
+		for _, light in lights do
+			if not light.Enabled or light.Brightness < 0.05 then
+				continue
+			end
+			local range = (light :: any).Range :: number
+			if distance > range + reach then
+				continue
+			end
+			-- Reaching the camera first (negative), then nearest; things
+			-- behind you matter half as much.
+			local inFront = if distance > 0.1 then offset:Dot(look) / distance else 1
+			local score = (distance - range) * (if inFront < 0 then 2 else 1)
+			table.insert(candidates, { Light = light, Score = score })
+		end
+	end
+	table.sort(candidates, function(a, b)
+		return a.Score < b.Score
+	end)
+	local budget = math.floor(Tuning.ShadowBudget)
+	local wanted: { [Light]: boolean } = {}
+	for i = 1, math.min(budget, #candidates) do
+		wanted[candidates[i].Light] = true
+	end
+	for light in self._casting do
+		if not wanted[light] then
+			light.Shadows = false
+			self._casting[light] = nil
+		end
+	end
+	for light in wanted do
+		if not self._casting[light] then
+			light.Shadows = true
+			self._casting[light] = true
+		end
+	end
 end
 
 local function seedFor(instance: Instance, position: Vector3): number
@@ -301,6 +397,15 @@ function LightingController:_drawGizmos()
 			Ceive.Sphere:Draw(CFrame.new(record.Pivot.Position - Vector3.new(0, record.Length, 0)), 0.4, 8, 360)
 		end
 	end
+	if DebugDraw.Shadows then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 220, 60))
+		for light in self._casting do
+			local holder = light.Parent
+			if holder and holder:IsA("BasePart") then
+				Ceive.Sphere:Draw(CFrame.new(holder.Position), 0.6, 8, 360)
+			end
+		end
+	end
 	if DebugDraw.BallRange then
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 70, 255))
 		for _, ball in self._balls do
@@ -333,6 +438,11 @@ function LightingController:_drawPanel()
 		chandeliers += 1
 	end
 	Iris.Text({ string.format("%d flicker lamps (buzz %d, stutter %d, dying %d)  %d chandeliers", lamps, styles.Buzz, styles.Stutter, styles.Dying, chandeliers) })
+	local casting = 0
+	for _ in self._casting do
+		casting += 1
+	end
+	Iris.Text({ string.format("%d of %d fixture lights casting shadows (budget %d)", casting, self._fixtureLights, Tuning.ShadowBudget) })
 
 	checkbox(Switches, "Flicker", "Flicker lamps")
 	checkbox(Switches, "Sway", "Sway chandeliers")
@@ -359,6 +469,25 @@ function LightingController:_drawPanel()
 			Tuning[key] = value
 		end
 	end
+
+	-- A local preview of the grade's Ambient (the server sets the real one
+	-- from LevelBuilder GRADE on every start).
+	Iris.SeparatorText({ "Grade preview (local)" })
+	Iris.PushId("Ambient")
+	if self._grade.Ambient == 0 then
+		self._grade.Ambient = math.floor(Lighting.Ambient.R * 255 + 0.5)
+	end
+	local state = IrisBind.State(self._grade, "Ambient")
+	if Iris.SliderNum({ "Ambient grey", 1, 0, 160 }, { number = state }).numberChanged() then
+		self._grade.Ambient = state:get()
+		local g = self._grade.Ambient
+		Lighting.Ambient = Color3.fromRGB(g, g, math.min(255, g + 4))
+	end
+	Iris.PopId()
+	if Iris.Button({ "Print grade Ambient" }).clicked() then
+		local c = Lighting.Ambient
+		print(string.format("Ambient = Color3.fromRGB(%d, %d, %d),", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)))
+	end
 end
 
 function LightingController:KnitStart()
@@ -384,6 +513,22 @@ function LightingController:KnitStart()
 	for _, instance in CollectionService:GetTagged(Tags.Chandelier) do
 		self:_addChandelier(instance)
 	end
+
+	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.LightFixture), function(instance)
+		self:_addFixture(instance)
+	end)
+	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.LightFixture), function(instance)
+		self:_removeFixture(instance)
+	end)
+	for _, instance in CollectionService:GetTagged(Tags.LightFixture) do
+		self:_addFixture(instance)
+	end
+	local shadowTimer = trove:Add(Timer.new(Tuning.ShadowRefresh))
+	trove:Connect(shadowTimer.Tick, function()
+		shadowTimer.Interval = math.max(Tuning.ShadowRefresh, 0.05)
+		self:_pickShadows()
+	end)
+	shadowTimer:StartNow()
 
 	trove:Connect(RunService.RenderStepped, function()
 		self:_step()

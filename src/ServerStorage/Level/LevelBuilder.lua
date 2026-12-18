@@ -3041,7 +3041,6 @@ type LightRecipe = {
 	color: Color3,
 	brightness: number,
 	range: number,
-	shadows: number, -- most shadow-casting fills in the room
 	drop: number?, -- studs a built fixture hangs below the ceiling
 	sconce: string?, -- LightingFixtures wall template set along the walls
 	sconceSpacing: number?,
@@ -3061,29 +3060,30 @@ local IRON = Color3.fromRGB(34, 32, 30)
 local BRONZE = Color3.fromRGB(140, 96, 48)
 
 local ROOM_LIGHTING: { [string]: LightRecipe } = {
-	GreatHall = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 34, shadows = 1, sconce = "Sconce_Brass", sconceSpacing = 22 },
-	Lobby = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 34, shadows = 1, sconce = "Sconce_Brass", sconceSpacing = 24 },
-	Atrium = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.6, range = 40, shadows = 1, sconce = "Sconce_Brass", sconceSpacing = 26 },
-	ArmsArmour = { fixture = "IronRing", color = LIGHT_AMBER, brightness = 0.8, range = 32, shadows = 2, drop = 6, sconce = "Sconce_Candle", sconceSpacing = 20 },
-	EastAsianGallery = { fixture = "Lantern", color = LIGHT_LANTERN, brightness = 0.9, range = 32, shadows = 2, drop = 5 },
-	EgyptianHall = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.85, range = 34, shadows = 2, drop = 9, sconce = "Sconce_Arandela", sconceSpacing = 24 },
-	HallOfFossils = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 40, shadows = 0 },
-	FlightHall = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 50, shadows = 0 },
-	Greenhouse = { fixture = "Pendant_Caged", color = LIGHT_COOL, brightness = 0.35, range = 30, shadows = 0 }, -- plus moonlight spots (glassHouse)
-	HallOfLegends = { fixture = "Pendant_Caged", color = Color3.fromRGB(255, 70, 60), brightness = 0.35, range = 28, shadows = 0, flicker = 0.9 }, -- the darkest room: red emergency glow, exhibits lit by their own cold spots
-	Warehouse = { fixture = "Pendant_Caged", color = LIGHT_SODIUM, brightness = 0.8, range = 34, shadows = 3 },
-	Offices = { fixture = "Tube", color = LIGHT_TUBE, brightness = 0.7, range = 30, shadows = 1, flicker = 0.85 },
-	AssyrianRooms = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.75, range = 30, shadows = 2, drop = 6 },
-	GreekRooms = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 30, shadows = 1, sconce = "Sconce_Brass", sconceSpacing = 22 },
+	GreatHall = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 34, sconce = "Sconce_Brass", sconceSpacing = 22 },
+	Lobby = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 34, sconce = "Sconce_Brass", sconceSpacing = 24 },
+	Atrium = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.6, range = 40, sconce = "Sconce_Brass", sconceSpacing = 26 },
+	ArmsArmour = { fixture = "IronRing", color = LIGHT_AMBER, brightness = 0.8, range = 32, drop = 6, sconce = "Sconce_Candle", sconceSpacing = 20 },
+	EastAsianGallery = { fixture = "Lantern", color = LIGHT_LANTERN, brightness = 0.9, range = 32, drop = 5 },
+	EgyptianHall = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.85, range = 34, drop = 9, sconce = "Sconce_Arandela", sconceSpacing = 24 },
+	HallOfFossils = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 40 },
+	FlightHall = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 50 },
+	Greenhouse = { fixture = "Pendant_Caged", color = LIGHT_COOL, brightness = 0.35, range = 30 }, -- plus moonlight spots (glassHouse)
+	HallOfLegends = { fixture = "Pendant_Caged", color = Color3.fromRGB(255, 70, 60), brightness = 0.35, range = 28, flicker = 0.9 }, -- the darkest room: red emergency glow, exhibits lit by their own cold spots
+	Warehouse = { fixture = "Pendant_Caged", color = LIGHT_SODIUM, brightness = 0.8, range = 34 },
+	Offices = { fixture = "Tube", color = LIGHT_TUBE, brightness = 0.7, range = 30, flicker = 0.85 },
+	AssyrianRooms = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.75, range = 30, drop = 6 },
+	GreekRooms = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 30, sconce = "Sconce_Brass", sconceSpacing = 22 },
 }
 -- Corridors and loop links: dim cold domes, red emergency lamps, exit signs.
-local CORRIDOR_LIGHTING: LightRecipe = { fixture = "Lamp_Ceiling", color = LIGHT_CORRIDOR, brightness = 0.4, range = 28, shadows = 0 }
+local CORRIDOR_LIGHTING: LightRecipe = { fixture = "Lamp_Ceiling", color = LIGHT_CORRIDOR, brightness = 0.4, range = 28 }
 local EMERGENCY_SPACING = 30
 local TRACK_SPOT = { Brightness = 4, Angle = 34, Color = Color3.fromRGB(240, 244, 255), Reach = 30 }
 
 -- Post-processing: darker fill, a little contrast and a cool tint, so warm
 -- fixtures and neon read as the light sources.
 local GRADE = table.freeze({
+	Ambient = Color3.fromRGB(12, 12, 16), -- near black: the fixtures do the lighting, so their shadows read
 	OutdoorAmbient = Color3.fromRGB(24, 24, 30),
 	EnvironmentDiffuseScale = 0.22,
 	EnvironmentSpecularScale = 0.5,
@@ -3317,6 +3317,7 @@ end
 
 local function applyGrade()
 	local lighting = game:GetService("Lighting")
+	lighting.Ambient = GRADE.Ambient
 	lighting.OutdoorAmbient = GRADE.OutdoorAmbient
 	lighting.EnvironmentDiffuseScale = GRADE.EnvironmentDiffuseScale
 	lighting.EnvironmentSpecularScale = GRADE.EnvironmentSpecularScale
@@ -3550,6 +3551,162 @@ SECTIONS.Materials = function(folder)
 	print(string.format("Materials: %d variants; %d room floors, %d thresholds, %d wall parts, %d plinth and case parts", #game:GetService("MaterialService"):GetChildren(), rooms, thresholds, walls, cases))
 end
 
+---------------------------------------------------------------------------
+-- Fixture lights. Every light fixture's light may cast shadows: the part
+-- holding it is tagged LightFixture (with its Room, and Emergency for exit
+-- signs and emergency lamps, which a switch never turns off) and its lights
+-- get WantsShadow. Built with Shadows on, so the Studio preview shows them;
+-- in the game each client's LightingController lets only the nearest few
+-- cast (ShadowBudget). Fixture geometry never shadows its own light.
+-- Not fixtures: storm flash sources, gold bars, the grounds' lamp heads,
+-- the crypt portal lamps and the elevator shaft.
+---------------------------------------------------------------------------
+-- (One table, not separate locals: this module is near Luau's 200-local limit.)
+local Fixtures = {
+	FixtureTag = (Tags :: any).LightFixture or "LightFixture",
+	SwitchTag = (Tags :: any).LightSwitch or "LightSwitch",
+	SwitchHeight = 4.5,
+}
+Fixtures.LightParts = {
+	Lamp = true, -- ceiling lamps, pendants, lanterns, oil lamps, iron rings, tubes, sconces, exit signs
+	Glow = true, -- emergency lamps
+	TrackHead = true,
+	LightCore = true, -- chandeliers
+	PictureLight = true,
+	PaintingWash = true,
+	Uplight = true,
+	ExhibitSpot = true,
+	Downlight = true,
+	LampShade = true,
+	Moonlight = true,
+	ClipLamp = true,
+	Bulb = true,
+	CabLight = true,
+}
+Fixtures.Emergency = { EmergencyLamp = true, Sign_Exit = true }
+
+function Fixtures.mark(folder: Instance, rooms: { Model }): (number, number)
+	local fixtures, lights = 0, 0
+	local seen: { [BasePart]: boolean } = {}
+	for _, d in folder:GetDescendants() do
+		if not d:IsA("Light") then
+			continue
+		end
+		local holder = d.Parent
+		if not (holder and holder:IsA("BasePart") and Fixtures.LightParts[holder.Name]) then
+			continue
+		end
+		d.Shadows = true
+		d:SetAttribute("WantsShadow", true)
+		lights += 1
+		if seen[holder] then
+			continue
+		end
+		seen[holder] = true
+		fixtures += 1
+		holder.CastShadow = false
+		CollectionService:AddTag(holder, Fixtures.FixtureTag)
+		if typeof(holder:GetAttribute("Room")) ~= "string" then
+			local owner = roomAt(rooms, holder.Position)
+			if owner then
+				holder:SetAttribute("Room", owner.Name)
+			end
+		end
+		local model = holder:FindFirstAncestorWhichIsA("Model")
+		while model do
+			if Fixtures.Emergency[model.Name] then
+				holder:SetAttribute("Emergency", true)
+				break
+			end
+			model = model:FindFirstAncestorWhichIsA("Model")
+		end
+	end
+	return fixtures, lights
+end
+
+---------------------------------------------------------------------------
+-- Light switches: one per lit room (a ROOM_LIGHTING recipe, not corridors),
+-- on the room side of a doorway, just past its jamb at hand height.
+-- A brass plate (tagged LightSwitch, Room) with a toggle and a
+-- PromptLocation; LightSwitchService adds the prompt and keeps each room's
+-- state, LightSwitchController turns that room's fixtures on and off.
+---------------------------------------------------------------------------
+function Fixtures.switch(parent: Instance, roomName: string, cf: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "LightSwitch"
+	local plate = part(model, "Plate", Vector3.new(0.9, 1.3, 0.1), cf * CFrame.new(0, 0, -0.05), BRASS, Enum.Material.Metal)
+	part(model, "Toggle", Vector3.new(0.18, 0.42, 0.16), cf * CFrame.new(0, 0, -0.17) * CFrame.Angles(math.rad(-15), 0, 0), Color3.fromRGB(236, 228, 210), Enum.Material.SmoothPlastic)
+	local prompt = part(model, "PromptLocation", Vector3.one * 0.5, cf * CFrame.new(0, 0, -0.6), BRASS)
+	prompt.Transparency = 1
+	prompt:SetAttribute("ActionText", "Switch")
+	prompt:SetAttribute("ObjectText", "Lights")
+	for _, p in model:GetChildren() do
+		local bp = p :: BasePart
+		bp.CanCollide = false
+		bp.CanTouch = false
+		bp.CanQuery = false
+		bp.CastShadow = false
+	end
+	plate:SetAttribute("Room", roomName)
+	CollectionService:AddTag(plate, Fixtures.SwitchTag)
+	model.PrimaryPart = plate
+	model.Parent = parent
+end
+
+function Fixtures.placeSwitches(parent: Instance, rooms: { Model }, doorways: { BasePart }): { string }
+	local placed = {}
+	local overlap = OverlapParams.new()
+	for _, roomModel in rooms do
+		if not ROOM_LIGHTING[roomModel.Name] then
+			continue
+		end
+		local lo = roomModel:GetAttribute("RoomMin") :: Vector3
+		local ray = RaycastParams.new()
+		ray.FilterType = Enum.RaycastFilterType.Include
+		ray.FilterDescendantsInstances = { roomModel }
+		local done = false
+		for _, d in doorways do
+			local look = d.CFrame.LookVector
+			local reach = d.Size.Z / 2 + 3
+			local inward: Vector3? = nil
+			if roomAt(rooms, d.Position + look * reach) == roomModel then
+				inward = look
+			elseif roomAt(rooms, d.Position - look * reach) == roomModel then
+				inward = -look
+			end
+			if not inward then
+				continue
+			end
+			local flatIn = Vector3.new(inward.X, 0, inward.Z).Unit
+			-- Past the jamb (3 studs from the opening), else further along.
+			for _, offset in { 3, 4.5, 6 } do
+				for _, side in { 1, -1 } do
+					local along = d.CFrame.RightVector * side * (d.Size.X / 2 + offset)
+					local base = Vector3.new(d.Position.X, lo.Y + Fixtures.SwitchHeight, d.Position.Z) + along
+					local hit = Workspace:Raycast(base + flatIn * 2, -flatIn * 4, ray)
+					if hit and hit.Instance.Name == "Wall" then
+						local cf = CFrame.lookAt(hit.Position, hit.Position + flatIn)
+						if boxClear(cf * CFrame.new(0, 0, -0.7), Vector3.new(1.2, 1.6, 1.2), overlap) then
+							Fixtures.switch(parent, roomModel.Name, cf)
+							table.insert(placed, roomModel.Name)
+							done = true
+							break
+						end
+					end
+				end
+				if done then
+					break
+				end
+			end
+			if done then
+				break
+			end
+		end
+	end
+	table.sort(placed)
+	return placed
+end
+
 SECTIONS.Lighting = function(folder)
 	for _, name in { "Chandeliers", "LightFixtures" } do
 		local old = folder:FindFirstChild(name)
@@ -3608,15 +3765,6 @@ SECTIONS.Lighting = function(folder)
 						table.insert(heads[roomModel.Name], head)
 					end
 				end
-			end
-		end
-		-- Shadows on a spread-out few fills only.
-		local step = if recipe.shadows > 0 then math.max(1, math.floor(#lamps / recipe.shadows)) else 0
-		local cast = 0
-		for i, lamp in lamps do
-			if step > 0 and cast < recipe.shadows and (i - 1) % step == 0 then
-				(lamp:FindFirstChildWhichIsA("PointLight") :: PointLight).Shadows = true
-				cast += 1
 			end
 		end
 		roomLamps[roomModel.Name] = lamps
@@ -3706,7 +3854,8 @@ SECTIONS.Lighting = function(folder)
 	chandeliers.Name = "Chandeliers"
 	chandelier(chandeliers, "HallChandelierNorth", "LightingFixtures", "Chandelier_Brass01", Vector3.new(-282, H, -30))
 	chandelier(chandeliers, "HallChandelierSouth", "LightingFixtures", "Chandelier_Brass01", Vector3.new(-282, H, 30))
-	chandelier(chandeliers, "LobbyChandelier", "LightingFixtures", "Chandelier_Brass02", Vector3.new(0, H, 123))
+	-- Over the open floor between the clock column (Lobby centre, z 123) and the entrance.
+	chandelier(chandeliers, "LobbyChandelier", "LightingFixtures", "Chandelier_Brass02", Vector3.new(0, H, 143))
 	chandeliers.Parent = folder
 
 	-- 4. Flicker: a seeded pick of lamps, so rebuilds choose the same ones.
@@ -3746,8 +3895,13 @@ SECTIONS.Lighting = function(folder)
 		end
 	end
 
+	-- 5. Every fixture light may cast shadows; a light switch in each lit room.
+	local fixtureCount, fixtureLights = Fixtures.mark(folder, rooms)
+	local switched = Fixtures.placeSwitches(fixtures, rooms, doorways)
+
 	applyGrade()
 	print(string.format("Lighting: %d sconces, %d emergency lamps, %d exit signs; %d of %d lamps flicker", sconces, emergency, exits, flickering, #lamps))
+	print(string.format("Fixtures: %d fixtures with %d shadow lights; %d light switches (%s)", fixtureCount, fixtureLights, #switched, table.concat(switched, ", ")))
 	print("Lights before: " .. before .. "\nLights after:  " .. lightCounts(folder))
 end
 

@@ -98,6 +98,7 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Light.Crackle"] = { Asset = "rbxassetid://138037957155307", Volume = 0.45, PitchJitter = 0.1, Min = 3, Max = 35, Cooldown = 0.6, Length = 2, RandomStart = true, MaxVoices = 2 },
 
 	-- Doors
+	["Lights.Switch"] = { Asset = "rbxassetid://97504055101735", Bus = "Sfx", Volume = 0.7, PitchJitter = 0.06, Min = 2, Max = 24 }, -- a wall light switch flipped (from the switch)
 	["Door.Button"] = { Asset = "rbxassetid://128858050235029", Volume = 0.8, PitchJitter = 0.05, Min = 3, Max = 40 },
 	["Door.Denied"] = { Asset = "rbxassetid://120770903602919", Volume = 0.7, Min = 3, Max = 40 },
 	["Door.Open"] = { Asset = "rbxassetid://77379981762554", Volume = 0.9, PitchJitter = 0.05, Min = 8, Max = 80 },

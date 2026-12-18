@@ -23,4 +23,9 @@ return table.freeze({
 	SwayPeriod = 4.2, -- seconds per swing (a long chain swings slowly)
 	CandleFlicker = 0.18, -- candle light wobble (0..1)
 	MaxDistance = 300, -- skip lights and chandeliers further than this from the camera
+
+	-- Shadow budget (fixture lights tagged LightFixture with WantsShadow)
+	ShadowBudget = 24, -- most fixture lights casting shadows at once (the best few for the camera)
+	ShadowRefresh = 0.2, -- seconds between re-picks
+	ShadowReach = 40, -- a light is a candidate within its range plus this many studs of the camera
 })

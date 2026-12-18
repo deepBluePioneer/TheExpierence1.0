@@ -147,3 +147,11 @@ All CC0 from Freesound, downloaded as Freesound's HQ previews. Both are hand-mad
 |---|---|---|---|---|---|
 | Spider.Skitter | bug legs tapping (fingertips on a floor), 2.0–18.5 s, high-passed, crossfaded into a 16 s loop | c64cosmin | [Freesound 828623](https://freesound.org/s/828623/) | CC0 | 73177297346195 |
 | Spider.Step | nails.wav (fingernails on a wooden desk): the single tap at 4.38 s, 150 ms, high-passed | 180007 | [Freesound 445529](https://freesound.org/s/445529/) | CC0 | 130078604018910 |
+
+## Light switches (2026-12-18)
+
+CC0 from Freesound, a recorded wall switch (not AI-made), downloaded as Freesound's HQ preview.
+
+| Key | Sound | Author | Source | Licence | Roblox ID |
+|---|---|---|---|---|---|
+| Lights.Switch | a wall light switch flipped, trimmed to the 69 ms click, peak -2 dB | funkysandwich | [Freesound 870289](https://freesound.org/s/870289/) | CC0 | 97504055101735 |
