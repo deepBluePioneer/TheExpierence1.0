@@ -138,3 +138,12 @@ So that no two main rooms share a bed. All CC0 from Freesound, downloaded as Fre
 | Ambience.EastAsian | Bamboo Creaking in Wind (East Asian Gallery) | Yoyodaman234 | [Freesound 335891](https://freesound.org/s/335891/) | CC0 | 71921007469115 |
 
 None is AI-generated (the castle hall is built with the Horrorbox sample library; the hall drone with the Chisper synth).
+
+## Spiders (2026-12-18)
+
+All CC0 from Freesound, downloaded as Freesound's HQ previews. Both are hand-made foley, not AI-made.
+
+| Key | Sound | Author | Source | Licence | Roblox ID |
+|---|---|---|---|---|---|
+| Spider.Skitter | bug legs tapping (fingertips on a floor), 2.0–18.5 s, high-passed, crossfaded into a 16 s loop | c64cosmin | [Freesound 828623](https://freesound.org/s/828623/) | CC0 | 73177297346195 |
+| Spider.Step | nails.wav (fingernails on a wooden desk): the single tap at 4.38 s, 150 ms, high-passed | 180007 | [Freesound 445529](https://freesound.org/s/445529/) | CC0 | 130078604018910 |

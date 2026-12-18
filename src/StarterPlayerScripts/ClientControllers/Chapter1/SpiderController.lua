@@ -71,6 +71,8 @@ local GIZMO_GROUPS = {
 	{ "Chains", "IK chains (cyan)" },
 }
 
+local STEP_HEARING = 20 -- studs; matches Spider.Step's Max distance in SoundConfig
+
 local SpiderController = Knit.CreateController({ Name = "SpiderController" })
 
 type Record = { Body: SpiderBody.SpiderBody, Skitter: any?, Settings: { [string]: any }, Pending: number, Frame: number }
@@ -86,14 +88,23 @@ function SpiderController:_add(root: Instance)
 	end
 	local audio = self._audio
 	local scale = root:GetAttribute("Scale")
-	local settings = SpiderScale.view(Tuning, if type(scale) == "number" and scale > 0 then scale else 1)
+	local size = if type(scale) == "number" and scale > 0 then scale else 1
+	local settings = SpiderScale.view(Tuning, size)
 	local body = SpiderBody.new(root, settings, function(at: Vector3)
-		audio:Play("Spider.Step", at)
+		-- Out of earshot: skip, so far spiders don't take the step voices
+		-- (MaxVoices) from the ones near you.
+		local camera = Workspace.CurrentCamera
+		if camera and (camera.CFrame.Position - at).Magnitude > STEP_HEARING then
+			return
+		end
+		-- Big spiders thud lower and louder, small ones tick higher and softer.
+		audio:Play("Spider.Step", at, { Volume = math.clamp(size, 0.3, 1.3), Pitch = math.clamp(size ^ -0.5, 0.8, 1.6) })
 	end)
 	local record: Record = { Body = body, Skitter = nil, Settings = settings, Pending = 0, Frame = 0 }
 	local mesh = body.Model and body.Model:FindFirstChildWhichIsA("MeshPart", true)
 	if mesh and audio:Has("Spider.Skitter") then
 		record.Skitter = audio:Loop("Spider.Skitter", mesh, 0)
+		record.Skitter:SetPitch(math.clamp(size ^ -0.4, 0.8, 1.5))
 	end
 	self._spiders[root] = record
 end
@@ -134,7 +145,7 @@ function SpiderController:_update(dt: number)
 		end
 		if record.Skitter then
 			local walking = (root:GetAttribute("Speed") or 0) :: number > 0
-			record.Skitter:SetVolume(if walking then 1 else 0, 0.25)
+			record.Skitter:SetVolume(if walking then math.clamp(record.Settings.Scale, 0.3, 1.3) else 0, 0.25)
 		end
 	end
 end

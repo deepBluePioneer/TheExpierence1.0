@@ -72,8 +72,8 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Ambience.Flight"] = { Asset = "rbxassetid://127427852814202", Bus = "Ambience", Volume = 0.45, Loop = true }, -- a huge hangar-like hall, machines far off
 	["Ambience.Greenhouse"] = { Asset = "rbxassetid://72217070936640", Bus = "Ambience", Volume = 0.45, Loop = true }, -- rain heard inside a greenhouse
 	["Ambience.EastAsian"] = { Asset = "rbxassetid://71921007469115", Bus = "Ambience", Volume = 0.45, Loop = true }, -- bamboo creaking in the wind
-	["Spider.Skitter"] = { Asset = "", Bus = "Sfx", Volume = 0.5, Loop = true, Min = 6, Max = 45 }, -- the spider's body while it walks (no CC0 sound yet)
-	["Spider.Step"] = { Asset = "", Bus = "Sfx", Volume = 0.35, PitchJitter = 0.15, Min = 3, Max = 25, MaxVoices = 4 }, -- one foot landing (no CC0 sound yet)
+	["Spider.Skitter"] = { Asset = "rbxassetid://73177297346195", Bus = "Sfx", Volume = 0.35, Loop = true, Min = 4, Max = 30 }, -- each spider's body while it walks (louder and lower for big ones)
+	["Spider.Step"] = { Asset = "rbxassetid://130078604018910", Bus = "Sfx", Volume = 0.3, PitchJitter = 0.12, Min = 2, Max = 18, MaxVoices = 6 }, -- one foot landing, where it lands (scaled by spider size)
 	["Ambience.Legends"] = { Asset = "rbxassetid://102959611207563", Bus = "Ambience", Volume = 0.5, Loop = true }, -- a strange attic: the Hall of Legends' own bed
 	-- Room music from the ceiling speakers (3D on the Music bus; SpeakerController
 	-- fades a room's track in while you're in that room). Quiet: it sits under
