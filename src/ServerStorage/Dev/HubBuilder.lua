@@ -701,17 +701,18 @@ local function rainfall(parent: Instance, cf: CFrame, size: Vector3, fall: numbe
 	e.Parent = p
 end
 
--- Drops running down a pane, drawn just inside it (seen from the hall it is
--- the same; outside, the pane would hide them).
+-- Drops running down the outside of a pane. A part's emitter spawns particles
+-- on its EmissionDirection face, so they start across the street-side face
+-- (Back = +Z) and slide down, dying before they leave the glass.
 local function drips(parent: Instance, pane: BasePart)
-	local face = pane.CFrame * CFrame.new(0, 0, -(pane.Size.Z / 2 + 0.06)) -- the hall side (-Z)
-	local p = emitterPart(parent, "RainDrips", face, Vector3.new(pane.Size.X - 0.8, pane.Size.Y - 0.6, 0.05))
+	local face = pane.CFrame * CFrame.new(0, 0, pane.Size.Z / 2 + 0.06) -- the street side (+Z)
+	local p = emitterPart(parent, "RainDrips", face, Vector3.new(pane.Size.X - 0.8, pane.Size.Y - 1, 0.05))
 	local e = Instance.new("ParticleEmitter")
 	e.Name = "Drips"
 	e.Enabled = false
-	e.EmissionDirection = Enum.NormalId.Bottom
-	e.Speed = NumberRange.new(0.6, 3.5)
-	e.Lifetime = NumberRange.new(1.2, 2.6)
+	e.EmissionDirection = Enum.NormalId.Back
+	e.Speed = NumberRange.new(0.02, 0.1) -- barely off the glass; gravity does the rest
+	e.Lifetime = NumberRange.new(0.7, 1.5)
 	e.Rate = pane.Size.X * pane.Size.Y * 0.55
 	e.Texture = RAIN_TEXTURE
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0.24) })
@@ -721,8 +722,8 @@ local function drips(parent: Instance, pane: BasePart)
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.8, 0.3), NumberSequenceKeypoint.new(1, 1) })
 	e.LightEmission = 0.45
 	e.Brightness = 2
-	e.Acceleration = Vector3.new(0, -2.5, 0)
-	e.Drag = 0.6
+	e.Acceleration = Vector3.new(0, -3, 0) -- at most ~3.5 studs of slide in a drop's life
+	e.Drag = 0.5
 	e.Parent = p
 end
 

@@ -10,10 +10,15 @@
 	  per bus (Ambience, Sfx, Music, Ui):
 	    AudioListener (on the camera, AudioInteractionGroup "Bus<Name>")
 	      -> BusIn fader -> [Ambience/Sfx: Muffle equalizer -> Room reverb]
+	                     -> [Weather: Indoor reverb (a fixed tail)]
 	      -> Master fader -> AudioDeviceOutput
 	  Every sound is 3D: AudioPlayer -> AudioEmitter (same interaction group)
 	  on the part, or on an Attachment at a position; distance from SoundConfig
-	  Min/Max (or a Loop's range). Every sound has a place in the world; a call
+	  Min/Max (or a Loop's range). Weather sounds (rain, thunder) go
+	  AudioPlayer -> its own AudioEqualizer -> AudioEmitter: the equalizer cuts
+	  more treble and mids the further the listener is from the emitter
+	  (Mix.WeatherNearDb..WeatherFarDb over WeatherMuffleStart..End studs), so
+	  the storm sounds like it's outside and you're in, clearer at the glass. Every sound has a place in the world; a call
 	  with no place (at = nil) is refused with a warning. Nothing plays at the
 	  listener and nothing follows the player.
 
@@ -57,7 +62,7 @@ for key, entry in SoundConfig.Sounds do
 	KeyOf[live] = key
 end
 local Mix = table.clone(SoundConfig.Mix) :: { [string]: number }
-local Muted: { [string]: boolean } = { Ambience = false, Sfx = false, Music = false, Ui = false }
+local Muted: { [string]: boolean } = { Ambience = false, Sfx = false, Music = false, Ui = false, Weather = false }
 local DebugDraw = { Emitters = false }
 local FADE_STEP = 1 / 30
 local READY_TIMEOUT = 4 -- seconds to wait for an asset to load before dropping a one-shot
@@ -78,10 +83,11 @@ export type Handle = {
 	Stop: (self: Handle, fade: number?) -> (),
 }
 
-type Bus = { In: AudioFader, Listener: AudioListener, Equalizer: AudioEqualizer?, Reverb: AudioReverb? }
+type Bus = { In: AudioFader, Listener: AudioListener, Equalizer: AudioEqualizer?, Reverb: AudioReverb?, Indoor: AudioReverb? }
 -- What the Audio window knows about each live emitter. Ranged: its Min/Max came
 -- from code (a Loop range), so key tuning leaves its distances alone.
-type EmitterInfo = { Key: string, Min: number, Max: number, Ranged: boolean, Player: AudioPlayer }
+-- Filter: a Weather sound's own low-pass (see _weather).
+type EmitterInfo = { Key: string, Min: number, Max: number, Ranged: boolean, Player: AudioPlayer, Filter: AudioEqualizer? }
 
 local AudioController = Knit.CreateController({ Name = "AudioController" })
 
@@ -153,8 +159,14 @@ function AudioController:_build()
 		busIn.Name = "BusIn_" .. name
 		busIn.Parent = folder
 		local last: Instance = busIn
-		local equalizer, reverb = nil, nil
-		if name == "Ambience" or name == "Sfx" then
+		local equalizer, reverb, indoor = nil, nil, nil
+		if name == "Weather" then
+			indoor = Instance.new("AudioReverb")
+			indoor.Name = "Indoor_Weather"
+			indoor.Parent = folder
+			wire(last, indoor, folder)
+			last = indoor
+		elseif name == "Ambience" or name == "Sfx" then
 			equalizer = Instance.new("AudioEqualizer")
 			equalizer.Name = "Muffle_" .. name
 			equalizer.Parent = folder
@@ -172,7 +184,7 @@ function AudioController:_build()
 		listener.Name = "Listener_" .. name
 		listener.AudioInteractionGroup = groupOf(name)
 		wire(listener, busIn, folder)
-		self._buses[name] = { In = busIn, Listener = listener, Equalizer = equalizer, Reverb = reverb }
+		self._buses[name] = { In = busIn, Listener = listener, Equalizer = equalizer, Reverb = reverb, Indoor = indoor }
 	end
 
 	-- Listeners ride on the current camera.
@@ -204,6 +216,10 @@ function AudioController:_applyMix()
 			local cut = Mix.MuffleDb * self._muffle
 			bus.Equalizer.HighGain = cut
 			bus.Equalizer.MidGain = cut * 0.5
+		end
+		if bus.Indoor then
+			bus.Indoor.DecayTime = Mix.WeatherDecay
+			bus.Indoor.WetLevel = Mix.WeatherWet
 		end
 	end
 end
@@ -277,8 +293,22 @@ function AudioController:_player(entry: SoundConfig.Entry, at: Target, trove: an
 	local max = math.max(if range then range.Max else entry.Max, min + 1)
 	emitter:SetDistanceAttenuation({ [0] = 1, [min] = 1, [max] = 0 })
 	emitter.Parent = parent
-	trove:Add(wire(player, emitter, emitter))
-	self._emitters[emitter] = { Key = KeyOf[entry] or "?", Min = min, Max = max, Ranged = range ~= nil, Player = player }
+	local filter: AudioEqualizer? = nil
+	if entry.Bus == "Weather" then
+		-- Its own low-pass, set by distance each tick (_weather).
+		local eq = trove:Add(Instance.new("AudioEqualizer"))
+		eq.Name = "WeatherFilter"
+		eq.MidRange = NumberRange.new(350, 3000)
+		eq.HighGain = Mix.WeatherFarDb
+		eq.MidGain = Mix.WeatherMidFarDb
+		eq.Parent = emitter
+		trove:Add(wire(player, eq, emitter))
+		trove:Add(wire(eq, emitter, emitter))
+		filter = eq
+	else
+		trove:Add(wire(player, emitter, emitter))
+	end
+	self._emitters[emitter] = { Key = KeyOf[entry] or "?", Min = min, Max = max, Ranged = range ~= nil, Player = player, Filter = filter }
 	trove:Add(function()
 		self._emitters[emitter] = nil
 	end)
@@ -434,6 +464,28 @@ function AudioController:Loop(key: string, at: Target, startVolume: number?, ran
 	return handle
 end
 
+-- Weather sounds: the further the listener is from where one plays, the more
+-- its treble and mids are cut (through the glass, then across the room).
+function AudioController:_weather()
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local eye = camera.CFrame.Position
+	local span = math.max(Mix.WeatherMuffleEnd - Mix.WeatherMuffleStart, 1)
+	for emitter, info in self._emitters do
+		local filter = info.Filter
+		local parent = emitter.Parent
+		if filter and parent then
+			local at = if parent:IsA("Attachment") then parent.WorldPosition elseif parent:IsA("BasePart") then parent.Position else eye
+			local t = math.clamp(((at - eye).Magnitude - Mix.WeatherMuffleStart) / span, 0, 1)
+			t = t * (2 - t) -- eases out: most of the muffling happens in the first steps away
+			filter.HighGain = Mix.WeatherNearDb + (Mix.WeatherFarDb - Mix.WeatherNearDb) * t
+			filter.MidGain = Mix.WeatherMidFarDb * t
+		end
+	end
+end
+
 -- Fades every loop toward its target; destroys stopped loops once silent.
 function AudioController:_fade(dt: number)
 	for handle in self._handles do
@@ -516,6 +568,17 @@ function AudioController:_drawPanel()
 		end
 	end
 	Iris.End()
+	Iris.SeparatorText({ "Weather (rain, thunder heard from inside)" })
+	local weather = slider("WeatherNearDb", -60, 0, 1)
+	weather = slider("WeatherFarDb", -60, 0, 1) or weather
+	weather = slider("WeatherMidFarDb", -40, 0, 1) or weather
+	weather = slider("WeatherMuffleStart", 0, 30, 0.5) or weather
+	weather = slider("WeatherMuffleEnd", 5, 120, 1) or weather
+	weather = slider("WeatherDecay", 0.1, 8, 0.1) or weather
+	weather = slider("WeatherWet", -60, 0, 1) or weather
+	if weather then
+		self:_applyMix() -- the filters follow on the next tick
+	end
 	if Iris.Button({ "Reset mix" }).clicked() then
 		for k, v in SoundConfig.Mix do
 			Mix[k] = v
@@ -848,6 +911,7 @@ function AudioController:KnitStart()
 	local fadeTimer = self._trove:Add(Timer.new(FADE_STEP))
 	self._trove:Connect(fadeTimer.Tick, function()
 		self:_fade(FADE_STEP)
+		self:_weather()
 	end)
 	self._trove:Connect(RunService.RenderStepped, function()
 		self:_drawGizmos()

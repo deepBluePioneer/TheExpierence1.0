@@ -8,7 +8,7 @@
 
 	Entry fields (defaults in DEFAULTS):
 	  Asset        "rbxassetid://..." ("" = silent)
-	  Bus          "Ambience" | "Sfx" | "Music" | "Ui"
+	  Bus          "Ambience" | "Sfx" | "Music" | "Ui" | "Weather" (rain and thunder: muffled by distance, indoor tail)
 	  Volume       0..3
 	  Loop         true for beds, hums, rotors, sirens
 	  Pitch        playback speed
@@ -23,7 +23,7 @@
 	in assets/audio/CREDITS.md with the Roblox id each was uploaded as.
 ]]
 
-export type Bus = "Ambience" | "Sfx" | "Music" | "Ui"
+export type Bus = "Ambience" | "Sfx" | "Music" | "Ui" | "Weather"
 
 export type Entry = {
 	Asset: string,
@@ -149,12 +149,12 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Bot.Impact"] = { Asset = "rbxassetid://131554003472219", Volume = 0.6, PitchJitter = 0.15, Min = 3, Max = 45 },
 
 	-- Storm (StormController): thunder after each lightning strike, rain at windows and glass roofs
-	["Storm.ThunderNear"] = { Asset = "rbxassetid://85887604560857", Bus = "Ambience", Volume = 1, PitchJitter = 0.06, Min = 60, Max = 500 },
-	["Storm.ThunderFar"] = { Asset = "rbxassetid://135330898063492", Bus = "Ambience", Volume = 0.8, PitchJitter = 0.08, Min = 60, Max = 500 },
-	["Storm.ThunderMuffled"] = { Asset = "rbxassetid://80316724608981", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.08, Min = 60, Max = 500 }, -- a real rumble, low-passed as if through walls
-	["Storm.RainGlass"] = { Asset = "rbxassetid://118625807092894", Bus = "Ambience", Volume = 0.06, Loop = true, Min = 4, Max = 40 },
-	["Storm.RainRoof"] = { Asset = "rbxassetid://104254464571247", Bus = "Ambience", Volume = 0.13, Loop = true, Min = 10, Max = 70 },
-	["Storm.RainDistant"] = { Asset = "rbxassetid://101385151790976", Bus = "Ambience", Volume = 0.05, Loop = true },
+	["Storm.ThunderNear"] = { Asset = "rbxassetid://85887604560857", Bus = "Weather", Volume = 1, PitchJitter = 0.06, Min = 60, Max = 500 },
+	["Storm.ThunderFar"] = { Asset = "rbxassetid://135330898063492", Bus = "Weather", Volume = 0.8, PitchJitter = 0.08, Min = 60, Max = 500 },
+	["Storm.ThunderMuffled"] = { Asset = "rbxassetid://80316724608981", Bus = "Weather", Volume = 0.6, PitchJitter = 0.08, Min = 60, Max = 500 }, -- a real rumble, low-passed as if through walls
+	["Storm.RainGlass"] = { Asset = "rbxassetid://118625807092894", Bus = "Weather", Volume = 0.06, Loop = true, Min = 4, Max = 40 },
+	["Storm.RainRoof"] = { Asset = "rbxassetid://104254464571247", Bus = "Weather", Volume = 0.13, Loop = true, Min = 10, Max = 70 },
+	["Storm.RainDistant"] = { Asset = "rbxassetid://101385151790976", Bus = "Weather", Volume = 0.05, Loop = true },
 
 	-- Screen UI
 	["Ui.Click"] = { Asset = "rbxassetid://115150232316011", Bus = "Ui", Volume = 0.6 },
@@ -175,7 +175,7 @@ end
 return table.freeze({
 	Sounds = table.freeze(catalogue),
 	Defaults = table.freeze(table.clone(DEFAULTS)), -- the fields an entry gets when it leaves one out
-	Buses = table.freeze({ "Ambience", "Sfx", "Music", "Ui" }),
+	Buses = table.freeze({ "Ambience", "Sfx", "Music", "Ui", "Weather" }),
 	-- Bus volumes and effects (AudioController reads its live copy).
 	Mix = table.freeze({
 		Master = 1,
@@ -184,6 +184,17 @@ return table.freeze({
 		Music = 0.7,
 		Ui = 0.9,
 		MuffleDb = -24, -- high/mid cut on Ambience + Sfx while hidden
+		-- Weather (rain, thunder): heard from inside. Every weather sound gets its own
+		-- low-pass, deeper the further you are from where it plays (the window), and
+		-- the bus adds a fixed indoor tail.
+		Weather = 0.9,
+		WeatherNearDb = -8, -- treble cut right at the glass
+		WeatherFarDb = -32, -- treble cut at WeatherMuffleEnd and beyond
+		WeatherMidFarDb = -12, -- mid cut at WeatherMuffleEnd and beyond
+		WeatherMuffleStart = 3, -- studs from the source where the muffling starts to deepen
+		WeatherMuffleEnd = 30, -- studs where it is at its deepest
+		WeatherDecay = 2.2, -- the indoor reverb tail (seconds)
+		WeatherWet = -13, -- its level (dB)
 		FadeTime = 2, -- seconds for ambience crossfades
 	}),
 	-- Reverb presets on the Ambience + Sfx buses, chosen by the room you're in.

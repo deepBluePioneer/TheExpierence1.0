@@ -23,7 +23,9 @@
 	  - thunder follows after ThunderDelayMin..ThunderDelayMax: a close crack,
 	    a far rumble, or a muffled one deep inside, away from any window
 	Rain: the RainLoops nearest windows within RainRange play rain on the glass,
-	their emitters rain, and a faint distant-rain bed plays everywhere.
+	their emitters rain, and a faint distant-rain bed plays everywhere. The rain
+	gusts (GustAmount / GustPeriod) and surges after a strike (StrikeSwell);
+	the sounds are on the Weather bus, muffled by distance (AudioController).
 
 	Debug window (F4) section "Storm": strike now, storm on/off, tuning and
 	gizmos (windows, rain, shadow casters).
@@ -73,6 +75,10 @@ local TUNING = {
 	{ "RainLoops", 0, 12, 1 },
 	{ "ParticleRate", 0, 400, 5 },
 	{ "RainFade", 1, 80, 1 },
+	{ "GustAmount", 0, 1, 0.05 },
+	{ "GustPeriod", 2, 40, 0.5 },
+	{ "StrikeSwell", 0, 1.5, 0.05 },
+	{ "StrikeSwellTime", 1, 30, 0.5 },
 }
 local GIZMO_GROUPS = {
 	{ "Windows", "Windows and sky points (blue)" },
@@ -117,6 +123,7 @@ function StormController:KnitInit()
 	self._baseOutdoor = Lighting.OutdoorAmbient
 	self._outdoorTouched = false
 	self._lastStrike = -math.huge
+	self._intensity = 1 -- the rain's gust level now (loops and drops follow it)
 end
 
 ---------------------------------------------------------------------------
@@ -178,11 +185,13 @@ function StormController:_fadeRain(dt: number)
 			local s = record.Strength
 			s = if s < record.Target then math.min(s + step, record.Target) else math.max(s - step, record.Target)
 			record.Strength = s
-			if math.abs(s - record.Applied) > 0.02 or (s == 0 and record.Applied ~= 0) or (s == 1 and record.Applied ~= 1) then
-				record.Applied = s
+			-- Applied: the strength x gust level last written; only rewrite on a real change.
+			local level = s * self._intensity
+			if math.abs(level - record.Applied) > 0.02 or (s == 0 and record.Applied ~= 0) then
+				record.Applied = if s == 0 then 0 else level
 				emitter.Enabled = s > 0
 				local base = if emitter.Name == "Rain" then Tuning.ParticleRate else record.BaseRate
-				emitter.Rate = base * s
+				emitter.Rate = base * level
 				emitter.Transparency = fadedAlpha(record.BaseAlpha, s)
 			end
 		end
@@ -347,6 +356,17 @@ function StormController:_scan()
 		window.Shadow = i <= Tuning.ShadowWindows and window.Distance <= Tuning.MaxDistance
 	end
 
+	-- Gusts: a slow swell and ease, and a surge after each strike.
+	local now = Workspace:GetServerTimeNow()
+	local swell = Tuning.StrikeSwell * math.max(0, 1 - (now - self._lastStrike) / math.max(Tuning.StrikeSwellTime, 0.1))
+	local wave = math.clamp(math.noise(now / math.max(Tuning.GustPeriod, 0.5), 7.3) * 2, -1, 1)
+	self._intensity = math.clamp(1 + Tuning.GustAmount * wave + swell, 0.15, 2)
+	for _, handles in self._loops do
+		for _, handle in handles do
+			handle:SetVolume(self._intensity, SCAN_STEP * 1.5)
+		end
+	end
+
 	-- Rain on the glass at the nearest windows.
 	local wanted: { [BasePart]: Window } = {}
 	if enabled and Switches.Rain then
@@ -384,7 +404,7 @@ function StormController:_scan()
 				end
 			end
 			for _, handle in handles do
-				handle:SetVolume(1, 2)
+				handle:SetVolume(self._intensity, 2)
 			end
 			self._loops[part] = handles
 		end

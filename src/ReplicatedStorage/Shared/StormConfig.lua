@@ -37,4 +37,10 @@ return table.freeze({
 	OutsideHear = 45, -- studs the downpour carries in from each window
 	ParticleRate = 320, -- raindrops per second per emitter (at full; fades with distance)
 	RainFade = 30, -- studs over which rain fades in/out at the edge of RainRange
+
+	-- Gusts (client): the rain swells and eases instead of a flat loop.
+	GustAmount = 0.35, -- how far the rain rises and falls around its level (0 = steady)
+	GustPeriod = 11, -- seconds, roughly, between swells
+	StrikeSwell = 0.4, -- a downpour surge right after a strike...
+	StrikeSwellTime = 9, -- ...that dies away over this many seconds
 })
