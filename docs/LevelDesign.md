@@ -385,3 +385,27 @@ Check (39 paintings) and PropCheck (0 issues) unchanged; no geometry changed.
     - The Sketchfab node hierarchy was flattened, so PropCheck doesn't count nested "Base" models as props.
 - **Checks:** Check passes 39/39; PropCheck 0 issues; Audit has 9 loops, no dead ends, player and ball reach everywhere, and no player-only spots. Playtest: 170 latest packages, 0 saved copies, no errors.
 - **Next wave:** Frankenstein's creature (as in the novel), Baba Yaga, a 1922-style vampire, a banshee.
+
+## Pass 14: relayout on the British Museum plan, 2026-12-18
+
+- **Approach** (`SECTIONS.Relayout`, data in `src/ServerStorage/Level/MuseumPlan.lua`): the old level still builds first. Then each gallery is lifted whole into its British Museum position (turned in steps of 90° where needed), with its walls, exhibits, paintings, gold nooks and hiding spots. Doorways that are no longer used are walled up, new ones are cut with CSG, and anything left outside a room is dropped.
+- **Plan:** the Front Hall (`Lobby`) is to the south, with the lifts (the spawn) behind it. The Great Court (`Atrium`) has a glass roof, and the round Reading Room drum (`HallOfLegends`) stands in its middle. Twin ramps lead up to an upper ring.
+  - **West:** Egypt, then the Assyrian and Greek rooms (new, with exhibits), then the Parthenon gallery (`GreatHall`) and the Greenhouse in the forecourt.
+  - **North:** Asia, the Flight Hall to its north-west, and the Warehouse, Offices and staff corridor behind.
+  - **East:** the Enlightenment gallery (`HallOfFossils`) and Arms & Armour.
+- **Changes from the approved drawing:** rooms keep their current sizes. The lifts sit behind the Front Hall rather than north of the east corridor, which was too narrow for the cab. A few doors moved off exhibits. The court's west wall moved in 2 studs, off the Flight Hall's wall plane.
+- **Paintings:** all 386 have a plate with a unique title (`ArtTitles.lua`). The catalog has 76 works, so a work hung a second time becomes a "Workshop of …" piece with an invented title. Gold-hiding template paintings are only chosen from walls that survive the relayout (24 bars).
+- **Light:** every wall that carries art gets a gallery wash: one warm SurfaceLight (84 in total) on an invisible strip near the ceiling, angled at the frames. Frames from size L up also get a picture light.
+- **Z-fighting fixed:**
+  - side walls no longer fill the corners the end walls already fill;
+  - court roof ribs no longer share faces where they cross;
+  - ring and landing floors sit at staggered heights;
+  - the drum floor disc sits under the plaque bases;
+  - sills under walled-up doorways are removed;
+  - the Flight Hall's west door no longer runs past the room's corner.
+  - Still open: the lift cab ceiling touches the Front Hall wall's opening (it's inside the package).
+- **Audit fix:** the audit now reads each room's stored box (`RoomMin`/`RoomMax`) instead of its bounding box, which is wrong for turned rooms.
+- **Checks:** Check 26/26 (the 13 corridor paintings went with the old corridors); PropCheck 0 issues (125 props, 117 plaques); Audit has 8 loops, 1 component, no dead ends, player and ball reach everywhere, no player-only spots, no `AuditWasCollide` left; 47 hiding spots. Playtest: built in 6.9 s, 170 latest packages, 0 saved copies, no errors, spawn in the lifts.
+- **Follow-ups:**
+  - `docs/MuseumPlan.svg` still shows the drawing as approved; redraw it to the as-built sizes.
+  - Three planned hiding tables (one in the court, two in the drum) were blocked by exhibits and were taken out of the plan. Find them new spots.

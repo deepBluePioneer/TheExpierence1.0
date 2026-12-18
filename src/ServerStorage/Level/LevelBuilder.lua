@@ -318,11 +318,13 @@ local function room(parent: Instance, spec: Room): Model
 	if not open.S then
 		wallLine(model, true, z1, z1 + T, westEnd, eastEnd, y0, y1, bySide.S, spec.color)
 	end
+	-- The side walls stop at the room's own ends: the corner blocks belong to the
+	-- N/S walls (two walls filling one corner z-fight on its faces).
 	if not open.W then
-		wallLine(model, false, x0 - T, x0, northEnd, southEnd, y0, y1, bySide.W, spec.color)
+		wallLine(model, false, x0 - T, x0, z0, z1, y0, y1, bySide.W, spec.color)
 	end
 	if not open.E then
-		wallLine(model, false, x1, x1 + T, northEnd, southEnd, y0, y1, bySide.E, spec.color)
+		wallLine(model, false, x1, x1 + T, z0, z1, y0, y1, bySide.E, spec.color)
 	end
 
 	box(model, "Ceiling", westEnd, y1, northEnd, eastEnd, y1 + T, southEnd, TRIM_COLOR)
@@ -370,9 +372,15 @@ local SECTIONS: { [string]: (Folder) -> () } = {}
 SECTIONS.Core = function(folder)
 	local core = Instance.new("Folder")
 	core.Name = "Core"
-	-- Ground: the place's Baseplate (top at y = 0, 512 wide) if present, else our own slab.
-	if not Workspace:FindFirstChild("Baseplate") then
-		box(core, "Ground", -240, -2, -200, 260, 0, 220, FLOOR_COLOR)
+	-- Ground: the place's Baseplate (top at y = 0), stretched under both the old
+	-- layout (the galleries are built there first) and the new plan; else our own slab.
+	local g = (require((ServerStorage:FindFirstChild("Source") :: any).Level.MuseumPlan:Clone()) :: any).GROUND
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if baseplate and baseplate:IsA("BasePart") then
+		baseplate.Size = Vector3.new(g.x1 - g.x0, baseplate.Size.Y, g.z1 - g.z0)
+		baseplate.CFrame = CFrame.new((g.x0 + g.x1) / 2, -baseplate.Size.Y / 2, (g.z0 + g.z1) / 2)
+	else
+		box(core, "Ground", g.x0, -2, g.z0, g.x1, 0, g.z1, FLOOR_COLOR)
 	end
 	local lobby = Color3.fromRGB(95, 90, 85)
 	local hallway = Color3.fromRGB(80, 85, 90)
@@ -776,7 +784,13 @@ local function hangPainting(parent: Instance, index: number, face: Vector3, norm
 	local image = decal:Clone()
 	image.Face = Enum.NormalId.Front
 	image.Parent = canvas
-	frame:SetAttribute("Title", decal.Name)
+	-- Every painting has its own title (ArtTitles): a repeat of a decal becomes a workshop piece.
+	local Titles = require((ServerStorage:FindFirstChild("Source") :: any).Level.ArtTitles) :: any
+	local known = PLAQUE_TITLES[decal.Name] or { decal.Name, "" }
+	local credit = known[2] or ""
+	local shown = Titles.Unique(known[1], string.match(credit, "^(.-),") or credit, string.match(credit, ",%s*(.+)$") or "")
+	local creditLine = shown.Artist .. (if shown.Date ~= "" then ", " .. shown.Date else "")
+	frame:SetAttribute("Title", string.sub(shown.Title, 1, 48))
 	if hides then
 		frame:SetAttribute("HidesNook", true)
 		frame:SetAttribute("NookId", string.format("Nook%02d", index))
@@ -789,7 +803,7 @@ local function hangPainting(parent: Instance, index: number, face: Vector3, norm
 		end
 		makeCarryable(frame.Parent, frame, string.format("Painting%02d", index), math.max(frame.Size.X, frame.Size.Y))
 	end
-	local title = PLAQUE_TITLES[decal.Name] or { decal.Name, "" }
+	local title = { shown.Title, creditLine }
 	local plaque = model:FindFirstChild("Plaque")
 	local gui = plaque and plaque:FindFirstChildWhichIsA("SurfaceGui")
 	if gui then
@@ -839,10 +853,20 @@ SECTIONS.Paintings = function(folder)
 		return a.Name < b.Name
 	end)
 	assert(#decals > 0, "no painting decals")
+	;(require((ServerStorage:FindFirstChild("Source") :: any).Level.ArtTitles) :: any).Reset()
 
+	-- Only walls that survive the relayout (MuseumPlan): the old corridors are gone,
+	-- so their spots would take gold nooks with them.
+	local Plan = require((ServerStorage:FindFirstChild("Source") :: any).Level.MuseumPlan:Clone()) :: any
+	local spots: { { Vector3 } } = {}
+	for _, spot in PAINTING_SPOTS do
+		if Plan.MoveOf(spot[1]) then
+			table.insert(spots, spot)
+		end
+	end
 	local rng = Random.new(7) -- same layout every build
 	local order = {}
-	for i = 1, #PAINTING_SPOTS do
+	for i = 1, #spots do
 		order[i] = i
 	end
 	rng:Shuffle(order)
@@ -855,7 +879,7 @@ SECTIONS.Paintings = function(folder)
 	paintings.Name = "Paintings"
 	paintings.Parent = folder
 	local sizes = Random.new(11) -- its own stream, so the layout above stays the same
-	for index, spot in PAINTING_SPOTS do
+	for index, spot in spots do
 		local face, normal = spot[1], spot[2]
 		local hides = hiding[index] == true and cutNook(face, normal, folder)
 		-- Small, medium or large; a hiding painting is never small (it must cover its nook).
@@ -2547,6 +2571,8 @@ local ART_ROOM_SETS: { [string]: { string } } = {
 	EastAsianGallery = { "EastAsian" },
 	EgyptianHall = { "OldMasters" },
 	FlightHall = { "Landscapes" },
+	AssyrianRooms = { "OldMasters" },
+	GreekRooms = { "OldMasters", "Landscapes" },
 }
 local ART_CORRIDOR_SETS = { "Landscapes", "StillLife", "OldMasters" }
 local ART_SALON = { GreatHall = true, Lobby = true }
@@ -2602,8 +2628,8 @@ local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal
 	if width < 12 then -- murals stay on the wall
 		makeCarryable(holder, frame, string.format("Art%d_%d_%d", math.round(center.X), math.round(center.Y * 10), math.round(center.Z)), math.max(width, height) + bar * 2)
 	end
-	-- Title plate under frames from M up (stays on the wall when a gold frame drops).
-	if width >= 4 then
+	-- Title plate under every frame (stays on the wall when a gold frame drops).
+	do
 		local plateCF = look * CFrame.new(0, -height / 2 - bar - 0.45, -0.08)
 		local plate = part(model, "TitlePlate", Vector3.new(math.min(width, 3.2), 0.5, 0.06), plateCF, BRASS, Enum.Material.Metal)
 		plate.CanCollide = false
@@ -2628,8 +2654,9 @@ local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal
 			label.Parent = gui
 		end
 	end
-	-- Large frames and murals get a picture light washing down over them.
-	if width >= 12 then
+	-- Frames from L up and murals get a picture light washing down over them (the
+	-- Art section's wall washers light the rest).
+	if width >= 7 then
 		local lamp = part(model, "PictureLight", Vector3.new(math.min(width * 0.5, 6), 0.25, 0.4), look * CFrame.new(0, height / 2 + bar + 0.4, -0.6), BRASS, Enum.Material.Metal)
 		lamp.CanCollide = false
 		local light = Instance.new("SpotLight")
@@ -2775,6 +2802,24 @@ SECTIONS.Art = function(folder)
 	local perRoom: { [string]: number } = {}
 	local goldLeft = ART_GOLD_FRAMES
 	local goldIndex = 100 -- NookIds Nook101.. stay clear of the original 34
+	-- Titles stay unique across the whole level: the Paintings section's frames keep theirs.
+	local Titles = require((ServerStorage:FindFirstChild("Source") :: any).Level.ArtTitles) :: any
+	Titles.Reset()
+	for _, frame in CollectionService:GetTagged(PAINTING_TAG) do
+		local hung = frame:GetAttribute("Title")
+		if typeof(hung) == "string" and frame:IsDescendantOf(folder) and not frame:IsDescendantOf(artFolder) then
+			Titles.Claim(hung)
+		end
+	end
+	local washed: { [BasePart]: boolean } = {}
+	-- The Paintings section's frames (wall positions) get washed walls too.
+	local hungAt: { Vector3 } = {}
+	local hungFolder = folder:FindFirstChild("Paintings")
+	for _, m in if hungFolder then hungFolder:GetChildren() else {} do
+		if m:IsA("Model") and string.match(m.Name, "^Painting_") then
+			table.insert(hungAt, m:GetPivot().Position)
+		end
+	end
 
 	local rooms = {}
 	for _, d in folder:GetDescendants() do
@@ -2818,7 +2863,11 @@ SECTIONS.Art = function(folder)
 					goldLeft -= 1
 				end
 			end
-			frameArt(artFolder, art, center + face.Normal * 0.02, face.Normal, width, height, ART_STYLES[rng:NextInteger(1, #ART_STYLES)], gold)
+			local shown = Titles.Unique(art.Title, art.Artist, art.Date)
+			local label = table.clone(art)
+			label.Title, label.Artist, label.Date = shown.Title, shown.Artist, shown.Date
+			frameArt(artFolder, label, center + face.Normal * 0.02, face.Normal, width, height, ART_STYLES[rng:NextInteger(1, #ART_STYLES)], gold)
+			washed[face.Wall] = true
 			counts[sizeName] += 1
 			placed += 1
 			return true
@@ -2884,6 +2933,42 @@ SECTIONS.Art = function(folder)
 						row(face, base + 8, 9.5, ART_ROW_WEIGHTS, true, ART_GAP)
 					end
 				end
+			end
+		end
+		-- Gallery wash: one warm SurfaceLight per wall that carries art, from an invisible
+		-- strip near the ceiling angled down at the frames. One light lights a whole wall
+		-- evenly, where a lamp per frame would add hundreds.
+		for _, child in roomModel:GetChildren() do
+			local face = if child:IsA("BasePart") and child.Name == "Wall" then wallFace(child, roomCenter) else nil
+			local holds = face ~= nil and washed[child] == true
+			if face and not holds then
+				for _, at in hungAt do
+					local rel = at - face.Origin
+					if math.abs(rel:Dot(face.Normal)) < 1.5 and math.abs(rel:Dot(face.Along)) < face.Length / 2 and at.Y > face.Bottom and at.Y < face.Top then
+						holds = true
+						break
+					end
+				end
+			end
+			if face and holds then
+				local mountY = math.min(face.Top - 1, face.Bottom + (if corridor then 13 else 17))
+				local out = if corridor then 4 else 6
+				local at = face.Origin + face.Normal * out + Vector3.new(0, mountY - face.Origin.Y, 0)
+				local aim = face.Origin + Vector3.new(0, face.Bottom + 8 - face.Origin.Y, 0)
+				local strip = part(roomModel, "PaintingWash", Vector3.new(math.max(face.Length - 2, 2), 0.2, 0.2), CFrame.lookAt(at, aim), BRASS, Enum.Material.SmoothPlastic)
+				strip.Transparency = 1
+				strip.CanCollide = false
+				strip.CanQuery = false
+				strip.CanTouch = false
+				strip.CastShadow = false
+				local wash = Instance.new("SurfaceLight")
+				wash.Face = Enum.NormalId.Front
+				wash.Angle = 75
+				wash.Range = if corridor then 16 else 24
+				wash.Brightness = if corridor then 1.8 else 2.6
+				wash.Color = Color3.fromRGB(255, 230, 196)
+				wash.Shadows = false
+				wash.Parent = strip
 			end
 		end
 		perRoom[roomModel.Name] = placed
@@ -2971,6 +3056,8 @@ local ROOM_LIGHTING: { [string]: LightRecipe } = {
 	HallOfLegends = { fixture = "Pendant_Caged", color = Color3.fromRGB(255, 70, 60), brightness = 0.35, range = 28, shadows = 0, flicker = 0.9 }, -- the darkest room: red emergency glow, exhibits lit by their own cold spots
 	Warehouse = { fixture = "Pendant_Caged", color = LIGHT_SODIUM, brightness = 0.8, range = 34, shadows = 3 },
 	Offices = { fixture = "Tube", color = LIGHT_TUBE, brightness = 0.7, range = 30, shadows = 1, flicker = 0.85 },
+	AssyrianRooms = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.75, range = 30, shadows = 2, drop = 6 },
+	GreekRooms = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 30, shadows = 1, sconce = "Sconce_Brass", sconceSpacing = 22 },
 }
 -- Corridors and loop links: dim cold domes, red emergency lamps, exit signs.
 local CORRIDOR_LIGHTING: LightRecipe = { fixture = "Lamp_Ceiling", color = LIGHT_CORRIDOR, brightness = 0.4, range = 28, shadows = 0 }
@@ -3288,6 +3375,8 @@ local ROOM_FINISH: { [string]: RoomFinish } = {
 	HallOfLegends = { floor = "SB_StoneFloor", tint = Color3.fromRGB(90, 88, 92), walls = "SB_Plaster" },
 	Warehouse = { floor = "SB_Concrete", tint = FLOOR_LIGHT, walls = "SB_Concrete" },
 	Offices = { floor = "SB_Parquet", tint = FLOOR_LIGHT, walls = "SB_Plaster" },
+	AssyrianRooms = { floor = "SB_Sandstone", tint = FLOOR_LIGHT, walls = "SB_Sandstone" },
+	GreekRooms = { floor = "SB_MarbleFloor", tint = Color3.fromRGB(190, 184, 176), walls = "SB_Plaster" },
 }
 local CORRIDOR_FINISH: RoomFinish = { floor = "SB_Concrete", tint = Color3.fromRGB(130, 128, 124), walls = "SB_Plaster" }
 local WALL_PARTS: { [string]: boolean } = { Wall = true, Lintel = true, Sill = true }
@@ -3345,6 +3434,15 @@ SECTIONS.Materials = function(folder)
 			continue
 		end
 		local lo, hi = roomModel:GetAttribute("RoomMin") :: Vector3, roomModel:GetAttribute("RoomMax") :: Vector3
+		if roomModel:GetAttribute("Round") == true then -- the drum lays its own round floor
+			for _, d in roomModel:GetDescendants() do
+				if d:IsA("BasePart") and WALL_PARTS[d.Name] and finish.walls then
+					skin(d, finish.walls)
+					walls += 1
+				end
+			end
+			continue
+		end
 		local p = part(floors, "Floor_" .. roomModel.Name, Vector3.new(hi.X - lo.X, 0.04, hi.Z - lo.Z), CFrame.new((lo.X + hi.X) / 2, lo.Y + 0.02, (lo.Z + hi.Z) / 2), finish.tint)
 		skin(p, finish.floor)
 		p.CanCollide = false
@@ -3535,10 +3633,9 @@ SECTIONS.Lighting = function(folder)
 	-- 3. Chandeliers.
 	local chandeliers = Instance.new("Folder")
 	chandeliers.Name = "Chandeliers"
-	chandelier(chandeliers, "HallChandelierWest", "LightingFixtures", "Chandelier_Brass01", Vector3.new(-30, H, -140))
-	chandelier(chandeliers, "HallChandelierEast", "LightingFixtures", "Chandelier_Brass01", Vector3.new(30, H, -140))
-	chandelier(chandeliers, "LobbyChandelier", "LightingFixtures", "Chandelier_Brass02", Vector3.new(0, H, 0))
-	chandelier(chandeliers, "AtriumChandelier", "LevelObjects", "Chandelier_Atrium", Vector3.new(-6, 46, 146))
+	chandelier(chandeliers, "HallChandelierNorth", "LightingFixtures", "Chandelier_Brass01", Vector3.new(-282, H, -30))
+	chandelier(chandeliers, "HallChandelierSouth", "LightingFixtures", "Chandelier_Brass01", Vector3.new(-282, H, 30))
+	chandelier(chandeliers, "LobbyChandelier", "LightingFixtures", "Chandelier_Brass02", Vector3.new(0, H, 123))
 	chandeliers.Parent = folder
 
 	-- 4. Flicker: a seeded pick of lamps, so rebuilds choose the same ones.
@@ -3691,7 +3788,10 @@ SECTIONS.Finish = function(folder)
 	end
 	local spawnPart = spawn :: SpawnLocation
 	spawnPart.Anchored = true
-	spawnPart.CFrame = CFrame.new(ELEVATOR.SpawnAt + Vector3.new(0, spawnPart.Size.Y / 2, 0))
+	-- ELEVATOR is in the old coordinates: the elevator now stands where Relayout put it.
+	local Plan = require((ServerStorage:FindFirstChild("Source") :: any).Level.MuseumPlan:Clone()) :: any
+	local spawnAt = Plan.MapPoint(ELEVATOR.SpawnAt) or ELEVATOR.SpawnAt
+	spawnPart.CFrame = CFrame.new(spawnAt + Vector3.new(0, spawnPart.Size.Y / 2, 0))
 	spawnPart.Transparency = 1 -- the round starts in the elevator; no pad on its floor
 	spawnPart.CanCollide = false
 	spawnPart.Neutral = true
@@ -3703,7 +3803,7 @@ SECTIONS.Finish = function(folder)
 	spawnPart.Parent = folder
 	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
 		if ball:IsA("BasePart") and ball:IsDescendantOf(Workspace) then
-			ball.CFrame = CFrame.new(0, 4, -140) -- Great Hall
+			ball.CFrame = CFrame.new(-282, 4, 0) -- the Parthenon gallery (Great Hall)
 			ball.AssemblyLinearVelocity = Vector3.zero
 		end
 	end
@@ -3786,13 +3886,12 @@ end
 -- non-solid so the navigation mesh can rebuild with every door open; Audit
 -- then measures and puts the doors back.
 ---------------------------------------------------------------------------
-local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall", "FlightHall", "Greenhouse", "HallOfLegends" }
+local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall", "FlightHall", "Greenhouse", "HallOfLegends", "AssyrianRooms", "GreekRooms" }
 -- Raised places a player can stand (mezzanines, bridge) that the ball must reach too.
 local RAISED_SPOTS: { { any } } = {
-	{ "Warehouse mezzanine", Vector3.new(215, UPPER + 3, 0) },
-	{ "Atrium mezzanine", Vector3.new(40, UPPER + 3, 150) },
-	{ "Bridge (north-south)", Vector3.new(215, UPPER + 3, 95) },
-	{ "Bridge (east-west)", Vector3.new(130, UPPER + 3, 133) },
+	{ "Warehouse mezzanine", Vector3.new(-35, UPPER + 3, -230) },
+	{ "Upper ring (north)", Vector3.new(0, UPPER + 3, -49) },
+	{ "Upper ring (south)", Vector3.new(0, UPPER + 3, 49) },
 }
 local AUDIT_SKIP = {
 	Wall = true, Sill = true, Lintel = true, Ceiling = true, Floor = true, Lamp = true, DoorwayMarker = true,
@@ -3810,12 +3909,21 @@ local function auditRooms(folder: Folder): { AuditRoom }
 	end
 	for _, model in folder:GetDescendants() do
 		if model:IsA("Model") and model:FindFirstChild("Ceiling") then
-			local cf, size = model:GetBoundingBox()
+			-- The room's own box (walls included) when it has one: a model turned
+			-- by Relayout reports its bounding box in its own, turned, axes.
+			local lo, hi = model:GetAttribute("RoomMin"), model:GetAttribute("RoomMax")
+			local min, max
+			if typeof(lo) == "Vector3" and typeof(hi) == "Vector3" then
+				min, max = lo - Vector3.new(T, 0, T), hi + Vector3.new(T, T, T)
+			else
+				local cf, size = model:GetBoundingBox()
+				min, max = cf.Position - size / 2, cf.Position + size / 2
+			end
 			table.insert(rooms, {
 				Name = model.Name,
 				Model = model,
-				Min = cf.Position - size / 2,
-				Max = cf.Position + size / 2,
+				Min = min,
+				Max = max,
 				Main = main[model.Name] == true,
 				Corridor = string.find(model.Name, "Corridor") ~= nil or string.find(model.Name, "Loop") ~= nil or string.find(model.Name, "Bridge") ~= nil,
 			})
@@ -4126,6 +4234,8 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	FlightHall = { "Ambience.Atrium", "Hall" },
 	Greenhouse = { "Ambience.Atrium", "Room" },
 	HallOfLegends = { "Ambience.Warehouse", "Room" }, -- no music: the quiet room
+	AssyrianRooms = { "Ambience.Egypt", "Hall" },
+	GreekRooms = { "Ambience.GreatHall", "Hall" },
 }
 local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
 
@@ -4221,9 +4331,547 @@ SECTIONS.Audio = function(folder)
 end
 
 -- The order "All" builds in: later sections cut into or dress earlier ones.
+---------------------------------------------------------------------------
+-- Relayout: the British Museum plan (MuseumPlan.lua, docs/MuseumPlan.svg).
+-- The sections before this one build every gallery where it used to stand.
+-- Relayout lifts each one whole (walls, exhibits, paintings and their gold
+-- nooks, hiding spots, doors, cameras, the elevator) into its place in the
+-- new plan, drops what belonged to spaces that are gone (the old corridors,
+-- loops, bridge, Atrium and Hall of Legends), closes the doorways the plan
+-- no longer uses and cuts the ones it adds, then builds the new spaces: the
+-- Great Court with the Reading Room drum (the Hall of Legends) and the ramps
+-- to its upper ring, the Assyrian and Greek rooms, and the links.
+---------------------------------------------------------------------------
+SECTIONS.Relayout = function(folder)
+	local Plan = require((ServerStorage:FindFirstChild("Source") :: any).Level.MuseumPlan:Clone()) :: any
+	local report = {}
+	local dropped: { [string]: number } = {}
+	local function drop(instance: Instance)
+		dropped[instance.Name] = (dropped[instance.Name] or 0) + 1
+		instance:Destroy()
+	end
+
+	-- 1. Old wing signs hang over doorways that may be gone; new ones go up at the end.
+	for _, d in folder:GetDescendants() do
+		if d.Parent and (d.Name == "WingSign" or d.Name == "WingSignTrim") then
+			d:Destroy()
+		end
+	end
+
+	-- 2. Lift every gallery into place. An instance wholly inside one old room
+	-- box moves with that room; a folder or a model spanning rooms is split into
+	-- its children; a part in no moved room belonged to a space that is gone.
+	local LIFT_MARGIN = 4.5 -- door buttons on the corridor side of a wall come along
+	local function aabb(instance: Instance): (Vector3?, Vector3?)
+		local ok, cf, size = pcall(function()
+			if instance:IsA("Model") then
+				return instance:GetBoundingBox()
+			end
+			return (instance :: BasePart).CFrame, (instance :: BasePart).Size
+		end)
+		if not ok then
+			return nil, nil
+		end
+		local r, u, l = cf.RightVector * size.X / 2, cf.UpVector * size.Y / 2, cf.LookVector * size.Z / 2
+		local half = Vector3.new(
+			math.abs(r.X) + math.abs(u.X) + math.abs(l.X),
+			math.abs(r.Y) + math.abs(u.Y) + math.abs(l.Y),
+			math.abs(r.Z) + math.abs(u.Z) + math.abs(l.Z)
+		)
+		return cf.Position - half, cf.Position + half
+	end
+	local function regionOf(instance: Instance): string?
+		local lo, hi = aabb(instance)
+		if lo == nil or hi == nil then
+			return nil
+		end
+		for name, m in Plan.MOVES do
+			local margin = (m :: any).margin or LIFT_MARGIN
+			if lo.X >= m.x0 - margin and hi.X <= m.x1 + margin and lo.Z >= m.z0 - margin and hi.Z <= m.z1 + margin then
+				return name
+			end
+		end
+		return nil
+	end
+	local function shift(instance: Instance, frame: CFrame)
+		if instance:IsA("Model") then
+			instance:PivotTo(frame * instance:GetPivot())
+		elseif instance:IsA("BasePart") then
+			for _, d in instance:GetDescendants() do -- parts parented to a part don't follow it
+				if d:IsA("BasePart") then
+					d.CFrame = frame * d.CFrame
+				end
+			end
+			instance.CFrame = frame * instance.CFrame
+		end
+		local all = instance:GetDescendants()
+		table.insert(all, instance)
+		for _, d in all do
+			for key, value in d:GetAttributes() do -- hiding anchors' Exit/Eye, cameras' Pivot: world CFrames
+				if typeof(value) == "CFrame" then
+					d:SetAttribute(key, frame * value)
+				end
+			end
+		end
+	end
+	local movedRooms: { [string]: Model } = {}
+	local liftedCount = 0
+	local function lift(instance: Instance)
+		if instance:IsA("SpawnLocation") then
+			return -- Finish places it
+		end
+		if instance:IsA("Folder") then
+			for _, child in instance:GetChildren() do
+				lift(child)
+			end
+			return
+		end
+		if not (instance:IsA("Model") or instance:IsA("BasePart")) then
+			return
+		end
+		if instance.Name == "Elevator" and instance.Parent == folder then
+			-- Its doors sit in the old corridor wall, just outside its box: it goes whole.
+			shift(instance, Plan.Frame("Elevator"))
+			liftedCount += 1
+			return
+		end
+		local name = regionOf(instance)
+		if name then
+			shift(instance, Plan.Frame(name))
+			liftedCount += 1
+			if instance:IsA("Model") and instance.Name == name and typeof(instance:GetAttribute("RoomMin")) == "Vector3" then
+				movedRooms[name] = instance
+			end
+			return
+		end
+		if instance:IsA("Model") and #instance:GetChildren() > 0 then
+			for _, child in instance:GetChildren() do
+				lift(child)
+			end
+			if instance:FindFirstChildWhichIsA("BasePart", true) == nil then
+				instance:Destroy() -- only values left (a prop's Flavor text)
+			elseif typeof(instance:GetAttribute("RoomMin")) == "Vector3" then
+				-- What is left of a space that is gone must not count as a room.
+				instance:SetAttribute("RoomMin", nil)
+				instance:SetAttribute("RoomMax", nil)
+			end
+			return
+		end
+		drop(instance)
+	end
+	for _, child in folder:GetChildren() do
+		lift(child)
+	end
+	-- Folders left empty (the old Loops, UpperBridge, Alcoves).
+	for _, child in folder:GetChildren() do
+		if child:IsA("Folder") and #child:GetDescendants() == 0 then
+			child:Destroy()
+		end
+	end
+
+	-- 3. Doorways: keep the ones the plan uses, wall up the rest, cut the new ones.
+	local specs: { [string]: any } = {}
+	for _, spec in Plan.ROOMS do
+		specs[spec.name] = spec
+	end
+	local structure = { Wall = true, Lintel = true, Sill = true, Ceiling = true, Floor = true, Runner = true, Mezzanine = true, MezzanineRail = true, Ramp = true, RampRail = true, SpaceFloor = true, Flagstones = true, DoorwayMarker = true, CeilingLamp = true }
+	local function isRoom(instance: Instance?): boolean
+		return instance ~= nil and instance:IsA("Model") and typeof(instance:GetAttribute("RoomMin")) == "Vector3"
+	end
+	-- The loose piece a part belongs to (its exhibit, painting, door...): the
+	-- largest model round it that is still one piece (under 16 studs across), never
+	-- a room, a room's own structure, a gallery's whole collection, or the elevator.
+	local function onePiece(model: Instance): boolean
+		if not model:IsA("Model") or isRoom(model) then
+			return false
+		end
+		local ok, extents = pcall(function()
+			return model:GetExtentsSize()
+		end)
+		return ok and extents.X < 16 and extents.Z < 16
+	end
+	local function contentUnit(hitPart: Instance): Instance?
+		local unit = hitPart
+		while unit.Parent and unit.Parent ~= folder and onePiece(unit.Parent) do
+			unit = unit.Parent
+		end
+		if isRoom(unit) or unit.Name == "Elevator" or (isRoom(unit.Parent) and structure[unit.Name]) then
+			return nil
+		end
+		return unit
+	end
+	-- Clear a box of loose content: props, ropes, paintings, hiding spots that would block a doorway.
+	local function clearBox(cframe: CFrame, size: Vector3)
+		local params = OverlapParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { folder }
+		local elevator = folder:FindFirstChild("Elevator")
+		for _, hit in Workspace:GetPartBoundsInBox(cframe, size, params) do
+			if hit.Parent and not (elevator and hit:IsDescendantOf(elevator)) then -- its doors fill the lifts' doorway
+				local unit = contentUnit(hit)
+				if unit and unit.Parent and not unit:IsA("Folder") then
+					drop(unit)
+				end
+			end
+		end
+	end
+	local function wallGeometry(spec: any, side: string, at: number, width: number, y0: number, y1: number): (CFrame, Vector3, boolean)
+		local alongX = side == "N" or side == "S"
+		local f = if side == "N" then spec.z0 - T / 2 elseif side == "S" then spec.z1 + T / 2 elseif side == "W" then spec.x0 - T / 2 else spec.x1 + T / 2
+		local center = if alongX then Vector3.new(at, (y0 + y1) / 2, f) else Vector3.new(f, (y0 + y1) / 2, at)
+		local size = if alongX then Vector3.new(width, y1 - y0, T) else Vector3.new(T, y1 - y0, width)
+		return CFrame.new(center), size, alongX
+	end
+	local closed, cut = 0, 0
+	for name, roomModel in movedRooms do
+		local spec = specs[name]
+		if not spec then
+			continue
+		end
+		local x0, x1, z0, z1 = spec.x0, spec.x1, spec.z0, spec.z1
+		local y0 = 0
+		local y1 = y0 + (spec.height or H)
+		roomModel:SetAttribute("RoomMin", Vector3.new(x0, y0, z0))
+		roomModel:SetAttribute("RoomMax", Vector3.new(x1, y1, z1))
+		local wanted = table.clone(spec.doors or {})
+		local matched: { [any]: boolean } = {}
+		for _, m in roomModel:GetDescendants() do
+			if not (m:IsA("BasePart") and m.Name == "DoorwayMarker") then
+				continue
+			end
+			local p = m.Position
+			local side = if math.abs(p.Z - (z0 - T / 2)) < 1.5 then "N"
+				elseif math.abs(p.Z - (z1 + T / 2)) < 1.5 then "S"
+				elseif math.abs(p.X - (x0 - T / 2)) < 1.5 then "W"
+				elseif math.abs(p.X - (x1 + T / 2)) < 1.5 then "E"
+				else nil
+			if side == nil then
+				continue -- an inner doorway (the office partition, the warehouse mezzanine)
+			end
+			local at = if side == "N" or side == "S" then p.X else p.Z
+			local alongX = side == "N" or side == "S"
+			local width = if alongX then math.abs(m.CFrame.RightVector.X) * m.Size.X + math.abs(m.CFrame.LookVector.X) * m.Size.Z else math.abs(m.CFrame.RightVector.Z) * m.Size.X + math.abs(m.CFrame.LookVector.Z) * m.Size.Z
+			local top = p.Y + m.Size.Y / 2
+			local keep = nil
+			for _, door in wanted do
+				if not matched[door] and door.side == side and math.abs(door.at - at) < 1.5 and math.abs((door.width or WIDE) - width) < 0.5 and math.abs((door.bottom or 0) + (door.height or DOOR_H) - top) < 0.5 then
+					keep = door
+					break
+				end
+			end
+			if keep then
+				matched[keep] = true
+				continue
+			end
+			-- Wall it up: a wall box filling the opening, from the floor to the lintel.
+			local cf, size = wallGeometry(spec, side, at, width + 0.02, y0, top)
+			clearBox(cf, size + Vector3.new(0.5, -0.5, 0.5))
+			local sillParams = OverlapParams.new()
+			sillParams.FilterType = Enum.RaycastFilterType.Include
+			sillParams.FilterDescendantsInstances = { roomModel }
+			for _, sill in Workspace:GetPartBoundsInBox(cf, size - Vector3.new(0.1, 0.1, 0.1), sillParams) do
+				if sill.Name == "Sill" then
+					sill:Destroy() -- the fill replaces it (a raised doorway's sill would share its faces)
+				end
+			end
+			local fill = part(roomModel, "Wall", size, cf, spec.color)
+			fill.Material = Enum.Material.Concrete
+			m:Destroy()
+			closed += 1
+		end
+		for _, door in wanted do
+			if matched[door] then
+				continue
+			end
+			local width, bottom, height = door.width or WIDE, door.bottom or 0, door.height or DOOR_H
+			local cf, size, alongX = wallGeometry(spec, door.side, door.at, width, bottom, bottom + height)
+			-- Room to walk through: 5 studs either side of the wall.
+			local lane = if alongX then Vector3.new(width, height - 0.5, T + 10) else Vector3.new(T + 10, height - 0.5, width)
+			clearBox(cf, lane)
+			local cutter = Instance.new("Part")
+			cutter.Anchored = true
+			cutter.CFrame = cf
+			cutter.Size = size + (if alongX then Vector3.new(0, 0, 0.4) else Vector3.new(0.4, 0, 0))
+			local params = OverlapParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances = { roomModel }
+			for _, wall in Workspace:GetPartBoundsInBox(cf, size - Vector3.new(0.1, 0.1, 0.1), params) do
+				if wall.Parent and (wall.Name == "Wall" or wall.Name == "Lintel" or wall.Name == "Sill") then
+					local ok, result = pcall(function()
+						return wall:SubtractAsync({ cutter })
+					end)
+					if ok and result then
+						result.Name = wall.Name
+						result.UsePartColor = true
+						result.Color = wall.Color
+						result.Material = wall.Material
+						result.Anchored = true
+						result.Parent = wall.Parent
+						wall:Destroy()
+					else
+						table.insert(report, "could not cut " .. name .. " " .. door.side .. " " .. door.at .. ": " .. tostring(result))
+					end
+				end
+			end
+			cutter:Destroy()
+			marker(roomModel, cf.Position, width, height, alongX)
+			cut += 1
+		end
+	end
+	table.insert(report, string.format("lifted %d pieces into %d rooms; walled up %d doorways, cut %d", liftedCount, #(function()
+		local list = {}
+		for n in movedRooms do
+			table.insert(list, n)
+		end
+		return list
+	end)(), closed, cut))
+
+	-- 4. The new spaces.
+	local plan = Instance.new("Folder")
+	plan.Name = "Plan"
+	plan.Parent = folder
+	local built: { [string]: Model } = {}
+	for _, spec in Plan.ROOMS do
+		if movedRooms[spec.name] == nil then
+			built[spec.name] = room(plan, spec)
+		end
+	end
+
+	-- 4a. The Great Court's glass roof (its ceiling becomes glass on a steel grid).
+	local court = built.Atrium
+	if court then
+		local ceiling = court:FindFirstChild("Ceiling") :: BasePart?
+		if ceiling then
+			ceiling.Material = Enum.Material.Glass
+			ceiling.Transparency = 0.55
+			ceiling.Color = Color3.fromRGB(190, 210, 220) -- still named Ceiling: plaques find the room by it
+			local c = Plan.COURT
+			local y = c.height
+			for x = c.x0 + 23, c.x1 - 1, 23 do
+				local rib = part(court, "RoofRib", Vector3.new(0.8, 1.2, c.z1 - c.z0), CFrame.new(x, y - 0.6, (c.z0 + c.z1) / 2), TRIM_COLOR, Enum.Material.Metal)
+				rib.CastShadow = true
+			end
+			for z = c.z0 + 18.25, c.z1 - 1, 18.25 do -- a little lower and slimmer, so the crossings don't z-fight
+				part(court, "RoofRib", Vector3.new(c.x1 - c.x0, 1.1, 0.7), CFrame.new((c.x0 + c.x1) / 2, y - 0.7, z), TRIM_COLOR, Enum.Material.Metal)
+			end
+		end
+	end
+
+	-- 4b. The Reading Room drum: the Hall of Legends.
+	local D = Plan.DRUM
+	local drum = Instance.new("Model")
+	drum.Name = "HallOfLegends"
+	drum:SetAttribute("RoomMin", Vector3.new(D.center.X - D.radius, 0, D.center.Z - D.radius))
+	drum:SetAttribute("RoomMax", Vector3.new(D.center.X + D.radius, D.height, D.center.Z + D.radius))
+	drum:SetAttribute("Round", true)
+	local DRUM_WALL = Color3.fromRGB(46, 44, 50)
+	local SEGMENTS = 48
+	local doorAngles = { math.pi / 2, -math.pi / 2 } -- S (+Z) and N (-Z)
+	local doorHalf = math.asin((WIDE / 2 + 1) / D.radius) + math.pi / SEGMENTS
+	for i = 0, SEGMENTS - 1 do
+		local a = (i + 0.5) / SEGMENTS * 2 * math.pi
+		local radial = Vector3.new(math.cos(a), 0, math.sin(a))
+		local len = 2 * (D.radius + T) * math.sin(math.pi / SEGMENTS) + 0.4
+		local mid = D.center + radial * (D.radius + T / 2)
+		local inDoor = false
+		for _, da in doorAngles do
+			local diff = math.abs(math.atan2(math.sin(a - da), math.cos(a - da)))
+			if diff < doorHalf then
+				inDoor = true
+			end
+		end
+		local y0 = if inDoor then DOOR_H else 0
+		part(drum, if inDoor then "Lintel" else "Wall", Vector3.new(len, D.height - y0, T), CFrame.lookAt(mid + Vector3.new(0, (y0 + D.height) / 2, 0), mid + Vector3.new(0, (y0 + D.height) / 2, 0) + radial), DRUM_WALL)
+	end
+	for _, da in doorAngles do
+		local at = D.center + Vector3.new(math.cos(da), 0, math.sin(da)) * (D.radius + T / 2)
+		marker(drum, at + Vector3.new(0, DOOR_H / 2, 0), WIDE, DOOR_H, true)
+	end
+	local roof = part(drum, "Ceiling", Vector3.new(T, 2 * (D.radius + T), 2 * (D.radius + T)), CFrame.new(D.center + Vector3.new(0, D.height + T / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), TRIM_COLOR)
+	roof.Shape = Enum.PartType.Cylinder
+	local floorDisc = part(drum, "DrumFloor", Vector3.new(0.05, 2 * D.radius, 2 * D.radius), CFrame.new(D.center + Vector3.new(0, 0.025, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(58, 56, 60), Enum.Material.Slate) -- top 0.05: under the plaque bases and runner (0.1)
+	floorDisc.Shape = Enum.PartType.Cylinder
+	floorDisc.CanCollide = false
+	floorDisc.CanQuery = false
+	for _, p in { Vector3.zero, Vector3.new(24, 0, 0), Vector3.new(-24, 0, 0), Vector3.new(12, 0, 21), Vector3.new(-12, 0, 21), Vector3.new(12, 0, -21), Vector3.new(-12, 0, -21) } do
+		template("LevelObjects", "CeilingLamp", CFrame.new(D.center + p + Vector3.new(0, D.height, 0)), drum)
+	end
+	drum.Parent = plan
+
+	-- The upper ring round the drum (y 24), its rail, and two ramps curling up to it.
+	local ring = Instance.new("Model")
+	ring.Name = "UpperRing"
+	ring.Parent = plan
+	local ringInner, ringOuter, ringY = D.radius + T, D.ring, D.ringY
+	local RING_SEGMENTS = 64
+	local RAMP_R0, RAMP_R1 = ringOuter, ringOuter + WIDE
+	-- Ramps: west from 100 to 165 degrees (+Z is south), east mirrored (80..15), both rising to the ring.
+	local ramps = { { from = math.rad(100), to = math.rad(165) }, { from = math.rad(80), to = math.rad(15) } }
+	local landings = {}
+	for _, r in ramps do
+		table.insert(landings, r.to)
+	end
+	for i = 0, RING_SEGMENTS - 1 do
+		local a = (i + 0.5) / RING_SEGMENTS * 2 * math.pi
+		local radial = Vector3.new(math.cos(a), 0, math.sin(a))
+		local rMid = (ringInner + ringOuter) / 2
+		local len = 2 * ringOuter * math.sin(math.pi / RING_SEGMENTS) + 0.4
+		-- Neighbouring segments overlap: every other one sits 0.03 lower so their tops never share a plane.
+		local mid = D.center + radial * rMid + Vector3.new(0, ringY - T / 2 - (i % 2) * 0.03, 0)
+		part(ring, "Floor", Vector3.new(len, T, ringOuter - ringInner), CFrame.lookAt(mid, mid + radial), FLOOR_COLOR)
+		local open = false
+		for _, la in landings do
+			if math.abs(math.atan2(math.sin(a - la), math.cos(a - la))) < math.rad(9) then
+				open = true
+			end
+		end
+		if not open then
+			local railMid = D.center + radial * (ringOuter - 0.5) + Vector3.new(0, ringY + 1.5, 0)
+			part(ring, "RampRail", Vector3.new(len, 3, 1), CFrame.lookAt(railMid, railMid + radial), TRIM_COLOR, Enum.Material.Metal)
+		end
+	end
+	-- Each ramp: short tilted slabs along the arc on a solid base (nobody walks under it).
+	local STEPS = 24
+	for _, r in ramps do
+		local landingStart = r.to - (if r.to > r.from then 1 else -1) * math.rad(9)
+		for i = 0, STEPS - 1 do
+			local t0, t1 = i / STEPS, (i + 1) / STEPS
+			local a0 = r.from + (landingStart - r.from) * t0
+			local a1 = r.from + (landingStart - r.from) * t1
+			local rMid = (RAMP_R0 + RAMP_R1) / 2
+			local p0 = D.center + Vector3.new(math.cos(a0), 0, math.sin(a0)) * rMid + Vector3.new(0, ringY * t0, 0)
+			local p1 = D.center + Vector3.new(math.cos(a1), 0, math.sin(a1)) * rMid + Vector3.new(0, ringY * t1, 0)
+			local mid = (p0 + p1) / 2
+			local run = (p1 - p0).Magnitude + 0.3
+			local slab = part(ring, "Ramp", Vector3.new(RAMP_R1 - RAMP_R0, 1, run), CFrame.lookAt(mid, p1) * CFrame.new(0, -0.5, 0), RAMP_COLOR, Enum.Material.DiamondPlate)
+			slab.Name = "Ramp"
+			local baseTop = math.max(0.2, mid.Y - 1.2)
+			local flat = Vector3.new(mid.X, baseTop / 2, mid.Z)
+			part(ring, "RampBase", Vector3.new(RAMP_R1 - RAMP_R0 - 0.4, baseTop, run - 0.2), CFrame.lookAt(flat, Vector3.new(p1.X, baseTop / 2, p1.Z)), Color3.fromRGB(170, 164, 150), Enum.Material.Concrete)
+		end
+		-- The landing: flat at ring height from the ramp's top to the ring's edge.
+		local a = r.to
+		local la = landingStart
+		for _, ang in { (a + la) / 2 } do
+			local radial = Vector3.new(math.cos(ang), 0, math.sin(ang))
+			local mid = D.center + radial * ((RAMP_R0 + RAMP_R1) / 2) + Vector3.new(0, ringY - T / 2 - 0.06, 0) -- under the ring segments' tops
+			local arc = math.abs(a - la) * RAMP_R1 + 6
+			part(ring, "Floor", Vector3.new(arc, T, RAMP_R1 - RAMP_R0), CFrame.lookAt(mid, mid + radial), FLOOR_COLOR)
+			local baseMid = Vector3.new(mid.X, (ringY - T) / 2, mid.Z)
+			part(ring, "RampBase", Vector3.new(arc, ringY - T, RAMP_R1 - RAMP_R0 - 0.4), CFrame.lookAt(baseMid, baseMid + radial), Color3.fromRGB(170, 164, 150), Enum.Material.Concrete)
+		end
+	end
+
+	-- Legends: Krampus in the middle facing the south door, the figures round the
+	-- wall facing him, the gargoyles flanking the north door.
+	local function around(deg: number, radius: number): (number, number)
+		local a = math.rad(deg)
+		return D.center.X + math.cos(a) * radius, D.center.Z + math.sin(a) * radius
+	end
+	local function facingCentre(x: number, z: number): Vector3
+		return toward(x, z, D.center.X, D.center.Z)
+	end
+	local legendExhibits: { Exhibit } = {
+		{ kind = "dais", prop = "Krampus", x = D.center.X, z = D.center.Z, h = 8, base = 1, max = 11, facing = Vector3.zAxis },
+	}
+	for _, f in {
+		{ "Werewolf", 0, 8, 9 }, { "Wendigo", 35, 9, 8 }, { "Mothman", -35, 8.5, 12 },
+		{ "PlagueDoctor", 180, 6.5, 6 }, { "Scarecrow", 145, 7, 7 }, { "GrimReaper", -145, 8, 7 },
+		{ "HeadlessHorseman", 62, 7, 5 },
+	} do
+		local x, z = around(f[2], 31)
+		table.insert(legendExhibits, { kind = "dais", prop = f[1], x = x, z = z, h = f[3], base = 0.8, max = f[4], facing = facingCentre(x, z) })
+	end
+	for _, deg in { -62, -118 } do
+		local x, z = around(deg, 30)
+		table.insert(legendExhibits, { kind = "plinth", prop = "Gargoyle", x = x, z = z, h = 3, base = 3, facing = facingCentre(x, z) })
+	end
+	placeExhibits(drum, legendExhibits, "Folklore & Legend", Color3.fromRGB(30, 30, 34))
+	for _, d in drum:GetDescendants() do -- cold spots instead of the warm gallery uplights
+		if d:IsA("SpotLight") and d.Parent and d.Parent.Name == "Uplight" then
+			d.Color = Color3.fromRGB(170, 196, 255)
+			d.Brightness = 5
+		end
+	end
+	for _, e in legendExhibits do
+		local can = part(drum, "ExhibitSpot", Vector3.new(1.2, 1, 1.2), CFrame.new(e.x, D.height - 0.5, e.z), Color3.fromRGB(20, 20, 22), Enum.Material.Metal)
+		can.CanCollide = false
+		can.CanQuery = false
+		local spot = Instance.new("SpotLight")
+		spot.Face = Enum.NormalId.Bottom
+		spot.Angle = 28
+		spot.Range = 34
+		spot.Brightness = 6
+		spot.Color = Color3.fromRGB(180, 204, 255)
+		spot.Shadows = true
+		spot.Parent = can
+	end
+	box(drum, "Runner", -4, 0, D.radius - 30, 4, 0.13, D.radius, Color3.fromRGB(70, 18, 22), Enum.Material.Fabric)
+
+	-- The court itself: the bronze sculpture court and the old Atrium's pieces in
+	-- the four corners, clear of the doors and the ramps.
+	local courtPieces = Instance.new("Model")
+	courtPieces.Name = "CourtPieces"
+	courtPieces.Parent = plan
+	exhibitBase(courtPieces, -76, -58, 2.8, "Statue_BronzeRay", 3.2, toward(-76, -58, 0, 0), 5, toward(-76, -58, 0, 0), BRONZE_BASE, Enum.Material.Slate)
+	exhibitBase(courtPieces, 76, -58, 2.8, "Statue_BronzeWhale", 5, toward(76, -58, 0, 0), 7.5, toward(76, -58, 0, 0), BRONZE_BASE, Enum.Material.Slate)
+	exhibitBase(courtPieces, 76, 58, 2.8, "Statue_BronzeShark", 3.2, toward(76, 58, 0, 0), 6, toward(76, 58, 0, 0), BRONZE_BASE, Enum.Material.Slate)
+	plinth(courtPieces, -76, 58, 2, "Statue_RomanticWealth", 10, toward(-76, 58, 0, 0))
+	for _, spot in { { -40, -64 }, { 40, -64 }, { -40, 64 }, { 40, 64 } } do
+		bench(courtPieces, spot[1], spot[2], toward(spot[1], spot[2], spot[1], 0))
+	end
+
+	for _, room_ in Plan.EXHIBITS do
+		local roomModel = built[room_.room]
+		if roomModel then
+			placeExhibits(roomModel, room_.list, room_.kicker)
+		end
+	end
+
+	-- 5. Signs over the main doors.
+	local signs = Instance.new("Folder")
+	signs.Name = "WingSigns"
+	signs.Parent = plan
+	for _, s in Plan.SIGNS do
+		wingSign(signs, s.at, s.facing, s.title, s.subtitle)
+	end
+
+	-- 6. Hiding spots in the new spaces (numbered after the lifted ones).
+	local hiding = folder:FindFirstChild("HidingSpots") or plan
+	local made, skipped = 0, {}
+	for i, spec in Plan.CABINETS do
+		local why = cabinet(hiding, 100 + i, spec, folder)
+		if why then
+			table.insert(skipped, string.format("cabinet (%d, %d): %s", spec[1], spec[2], why))
+		else
+			made += 1
+		end
+	end
+	for i, spec in Plan.CRAWLS do
+		local why = crawlTable(hiding, 100 + i, spec, folder)
+		if why then
+			table.insert(skipped, string.format("table (%d, %d): %s", spec[1], spec[2], why))
+		else
+			made += 1
+		end
+	end
+	table.insert(report, string.format("new hiding spots: %d of %d%s", made, #Plan.CABINETS + #Plan.CRAWLS, if #skipped > 0 then "\n  " .. table.concat(skipped, "\n  ") else ""))
+
+	local list = {}
+	for n, count in dropped do
+		table.insert(list, n .. (if count > 1 then " x" .. count else ""))
+	end
+	table.sort(list)
+	table.insert(report, "dropped: " .. table.concat(list, ", "))
+	print("Relayout: " .. table.concat(report, "\n"))
+end
+
 local BUILD_ORDER = {
-	"Core", "Hall", "Warehouse", "Offices", "Loops", "Atrium", "Bridge", "Doors", "Paintings", "Museum",
-	"Landmarks", "Exhibits", "Wings", "Plaques", "Alcoves", "HidingSpots", "Cameras", "Art", "Materials", "Lighting", "Audio", "Elevator", "Finish",
+	-- The galleries are built where they first stood, then Relayout lifts them
+	-- into the British Museum plan; everything after it works on the new plan.
+	"Core", "Hall", "Warehouse", "Offices", "Doors", "Paintings", "Museum",
+	"Landmarks", "Exhibits", "Wings", "HidingSpots", "Cameras", "Elevator", "Relayout",
+	"Plaques", "Art", "Materials", "Lighting", "Audio", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.
