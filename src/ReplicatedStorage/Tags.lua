@@ -1,6 +1,7 @@
 --!strict
 -- Every CollectionService tag in the game. Require this instead of writing tag strings.
 return table.freeze({
+	Speaker = "Speaker", -- ceiling speaker playing its room's music (attributes Room, SoundKey)
 	TentacleBall = "TentacleBall", -- enemy ball part; client adds Verlet limbs to it
 	Door = "Door", -- door panel part, placed closed; attributes DoorId, Style ("Slide" | "Lift"), SlideSign, Locked
 	DoorButton = "DoorButton", -- wall button part; attribute DoorId opens/closes every Door with that id

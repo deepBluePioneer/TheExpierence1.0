@@ -105,6 +105,12 @@ function AmbienceController:_roomAt(position: Vector3): Room?
 	return best
 end
 
+-- The room the camera is in (its AmbienceZone Room name), or nil.
+function AmbienceController:CurrentRoom(): string?
+	local room = self._current
+	return if room then room.Name else nil
+end
+
 function AmbienceController:_bed(key: string): any
 	local handle = self._beds[key]
 	if handle == nil then

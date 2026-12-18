@@ -77,6 +77,7 @@ function AudioController:KnitInit()
 	self._handles = {} :: { [Handle]: true }
 	self._emitters = {} :: { [AudioEmitter]: number } -- live 3D emitters -> Max (gizmo)
 	self._lastPlayed = {} :: { [string]: number }
+	self._voices = {} :: { [string]: number } -- one-shots of each key playing now (MaxVoices)
 	self._random = Random.new()
 	self._muffle = 0
 	self._reverb = "None"
@@ -284,7 +285,12 @@ function AudioController:Play(key: string, at: Target, options: { Volume: number
 	if entry.Cooldown > 0 and now - (self._lastPlayed[key] or -math.huge) < entry.Cooldown then
 		return
 	end
+	local voices = self._voices[key] or 0
+	if entry.MaxVoices > 0 and voices >= entry.MaxVoices then
+		return
+	end
 	self._lastPlayed[key] = now
+	self._voices[key] = voices + 1
 
 	local trove = self:_soundTrove()
 	local player = self:_player(entry, at, trove)
@@ -292,14 +298,24 @@ function AudioController:Play(key: string, at: Target, options: { Volume: number
 	player.Volume = entry.Volume * (options and options.Volume or 1)
 	local jitter = if entry.PitchJitter > 0 then self._random:NextNumber(-entry.PitchJitter, entry.PitchJitter) else 0
 	player.PlaybackSpeed = math.max(entry.Pitch * (options and options.Pitch or 1) + jitter, 0.05)
+	trove:Add(function()
+		self._voices[key] = math.max((self._voices[key] or 1) - 1, 0)
+	end)
 	local function finish()
 		trove:Destroy()
 	end
 	trove:Connect(player.Ended, finish)
 	whenReady(player, trove, function()
+		local length = player.TimeLength
+		if entry.Length > 0 and entry.Length < length then
+			if entry.RandomStart then
+				player.TimePosition = self._random:NextNumber(0, length - entry.Length)
+			end
+			length = entry.Length
+		end
 		player:Play()
-		-- Fallback in case Ended never fires (e.g. the part streamed out).
-		trove:AddPromise(Promise.delay(player.TimeLength / player.PlaybackSpeed + 1):andThen(finish))
+		-- Stops a cut one-shot, and covers Ended never firing (e.g. the part streamed out).
+		trove:AddPromise(Promise.delay(length / player.PlaybackSpeed + (if entry.Length > 0 then 0 else 1)):andThen(finish))
 	end)
 	if typeof(at) == "Instance" then
 		trove:Connect(at.AncestryChanged, function()

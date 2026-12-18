@@ -15,6 +15,9 @@
 	  PitchJitter  ± random pitch per play (one-shots)
 	  Min, Max     3D distance: full volume within Min, silent beyond Max
 	  Cooldown     seconds before the same key can play again (one-shots)
+	  Length       one-shots: stop after this many seconds (0 = whole file)
+	  RandomStart  one-shots: start at a random point (slices of a long take)
+	  MaxVoices    one-shots: at most this many playing at once (0 = no cap)
 
 	Sources: free sites only (CC0 / Pixabay licence / royalty-free), credited
 	in assets/audio/CREDITS.md with the Roblox id each was uploaded as.
@@ -32,6 +35,9 @@ export type Entry = {
 	Min: number,
 	Max: number,
 	Cooldown: number,
+	Length: number,
+	RandomStart: boolean,
+	MaxVoices: number,
 }
 
 local DEFAULTS: Entry = {
@@ -44,6 +50,9 @@ local DEFAULTS: Entry = {
 	Min = 6,
 	Max = 60,
 	Cooldown = 0,
+	Length = 0,
+	RandomStart = false,
+	MaxVoices = 0,
 }
 
 -- key = { Bus, Volume, Loop?, overrides... }; Asset ids are filled in as sounds are uploaded.
@@ -55,6 +64,19 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Ambience.Offices"] = { Asset = "rbxassetid://120208857072931", Bus = "Ambience", Volume = 0.45, Loop = true },
 	["Ambience.Atrium"] = { Asset = "rbxassetid://114605703857486", Bus = "Ambience", Volume = 0.5, Loop = true },
 	["Ambience.Corridor"] = { Asset = "rbxassetid://111096487819513", Bus = "Ambience", Volume = 0.4, Loop = true },
+	["Ambience.Egypt"] = { Asset = "rbxassetid://90043247990887", Bus = "Ambience", Volume = 0.45, Loop = true },
+	["Ambience.Fossils"] = { Asset = "rbxassetid://114066762506439", Bus = "Ambience", Volume = 0.5, Loop = true },
+	-- Room music from the ceiling speakers (3D on the Music bus; SpeakerController
+	-- fades a room's track in while you're in that room). Quiet: it sits under
+	-- the beds and gameplay sounds.
+	["Music.GreatHall"] = { Asset = "rbxassetid://134421089907316", Bus = "Music", Volume = 0.35, Loop = true, Min = 20, Max = 140 },
+	["Music.Lobby"] = { Asset = "rbxassetid://118742256511725", Bus = "Music", Volume = 0.35, Loop = true, Min = 16, Max = 110 },
+	["Music.Atrium"] = { Asset = "rbxassetid://86879690028199", Bus = "Music", Volume = 0.3, Loop = true, Min = 20, Max = 140 },
+	["Music.ArmsArmour"] = { Asset = "rbxassetid://122495362871019", Bus = "Music", Volume = 0.3, Loop = true, Min = 16, Max = 110 },
+	["Music.EastAsian"] = { Asset = "rbxassetid://76861447681993", Bus = "Music", Volume = 0.35, Loop = true, Min = 16, Max = 110 },
+	["Music.Egypt"] = { Asset = "rbxassetid://79447216934412", Bus = "Music", Volume = 0.3, Loop = true, Min = 16, Max = 120 },
+	["Music.FlightJazz"] = { Asset = "rbxassetid://137523861829372", Bus = "Music", Volume = 0.3, Loop = true, Min = 14, Max = 80 },
+	["Music.Space"] = { Asset = "rbxassetid://93127806423500", Bus = "Music", Volume = 0.4, Loop = true, Min = 14, Max = 80 },
 	-- Random one-shots around the room you're in (3D)
 	["Ambience.Creak"] = { Asset = "rbxassetid://86626940110866", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.12, Min = 10, Max = 90 },
 	["Ambience.Drip"] = { Asset = "rbxassetid://134842398963037", Bus = "Ambience", Volume = 0.5, PitchJitter = 0.15, Min = 4, Max = 45 },
@@ -63,8 +85,8 @@ local SOUNDS: { [string]: { [string]: any } } = {
 
 	-- Lamps
 	["Light.Buzz"] = { Asset = "rbxassetid://75182712879907", Volume = 0.35, Loop = true, Min = 2, Max = 22 },
-	["Light.Spark"] = { Asset = "rbxassetid://138037957155307", Volume = 0.7, PitchJitter = 0.15, Min = 3, Max = 40, Cooldown = 0.25 },
-	["Light.Crackle"] = { Asset = "rbxassetid://138037957155307", Volume = 0.6, PitchJitter = 0.1, Min = 3, Max = 40, Cooldown = 0.6 },
+	["Light.Spark"] = { Asset = "rbxassetid://138037957155307", Volume = 0.5, PitchJitter = 0.15, Min = 3, Max = 35, Cooldown = 0.25, Length = 1.2, RandomStart = true, MaxVoices = 3 },
+	["Light.Crackle"] = { Asset = "rbxassetid://138037957155307", Volume = 0.45, PitchJitter = 0.1, Min = 3, Max = 35, Cooldown = 0.6, Length = 2, RandomStart = true, MaxVoices = 2 },
 
 	-- Doors
 	["Door.Button"] = { Asset = "rbxassetid://128858050235029", Volume = 0.8, PitchJitter = 0.05, Min = 3, Max = 40 },

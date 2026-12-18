@@ -3815,18 +3815,60 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	Warehouse = { "Ambience.Warehouse", "Warehouse" },
 	Offices = { "Ambience.Offices", "Room" },
 	Atrium = { "Ambience.Atrium", "Hall" },
-	HallOfFossils = { "Ambience.GreatHall", "Hall" },
+	HallOfFossils = { "Ambience.Fossils", "Hall" },
 	ArmsArmour = { "Ambience.GreatHall", "Hall" },
 	EastAsianGallery = { "Ambience.Offices", "Room" },
-	EgyptianHall = { "Ambience.GreatHall", "Hall" },
+	EgyptianHall = { "Ambience.Egypt", "Hall" },
 	FlightHall = { "Ambience.Atrium", "Hall" },
 }
 local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
 
+-- Ceiling speakers: { SoundConfig key, where along the room's long axis (0..1) }.
+-- One track per speaker, one speaker per track, so music never plays twice
+-- out of sync. Service rooms and corridors stay silent.
+local SPEAKER_TAG: string = (Tags :: any).Speaker or "Speaker"
+local ROOM_MUSIC: { [string]: { { any } } } = {
+	GreatHall = { { "Music.GreatHall", 0.3 } },
+	Lobby = { { "Music.Lobby", 0.3 } },
+	Atrium = { { "Music.Atrium", 0.3 } },
+	ArmsArmour = { { "Music.ArmsArmour", 0.5 } },
+	EastAsianGallery = { { "Music.EastAsian", 0.5 } },
+	EgyptianHall = { { "Music.Egypt", 0.5 } },
+	FlightHall = { { "Music.FlightJazz", 0.18 }, { "Music.Space", 0.82 } }, -- aviation west, space east
+}
+
+-- A round grille speaker under the ceiling, with an Emitter attachment below it.
+local function speaker(parent: Instance, roomName: string, key: string, at: Vector3): Model
+	local model = Instance.new("Model")
+	model.Name = "Speaker_" .. key
+	local can = part(model, "Speaker", Vector3.new(0.5, 2.6, 2.6), CFrame.new(at - Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(38, 38, 42), Enum.Material.Metal)
+	can.Shape = Enum.PartType.Cylinder
+	local grille = part(model, "Grille", Vector3.new(0.08, 2.2, 2.2), CFrame.new(at - Vector3.new(0, 0.54, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(70, 70, 76), Enum.Material.DiamondPlate)
+	grille.Shape = Enum.PartType.Cylinder
+	for _, p in { can, grille } do
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+	end
+	local emitter = Instance.new("Attachment")
+	emitter.Name = "Emitter"
+	emitter.Position = Vector3.new(-1, 0, 0) -- 1 below (the part is rolled onto its side)
+	emitter.Parent = can
+	can:SetAttribute("Room", roomName)
+	can:SetAttribute("SoundKey", key)
+	CollectionService:AddTag(can, SPEAKER_TAG)
+	model.PrimaryPart = can
+	model.Parent = parent
+	return model
+end
+
 SECTIONS.Audio = function(folder)
-	local old = folder:FindFirstChild("Ambience")
-	if old then
-		old:Destroy()
+	for _, name in { "Ambience", "Speakers" } do
+		local old = folder:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
 	end
 	local zones = Instance.new("Folder")
 	zones.Name = "Ambience"
@@ -3845,7 +3887,31 @@ SECTIONS.Audio = function(folder)
 		CollectionService:AddTag(zone, AMBIENCE_ZONE_TAG)
 	end
 	zones.Parent = folder
-	print(string.format("Audio: %d ambience zones", #zones:GetChildren()))
+
+	-- Speakers, under the ceiling at a point along each room's long axis.
+	local speakers = Instance.new("Folder")
+	speakers.Name = "Speakers"
+	local ray = RaycastParams.new()
+	ray.FilterType = Enum.RaycastFilterType.Include
+	for _, space in auditRooms(folder) do
+		local list = ROOM_MUSIC[space.Name]
+		if list then
+			ray.FilterDescendantsInstances = { space.Model }
+			local size = space.Max - space.Min
+			local alongX = size.X >= size.Z
+			for _, entry in list do
+				local t = entry[2] :: number
+				local x = if alongX then space.Min.X + size.X * t else (space.Min.X + space.Max.X) / 2
+				local z = if alongX then (space.Min.Z + space.Max.Z) / 2 else space.Min.Z + size.Z * t
+				local from = Vector3.new(x, space.Min.Y + 8, z)
+				local hit = Workspace:Raycast(from, Vector3.new(0, size.Y + 4, 0), ray)
+				local y = if hit then hit.Position.Y else space.Max.Y - 2
+				speaker(speakers, space.Name, entry[1] :: string, Vector3.new(x, y, z))
+			end
+		end
+	end
+	speakers.Parent = folder
+	print(string.format("Audio: %d ambience zones, %d speakers", #zones:GetChildren(), #speakers:GetChildren()))
 end
 
 -- The order "All" builds in: later sections cut into or dress earlier ones.

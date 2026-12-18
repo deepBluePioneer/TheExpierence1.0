@@ -331,3 +331,11 @@ Check (39 paintings) and PropCheck (0 issues) unchanged; no geometry changed.
 - Two roughness maps (tatami, sandstone) were still in moderation review at upload; Studio logged nine "asset not found" texture loads right after upload. Recheck in a playtest.
 - `StudsPerTile` values are first guesses; tune them in a playtest.
 - Next: the audio pass.
+
+## Pass 11: audio (room music, new beds, spark fix), 2026-12-18
+
+- **Ceiling speakers** (`SECTIONS.Audio`, `ROOM_MUSIC`): 8 round grille speakers, tagged `Speaker` with `Room` and `SoundKey` attributes and an `Emitter` attachment. There is one per themed room, plus two in the Flight Hall (a vinyl piano at the aviation end, a space drone at the space end). Warehouse, Offices and the corridors stay music-free, so the service areas feel tense.
+- **`SpeakerController`** (client): fades a room's speakers in while you're in that room (`AmbienceController:CurrentRoom()`), so music never bleeds through walls. It ducks the music as the ball comes within 70 to 25 studs. Iris section "Room music", with speaker gizmos.
+- **New beds:** desert wind in the Egyptian Hall, a cave bed in the Hall of Fossils.
+- **Spark fix:** Light.Spark and Light.Crackle used a 30-second recording, so every flicker started half a minute of crackle, and about 18 overlapped in a playtest. New SoundConfig one-shot fields `Length`, `RandomStart` and `MaxVoices` now cut them to 1.2 s and 2 s random slices, with at most 3 and 2 at once, at lower volumes.
+- **Moderation:** 4 of 12 music uploads were rejected (the CC0 Goldberg recordings, a 1922 public-domain jazz 78 and a shakuhachi take), probably by audio matching. They were replaced with original Freesound CC0 works (see `assets/audio/CREDITS.md`).

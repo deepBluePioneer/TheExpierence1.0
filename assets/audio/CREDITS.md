@@ -59,3 +59,28 @@ Replaced: Ball.Spotted was first [Jumpscare Scream](https://freesound.org/people
 | Ui.AlarmSting | [Sci-Fi Alert 06.wav](https://freesound.org/people/Glitchedtones/sounds/375980/) | Glitchedtones | CC0 | 130254568878691 |
 | Ui.MeterTick | [Warm Lo-Fi Tick](https://freesound.org/people/bassimat/sounds/858801/) | bassimat | CC0 | 104971505830022 |
 | Ui.GoldToast | [victory chime](https://freesound.org/people/1bob/sounds/717771/) | 1bob | CC0 | 87218197967215 |
+
+## Batch 3: room music and new beds (audio pass)
+
+Played from the ceiling speakers (`Speaker` tag, `SpeakerController`), one track per room. Both the composition and the recording are free in every row.
+
+| Key | Track | Author / performer | Source | Licence | Roblox id |
+|---|---|---|---|---|---|
+| Music.GreatHall | Violin Prelude (Reverbed) | Cunningar0807 | [Freesound 377257](https://freesound.org/s/377257/) | CC0 | 134421089907316 |
+| Music.Lobby | Baroque Heaven | younoise | [Freesound 670499](https://freesound.org/s/670499/) | CC0 | 118742256511725 |
+| Music.Atrium | Melted Snow (Baroque Ambient) | younoise | [Freesound 707454](https://freesound.org/s/707454/) | CC0 | 86879690028199 |
+| Music.ArmsArmour | Medieval Music by Själ on Hunehals Borg | gis_sweden | [Freesound 397211](https://freesound.org/s/397211/) | CC0 | 122495362871019 |
+| Music.EastAsian | The Koto | zacate | [Freesound 714936](https://freesound.org/s/714936/) | CC0 | 76861447681993 |
+| Music.Egypt | Moroccan Guimbri Lute | iluppai | [Freesound 178443](https://freesound.org/s/178443/) | CC0 | 79447216934412 |
+| Music.FlightJazz | Old vinyl piano song | OSFX | [Freesound 414195](https://freesound.org/s/414195/) | CC0 | 137523861829372 |
+| Music.Space | Space Drone Ambience 01 | Magmi.Soundtracks | [Freesound 425984](https://freesound.org/s/425984/) | CC0 | 93127806423500 |
+| Ambience.Egypt | Desert wind stereo | KasDonatov | [Freesound 402710](https://freesound.org/s/402710/) | CC0 | 90043247990887 |
+| Ambience.Fossils | Cave Ambience, Vieng Xai, Laos | marc.om | [Freesound 804853](https://freesound.org/s/804853/) | CC0 | 114066762506439 |
+
+Rejected by Roblox moderation (probably audio matching on well-known recordings), replaced above:
+- Music.GreatHall: Goldberg Variations Aria, Kimiko Ishizaka (CC0), id 136458394200056.
+- Music.FlightJazz: "Ory's Creole Trombone", Kid Ory's Sunshine Orchestra (1922, US public domain), id 89664351846091.
+- Music.Lobby: Goldberg Variations Aria da Capo, Kimiko Ishizaka (CC0), id 80706648247932.
+- Music.EastAsian: Shakuhachi flute play, gonzooka (Freesound 486487, CC0), id 118476654985104.
+
+Lesson: Roblox rejects well-known recordings even when they are CC0 or public domain. Prefer original CC0 works on Freesound.
