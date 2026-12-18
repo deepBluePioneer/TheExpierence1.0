@@ -5237,6 +5237,29 @@ SECTIONS.Portals = function(folder)
 		model.Parent = portals
 		built += 1
 	end
+	-- Lintels (built in the trim colour) and walled-up doorways (concrete) are wall now
+	-- the surrounds frame every door: they take their room's wall colour and material.
+	for _, roomModel in rooms do
+		local reference: BasePart? = nil
+		local biggest = 0
+		for _, child in roomModel:GetChildren() do
+			if child:IsA("Part") and child.Name == "Wall" then
+				local area = child.Size.Y * math.max(child.Size.X, child.Size.Z)
+				if area > biggest then
+					reference, biggest = child, area
+				end
+			end
+		end
+		if reference then
+			for _, child in roomModel:GetChildren() do
+				if child:IsA("BasePart") and (child.Name == "Lintel" or child.Name == "Wall" or child.Name == "Sill") then
+					child.Color = reference.Color
+					child.Material = reference.Material
+				end
+			end
+		end
+	end
+
 	-- Wall trim in each room's style: skirting (board + bead), a stepped cornice under
 	-- the ceiling, and a frieze band in tall rooms, above the murals. Runs follow the
 	-- real wall (sampled), so they break at doorways and open corridor ends. No two
@@ -5246,16 +5269,14 @@ SECTIONS.Portals = function(folder)
 	local trim = Instance.new("Folder")
 	trim.Name = "Trim"
 	trim.Parent = portals
-	local wallProbe = OverlapParams.new()
+	-- A short ray into the wall: unlike box queries it sees the real (cut) geometry,
+	-- so a doorway cut out of a wall reads as open.
+	local wallProbe = RaycastParams.new()
 	wallProbe.FilterType = Enum.RaycastFilterType.Include
 	wallProbe.FilterDescendantsInstances = { folder }
-	local function wallAt(p: Vector3): boolean
-		for _, hit in workspace:GetPartBoundsInBox(CFrame.new(p), Vector3.new(0.2, 0.2, 0.2), wallProbe) do
-			if hit.Name == "Wall" or hit.Name == "Lintel" or hit.Name == "Sill" then
-				return true
-			end
-		end
-		return false
+	local function wallAt(from: Vector3, to: Vector3): boolean
+		local hit = workspace:Raycast(from, to - from, wallProbe)
+		return hit ~= nil and (hit.Instance.Name == "Wall" or hit.Instance.Name == "Lintel" or hit.Instance.Name == "Sill")
 	end
 	local trimParts = 0
 	for _, roomModel in rooms do
@@ -5297,7 +5318,7 @@ SECTIONS.Portals = function(folder)
 					return Vector3.new(side.fixed + side.out * off, midY, a)
 				end
 				local function solid(a: number): boolean
-					return wallAt(point(a, 0.3))
+					return wallAt(point(a, -0.15), point(a, 0.6))
 				end
 				-- The exact edge between a solid and an open sample.
 				local function edge(open: number, closed: number): number
@@ -5345,6 +5366,50 @@ SECTIONS.Portals = function(folder)
 				end
 				if runStart then
 					emit(runStart, side.a1)
+				end
+			end
+		end
+	end
+
+	-- The lift package's parts run into the Front Hall wall: any face lying exactly on
+	-- a wall face (the cab ceiling's front) is pulled 0.1 back into the wall.
+	local liftModel = folder:FindFirstChild("Elevator")
+	if liftModel then
+		local wallsNear = OverlapParams.new()
+		wallsNear.FilterType = Enum.RaycastFilterType.Include
+		wallsNear.FilterDescendantsInstances = { folder }
+		local function worldBox(p: BasePart): (Vector3, Vector3)
+			local cf, sz = p.CFrame, p.Size
+			local r, u, l = cf.RightVector * sz.X / 2, cf.UpVector * sz.Y / 2, cf.LookVector * sz.Z / 2
+			local h = Vector3.new(math.abs(r.X) + math.abs(u.X) + math.abs(l.X), math.abs(r.Y) + math.abs(u.Y) + math.abs(l.Y), math.abs(r.Z) + math.abs(u.Z) + math.abs(l.Z))
+			return cf.Position - h, cf.Position + h
+		end
+		for _, p in liftModel:GetDescendants() do
+			if p:IsA("BasePart") and p.Transparency < 0.9 then
+				for _, wall in workspace:GetPartBoundsInBox(p.CFrame, p.Size + Vector3.new(0.05, 0.05, 0.05), wallsNear) do
+					if (wall.Name == "Wall" or wall.Name == "Lintel") and not wall:IsDescendantOf(liftModel) then
+						local plo, phi = worldBox(p)
+						local wlo, whi = worldBox(wall)
+						for _, axis in { Vector3.xAxis, Vector3.zAxis } do
+							for _, dir in { -1, 1 } do
+								local pf = (if dir > 0 then phi else plo):Dot(axis)
+								local wf = (if dir > 0 then whi else wlo):Dot(axis)
+								if math.abs(pf - wf) < 0.02 then
+									-- Shrink 0.1 on that face: find the local axis along `axis`.
+									local cf = p.CFrame
+									local localAxes = { cf.RightVector, cf.UpVector, cf.LookVector }
+									for k, v in localAxes do
+										if math.abs(v:Dot(axis)) > 0.99 then
+											local size = p.Size
+											local shrink = Vector3.new(if k == 1 then 0.1 else 0, if k == 2 then 0.1 else 0, if k == 3 then 0.1 else 0)
+											p.Size = size - shrink
+											p.CFrame = cf - axis * dir * 0.05
+										end
+									end
+								end
+							end
+						end
+					end
 				end
 			end
 		end
