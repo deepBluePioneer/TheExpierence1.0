@@ -200,18 +200,20 @@ local function shell(folder: Instance)
 	-- Floor: cream marble with a dark border and a compass inlay under the skylight.
 	box(room, "Floor", Vector3.new(WEST - T, -1, NORTH - T), Vector3.new(EAST + T, 0, SOUTH + T), MARBLE, Enum.Material.Marble)
 	for _, e in {
-		{ Vector3.new(WEST + 3, 0, NORTH + 3), Vector3.new(EAST - 3, 0.04, NORTH + 4.2) },
-		{ Vector3.new(WEST + 3, 0, SOUTH - 4.2), Vector3.new(EAST - 3, 0.04, SOUTH - 3) },
-		{ Vector3.new(WEST + 3, 0, NORTH + 3), Vector3.new(WEST + 4.2, 0.04, SOUTH - 3) },
-		{ Vector3.new(EAST - 4.2, 0, NORTH + 3), Vector3.new(EAST - 3, 0.04, SOUTH - 3) },
+		-- Floor decorations each get their own height (no two tops within 0.03), or they z-fight:
+		-- floor 0 < side inlays 0.07 < end inlays / compass 0.1 < star 0.13 < mats, centre 0.16 < rug 0.2 < rug edge 0.24.
+		{ Vector3.new(WEST + 3, 0, NORTH + 3), Vector3.new(EAST - 3, 0.1, NORTH + 4.2) },
+		{ Vector3.new(WEST + 3, 0, SOUTH - 4.2), Vector3.new(EAST - 3, 0.1, SOUTH - 3) },
+		{ Vector3.new(WEST + 3, 0, NORTH + 3), Vector3.new(WEST + 4.2, 0.07, SOUTH - 3) },
+		{ Vector3.new(EAST - 4.2, 0, NORTH + 3), Vector3.new(EAST - 3, 0.07, SOUTH - 3) },
 	} do
 		deco(box(room, "Inlay", e[1], e[2], INLAY, Enum.Material.Marble))
 	end
-	local compass = deco(part(room, "Compass", Vector3.new(0.05, 18, 18), CFrame.new(0, 0.02, 4) * CFrame.Angles(0, 0, math.pi / 2), INLAY, Enum.Material.Marble))
+	local compass = deco(part(room, "Compass", Vector3.new(0.1, 18, 18), CFrame.new(0, 0.05, 4) * CFrame.Angles(0, 0, math.pi / 2), INLAY, Enum.Material.Marble))
 	compass.Shape = Enum.PartType.Cylinder
-	local star = deco(part(room, "CompassStar", Vector3.new(0.06, 14, 14), CFrame.new(0, 0.03, 4) * CFrame.Angles(0, 0, math.pi / 2), BRASS, Enum.Material.Metal))
+	local star = deco(part(room, "CompassStar", Vector3.new(0.13, 14, 14), CFrame.new(0, 0.065, 4) * CFrame.Angles(0, 0, math.pi / 2), BRASS, Enum.Material.Metal))
 	star.Shape = Enum.PartType.Cylinder
-	deco(part(room, "CompassCentre", Vector3.new(0.07, 10, 10), CFrame.new(0, 0.04, 4) * CFrame.Angles(0, 0, math.pi / 2), MARBLE, Enum.Material.Marble)).Shape =
+	deco(part(room, "CompassCentre", Vector3.new(0.16, 10, 10), CFrame.new(0, 0.08, 4) * CFrame.Angles(0, 0, math.pi / 2), MARBLE, Enum.Material.Marble)).Shape =
 		Enum.PartType.Cylinder
 
 	-- North wall, cut around each elevator door (the cab sits behind it).
@@ -256,7 +258,9 @@ local function shell(folder: Instance)
 		end
 		box(room, "Transom", Vector3.new(o[1], o[4] - 0.3, SOUTH + 0.6), Vector3.new(o[2], o[4] + 0.3, SOUTH + 1.4), BRASS, Enum.Material.Metal)
 		-- A stone sill outside; the storm (stormGlass) uses the pane itself.
-		box(room, "SillOut", Vector3.new(o[1] - 0.6, o[3] - 0.4, SOUTH + T), Vector3.new(o[2] + 0.6, o[3], SOUTH + T + 0.8), Color3.fromRGB(170, 166, 158), Enum.Material.Limestone)
+		if o[3] > 0 then -- not under the entrance doors, where it would sit flush with the plaza
+			box(room, "SillOut", Vector3.new(o[1] - 0.6, o[3] - 0.4, SOUTH + T), Vector3.new(o[2] + 0.6, o[3], SOUTH + T + 0.8), Color3.fromRGB(170, 166, 158), Enum.Material.Limestone)
+		end
 		table.insert(PANES, glass)
 	end
 	-- The entrance doors are shut (the museum's visitors arrive by spawn).
@@ -320,9 +324,9 @@ local function shell(folder: Instance)
 	end
 
 	-- The rug from the entrance to the elevator bank.
-	deco(box(room, "Rug", Vector3.new(-6, 0, NORTH + 14), Vector3.new(6, 0.08, SOUTH - 2), VELVET, Enum.Material.Fabric))
+	deco(box(room, "Rug", Vector3.new(-6, 0, NORTH + 14), Vector3.new(6, 0.2, SOUTH - 2), VELVET, Enum.Material.Fabric))
 	for _, x in { -6, 6 } do
-		deco(box(room, "RugEdge", Vector3.new(x - 0.3, 0, NORTH + 14), Vector3.new(x + 0.3, 0.1, SOUTH - 2), BRASS, Enum.Material.Fabric))
+		deco(box(room, "RugEdge", Vector3.new(x - 0.3, 0, NORTH + 14), Vector3.new(x + 0.3, 0.24, SOUTH - 2), BRASS, Enum.Material.Fabric))
 	end
 	return room
 end
@@ -404,7 +408,7 @@ local function elevator(folder: Instance, row: { x: number, max: number }): Mode
 		local b = stanchion(model, Vector3.new(x, 0, (laneZ0 + laneZ1) / 2 + 1))
 		rope(model, a, b)
 	end
-	local mat = deco(part(model, "Mat", Vector3.new(8, 0.06, 11), CFrame.new(row.x, 0.03, NORTH + 6) * CFrame.Angles(0, -math.pi / 2, 0), INLAY, Enum.Material.Fabric))
+	local mat = deco(part(model, "Mat", Vector3.new(8, 0.16, 11), CFrame.new(row.x, 0.08, NORTH + 6) * CFrame.Angles(0, -math.pi / 2, 0), INLAY, Enum.Material.Fabric))
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Top
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -844,7 +848,8 @@ local function outside(folder: Instance)
 	local rng = Random.new(1887)
 	local WET = Color3.fromRGB(78, 80, 84)
 	-- Ground everywhere (the hall's own floor covers it inside).
-	local ground = part(out, "Ground", Vector3.new(2400, 1, 2400), CFrame.new(0, -0.55, 0), Color3.fromRGB(46, 54, 44), Enum.Material.Ground)
+	-- Top at -0.7: well under the floors, plaza and road (0.05 below them z-fought).
+	local ground = part(out, "Ground", Vector3.new(2400, 1, 2400), CFrame.new(0, -1.2, 0), Color3.fromRGB(46, 54, 44), Enum.Material.Ground)
 	ground.CastShadow = false
 	-- The museum plaza: wet pavers, planters with trees, puddles.
 	local plaza = box(out, "Plaza", Vector3.new(-160, -0.5, SOUTH + T), Vector3.new(160, 0, SOUTH + 36), WET, Enum.Material.Slate)
@@ -855,9 +860,10 @@ local function outside(folder: Instance)
 		box(out, "Soil", Vector3.new(x - 4.4, 2, SOUTH + 16.6), Vector3.new(x + 4.4, 2.1, SOUTH + 23.4), Color3.fromRGB(46, 34, 26), Enum.Material.Ground)
 		place("Tree_Pachira", facing(Vector3.new(x, 2.1, SOUTH + 20), -Vector3.zAxis), out)
 	end
-	for _ = 1, 14 do
-		local p = Vector3.new(rng:NextNumber(-120, 120), 0.02, rng:NextNumber(SOUTH + 6, SOUTH + 34))
-		local puddle = deco(part(out, "Puddle", Vector3.new(0.04, rng:NextNumber(3, 8), rng:NextNumber(5, 12)), CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, math.pi), math.pi / 2), Color3.fromRGB(40, 46, 56), Enum.Material.SmoothPlastic))
+	for i = 1, 14 do
+		-- Each its own height: overlapping puddles z-fought.
+		local p = Vector3.new(rng:NextNumber(-120, 120), 0.04 + i * 0.03, rng:NextNumber(SOUTH + 6, SOUTH + 34))
+		local puddle = deco(part(out, "Puddle", Vector3.new(0.08, rng:NextNumber(3, 8), rng:NextNumber(5, 12)), CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, math.pi), math.pi / 2), Color3.fromRGB(40, 46, 56), Enum.Material.SmoothPlastic))
 		puddle.Shape = Enum.PartType.Cylinder
 		puddle.Reflectance = 0.35
 		puddle.Transparency = 0.2
@@ -872,7 +878,7 @@ local function outside(folder: Instance)
 	local road = box(out, "Road", Vector3.new(-400, -0.5, SOUTH + 36), Vector3.new(400, -0.05, SOUTH + 62), Color3.fromRGB(34, 36, 40), Enum.Material.Asphalt)
 	road.Reflectance = 0.1
 	for x = -390, 390, 14 do
-		deco(box(out, "RoadLine", Vector3.new(x, -0.05, SOUTH + 48.8), Vector3.new(x + 6, 0, SOUTH + 49.2), Color3.fromRGB(210, 196, 140), Enum.Material.SmoothPlastic))
+		deco(box(out, "RoadLine", Vector3.new(x, -0.05, SOUTH + 48.8), Vector3.new(x + 6, 0.03, SOUTH + 49.2), Color3.fromRGB(210, 196, 140), Enum.Material.SmoothPlastic))
 	end
 	box(out, "Kerb", Vector3.new(-400, 0, SOUTH + 62), Vector3.new(400, 0.4, SOUTH + 62.6), Color3.fromRGB(130, 128, 124), Enum.Material.Concrete)
 	box(out, "Pavement", Vector3.new(-400, -0.5, SOUTH + 62.6), Vector3.new(400, 0.3, SOUTH + 72), WET, Enum.Material.Pavement)
