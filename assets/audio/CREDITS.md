@@ -14,7 +14,7 @@ Uploaded to the TwinBowGames group (1013116533) through the Open Cloud Assets AP
 | Ambience.Corridor | [Room white noise](https://freesound.org/people/Littleboot/sounds/147300/) | Littleboot | CC0 | 111096487819513 |
 | Ambience.Creak | [Wood Creak Single V2](https://freesound.org/people/Rudmer_Rotteveel/sounds/502504/) | Rudmer_Rotteveel | CC0 | 86626940110866 |
 | Light.Buzz | [Fluorescent lightbulb hum buzz (Extended)](https://freesound.org/people/Developer_Jake/sounds/638895/) | Developer_Jake | CC0 | 75182712879907 |
-| Light.Spark, Light.Crackle | [Lights Flicker on and some electrical Noises](https://freesound.org/people/mmaruska/sounds/232446/) | mmaruska | CC0 | 138037957155307 |
+| Light.Spark, Light.Crackle, Lights.Flicker | [Lights Flicker on and some electrical Noises](https://freesound.org/people/mmaruska/sounds/232446/) | mmaruska | CC0 | 138037957155307 |
 | Ball.Move | [Tentacle Slime Sounds](https://freesound.org/people/bicyclemark/sounds/540301/) | bicyclemark | CC0 | 85695127706048 |
 | Ball.Prowl, Ball.Search | [Slime 26](https://freesound.org/people/Archos/sounds/433835/) | Archos | CC0 | 85326891670753 |
 | Ball.Spotted | [Braam](https://freesound.org/people/unfa/sounds/647712/) | unfa | CC0 | 91718092925411 |
@@ -154,4 +154,4 @@ CC0 from Freesound, a recorded wall switch (not AI-made), downloaded as Freesoun
 
 | Key | Sound | Author | Source | Licence | Roblox ID |
 |---|---|---|---|---|---|
-| Lights.Switch | a wall light switch flipped, trimmed to the 69 ms click, peak -2 dB | funkysandwich | [Freesound 870289](https://freesound.org/s/870289/) | CC0 | 97504055101735 |
+| Lights.Switch, Lights.Settle | a wall light switch flipped, trimmed to the 69 ms click, peak -2 dB (Settle plays it at 0.55 pitch) | funkysandwich | [Freesound 870289](https://freesound.org/s/870289/) | CC0 | 97504055101735 |

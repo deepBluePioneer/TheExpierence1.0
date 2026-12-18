@@ -11,6 +11,12 @@
 	it can be found in the dark. The click (Lights.Switch) plays from the
 	switch whenever its room changes.
 
+	Warm-up (LightWarmupConfig): when a room's lever goes on, each of its
+	fixtures starts at its own moment within StaggerMax, blinks a few times at
+	its own pace (a tick, Lights.Flicker, from the fixture), then holds with a
+	clunk (Lights.Settle). Off is instant. Joining a lit room or a fixture
+	streaming in shows its state at once.
+
 	Fixtures streaming in pick up the current state; LightingController's
 	shadow budget, flicker and hum skip disabled lights by themselves.
 	Fixtures are indexed by room, so a switch touches only its own room.
@@ -32,6 +38,21 @@ local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local FixtureGlow = require(ReplicatedStorage.Source.Shared.FixtureGlow)
+local LightWarmupConfig = require(ReplicatedStorage.Source.Shared.LightWarmupConfig)
+
+local Tuning = table.clone(LightWarmupConfig) :: { [string]: any }
+local TUNING = { -- key, min, max, step
+	{ "StaggerMax", 0, 5, 0.05 },
+	{ "BlinksMin", 0, 8, 1 },
+	{ "BlinksMax", 0, 10, 1 },
+	{ "OnMin", 0.01, 0.5, 0.01 },
+	{ "OnMax", 0.01, 0.8, 0.01 },
+	{ "OffMin", 0.01, 1, 0.01 },
+	{ "OffMax", 0.01, 1.5, 0.01 },
+	{ "PaceMin", 0.2, 3, 0.05 },
+	{ "PaceMax", 0.2, 3, 0.05 },
+	{ "FlickerSoundChance", 0, 1, 0.05 },
+}
 
 -- Lever geometry, matching LevelBuilder's Fixtures.switch.
 local LEVER_ON = math.rad(-30)
@@ -42,7 +63,9 @@ local LAMP_ON = Color3.fromRGB(60, 255, 90)
 local LAMP_OFF = Color3.fromRGB(255, 40, 30)
 
 type Lever = { Plate: BasePart, Lever: BasePart?, Grip: BasePart?, Lamp: BasePart?, Angle: number, Target: number }
-local DebugDraw = { Enabled = false, Switches = true }
+local DebugDraw = { Enabled = false, Switches = true, Warming = true }
+-- One fixture warming up: Steps are { At (time()), On, Final }, run in order.
+type Step = { At: number, On: boolean, Final: boolean }
 
 type Fixture = { Part: BasePart, Lights: { Light }, Glows: { FixtureGlow.Glow }, Room: string?, Emergency: boolean, Trove: any }
 
@@ -57,10 +80,16 @@ function LightSwitchController:KnitInit()
 	self._moving = {} :: { [Lever]: boolean }
 	self._off = {} :: { [string]: boolean }
 	self._known = {} :: { [string]: boolean } -- rooms the server has told us about
+	self._warming = {} :: { [any]: { Steps: { Step }, Index: number } } -- Fixture -> its warm-up
+	self._random = Random.new()
 end
 
 function LightSwitchController:_apply(fixture: Fixture)
-	local on = fixture.Emergency or fixture.Room == nil or not self._off[fixture.Room :: string]
+	self._warming[fixture] = nil
+	self:_light(fixture, fixture.Emergency or fixture.Room == nil or not self._off[fixture.Room :: string])
+end
+
+function LightSwitchController:_light(fixture: Fixture, on: boolean)
 	for _, light in fixture.Lights do
 		light.Enabled = on
 	end
@@ -94,7 +123,13 @@ function LightSwitchController:_addFixture(instance: Instance)
 	local function arrived(d: Instance)
 		if d:IsA("BasePart") and d:GetAttribute("Glow") == true then
 			fixture.Glows = FixtureGlow.Of(instance)
-			self:_apply(fixture)
+			local warm = self._warming[fixture]
+			if warm then
+				local last = warm.Steps[warm.Index - 1]
+				self:_light(fixture, last ~= nil and last.On)
+			else
+				self:_apply(fixture)
+			end
 		end
 	end
 	fixture.Trove:Connect(instance.ChildAdded, arrived)
@@ -119,6 +154,7 @@ function LightSwitchController:_removeFixture(instance: Instance)
 		return
 	end
 	self._fixtures[instance :: BasePart] = nil
+	self._warming[fixture] = nil
 	fixture.Trove:Destroy()
 	local set = fixture.Room and self._byRoom[fixture.Room :: string]
 	if set then
@@ -205,6 +241,49 @@ function LightSwitchController:_removeSwitch(instance: Instance)
 	end
 end
 
+-- Plan a fixture's warm-up: dark, then a few flashes at its own pace, then on.
+function LightSwitchController:_warm(fixture: Fixture)
+	local rng = self._random
+	local function between(a: number, b: number): number
+		return rng:NextNumber(math.min(a, b), math.max(a, b))
+	end
+	local pace = math.max(between(Tuning.PaceMin, Tuning.PaceMax), 0.05)
+	local lo, hi = math.floor(Tuning.BlinksMin), math.floor(Tuning.BlinksMax)
+	local blinks = rng:NextInteger(math.min(lo, hi), math.max(lo, hi, 0))
+	local t = time() + between(0, Tuning.StaggerMax)
+	local steps: { Step } = {}
+	for _ = 1, blinks do
+		table.insert(steps, { At = t, On = true, Final = false })
+		t += between(Tuning.OnMin, Tuning.OnMax) / pace
+		table.insert(steps, { At = t, On = false, Final = false })
+		t += between(Tuning.OffMin, Tuning.OffMax) / pace
+	end
+	table.insert(steps, { At = t, On = true, Final = true })
+	self:_light(fixture, false)
+	self._warming[fixture] = { Steps = steps, Index = 1 }
+end
+
+-- Runs every warm-up step that is due.
+function LightSwitchController:_stepWarm()
+	local now = time()
+	for fixture, warm in self._warming do
+		local step = warm.Steps[warm.Index]
+		while step and step.At <= now do
+			self:_light(fixture, step.On)
+			if step.Final then
+				self._audio:Play("Lights.Settle", fixture.Part)
+			elseif step.On and self._random:NextNumber() < Tuning.FlickerSoundChance then
+				self._audio:Play("Lights.Flicker", fixture.Part)
+			end
+			warm.Index += 1
+			step = warm.Steps[warm.Index]
+		end
+		if not step then
+			self._warming[fixture] = nil
+		end
+	end
+end
+
 -- A new state from the server: apply it, flip toggles and click where a room changed.
 function LightSwitchController:_onState(state: { [string]: boolean }, first: boolean)
 	local off: { [string]: boolean } = {}
@@ -226,8 +305,14 @@ function LightSwitchController:_onState(state: { [string]: boolean }, first: boo
 	end
 	self._off = off
 	for room in changed do
+		-- A real flip on warms each fixture up; anything else shows at once.
+		local warm = Tuning.Enabled and not first and self._known[room] and not off[room]
 		for fixture in self._byRoom[room] or {} do
-			self:_apply(fixture)
+			if warm then
+				self:_warm(fixture)
+			else
+				self:_apply(fixture)
+			end
 		end
 	end
 	for plate, room in self._switches do
@@ -245,13 +330,19 @@ function LightSwitchController:_onState(state: { [string]: boolean }, first: boo
 end
 
 function LightSwitchController:_drawGizmos()
-	if not (DebugDraw.Enabled and DebugDraw.Switches) then
+	if not DebugDraw.Enabled then
 		return
 	end
-	for plate, room in self._switches do
+	for plate, room in if DebugDraw.Switches then self._switches else {} do
 		Ceive.PushProperty("Color3", if self._off[room] then Color3.fromRGB(80, 80, 120) else Color3.fromRGB(80, 150, 255))
 		Ceive.Sphere:Draw(CFrame.new(plate.Position), 0.7, 8, 360)
 		Ceive.Text:Draw(plate.Position + Vector3.new(0, 1.2, 0), room .. (if self._off[room] then " (off)" else " (on)"), 12)
+	end
+	if DebugDraw.Warming then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 160, 40))
+		for fixture in self._warming do
+			Ceive.Sphere:Draw(CFrame.new(fixture.Part.Position), 0.8, 8, 360)
+		end
 	end
 end
 
@@ -285,9 +376,25 @@ function LightSwitchController:_drawPanel()
 		end
 		Iris.PopId()
 	end
+	Iris.SeparatorText({ "Warm-up (flicker on)" })
+	local warming = 0
+	for _ in self._warming do
+		warming += 1
+	end
+	Iris.Text({ string.format("%d fixtures warming up", warming) })
+	IrisBind.Checkbox(Tuning, "Enabled", "Flicker on when switched on")
+	for _, e in TUNING do
+		IrisBind.Slider(Tuning, e[1], e[1], e[2], e[3], e[4])
+	end
+	if Iris.Button({ "Reset warm-up" }).clicked() then
+		for k, v in LightWarmupConfig do
+			Tuning[k] = v
+		end
+	end
 	Iris.SeparatorText({ "Gizmos" })
 	IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")
 	IrisBind.Checkbox(DebugDraw, "Switches", "Switches: on (blue), off (grey)")
+	IrisBind.Checkbox(DebugDraw, "Warming", "Fixtures warming up (orange)")
 end
 
 function LightSwitchController:KnitStart()
@@ -323,6 +430,9 @@ function LightSwitchController:KnitStart()
 	trove:Connect(RunService.RenderStepped, function(dt)
 		if next(self._moving) then
 			self:_swing(dt)
+		end
+		if next(self._warming) then
+			self:_stepWarm()
 		end
 		self:_drawGizmos()
 	end)

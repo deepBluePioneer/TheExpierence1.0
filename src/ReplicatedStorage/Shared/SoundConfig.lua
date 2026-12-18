@@ -99,6 +99,8 @@ local SOUNDS: { [string]: { [string]: any } } = {
 
 	-- Doors
 	["Lights.Switch"] = { Asset = "rbxassetid://97504055101735", Bus = "Sfx", Volume = 0.7, PitchJitter = 0.06, Min = 2, Max = 24 }, -- a wall light switch flipped (from the switch)
+	["Lights.Flicker"] = { Asset = "rbxassetid://138037957155307", Bus = "Sfx", Volume = 0.3, PitchJitter = 0.15, Min = 2, Max = 26, Length = 0.2, RandomStart = true, MaxVoices = 6 }, -- a tube ticking as it flashes while warming up (a slice of the flicker-on recording)
+	["Lights.Settle"] = { Asset = "rbxassetid://97504055101735", Bus = "Sfx", Volume = 0.4, Pitch = 0.55, PitchJitter = 0.08, Min = 2, Max = 24, MaxVoices = 6 }, -- the low clunk as a fixture catches and holds (the switch click, pitched down)
 	["Door.Button"] = { Asset = "rbxassetid://128858050235029", Volume = 0.8, PitchJitter = 0.05, Min = 3, Max = 40 },
 	["Door.Denied"] = { Asset = "rbxassetid://120770903602919", Volume = 0.7, Min = 3, Max = 40 },
 	["Door.Open"] = { Asset = "rbxassetid://77379981762554", Volume = 0.9, PitchJitter = 0.05, Min = 8, Max = 80 },
