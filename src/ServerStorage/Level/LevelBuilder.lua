@@ -3564,6 +3564,9 @@ Fixtures.Emergency = { Sign_Exit = true }
 -- only by their fixtures.
 Fixtures.BrightnessBoost = 1.5
 Fixtures.RangeBoost = 1.25
+-- Corridors this long or shorter (studs, along their run) have no switch of
+-- their own: their lights follow the larger room they open into.
+Fixtures.ShortCorridor = 20
 
 -- Parts that are the glass, shade, bulb or flame of a fixture model, by
 -- model name pattern -> part name patterns (plain find). Their bulbs are
@@ -3749,11 +3752,11 @@ function Fixtures.switch(parent: Instance, roomName: string, cf: CFrame)
 	model.Parent = parent
 end
 
-function Fixtures.placeSwitches(parent: Instance, rooms: { Model }, doorways: { BasePart }): { string }
+function Fixtures.placeSwitches(parent: Instance, rooms: { Model }, doorways: { BasePart }, tied: { [string]: string }): { string }
 	local placed = {}
 	local overlap = OverlapParams.new()
 	for _, roomModel in rooms do
-		if not recipeFor(roomModel.Name) then
+		if not recipeFor(roomModel.Name) or tied[roomModel.Name] then
 			continue
 		end
 		local lo = roomModel:GetAttribute("RoomMin") :: Vector3?
@@ -3810,6 +3813,55 @@ function Fixtures.placeSwitches(parent: Instance, rooms: { Model }, doorways: { 
 	end
 	table.sort(placed)
 	return placed
+end
+
+-- Short connector corridors share the switch of the larger room beside them
+-- (by floor area, rooms before corridors). Their fixtures' Room becomes that
+-- room, so the room's lever lights them too. Returns { [corridor] = room }.
+function Fixtures.tieShort(folder: Instance, rooms: { Model }, doorways: { BasePart }): { [string]: string }
+	local function area(m: Model): number
+		local size = (m:GetAttribute("RoomMax") :: Vector3) - (m:GetAttribute("RoomMin") :: Vector3)
+		return size.X * size.Z + (if isCorridor(m.Name) then 0 else 1e6)
+	end
+	local tied: { [string]: string } = {}
+	local best: { [string]: Model } = {}
+	for _, d in doorways do
+		local look = d.CFrame.LookVector
+		local reach = d.Size.Z / 2 + 3
+		local a, b = roomAt(rooms, d.Position + look * reach), roomAt(rooms, d.Position - look * reach)
+		if not (a and b) or a == b then
+			continue
+		end
+		for _, pair in { { a, b }, { b, a } } do
+			local corridor, other = pair[1], pair[2]
+			if not isCorridor(corridor.Name) then
+				continue
+			end
+			local size = (corridor:GetAttribute("RoomMax") :: Vector3) - (corridor:GetAttribute("RoomMin") :: Vector3)
+			if math.max(size.X, size.Z) > Fixtures.ShortCorridor then
+				continue
+			end
+			local current = best[corridor.Name]
+			if not current or area(other) > area(current) or (area(other) == area(current) and other.Name < current.Name) then
+				best[corridor.Name] = other
+			end
+		end
+	end
+	for name, owner in best do
+		-- A short corridor tied to another short corridor would have no switch.
+		if not tied[owner.Name] then
+			tied[name] = owner.Name
+		end
+	end
+	for _, d in folder:GetDescendants() do
+		if d:IsA("BasePart") and CollectionService:HasTag(d, Fixtures.FixtureTag) then
+			local owner = tied[d:GetAttribute("Room") :: any]
+			if owner then
+				d:SetAttribute("Room", owner)
+			end
+		end
+	end
+	return tied
 end
 
 -- No clear spot beside a doorway (short connector corridors open across
@@ -4038,11 +4090,18 @@ SECTIONS.Lighting = function(folder)
 
 	-- 5. Every fixture light may cast shadows; a light switch in each lit room.
 	local fixtureCount, fixtureLights = Fixtures.mark(folder, rooms)
-	local switched = Fixtures.placeSwitches(fixtures, rooms, doorways)
+	local tied = Fixtures.tieShort(folder, rooms, doorways)
+	local switched = Fixtures.placeSwitches(fixtures, rooms, doorways, tied)
+	local tiedList = {}
+	for corridor, owner in tied do
+		table.insert(tiedList, corridor .. " -> " .. owner)
+	end
+	table.sort(tiedList)
 
 	applyGrade()
 	print(string.format("Lighting: %d sconces, %d exit signs; %d of %d lamps flicker", sconces, exits, flickering, #lamps))
 	print(string.format("Fixtures: %d fixtures with %d shadow lights; %d light switches (%s)", fixtureCount, fixtureLights, #switched, table.concat(switched, ", ")))
+	print(string.format("Short corridors on their room's switch (%d): %s", #tiedList, table.concat(tiedList, ", ")))
 	print("Lights before: " .. before .. "\nLights after:  " .. lightCounts(folder))
 end
 
