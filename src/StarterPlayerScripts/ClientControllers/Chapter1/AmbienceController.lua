@@ -27,6 +27,7 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Timer = require(ReplicatedStorage.Packages.timer)
 local Iris = require(ReplicatedStorage.Packages.iris)
+local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local Zone = require(ReplicatedStorage.CustomPackages.ZoneRoot.Zone)
 
@@ -211,10 +212,7 @@ end
 ---------------------------------------------------------------------------
 local function checkbox(target: { [string]: any }, key: string, label: string)
 	Iris.PushId(key)
-	local state = Iris.State(target[key])
-	if state:get() ~= target[key] then
-		state:set(target[key])
-	end
+	local state = IrisBind.State(target, key)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
 	if box.checked() or box.unchecked() then
 		target[key] = state:get()
@@ -237,10 +235,7 @@ function AmbienceController:_drawPanel()
 	checkbox(Tuning, "OneShots", "Random one-shots")
 	for _, e in SLIDERS do
 		Iris.PushId(e[1])
-		local state = Iris.State(Tuning[e[1]])
-		if state:get() ~= Tuning[e[1]] then
-			state:set(Tuning[e[1]])
-		end
+		local state = IrisBind.State(Tuning, e[1])
 		if Iris.SliderNum({ e[1], e[4], e[2], e[3] }, { number = state }).numberChanged() then
 			Tuning[e[1]] = state:get()
 		end

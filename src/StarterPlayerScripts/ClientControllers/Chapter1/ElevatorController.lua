@@ -30,6 +30,7 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Shake = require(ReplicatedStorage.Packages.Shake)
 local Iris = require(ReplicatedStorage.Packages.iris)
+local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
 local Zone = require(ReplicatedStorage.CustomPackages.ZoneRoot.Zone)
@@ -340,10 +341,7 @@ end
 ---------------------------------------------------------------------------
 local function checkbox(target: { [string]: any }, key: string, label: string)
 	Iris.PushId(key)
-	local state = Iris.State(target[key])
-	if state:get() ~= target[key] then
-		state:set(target[key])
-	end
+	local state = IrisBind.State(target, key)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
 	if box.checked() or box.unchecked() then
 		target[key] = state:get()
@@ -372,10 +370,7 @@ local CLIENT_SLIDERS = {
 function ElevatorController:_slider(target: { [string]: any }, e: { any }, onChange: ((string, number) -> ())?)
 	local key = e[1]
 	Iris.PushId(key)
-	local state = Iris.State(target[key])
-	if state:get() ~= target[key] then
-		state:set(target[key])
-	end
+	local state = IrisBind.State(target, key)
 	if Iris.SliderNum({ key, e[4], e[2], e[3] }, { number = state }).numberChanged() then
 		target[key] = state:get()
 		if onChange then

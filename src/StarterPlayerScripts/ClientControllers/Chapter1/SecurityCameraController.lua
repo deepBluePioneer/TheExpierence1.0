@@ -32,6 +32,7 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 local PartCache = require(ReplicatedStorage.Packages.partcache)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local Iris = require(ReplicatedStorage.Packages.iris)
+local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
@@ -645,8 +646,8 @@ function SecurityCameraController:_drawGizmos(params: RaycastParams)
 				table.insert(tips, from.Position + dir * range)
 			end
 			for i, tip in tips do
-				Ceive.Line:Draw(from.Position, tip)
-				Ceive.Line:Draw(tip, tips[i % #tips + 1]) -- the rim
+				Ceive.Ray:Draw(from.Position, tip)
+				Ceive.Ray:Draw(tip, tips[i % #tips + 1]) -- the rim
 			end
 			Ceive.Text:Draw(from.Position + Vector3.new(0, 2, 0), string.format("%s  %.0f%%", state, number(model, "Detect", 0) * 100), 14)
 		end
@@ -654,7 +655,7 @@ function SecurityCameraController:_drawGizmos(params: RaycastParams)
 			local inCone = SecurityCameras.InCone(from, root.Position, cone, range)
 			local hit = Workspace:Raycast(from.Position, root.Position - from.Position, params)
 			Ceive.PushProperty("Color3", if inCone and hit == nil then Color3.fromRGB(80, 255, 120) else Color3.fromRGB(110, 110, 110))
-			Ceive.Line:Draw(from.Position, root.Position)
+			Ceive.Ray:Draw(from.Position, root.Position)
 		end
 	end
 	if DebugDraw.Drones then
@@ -663,8 +664,8 @@ function SecurityCameraController:_drawGizmos(params: RaycastParams)
 				local goal = drone:GetAttribute("Goal")
 				Ceive.PushProperty("Color3", Color3.fromRGB(255, 150, 40))
 				if typeof(goal) == "Vector3" then
-					Ceive.Line:Draw(drone.Position, goal)
-					Ceive.Sphere:Draw(goal, 0.6, 8, 8)
+					Ceive.Ray:Draw(drone.Position, goal)
+					Ceive.Sphere:Draw(CFrame.new(goal), 0.6, 8, 360)
 				end
 				local velocity = drone.AssemblyLinearVelocity
 				if velocity.Magnitude > 0.5 then
@@ -695,10 +696,7 @@ end
 local function checkbox(target: { [string]: any }, key: string, label: string): boolean
 	local changed = false
 	Iris.PushId(key)
-	local state = Iris.State(target[key])
-	if state:get() ~= target[key] then
-		state:set(target[key])
-	end
+	local state = IrisBind.State(target, key)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
 	if box.checked() or box.unchecked() then
 		target[key] = state:get()
@@ -746,10 +744,7 @@ function SecurityCameraController:_drawPanel()
 	for _, e in TUNING do
 		local key = e[1] :: string
 		Iris.PushId(key)
-		local state = Iris.State(Tuning[key])
-		if state:get() ~= Tuning[key] then
-			state:set(Tuning[key])
-		end
+		local state = IrisBind.State(Tuning, key)
 		if Iris.SliderNum({ key, e[4], e[2], e[3] }, { number = state }).numberChanged() then
 			Tuning[key] = state:get()
 			service.SetTuning:Fire(key, Tuning[key])

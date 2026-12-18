@@ -29,6 +29,11 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local Iris = require(ReplicatedStorage.Packages.iris)
+local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
+
+-- The Iris panel's copy of the replicated tuning (see _drawPanel).
+local Shown: { [string]: any } = {}
+local ServerSeen: { [string]: any } = {}
 local Promise = require(ReplicatedStorage.Packages.promise)
 local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
 
@@ -299,10 +304,7 @@ end
 
 local function checkbox(target: { [string]: any }, key: string, label: string)
 	Iris.PushId(key)
-	local state = Iris.State(target[key])
-	if state:get() ~= target[key] then
-		state:set(target[key])
-	end
+	local state = IrisBind.State(target, key)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
 	if box.checked() or box.unchecked() then
 		target[key] = state:get()
@@ -321,11 +323,14 @@ function CarryController:_drawPanel()
 	for _, e in TUNING do
 		local key = e[1] :: string
 		Iris.PushId(key)
+		-- Show the server's value, but only take it when the server's value
+		-- itself changes, so a drag isn't pulled back while the server catches up.
 		local current = Carry.Setting(key)
-		local state = Iris.State(current)
-		if state:get() ~= current then
-			state:set(current)
+		if ServerSeen[key] ~= current then
+			ServerSeen[key] = current
+			Shown[key] = current
 		end
+		local state = IrisBind.State(Shown, key)
 		if Iris.SliderNum({ key, e[4], e[2], e[3] }, { number = state }).numberChanged() then
 			service.SetTuning:Fire(key, state:get())
 		end

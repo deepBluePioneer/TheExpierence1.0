@@ -40,6 +40,7 @@ local Timer = require(ReplicatedStorage.Packages.timer)
 local Promise = require(ReplicatedStorage.Packages.promise)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local Iris = require(ReplicatedStorage.Packages.iris)
+local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local StormConfig = require(ReplicatedStorage.Source.Shared.StormConfig)
@@ -456,10 +457,7 @@ end
 
 local function checkbox(target: { [string]: any }, key: string, label: string)
 	Iris.PushId(key)
-	local state = Iris.State(target[key])
-	if state:get() ~= target[key] then
-		state:set(target[key])
-	end
+	local state = IrisBind.State(target, key)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
 	if box.checked() or box.unchecked() then
 		target[key] = state:get()
@@ -521,10 +519,7 @@ function StormController:_drawPanel()
 	for _, entry in TUNING do
 		local key, min, max, increment = entry[1], entry[2], entry[3], entry[4]
 		Iris.PushId(key)
-		local state = Iris.State(Tuning[key])
-		if state:get() ~= Tuning[key] then
-			state:set(Tuning[key])
-		end
+		local state = IrisBind.State(Tuning, key)
 		if Iris.SliderNum({ key, increment, min, max }, { number = state }).numberChanged() then
 			Tuning[key] = state:get()
 		end

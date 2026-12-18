@@ -41,6 +41,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Timer = require(ReplicatedStorage.Packages.timer)
 local Promise = require(ReplicatedStorage.Packages.promise)
 local Iris = require(ReplicatedStorage.Packages.iris)
+local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 
 local SoundConfig = require(ReplicatedStorage.Source.Shared.SoundConfig)
@@ -455,10 +456,7 @@ end
 local function checkbox(target: { [string]: any }, key: string, label: string): boolean
 	local changed = false
 	Iris.PushId(key)
-	local state = Iris.State(target[key])
-	if state:get() ~= target[key] then
-		state:set(target[key])
-	end
+	local state = IrisBind.State(target, key)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
 	if box.checked() or box.unchecked() then
 		target[key] = state:get()
@@ -471,10 +469,7 @@ end
 local function slider(key: string, min: number, max: number, step: number): boolean
 	local changed = false
 	Iris.PushId(key)
-	local state = Iris.State(Mix[key])
-	if state:get() ~= Mix[key] then
-		state:set(Mix[key])
-	end
+	local state = IrisBind.State(Mix, key)
 	if Iris.SliderNum({ key, step, min, max }, { number = state }).numberChanged() then
 		Mix[key] = state:get()
 		changed = true
@@ -627,7 +622,7 @@ function AudioController:_drawGizmos()
 		local selected = info.Key == View.Selected
 		local flat = CFrame.new(position) * CFrame.Angles(math.pi / 2, 0, 0)
 		Ceive.PushProperty("Color3", if selected then Color3.fromRGB(255, 220, 60) else Color3.fromRGB(80, 220, 255))
-		Ceive.Sphere:Draw(CFrame.new(position), if selected then 0.8 else 0.4, 8, 8) -- imgizmo wants a CFrame
+		Ceive.Sphere:Draw(CFrame.new(position), if selected then 0.8 else 0.4, 12, 360) -- (CFrame, radius, subdivisions, degrees)
 		if View.MinRings and info.Min > 0 then
 			Ceive.PushProperty("Color3", Color3.fromRGB(90, 230, 120))
 			Ceive.Circle:Draw(flat, info.Min, 32, 360)
@@ -638,7 +633,7 @@ function AudioController:_drawGizmos()
 		end
 		if View.Lines and gain > 0 then
 			Ceive.PushProperty("Color3", Color3.fromRGB(200, 200, 255))
-			Ceive.Line:Draw(me, position)
+			Ceive.Ray:Draw(me - Vector3.new(0, 1.5, 0), position) -- from just below your eye
 		end
 		if View.Labels then
 			Ceive.PushProperty("Color3", Color3.new(1, 1, 1))
@@ -770,10 +765,7 @@ function AudioController:_drawAudioWindow()
 		for _, f in TUNE_FIELDS do
 			local field = f[1]
 			Iris.PushId(key .. field)
-			local state = Iris.State((entry :: any)[field])
-			if state:get() ~= (entry :: any)[field] then
-				state:set((entry :: any)[field])
-			end
+			local state = IrisBind.State((entry :: any), field)
 			if Iris.SliderNum({ field, f[4], f[2], f[3] }, { number = state }).numberChanged() then
 				(entry :: any)[field] = state:get()
 				self._tuned[key] = true

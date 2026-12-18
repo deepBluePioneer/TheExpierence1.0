@@ -28,6 +28,7 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Timer = require(ReplicatedStorage.Packages.timer)
 local Iris = require(ReplicatedStorage.Packages.iris)
+local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
@@ -134,10 +135,7 @@ end
 ---------------------------------------------------------------------------
 local function checkbox(target: { [string]: any }, key: string, label: string)
 	Iris.PushId(key)
-	local state = Iris.State(target[key])
-	if state:get() ~= target[key] then
-		state:set(target[key])
-	end
+	local state = IrisBind.State(target, key)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
 	if box.checked() or box.unchecked() then
 		target[key] = state:get()
@@ -158,10 +156,7 @@ function SpeakerController:_drawPanel()
 	checkbox(DebugDraw, "Speakers", "Speaker gizmos (green playing, grey idle)")
 	for _, e in TUNING do
 		Iris.PushId(e[1])
-		local state = Iris.State(Tuning[e[1]])
-		if state:get() ~= Tuning[e[1]] then
-			state:set(Tuning[e[1]])
-		end
+		local state = IrisBind.State(Tuning, e[1])
 		if Iris.SliderNum({ e[1], e[4], e[2], e[3] }, { number = state }).numberChanged() then
 			Tuning[e[1]] = state:get()
 		end
@@ -180,7 +175,7 @@ function SpeakerController:_drawGizmos()
 	end
 	for _, speaker in self._speakers do
 		Ceive.PushProperty("Color3", if speaker.Playing then Color3.fromRGB(80, 230, 120) else Color3.fromRGB(150, 150, 150))
-		Ceive.Sphere:Draw(speaker.Part.Position, 3, 12, 12)
+		Ceive.Sphere:Draw(CFrame.new(speaker.Part.Position), 3, 12, 360)
 		Ceive.Text:Draw(speaker.Part.Position - Vector3.new(0, 2, 0), speaker.Key, 13)
 	end
 end
