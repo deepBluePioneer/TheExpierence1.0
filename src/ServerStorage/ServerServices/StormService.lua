@@ -1,6 +1,6 @@
 --!strict
 --[[
-	StormService (server)
+	StormService (server; every place, harmless where nothing is tagged StormWindow)
 
 	The thunderstorm outside the museum. Every IntervalMin..IntervalMax seconds
 	it picks a lightning strike and announces it on Workspace attributes, a

@@ -60,7 +60,11 @@ local BRASS = Color3.fromRGB(201, 164, 92)
 local CEILING = Color3.fromRGB(240, 234, 222)
 local VELVET = Color3.fromRGB(150, 28, 34)
 local INK = Color3.fromRGB(40, 32, 26)
-local DAYLIGHT = Color3.fromRGB(255, 244, 222)
+local GLASS_TINT = Color3.fromRGB(150, 170, 190)
+local RAIN_TEXTURE = "rbxassetid://118141077671559" -- Storm Rain Streak (assets/textures/RainStreak.png)
+
+-- Window panes made by shell(), wired to the storm by storm().
+local PANES: { BasePart } = {}
 
 -- Elevators in the north wall: centre x and group size. All go to Chapter 1.
 local ELEVATORS = {
@@ -241,31 +245,19 @@ local function shell(folder: Instance)
 			box(room, "WallS", Vector3.new(o[1], 0, SOUTH), Vector3.new(o[2], o[3], SOUTH + T), PLASTER, Enum.Material.Plaster)
 		end
 		box(room, "WallS", Vector3.new(o[1], o[4], SOUTH), Vector3.new(o[2], H, SOUTH + T), PLASTER, Enum.Material.Plaster)
-		local glass = box(room, "Glass", Vector3.new(o[1], o[3], SOUTH + 0.8), Vector3.new(o[2], o[4], SOUTH + 1.2), Color3.fromRGB(200, 225, 235), Enum.Material.Glass)
-		glass.Transparency = 0.55
+		local glass = box(room, "Glass", Vector3.new(o[1], o[3], SOUTH + 0.8), Vector3.new(o[2], o[4], SOUTH + 1.2), Color3.fromRGB(200, 225, 235), Enum.Material.SmoothPlastic)
+		-- Not Glass material: it hides particles behind it, and the rain is behind it.
+		glass.Transparency = 0.82
+		glass.Reflectance = 0.08
 		glass.CastShadow = false
 		-- Mullions and a brass frame.
 		for _, x in { o[1], (o[1] + o[2]) / 2, o[2] } do
 			box(room, "Mullion", Vector3.new(x - 0.3, o[3], SOUTH + 0.6), Vector3.new(x + 0.3, o[4], SOUTH + 1.4), BRASS, Enum.Material.Metal)
 		end
 		box(room, "Transom", Vector3.new(o[1], o[4] - 0.3, SOUTH + 0.6), Vector3.new(o[2], o[4] + 0.3, SOUTH + 1.4), BRASS, Enum.Material.Metal)
-		-- Daylight outside: a bright backdrop that throws light in.
-		local sky = deco(box(room, "Daylight", Vector3.new(o[1] - 2, o[3], SOUTH + 6), Vector3.new(o[2] + 2, o[4] + 2, SOUTH + 6.4), DAYLIGHT, Enum.Material.Neon))
-		sky.Transparency = 0.1
-		sky.CastShadow = false
-		local light = Instance.new("SurfaceLight")
-		light.Face = Enum.NormalId.Front
-		light.Color = DAYLIGHT
-		light.Brightness = 2.5
-		light.Range = 40
-		light.Angle = 80
-		light.Shadows = true
-		light.Parent = sky
-		-- Sides and floor of the porch, so the gap doesn't show the void.
-		box(room, "Porch", Vector3.new(o[1] - 2, -1, SOUTH + T), Vector3.new(o[2] + 2, 0, SOUTH + 6), Color3.fromRGB(190, 186, 176), Enum.Material.Concrete)
-		box(room, "Porch", Vector3.new(o[1] - 2, 0, SOUTH + T), Vector3.new(o[1] - 1, o[4] + 2, SOUTH + 6), PLASTER, Enum.Material.Plaster)
-		box(room, "Porch", Vector3.new(o[2] + 1, 0, SOUTH + T), Vector3.new(o[2] + 2, o[4] + 2, SOUTH + 6), PLASTER, Enum.Material.Plaster)
-		box(room, "Porch", Vector3.new(o[1] - 2, o[4] + 1, SOUTH + T), Vector3.new(o[2] + 2, o[4] + 2, SOUTH + 6), PLASTER, Enum.Material.Plaster)
+		-- A stone sill outside; the storm (stormGlass) uses the pane itself.
+		box(room, "SillOut", Vector3.new(o[1] - 0.6, o[3] - 0.4, SOUTH + T), Vector3.new(o[2] + 0.6, o[3], SOUTH + T + 0.8), Color3.fromRGB(170, 166, 158), Enum.Material.Limestone)
+		table.insert(PANES, glass)
 	end
 	-- The entrance doors are shut (the museum's visitors arrive by spawn).
 	box(room, "EntranceHandle", Vector3.new(-1.2, 3.5, SOUTH + 0.5), Vector3.new(-0.6, 5.5, SOUTH + 0.8), BRASS, Enum.Material.Metal)
@@ -306,8 +298,9 @@ local function shell(folder: Instance)
 	} do
 		box(room, "SkylightWell", w[1], w[2], CEILING)
 	end
-	local pane = box(room, "Skylight", Vector3.new(sx0, H + 5.6, sz0), Vector3.new(sx1, H + 6, sz1), Color3.fromRGB(215, 235, 245), Enum.Material.Glass)
-	pane.Transparency = 0.6
+	local pane = box(room, "Skylight", Vector3.new(sx0, H + 5.6, sz0), Vector3.new(sx1, H + 6, sz1), Color3.fromRGB(215, 235, 245), Enum.Material.SmoothPlastic)
+	pane.Transparency = 0.8 -- SmoothPlastic, not Glass: the rain and splashes above must show through
+	pane.Reflectance = 0.08
 	pane.CastShadow = false
 	for x = sx0 + 6, sx1 - 6, 6 do
 		box(room, "SkylightBar", Vector3.new(x - 0.25, H + 5.2, sz0), Vector3.new(x + 0.25, H + 5.6, sz1), BRASS, Enum.Material.Metal)
@@ -629,25 +622,318 @@ local function furnish(folder: Instance)
 	end
 end
 
--- A bright afternoon; the skylight and windows do the rest.
-local function daylight()
-	Lighting.ClockTime = 12.5
-	Lighting.GeographicLatitude = 15
-	Lighting.Brightness = 2.4
-	Lighting.Ambient = Color3.fromRGB(92, 86, 78)
-	Lighting.OutdoorAmbient = Color3.fromRGB(150, 146, 138)
-	Lighting.EnvironmentDiffuseScale = 1
-	Lighting.EnvironmentSpecularScale = 0.6
-	Lighting.ExposureCompensation = 0.2
+---------------------------------------------------------------------------
+-- The storm: the Chapter 1 contract (StormService / StormController, shared)
+---------------------------------------------------------------------------
+local function hidden(p: BasePart): BasePart
+	p.Transparency = 1
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	return p
+end
+
+-- The flash lives on its own invisible part (a light on the glass would be
+-- shadowed by the glass); the tagged part points at it with ObjectValue "Flash".
+local function flashSource(owner: BasePart, parent: Instance, cf: CFrame, range: number, angle: number)
+	local source = hidden(part(parent, "FlashSource", Vector3.new(0.2, 0.2, 0.2), cf, GLASS_TINT))
+	local link = Instance.new("ObjectValue")
+	link.Name = "Flash"
+	link.Value = source
+	link.Parent = owner
+	local spot = Instance.new("SpotLight")
+	spot.Face = Enum.NormalId.Front
+	spot.Color = Color3.fromRGB(205, 218, 255)
+	spot.Brightness = 0
+	spot.Range = range
+	spot.Angle = angle
+	spot.Shadows = false
+	spot.Enabled = false
+	spot.Parent = source
+end
+
+local function rainAttachment(owner: BasePart, at: Vector3)
+	local rain = Instance.new("Attachment")
+	rain.Name = "Rain"
+	rain.WorldPosition = at
+	rain.Parent = owner
+end
+
+-- An invisible RainEmitter part: StormController fades its ParticleEmitter in
+-- near the camera. "Rain" emitters run at StormConfig.ParticleRate; others
+-- (drips, splashes) at their own Rate.
+local function emitterPart(parent: Instance, name: string, cf: CFrame, size: Vector3): BasePart
+	local p = hidden(part(parent, name, size, cf, GLASS_TINT))
+	p:SetAttribute("Room", "Hub")
+	p:AddTag(Tags.RainEmitter)
+	return p
+end
+
+local function rainfall(parent: Instance, cf: CFrame, size: Vector3, fall: number?)
+	local p = emitterPart(parent, "RainEmitter", cf, size)
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Rain"
+	e.Enabled = false
+	e.EmissionDirection = Enum.NormalId.Bottom
+	e.Speed = NumberRange.new(42, 52)
+	e.Lifetime = NumberRange.new(0.8, 1.1)
+	e.Rate = 320
+	e.Texture = RAIN_TEXTURE
+	e.Size = NumberSequence.new(0.35)
+	e.Squash = NumberSequence.new(-3) -- stretched tall, along the fall
+	e.Orientation = Enum.ParticleOrientation.VelocityParallel
+	e.Color = ColorSequence.new(Color3.fromRGB(215, 228, 248))
+	e.Transparency = NumberSequence.new(0.1)
+	e.LightEmission = 0.7 -- as in Chapter 1: readable against dark streets
+	e.Brightness = 2.5
+	e.Acceleration = Vector3.new(0, -20, 0)
+	if fall then
+		-- Particles pass through everything: over glass they must die just above it.
+		e.Speed = NumberRange.new(46)
+		e.Acceleration = Vector3.zero
+		e.Lifetime = NumberRange.new(fall / 46 * 0.85, fall / 46)
+	end
+	e.Parent = p
+end
+
+-- Drops running down a pane, drawn just inside it (seen from the hall it is
+-- the same; outside, the pane would hide them).
+local function drips(parent: Instance, pane: BasePart)
+	local face = pane.CFrame * CFrame.new(0, 0, -(pane.Size.Z / 2 + 0.06)) -- the hall side (-Z)
+	local p = emitterPart(parent, "RainDrips", face, Vector3.new(pane.Size.X - 0.8, pane.Size.Y - 0.6, 0.05))
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Drips"
+	e.Enabled = false
+	e.EmissionDirection = Enum.NormalId.Bottom
+	e.Speed = NumberRange.new(0.6, 3.5)
+	e.Lifetime = NumberRange.new(1.2, 2.6)
+	e.Rate = pane.Size.X * pane.Size.Y * 0.55
+	e.Texture = RAIN_TEXTURE
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0.24) })
+	e.Squash = NumberSequence.new(-1.6)
+	e.Orientation = Enum.ParticleOrientation.VelocityParallel
+	e.Color = ColorSequence.new(Color3.fromRGB(225, 235, 248))
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.8, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	e.LightEmission = 0.45
+	e.Brightness = 2
+	e.Acceleration = Vector3.new(0, -2.5, 0)
+	e.Drag = 0.6
+	e.Parent = p
+end
+
+local function splashes(parent: Instance, cf: CFrame, size: Vector3)
+	local p = emitterPart(parent, "RainSplash", cf, size)
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Splash"
+	e.Enabled = false
+	e.EmissionDirection = Enum.NormalId.Top
+	e.Speed = NumberRange.new(3, 7)
+	e.SpreadAngle = Vector2.new(55, 55)
+	e.Lifetime = NumberRange.new(0.15, 0.3)
+	e.Rate = 260
+	e.Texture = RAIN_TEXTURE -- squat: a droplet
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(1, 0.03) })
+	e.Color = ColorSequence.new(Color3.fromRGB(200, 215, 235))
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	e.LightEmission = 0.3
+	e.Brightness = 1
+	e.Acceleration = Vector3.new(0, -50, 0)
+	e.Parent = p
+end
+
+local function storm(folder: Instance)
+	local weather = Instance.new("Model")
+	weather.Name = "Storm"
+	weather.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	weather.Parent = folder
+	-- Every south pane is a storm window: a flash aimed in, rain on the glass,
+	-- drips down it, and the downpour outside.
+	for _, pane in PANES do
+		pane:SetAttribute("Room", "Hub")
+		pane:SetAttribute("Kind", "Window")
+		local outside = pane.Position + Vector3.new(0, 0, 3)
+		flashSource(pane, weather, CFrame.lookAt(outside + Vector3.new(0, 4, 0), pane.Position - Vector3.new(0, 4, 0) + Vector3.new(0, 0, -20)), 60, 75)
+		rainAttachment(pane, pane.Position)
+		pane:AddTag(Tags.StormWindow)
+		drips(weather, pane)
+		rainfall(weather, CFrame.new(pane.Position.X, H + 6, SOUTH + 9), Vector3.new(pane.Size.X + 8, 0.2, 12))
+	end
+	-- The skylight: sky points above it (Kind Roof) that flash down through the
+	-- glass, rain that stops on the glass, and splashes where it lands.
+	local sky = folder:FindFirstChild("Skylight", true) :: BasePart?
+	if sky then
+		local top = sky.Position.Y + sky.Size.Y / 2
+		for _, u in { -0.25, 0.25 } do
+			for _, v in { -0.25, 0.25 } do
+				local at = sky.Position + Vector3.new(sky.Size.X * u, 0, sky.Size.Z * v)
+				local point = hidden(part(weather, "StormSky", Vector3.new(1, 0.2, 1), CFrame.lookAt(Vector3.new(at.X, top + 12, at.Z), Vector3.new(at.X, top - 10, at.Z + 0.01)), GLASS_TINT))
+				point:SetAttribute("Room", "Hub")
+				point:SetAttribute("Kind", "Roof")
+				flashSource(point, weather, point.CFrame, 70, 90)
+				rainAttachment(point, Vector3.new(at.X, top - 1, at.Z))
+				point:AddTag(Tags.StormWindow)
+			end
+		end
+		rainfall(weather, CFrame.new(sky.Position.X, top + 14, sky.Position.Z), Vector3.new(sky.Size.X, 0.2, sky.Size.Z), 13.6)
+		splashes(weather, CFrame.new(sky.Position.X, top + 0.15, sky.Position.Z), Vector3.new(sky.Size.X, 0.1, sky.Size.Z))
+	end
+	-- Rain over the plaza and the street, seen through the windows.
+	for _, x in { -60, -20, 20, 60 } do
+		for _, z in { SOUTH + 26, SOUTH + 50 } do
+			rainfall(weather, CFrame.new(x, 40, z), Vector3.new(40, 0.2, 24))
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Outside: a wet plaza, a street with lamps, buildings across it, a skyline
+---------------------------------------------------------------------------
+local function streetLamp(parent: Instance, at: Vector3, face: Vector3)
+	local iron = Color3.fromRGB(30, 32, 34)
+	part(parent, "LampBase", Vector3.new(1.4, 1, 1.4), CFrame.new(at + Vector3.new(0, 0.5, 0)), iron, Enum.Material.Metal)
+	local pole = part(parent, "LampPole", Vector3.new(16, 0.5, 0.5), CFrame.new(at + Vector3.new(0, 8, 0)) * CFrame.Angles(0, 0, math.pi / 2), iron, Enum.Material.Metal)
+	pole.Shape = Enum.PartType.Cylinder
+	local arm = at + Vector3.new(0, 15.6, 0) + face * 1.6
+	part(parent, "LampArm", Vector3.new(0.3, 0.3, 3.2), CFrame.lookAt(at + Vector3.new(0, 15.6, 0) + face * 1.6, arm + face), iron, Enum.Material.Metal)
+	local head = part(parent, "LampHead", Vector3.new(1.6, 0.8, 1.6), CFrame.new(at + Vector3.new(0, 15.2, 0) + face * 3), iron, Enum.Material.Metal)
+	local bulb = part(parent, "LampGlow", Vector3.new(1.2, 0.3, 1.2), head.CFrame * CFrame.new(0, -0.5, 0), Color3.fromRGB(255, 200, 130), Enum.Material.Neon)
+	bulb.CastShadow = false
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Color = Color3.fromRGB(255, 196, 130)
+	light.Brightness = 3
+	light.Range = 26
+	light.Angle = 110
+	light.Parent = bulb
+end
+
+local function building(parent: Instance, rng: Random, x0: number, x1: number, z0: number, height: number, lit: number)
+	local depth = rng:NextNumber(24, 40)
+	local tones = { Color3.fromRGB(72, 66, 64), Color3.fromRGB(86, 78, 70), Color3.fromRGB(58, 60, 66), Color3.fromRGB(96, 74, 62), Color3.fromRGB(64, 58, 54) }
+	local body = box(parent, "Building", Vector3.new(x0, 0, z0), Vector3.new(x1, height, z0 + depth), tones[rng:NextInteger(1, #tones)], if rng:NextNumber() < 0.5 then Enum.Material.Brick else Enum.Material.Concrete)
+	body.CastShadow = false
+	box(parent, "Parapet", Vector3.new(x0 - 0.5, height, z0 - 0.5), Vector3.new(x1 + 0.5, height + 1.2, z0 + depth + 0.5), Color3.fromRGB(50, 48, 48), Enum.Material.Concrete).CastShadow = false
+	-- Window rows on the face toward the museum: a dark strip per floor, a few lit.
+	local floors = math.floor((height - 6) / 7)
+	for f = 0, floors - 1 do
+		local y = 6 + f * 7
+		deco(box(parent, "WindowRow", Vector3.new(x0 + 1.5, y, z0 - 0.08), Vector3.new(x1 - 1.5, y + 3.2, z0), Color3.fromRGB(22, 26, 32), Enum.Material.SmoothPlastic)).CastShadow = false
+		for x = x0 + 3, x1 - 3, 4 do
+			if rng:NextNumber() < lit then
+				local glow = deco(box(parent, "LitWindow", Vector3.new(x - 1.2, y + 0.2, z0 - 0.12), Vector3.new(x + 1.2, y + 3, z0 - 0.04), if rng:NextNumber() < 0.7 then Color3.fromRGB(255, 206, 140) else Color3.fromRGB(190, 210, 255), Enum.Material.Neon))
+				glow.Transparency = rng:NextNumber(0.15, 0.45)
+				glow.CastShadow = false
+			end
+		end
+	end
+	-- Shop front with an awning on the street.
+	if rng:NextNumber() < 0.6 then
+		local awning = box(parent, "Awning", Vector3.new(x0 + 2, 8, z0 - 4), Vector3.new(x1 - 2, 8.4, z0), tones[rng:NextInteger(1, #tones)]:Lerp(Color3.fromRGB(120, 30, 30), 0.6), Enum.Material.Fabric)
+		awning.CFrame *= CFrame.Angles(math.rad(-12), 0, 0)
+		deco(box(parent, "ShopWindow", Vector3.new(x0 + 3, 1, z0 - 0.1), Vector3.new(x1 - 3, 6.5, z0 - 0.02), Color3.fromRGB(255, 214, 160), Enum.Material.Neon)).Transparency = 0.35
+	end
+end
+
+local function outside(folder: Instance)
+	local out = Instance.new("Model")
+	out.Name = "Outside"
+	out.Parent = folder
+	local rng = Random.new(1887)
+	local WET = Color3.fromRGB(78, 80, 84)
+	-- Ground everywhere (the hall's own floor covers it inside).
+	local ground = part(out, "Ground", Vector3.new(2400, 1, 2400), CFrame.new(0, -0.55, 0), Color3.fromRGB(46, 54, 44), Enum.Material.Ground)
+	ground.CastShadow = false
+	-- The museum plaza: wet pavers, planters with trees, puddles.
+	local plaza = box(out, "Plaza", Vector3.new(-160, -0.5, SOUTH + T), Vector3.new(160, 0, SOUTH + 36), WET, Enum.Material.Slate)
+	plaza.Reflectance = 0.12
+	box(out, "Steps", Vector3.new(-14, 0, SOUTH + T), Vector3.new(14, 0.3, SOUTH + 6), Color3.fromRGB(150, 146, 140), Enum.Material.Limestone)
+	for _, x in { -54, -22, 22, 54 } do
+		box(out, "Planter", Vector3.new(x - 5, 0, SOUTH + 16), Vector3.new(x + 5, 2, SOUTH + 24), Color3.fromRGB(120, 116, 110), Enum.Material.Concrete)
+		box(out, "Soil", Vector3.new(x - 4.4, 2, SOUTH + 16.6), Vector3.new(x + 4.4, 2.1, SOUTH + 23.4), Color3.fromRGB(46, 34, 26), Enum.Material.Ground)
+		place("Tree_Pachira", facing(Vector3.new(x, 2.1, SOUTH + 20), -Vector3.zAxis), out)
+	end
+	for _ = 1, 14 do
+		local p = Vector3.new(rng:NextNumber(-120, 120), 0.02, rng:NextNumber(SOUTH + 6, SOUTH + 34))
+		local puddle = deco(part(out, "Puddle", Vector3.new(0.04, rng:NextNumber(3, 8), rng:NextNumber(5, 12)), CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, math.pi), math.pi / 2), Color3.fromRGB(40, 46, 56), Enum.Material.SmoothPlastic))
+		puddle.Shape = Enum.PartType.Cylinder
+		puddle.Reflectance = 0.35
+		puddle.Transparency = 0.2
+	end
+	-- Street lamps along the plaza's edge and across the road.
+	for x = -96, 96, 32 do
+		streetLamp(out, Vector3.new(x, 0, SOUTH + 34), Vector3.zAxis) -- arms out over the road
+		streetLamp(out, Vector3.new(x + 16, 0, SOUTH + 66), -Vector3.zAxis)
+	end
+	-- The road: kerbs, asphalt, a dashed centre line.
+	box(out, "Kerb", Vector3.new(-400, 0, SOUTH + 35.4), Vector3.new(400, 0.4, SOUTH + 36), Color3.fromRGB(130, 128, 124), Enum.Material.Concrete)
+	local road = box(out, "Road", Vector3.new(-400, -0.5, SOUTH + 36), Vector3.new(400, -0.05, SOUTH + 62), Color3.fromRGB(34, 36, 40), Enum.Material.Asphalt)
+	road.Reflectance = 0.1
+	for x = -390, 390, 14 do
+		deco(box(out, "RoadLine", Vector3.new(x, -0.05, SOUTH + 48.8), Vector3.new(x + 6, 0, SOUTH + 49.2), Color3.fromRGB(210, 196, 140), Enum.Material.SmoothPlastic))
+	end
+	box(out, "Kerb", Vector3.new(-400, 0, SOUTH + 62), Vector3.new(400, 0.4, SOUTH + 62.6), Color3.fromRGB(130, 128, 124), Enum.Material.Concrete)
+	box(out, "Pavement", Vector3.new(-400, -0.5, SOUTH + 62.6), Vector3.new(400, 0.3, SOUTH + 72), WET, Enum.Material.Pavement)
+	-- Buildings across the street, then a hazier skyline beyond.
+	local x = -260
+	while x < 260 do
+		local width = rng:NextNumber(26, 44)
+		building(out, rng, x, x + width, SOUTH + 72, rng:NextNumber(28, 70), 0.22)
+		x += width + rng:NextNumber(0, 3)
+	end
+	for _ = 1, 26 do
+		local cx = rng:NextNumber(-600, 600)
+		local cz = rng:NextNumber(SOUTH + 220, SOUTH + 520)
+		local w = rng:NextNumber(40, 90)
+		building(out, rng, cx - w / 2, cx + w / 2, cz, rng:NextNumber(70, 220), 0.12)
+	end
+	-- A few buildings off to the sides and behind, so the skylight sees a city too.
+	for _ = 1, 16 do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(260, 520)
+		local cx, cz = math.cos(angle) * r, math.sin(angle) * r
+		if cz < SOUTH + 200 then
+			local w = rng:NextNumber(40, 80)
+			building(out, rng, cx - w / 2, cx + w / 2, cz, rng:NextNumber(60, 180), 0.1)
+		end
+	end
+	for _, d in out:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Locked = true
+		end
+	end
+end
+
+-- An overcast, rainy late afternoon: grey outside, the hall lit warm by its
+-- fixtures, so the lightning reads through the windows and the skylight.
+local function weatherLight()
+	Lighting.ClockTime = 16.8
+	Lighting.GeographicLatitude = 30
+	Lighting.Brightness = 1.1
+	Lighting.Ambient = Color3.fromRGB(84, 78, 72)
+	Lighting.OutdoorAmbient = Color3.fromRGB(66, 72, 84)
+	Lighting.EnvironmentDiffuseScale = 0.7
+	Lighting.EnvironmentSpecularScale = 0.7
+	Lighting.ExposureCompensation = 0.15
 	Lighting.GlobalShadows = true
 	for _, child in Lighting:GetChildren() do
 		if child:IsA("Atmosphere") then
-			child.Density = 0.25
-			child.Haze = 0.5
-			child.Color = Color3.fromRGB(220, 226, 230)
-			child.Decay = Color3.fromRGB(150, 160, 170)
+			child.Density = 0.4
+			child.Offset = 0.1
+			child.Haze = 2.2
+			child.Glare = 0
+			child.Color = Color3.fromRGB(150, 158, 170)
+			child.Decay = Color3.fromRGB(88, 96, 110)
+		elseif child:IsA("SunRaysEffect") then
+			child.Intensity = 0.02
 		end
 	end
+	local terrain = Workspace.Terrain
+	local clouds = terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Cover = 0.9
+	clouds.Density = 0.8
+	clouds.Color = Color3.fromRGB(118, 122, 132)
+	clouds.Parent = terrain
 end
 
 local HubBuilder = {}
@@ -659,6 +945,7 @@ function HubBuilder.Build(): string
 	end
 	local folder = Instance.new("Folder")
 	folder.Name = "Hub"
+	table.clear(PANES)
 	shell(folder)
 	-- Queue walls collide only with queued players; register the groups in this place too.
 	for _, name in { HubConfig.WallGroup, HubConfig.QueuedGroup } do
@@ -675,7 +962,14 @@ function HubBuilder.Build(): string
 	reception(folder)
 	signage(folder)
 	furnish(folder)
-	daylight()
+	outside(folder)
+	storm(folder)
+	weatherLight()
+	-- The hall and the street have their own floors: the template Baseplate goes.
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if baseplate then
+		baseplate:Destroy()
+	end
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "HubSpawn"

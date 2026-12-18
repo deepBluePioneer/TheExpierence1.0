@@ -1,8 +1,9 @@
 --!strict
 --[[
-	StormController (client, cosmetics only)
+	StormController (client, cosmetics only; every place)
 
-	The thunderstorm seen and heard through the museum's windows. StormService
+	The thunderstorm seen and heard through the museum's windows (Chapter 1)
+	and the Hub's reception windows and skylight. StormService
 	announces each lightning strike on Workspace attributes (StormStrikeAt,
 	StormStrikeSeed, StormStrikePower, StormStrikeDistance, StormStrikeId); every
 	client computes the same flash from them, so all players see it together.
@@ -522,7 +523,6 @@ end
 function StormController:KnitStart()
 	local trove = self._trove
 	self._audio = Knit.GetController("AudioController")
-	self._ambience = Knit.GetController("AmbienceController")
 	self._service = Knit.GetService("StormService")
 
 	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.StormWindow), function(instance)
