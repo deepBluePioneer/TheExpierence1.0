@@ -11,6 +11,11 @@
 ]]
 
 return table.freeze({
+	-- Monsters: not placed by LevelBuilder; the client clones the saved copy in
+	-- ReplicatedStorage.Assets.Monsters (keep AutoUpdate on to follow new versions).
+	Monsters = table.freeze({
+		Spider = 123791060626580,
+	}),
 	LightingFixtures = table.freeze({
 		Chandelier_Brass01 = 106446766799584,
 		Chandelier_Brass02 = 129219664025016,
