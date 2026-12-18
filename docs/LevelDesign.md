@@ -409,3 +409,30 @@ Check (39 paintings) and PropCheck (0 issues) unchanged; no geometry changed.
 - **Follow-ups:**
   - `docs/MuseumPlan.svg` still shows the drawing as approved; redraw it to the as-built sizes.
   - Three planned hiding tables (one in the court, two in the drum) were blocked by exhibits and were taken out of the plan. Find them new spots.
+
+## Pass 15: doorways, wall trim and fixes, 2026-12-18
+
+- **Portals** (`SECTIONS.Portals`, after Relayout): every ground-floor doorway gets a surround on each face, styled by the room on that side:
+  - Front Hall and Great Court: Portland stone with a keystone.
+  - Parthenon and Greek rooms: marble with a pediment.
+  - Enlightenment: oak and gilt.
+  - Egypt: sandstone with a cavetto cornice and a blue and gold band.
+  - Assyria: clay with crenellations.
+  - Asia: a red lacquer torii.
+  - Arms & Armour: granite quoins with iron studs.
+  - Flight Hall: steel with hazard stripes and rivets.
+  - Staff areas: steel with yellow bump guards.
+  - Glasshouse: green iron.
+  - Reading Room: basalt and oxblood with red lamps.
+  - Link corridors: a wood architrave.
+  - The opening is lined in the same material, and the band over each door names the room beyond it, looking through a link corridor when needed (73 of 88 bands). Corridor sides as narrow as the doorway get no surround: their walls simply continue the opening. Pieces never cut through a fixture (buttons, drone docks), and exit signs hang above the surrounds.
+- **Wall trim:** skirting with a bead, a stepped cornice under every ceiling, and a frieze band in rooms 30+ tall (582 runs). Runs follow the real wall, so they break at doorways.
+  - No coplanar faces: every layer has its own depth and height, pieces sink 0.05 into the wall, N/S runs butt against E/W runs at corners, and runs end 0.1 inside a doorway's jamb.
+  - Murals now stop under the cornice.
+- **Thresholds:** marble sills under 47 doorways; the floor finishes used to stop at the walls and show the baseplate.
+- **Gaps closed:**
+  - the north-west corridor's open end beside the Flight Hall (wall stubs: `fills` in `MuseumPlan`);
+  - the Reading Room doors: whole drum segments came out, so flat piers now narrow each opening to 14.
+- **Relayout:** doors only match an existing opening within 0.25 studs, so a moved door is walled up and cut again. New openings use precise collision, so their edges are solid exactly where they look. This fixed the Flight Hall's west door, which was 12.5 wide with its lintel past the corner.
+- **Paintings:** unique titles on every plate; a wall wash on every wall with art.
+- **Checks:** Check 26/26; PropCheck 0 issues; Audit has 8 loops, no dead ends, and full reach for player and ball. Playtest: built in 6.5 s, no errors.

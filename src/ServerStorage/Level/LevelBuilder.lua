@@ -2259,7 +2259,7 @@ local CABINET_SPOTS = {
 	{ -40, 182, "S" }, { 46, 160, "E" }, { -44, 172, "W" }, -- Atrium (the east one moved off the Greenhouse door)
 	{ -46, -246, "N" }, { 46, -246, "N" }, -- Hall of Fossils
 	{ -100, -246, "N" }, { -186, -176, "W" }, -- Arms & Armour
-	{ 92, -246, "N" }, { 186, -218, "E" }, -- East Asian Gallery
+	{ 92, -246, "N" }, { 186, -222, "E" }, -- East Asian Gallery (clear of the east door's surround)
 	{ -186, 112, "W" }, { -78, 112, "E" }, -- Egyptian Hall
 	{ 66, 70, "W" }, { 196, 70, "E" }, -- Hall of Flight & Space
 	{ 46, 268, "E" }, -- Greenhouse (potting shed corner)
@@ -2919,7 +2919,7 @@ SECTIONS.Art = function(folder)
 						row(face, base + 7.5, 6.5, { { "M", 0.5 }, { "L", 0.35 }, { "S", 0.15 } }, true, ART_GAP)
 						row(face, base + 14.5, 5, { { "S", 0.45 }, { "M", 0.55 } }, false, ART_GAP)
 					else
-						local muralTop = math.min(face.Top - 1.5, base + 21.5)
+						local muralTop = math.min(face.Top - 1.9, base + 21.5) -- under the cornice (Portals trim)
 						if face.Length >= 40 and muralTop - (base + 13.5) >= 5 then
 							local art = nextMural.peek()
 							if art then
@@ -3659,11 +3659,12 @@ SECTIONS.Lighting = function(folder)
 		end
 		local inward = if isCorridor(a.Name) then -look else look
 		local roomSide = if isCorridor(a.Name) then b else a
-		local top = d.Position.Y + d.Size.Y / 2
+		local portalTop = d:GetAttribute("PortalTop")
+		local top = math.max(d.Position.Y + d.Size.Y / 2, if typeof(portalTop) == "number" then portalTop - 0.6 else 0)
 		if top + 2 > (roomSide:GetAttribute("RoomMax") :: Vector3).Y then
 			continue -- no lintel to hang it on
 		end
-		local face = d.Position + inward * (d.Size.Z / 2) + Vector3.new(0, 1.1, 0) + Vector3.new(0, d.Size.Y / 2, 0)
+		local face = Vector3.new(d.Position.X, top + 1.1, d.Position.Z) + inward * (d.Size.Z / 2)
 		local sign = template("LightingFixtures", "Sign_Exit", CFrame.lookAt(face, face + inward), nil)
 		if sign then
 			local light = sign:FindFirstChildWhichIsA("SurfaceLight", true)
@@ -4607,7 +4608,7 @@ SECTIONS.Relayout = function(folder)
 			local top = p.Y + m.Size.Y / 2
 			local keep = nil
 			for _, door in wanted do
-				if not matched[door] and door.side == side and math.abs(door.at - at) < 1.5 and math.abs((door.width or WIDE) - width) < 0.5 and math.abs((door.bottom or 0) + (door.height or DOOR_H) - top) < 0.5 then
+				if not matched[door] and door.side == side and math.abs(door.at - at) < 0.25 and math.abs((door.width or WIDE) - width) < 0.5 and math.abs((door.bottom or 0) + (door.height or DOOR_H) - top) < 0.5 then
 					keep = door
 					break
 				end
@@ -4651,7 +4652,8 @@ SECTIONS.Relayout = function(folder)
 			for _, wall in Workspace:GetPartBoundsInBox(cf, size - Vector3.new(0.1, 0.1, 0.1), params) do
 				if wall.Parent and (wall.Name == "Wall" or wall.Name == "Lintel" or wall.Name == "Sill") then
 					local ok, result = pcall(function()
-						return wall:SubtractAsync({ cutter })
+						-- Precise collision, so the opening's edge is exactly where it looks.
+						return wall:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
 					end)
 					if ok and result then
 						result.Name = wall.Name
@@ -4741,6 +4743,19 @@ SECTIONS.Relayout = function(folder)
 		end
 		local y0 = if inDoor then DOOR_H else 0
 		part(drum, if inDoor then "Lintel" else "Wall", Vector3.new(len, D.height - y0, T), CFrame.lookAt(mid + Vector3.new(0, (y0 + D.height) / 2, 0), mid + Vector3.new(0, (y0 + D.height) / 2, 0) + radial), DRUM_WALL)
+	end
+	-- The door segments leave an opening wider than the doorway (whole segments come
+	-- out): flat piers close it down to WIDE, floor to lintel, and give the portal a
+	-- flat face. They reach a little into the first full segment, so no slit shows.
+	for _, da in doorAngles do
+		local axis = Vector3.new(math.cos(da), 0, math.sin(da))
+		local tangent = Vector3.new(-axis.Z, 0, axis.X)
+		local reach = (D.radius + T) * math.sin(doorHalf) + 1
+		for _, sign in { -1, 1 } do
+			local t0, t1 = WIDE / 2, reach
+			local mid = D.center + axis * (D.radius + T / 2) + tangent * (sign * (t0 + t1) / 2) + Vector3.new(0, DOOR_H / 2, 0)
+			part(drum, "Wall", Vector3.new(t1 - t0, DOOR_H, T), CFrame.lookAt(mid, mid + axis), DRUM_WALL)
+		end
 	end
 	for _, da in doorAngles do
 		local at = D.center + Vector3.new(math.cos(da), 0, math.sin(da)) * (D.radius + T / 2)
@@ -4925,12 +4940,447 @@ SECTIONS.Relayout = function(folder)
 	print("Relayout: " .. table.concat(report, "\n"))
 end
 
+---------------------------------------------------------------------------
+-- Portals: a surround on each face of every ground-floor doorway, styled by
+-- the room on that side (Portland stone in the Front Hall, red lacquer in Asia,
+-- steel in the Flight Hall...), the opening lined in the same material, and the
+-- band over the door names the room beyond it, like a carved inscription.
+-- Decorative only: no collision, so neither players nor the ball snag on it.
+-- Each marker gets PortalTop (the surround's top) so exit signs hang above it.
+---------------------------------------------------------------------------
+SECTIONS.Portals = function(folder)
+	local old = folder:FindFirstChild("Portals")
+	if old then
+		old:Destroy()
+	end
+	local portals = Instance.new("Folder")
+	portals.Name = "Portals"
+
+	local NAMES: { [string]: string } = {
+		Lobby = "Front Hall", Atrium = "Great Court", HallOfLegends = "Reading Room",
+		EgyptianHall = "Egyptian Sculpture", AssyrianRooms = "Assyria", GreekRooms = "Ancient Greece",
+		GreatHall = "Parthenon Gallery", EastAsianGallery = "Asia", FlightHall = "Flight & Space",
+		Warehouse = "Stores · Staff Only", Offices = "Curatorial Offices", HallOfFossils = "Enlightenment",
+		ArmsArmour = "Arms & Armour", Greenhouse = "Glasshouse",
+	}
+	type Style = { kind: string, color: Color3, material: Enum.Material, accent: Color3, accentMaterial: Enum.Material, text: Color3, font: Enum.Font }
+	local function style(kind: string, color: Color3, material: Enum.Material, accent: Color3, accentMaterial: Enum.Material, text: Color3, font: Enum.Font): Style
+		return { kind = kind, color = color, material = material, accent = accent, accentMaterial = accentMaterial, text = text, font = font }
+	end
+	local GOLD = Color3.fromRGB(196, 158, 82)
+	local PORTLAND = style("Keystone", Color3.fromRGB(226, 220, 204), Enum.Material.Limestone, Color3.fromRGB(205, 198, 182), Enum.Material.Limestone, Color3.fromRGB(70, 62, 52), Enum.Font.Garamond)
+	local MARBLE_STYLE = style("Pediment", Color3.fromRGB(236, 233, 226), Enum.Material.Marble, Color3.fromRGB(222, 218, 210), Enum.Material.Marble, Color3.fromRGB(64, 58, 50), Enum.Font.Garamond)
+	local STEEL = Color3.fromRGB(120, 124, 130)
+	local STYLES: { [string]: Style } = {
+		Lobby = PORTLAND,
+		Atrium = PORTLAND,
+		GreatHall = MARBLE_STYLE,
+		GreekRooms = MARBLE_STYLE,
+		HallOfFossils = style("Library", Color3.fromRGB(70, 46, 30), Enum.Material.Wood, GOLD, Enum.Material.Foil, GOLD, Enum.Font.Garamond),
+		EgyptianHall = style("Cavetto", Color3.fromRGB(212, 178, 120), Enum.Material.Sandstone, Color3.fromRGB(38, 78, 140), Enum.Material.SmoothPlastic, Color3.fromRGB(196, 150, 60), Enum.Font.Fantasy),
+		AssyrianRooms = style("Crenel", Color3.fromRGB(168, 118, 78), Enum.Material.Sandstone, Color3.fromRGB(40, 70, 120), Enum.Material.Slate, Color3.fromRGB(236, 214, 160), Enum.Font.Fantasy),
+		EastAsianGallery = style("Torii", Color3.fromRGB(168, 32, 26), Enum.Material.Wood, Color3.fromRGB(24, 22, 22), Enum.Material.Wood, GOLD, Enum.Font.Antique),
+		ArmsArmour = style("Castle", Color3.fromRGB(104, 102, 98), Enum.Material.Granite, Color3.fromRGB(46, 44, 42), Enum.Material.Metal, Color3.fromRGB(220, 210, 190), Enum.Font.Fantasy),
+		FlightHall = style("Hangar", Color3.fromRGB(150, 155, 160), Enum.Material.DiamondPlate, Color3.fromRGB(232, 186, 24), Enum.Material.SmoothPlastic, Color3.fromRGB(232, 232, 236), Enum.Font.Michroma),
+		Warehouse = style("Industrial", STEEL, Enum.Material.Metal, Color3.fromRGB(230, 182, 20), Enum.Material.SmoothPlastic, Color3.fromRGB(24, 24, 24), Enum.Font.RobotoMono),
+		Offices = style("Industrial", STEEL, Enum.Material.Metal, Color3.fromRGB(230, 182, 20), Enum.Material.SmoothPlastic, Color3.fromRGB(24, 24, 24), Enum.Font.RobotoMono),
+		StaffCorridor = style("Industrial", STEEL, Enum.Material.Metal, Color3.fromRGB(230, 182, 20), Enum.Material.SmoothPlastic, Color3.fromRGB(24, 24, 24), Enum.Font.RobotoMono),
+		LoadingCorridor = style("Industrial", STEEL, Enum.Material.Metal, Color3.fromRGB(230, 182, 20), Enum.Material.SmoothPlastic, Color3.fromRGB(24, 24, 24), Enum.Font.RobotoMono),
+		Greenhouse = style("Ironwork", Color3.fromRGB(36, 66, 46), Enum.Material.Metal, Color3.fromRGB(150, 120, 60), Enum.Material.Metal, Color3.fromRGB(220, 206, 160), Enum.Font.Garamond),
+		HallOfLegends = style("Crypt", Color3.fromRGB(34, 32, 36), Enum.Material.Basalt, Color3.fromRGB(70, 22, 20), Enum.Material.Slate, Color3.fromRGB(214, 60, 46), Enum.Font.Fantasy),
+	}
+	local CORRIDOR_STYLE = style("Architrave", Color3.fromRGB(58, 44, 34), Enum.Material.Wood, GOLD, Enum.Material.Metal, GOLD, Enum.Font.Garamond)
+
+	local rooms = levelRooms(folder)
+	local function roomAtPoint(p: Vector3): Model?
+		local best, bestArea = nil, math.huge
+		for _, r in rooms do
+			local lo, hi = r:GetAttribute("RoomMin"), r:GetAttribute("RoomMax")
+			if typeof(lo) == "Vector3" and typeof(hi) == "Vector3" and p.X > lo.X and p.X < hi.X and p.Z > lo.Z and p.Z < hi.Z and p.Y > lo.Y - 1 and p.Y < hi.Y then
+				local area = (hi.X - lo.X) * (hi.Z - lo.Z)
+				if area < bestArea then
+					best, bestArea = r, area
+				end
+			end
+		end
+		return best
+	end
+
+	local built, faces = 0, 0
+	local done: { Vector3 } = {}
+	-- The lift's opening has its own doors and frame.
+	local lift = folder:FindFirstChild("Elevator")
+	local liftCF, liftSize
+	if lift and lift:IsA("Model") then
+		liftCF, liftSize = lift:GetBoundingBox()
+	end
+	for _, doorway in CollectionService:GetTagged(DOORWAY_TAG) do
+		if not (doorway:IsA("BasePart") and doorway:IsDescendantOf(folder)) or doorway:FindFirstAncestor("Elevator") then
+			continue
+		end
+		local w, h = doorway.Size.X, doorway.Size.Y
+		local bottom = doorway.Position.Y - h / 2
+		if math.abs(bottom) > 1 then
+			continue -- ground floor only
+		end
+		local look = doorway.CFrame.LookVector
+		local n = Vector3.new(look.X, 0, look.Z).Unit
+		local c = Vector3.new(doorway.Position.X, bottom, doorway.Position.Z)
+		-- One portal per opening: two walls built back to back each carry a marker.
+		local duplicate = false
+		for _, seen in done do
+			if (seen - doorway.Position).Magnitude < 2.5 then
+				duplicate = true
+			end
+		end
+		if duplicate then
+			continue
+		end
+		table.insert(done, doorway.Position)
+		if liftCF then
+			local rel = liftCF:PointToObjectSpace(doorway.Position)
+			if math.abs(rel.X) < liftSize.X / 2 + 3 and math.abs(rel.Z) < liftSize.Z / 2 + 3 then
+				continue
+			end
+		end
+		-- Each side: the wall face (the marker sits in a wall T thick) and the room there.
+		-- A side whose face backs onto another wall (no room within reach) gets nothing.
+		local sides = {}
+		for _, s in { 1, -1 } do
+			local out = n * s
+			local faceDist = doorway.Size.Z / 2
+			local here = roomAtPoint(c + out * (faceDist + 1) + Vector3.new(0, 1, 0))
+			if not here then
+				faceDist += T -- back-to-back walls: the face is one wall further out
+				here = roomAtPoint(c + out * (faceDist + 1) + Vector3.new(0, 1, 0))
+			end
+			-- A corridor about as wide as the opening: its walls carry straight on from the
+			-- jambs' place, so that side gets no surround (it would run into them).
+			local narrow = false
+			if here and isCorridor(here.Name) then
+				local lo, hi = here:GetAttribute("RoomMin") :: Vector3, here:GetAttribute("RoomMax") :: Vector3
+				local across = if math.abs(n.X) > 0.5 then hi.Z - lo.Z else hi.X - lo.X
+				narrow = across < w + 4
+			end
+			if here and not narrow then
+				table.insert(sides, { out = out, faceDist = faceDist, room = here, wallTop = (here:GetAttribute("RoomMax") :: Vector3).Y })
+			end
+		end
+		if #sides == 0 then
+			continue
+		end
+		local model = Instance.new("Model")
+		model.Name = "Portal"
+		local portalTop = bottom + h
+		for i, side in sides do
+			local beyond = if #sides == 2 then sides[3 - i].room else roomAtPoint(c - side.out * 4 + Vector3.new(0, 1, 0))
+			-- Through a link corridor: name the room straight ahead at its far end.
+			if beyond and isCorridor(beyond.Name) then
+				for k = 4, 60, 2 do
+					local ahead = roomAtPoint(c - side.out * k + Vector3.new(0, 1, 0))
+					if ahead and not isCorridor(ahead.Name) then
+						beyond = ahead
+						break
+					end
+				end
+			end
+			local st = STYLES[side.room.Name] or CORRIDOR_STYLE
+			local origin = c + side.out * side.faceDist
+			local frame = CFrame.lookAt(origin, origin + side.out) -- x along the wall, y up, -z out of the wall
+			local headroom = side.wallTop - (bottom + h)
+			local function piece(name: string, sx: number, sy: number, depth: number, x: number, y: number, color: Color3?, material: Enum.Material?, extraOut: number?): BasePart
+				-- `depth` out from the wall face; sunk 0.05 into the wall so no face is coplanar with it.
+				local p = part(model, name, Vector3.new(sx, sy, depth + 0.05), frame * CFrame.new(x, y, -(depth + 0.05) / 2 + 0.05 - (extraOut or 0)), color or st.color, material or st.material)
+				p.CanCollide = false
+				p.CanTouch = false
+				return p
+			end
+			local jw = if st.kind == "Industrial" or st.kind == "Hangar" or st.kind == "Ironwork" then 0.8 else 1.2
+			local half = w / 2 + jw / 2
+			-- Reveal: line the cut faces (sides and soffit) of the opening in the style's material.
+			local reveal = side.faceDist -- ends on the wall's centre line, where the other side's begins
+			for _, sx in { -1, 1 } do
+				local p = part(model, "Reveal", Vector3.new(0.1, h, reveal), frame * CFrame.new(sx * (w / 2 - 0.03), h / 2, reveal / 2), st.color, st.material)
+				p.CanCollide = false
+				p.CanTouch = false
+			end
+			local soffit = part(model, "Reveal", Vector3.new(w, 0.1, reveal), frame * CFrame.new(0, h - 0.03, reveal / 2), st.color, st.material)
+			soffit.CanCollide = false
+			-- Jambs and head.
+			local headY = h
+			local frieze = 1.2
+			if st.kind == "Torii" then
+				for _, sx in { -1, 1 } do
+					piece("Jamb", jw, h + 2.6, 0.5, sx * half, (h + 2.6) / 2)
+					piece("Base", jw + 0.4, 0.8, 0.7, sx * (half + 0.15), 0.4, st.accent, st.accentMaterial)
+				end
+				piece("Frieze", w - 0.02, frieze, 0.45, 0, h + frieze / 2, st.color) -- between the posts, never through them
+				piece("Beam", w + 2 * jw + 3, 0.7, 0.8, 0, h + 2.6 + 0.35, st.accent, st.accentMaterial)
+				for _, sx in { -1, 1 } do -- upturned ends
+					local tip = piece("BeamTip", 1.2, 0.5, 0.8, sx * (w / 2 + jw + 1.4), h + 2.6 + 0.85, st.accent, st.accentMaterial)
+					tip.CFrame = tip.CFrame * CFrame.Angles(0, 0, sx * math.rad(18))
+				end
+				portalTop = math.max(portalTop, bottom + h + 3.4)
+			else
+				if st.kind ~= "Castle" then -- the castle's quoins are its jambs
+					for _, sx in { -1, 1 } do
+						piece("Jamb", jw, h, 0.4, sx * half, h / 2)
+					end
+				end
+				piece("Frieze", w + 2 * jw, frieze, 0.4, 0, h + frieze / 2)
+				headY = h + frieze
+				if st.kind == "Keystone" or st.kind == "Pediment" or st.kind == "Library" or st.kind == "Architrave" or st.kind == "Crypt" or st.kind == "Ironwork" then
+					piece("Cornice", w + 2 * jw + 0.8, 0.4, 0.65, 0, headY + 0.2, st.accent, st.accentMaterial)
+					headY += 0.4
+					for _, sx in { -1, 1 } do
+						piece("Plinth", jw + 0.35, 1.3, 0.6, sx * (half + 0.125), 0.65, st.accent, st.accentMaterial)
+					end
+				end
+				if st.kind == "Keystone" then
+					piece("Keystone", 1.3, 1.6, 0.6, 0, h + 0.55, st.accent, st.accentMaterial, 0.1)
+				elseif st.kind == "Pediment" and headroom > 5 then
+					local span = (w + 2 * jw + 0.8) / 2
+					local rise = math.min(2.4, headroom - 2.5)
+					local slope = math.sqrt(span * span + rise * rise)
+					local angle = math.atan2(rise, span)
+					for _, sx in { -1, 1 } do
+						local rake = piece("Pediment", slope, 0.4, if sx < 0 then 0.6 else 0.63, sx * span / 2, headY + rise / 2, st.accent, st.accentMaterial)
+						rake.CFrame = rake.CFrame * CFrame.Angles(0, 0, -sx * angle)
+					end
+					headY += rise
+				elseif st.kind == "Library" then
+					piece("Gilt", w + 2 * jw + 0.06, 0.12, 0.45, 0, h + 0.08, st.accent, st.accentMaterial)
+					piece("Gilt", w + 2 * jw + 0.06, 0.12, 0.45, 0, h + frieze - 0.08, st.accent, st.accentMaterial)
+				elseif st.kind == "Crypt" then
+					for _, sx in { -1, 1 } do
+						local lamp = piece("CryptLamp", 0.5, 0.7, 0.5, sx * (half + jw), h * 0.62, Color3.fromRGB(150, 20, 16), Enum.Material.Neon, 0.1)
+						local glow = Instance.new("PointLight")
+						glow.Color = Color3.fromRGB(255, 50, 30)
+						glow.Brightness = 0.6
+						glow.Range = 7
+						glow.Shadows = false
+						glow.Parent = lamp
+					end
+				elseif st.kind == "Cavetto" then
+					piece("Band", w + 2 * jw + 0.06, 0.35, 0.45, 0, h + 0.18, st.accent, st.accentMaterial)
+					piece("Band", w + 2 * jw + 0.06, 0.2, 0.47, 0, h + 0.45, GOLD, Enum.Material.Foil)
+					local flare = piece("Cornice", w + 2 * jw + 1.2, 0.8, 0.9, 0, headY + 0.4)
+					flare.CFrame = flare.CFrame * CFrame.Angles(math.rad(-20), 0, 0)
+					headY += 0.9
+				elseif st.kind == "Crenel" then
+					local span = w + 2 * jw
+					local count = math.max(3, math.floor(span / 2.2))
+					for k = 0, count - 1 do
+						local x = -span / 2 + (k + 0.5) * span / count
+						piece("Merlon", span / count * 0.6, 0.9, 0.4, x, headY + 0.45)
+						piece("Merlon", span / count * 0.3, 0.45, 0.4, x, headY + 1.1)
+					end
+					piece("Band", span + 0.06, 0.3, 0.45, 0, h + 0.17, st.accent, st.accentMaterial)
+					headY += 1.35
+				elseif st.kind == "Castle" then
+					for _, sx in { -1, 1 } do
+						for k = 0, math.floor(h / 2) - 1 do
+							local wide = k % 2 == 0
+							piece("Quoin", if wide then jw + 0.7 else jw, 1.9, 0.5, sx * (half + (if wide then 0.35 else 0)), k * 2 + 1)
+						end
+					end
+					for k = -2, 2 do
+						piece("Stud", 0.3, 0.3, 0.55, k * (w + 2 * jw) / 5.5, h + frieze / 2 + 0.35, st.accent, st.accentMaterial)
+					end
+				elseif st.kind == "Hangar" or st.kind == "Industrial" then
+					-- Hazard stripes across the head, bump guards at the foot of each jamb.
+					local span = w + 2 * jw
+					local stripes = math.floor(span / 0.9)
+					for k = 0, stripes - 1, 2 do
+						local stripe = piece("Hazard", 0.45, frieze * 1.25, 0.42 + (k % 4) * 0.005, -span / 2 + (k + 0.5) * span / stripes, h + frieze / 2, st.accent, st.accentMaterial)
+						stripe.CFrame = stripe.CFrame * CFrame.Angles(0, 0, math.rad(35))
+						stripe.Size = Vector3.new(0.45, frieze * 0.95, stripe.Size.Z)
+					end
+					for _, sx in { -1, 1 } do
+						piece("Guard", jw + 0.3, 1.6, 0.7, sx * (half + 0.1), 0.8, st.accent, st.accentMaterial)
+						if st.kind == "Hangar" then
+							for _, y in { 2.5, h / 2, h - 1.5 } do
+								piece("Rivet", 0.22, 0.22, 0.5, sx * half, y, Color3.fromRGB(90, 94, 100), Enum.Material.Metal)
+							end
+						end
+					end
+				end
+			end
+			portalTop = math.max(portalTop, bottom + headY)
+			-- The inscription: the room beyond, on the frieze.
+			local friezePart = model:FindFirstChild("Frieze")
+			local label = beyond and beyond ~= side.room and NAMES[beyond.Name]
+			for _, p in model:GetChildren() do
+				if p.Name == "Frieze" and not p:GetAttribute("Side") then
+					p:SetAttribute("Side", i)
+					friezePart = p
+				end
+			end
+			if label and friezePart and friezePart:IsA("BasePart") then
+				local gui = Instance.new("SurfaceGui")
+				gui.Face = Enum.NormalId.Front
+				gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+				gui.PixelsPerStud = 60
+				gui.LightInfluence = 0.8
+				local text = Instance.new("TextLabel")
+				text.BackgroundTransparency = 1
+				text.Size = UDim2.fromScale(0.9, 0.7)
+				text.Position = UDim2.fromScale(0.05, 0.15)
+				text.TextScaled = true
+				text.Font = st.font
+				text.TextColor3 = st.text
+				text.Text = string.upper(label)
+				text.Parent = gui
+				gui.Parent = friezePart
+			end
+			faces += 1
+		end
+		doorway:SetAttribute("PortalTop", portalTop)
+		model.Parent = portals
+		built += 1
+	end
+	-- Wall trim in each room's style: skirting (board + bead), a stepped cornice under
+	-- the ceiling, and a frieze band in tall rooms, above the murals. Runs follow the
+	-- real wall (sampled), so they break at doorways and open corridor ends. No two
+	-- faces meet in a plane: every layer has its own depth and height, everything sinks
+	-- 0.05 into the wall, and at corners the N/S runs go the full length while the E/W
+	-- runs stop on their faces (butted, never overlapping).
+	local trim = Instance.new("Folder")
+	trim.Name = "Trim"
+	trim.Parent = portals
+	local wallProbe = OverlapParams.new()
+	wallProbe.FilterType = Enum.RaycastFilterType.Include
+	wallProbe.FilterDescendantsInstances = { folder }
+	local function wallAt(p: Vector3): boolean
+		for _, hit in workspace:GetPartBoundsInBox(CFrame.new(p), Vector3.new(0.2, 0.2, 0.2), wallProbe) do
+			if hit.Name == "Wall" or hit.Name == "Lintel" or hit.Name == "Sill" then
+				return true
+			end
+		end
+		return false
+	end
+	local trimParts = 0
+	for _, roomModel in rooms do
+		local lo, hi = roomModel:GetAttribute("RoomMin"), roomModel:GetAttribute("RoomMax")
+		if typeof(lo) ~= "Vector3" or typeof(hi) ~= "Vector3" or roomModel:GetAttribute("Round") == true then
+			continue
+		end
+		local st = STYLES[roomModel.Name] or CORRIDOR_STYLE
+		local plain = st.accentMaterial == Enum.Material.Neon or st.accentMaterial == Enum.Material.Foil
+		local trimColor = if plain then st.color else st.accent
+		local trimMaterial = if plain then st.material else st.accentMaterial
+		local y0, y1 = lo.Y, hi.Y
+		-- { name, bottom, height, depth, colour, material }
+		local layers = {
+			{ "Skirting", y0, 0.9, 0.22, st.color, st.material },
+			{ "SkirtingBead", y0 + 0.9, 0.14, 0.3, trimColor, trimMaterial },
+			{ "Cornice", y1 - 1.3, 0.5, 0.32, st.color, st.material },
+			{ "CorniceCap", y1 - 0.82, 0.8, 0.62, trimColor, trimMaterial }, -- top 0.02 under the wall tops (seen through the court's glass)
+		}
+		if y1 - y0 >= 30 then
+			table.insert(layers, { "FriezeBand", y0 + 22.6, 0.8, 0.26, trimColor, trimMaterial })
+			table.insert(layers, { "FriezeBead", y0 + 23.4, 0.16, 0.36, st.color, st.material })
+		end
+		for _, layer in layers do
+			local name, bottom, height, depth = layer[1], layer[2], layer[3], layer[4]
+			local midY = bottom + height / 2
+			-- sides: wall plane, run axis start/end, outward normal; E/W runs stop at the N/S runs' faces.
+			local sides = {
+				{ along = "X", fixed = lo.Z, a0 = lo.X, a1 = hi.X, out = -1 },
+				{ along = "X", fixed = hi.Z, a0 = lo.X, a1 = hi.X, out = 1 },
+				{ along = "Z", fixed = lo.X, a0 = lo.Z + depth, a1 = hi.Z - depth, out = -1 },
+				{ along = "Z", fixed = hi.X, a0 = lo.Z + depth, a1 = hi.Z - depth, out = 1 },
+			}
+			for _, side in sides do
+				local function point(a: number, off: number): Vector3
+					if side.along == "X" then
+						return Vector3.new(a, midY, side.fixed + side.out * off)
+					end
+					return Vector3.new(side.fixed + side.out * off, midY, a)
+				end
+				local function solid(a: number): boolean
+					return wallAt(point(a, 0.3))
+				end
+				-- The exact edge between a solid and an open sample.
+				local function edge(open: number, closed: number): number
+					for _ = 1, 7 do
+						local mid = (open + closed) / 2
+						if solid(mid) then
+							closed = mid
+						else
+							open = mid
+						end
+					end
+					return closed
+				end
+				local function emit(b0: number, b1: number)
+					if b1 - b0 < 0.6 then
+						return
+					end
+					local center = point((b0 + b1) / 2, -(depth - 0.05) / 2)
+					local size = if side.along == "X" then Vector3.new(b1 - b0, height, depth + 0.05) else Vector3.new(depth + 0.05, height, b1 - b0)
+					local p = part(trim, name, size, CFrame.new(center), layer[5], layer[6])
+					p.CanCollide = false
+					p.CanTouch = false
+					p.CanQuery = false
+					p.CastShadow = name ~= "Skirting" and name ~= "SkirtingBead"
+					trimParts += 1
+				end
+				local step = 0.5
+				local runStart: number? = nil
+				local prev = side.a0
+				local a = side.a0 + 0.01
+				while true do
+					local here = solid(a)
+					if here and not runStart then
+						-- 0.1 inside an opening's edge, so the end hides in the jamb; flush at a corner.
+						runStart = if a <= side.a0 + 0.02 then side.a0 else edge(prev, a) + 0.1
+					elseif not here and runStart then
+						emit(runStart, edge(a, prev) - 0.1)
+						runStart = nil
+					end
+					if a >= side.a1 - 0.011 then
+						break
+					end
+					prev = a
+					a = math.min(a + step, side.a1 - 0.01)
+				end
+				if runStart then
+					emit(runStart, side.a1)
+				end
+			end
+		end
+	end
+
+	-- Never cut through a fixture already on the wall (door buttons, drone docks,
+	-- cabinets...): drop the piece instead. Door panels may pass the reveals.
+	portals.Parent = folder
+	local STRUCTURE = { Wall = true, Lintel = true, Sill = true, Glass = true, Ceiling = true, Runner = true, Flagstones = true, DoorwayMarker = true, Baseplate = true, Ground = true }
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Include
+	overlap.FilterDescendantsInstances = { folder }
+	local dropped = 0
+	for _, piece in portals:GetDescendants() do
+		if piece:IsA("BasePart") and not piece:IsDescendantOf(trim) then
+			for _, other in workspace:GetPartsInPart(piece, overlap) do
+				local structural = STRUCTURE[other.Name] or string.find(other.Name, "Floor") ~= nil or other.Transparency >= 0.9
+				if not other:IsDescendantOf(portals) and not structural and not (piece.Name == "Reveal" and string.find(other.Name, "Door") ~= nil) then
+					piece:Destroy()
+					dropped += 1
+					break
+				end
+			end
+		end
+	end
+	print(string.format("Portals: %d doorways, %d faces, %d pieces dropped for fixtures; %d trim runs", built, faces, dropped, trimParts))
+end
+
 local BUILD_ORDER = {
 	-- The galleries are built where they first stood, then Relayout lifts them
 	-- into the British Museum plan; everything after it works on the new plan.
 	"Core", "Hall", "Warehouse", "Offices", "Doors", "Paintings", "Museum",
 	"Landmarks", "Exhibits", "Wings", "HidingSpots", "Cameras", "Elevator", "Relayout",
-	"Plaques", "Art", "Materials", "Lighting", "Audio", "Finish",
+	"Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.
