@@ -110,3 +110,16 @@ Bought on itch.io on 2026-12-18 ([store page](https://stormwave-audio.itch.io/ra
 
 These replace the CC0 storm sounds above for the same keys (Storm.RainGlass keeps its CC0 window recording: the pack has none). The old CC0 uploads stay on Roblox, unused.
 
+## Room beds (downloaded): The Designer's Choice, Ambiences
+
+Downloaded on itch.io on 2026-12-18 ([store page](https://nicholasjudy567.itch.io/the-designers-choice-ambiences)), recorded by Nicholas Judy. Royalty-free for commercial use, credit optional; no generative AI. The files stay out of git in `assets/audio/purchased/` (git-ignored). Each bed is the steadiest stretch of the recording named, filtered to take the edge off phone hiss, levelled and looped.
+
+| Key(s) | Sound | Author | Licence | Roblox ID |
+|---|---|---|---|---|
+| Ambience.Offices | [Room Tone, Faint Fan Running](https://nicholasjudy567.itch.io/the-designers-choice-ambiences) | Nicholas Judy | Royalty-free (itch.io) | 134980621747159 |
+| Ambience.Corridor | [Quiet, Nighttime](https://nicholasjudy567.itch.io/the-designers-choice-ambiences) | Nicholas Judy | Royalty-free (itch.io) | 85416774684145 |
+| Ambience.Legends | [Attic, Weird](https://nicholasjudy567.itch.io/the-designers-choice-ambiences) | Nicholas Judy | Royalty-free (itch.io) | 102959611207563 |
+| Ambience.Warehouse | [Horror, Boiler Room, Hissy Water](https://nicholasjudy567.itch.io/the-designers-choice-ambiences) | Nicholas Judy | Royalty-free (itch.io) | 108951187189401 |
+
+These replace the CC0 beds above for Offices, Corridor and Warehouse; the old uploads stay on Roblox, unused. The random Ambience.Drip one-shots were taken out of every room the same day.
+

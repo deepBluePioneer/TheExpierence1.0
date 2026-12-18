@@ -41,18 +41,21 @@ local Defaults = table.freeze({
 	OneShotMin = 8, -- seconds between random one-shots
 	OneShotMax = 20,
 	OneShotMinDistance = 12, -- studs from you, at least
+	BedShare = 0.55, -- volume of each of a room's four bed emitters
+	BedHeight = 8, -- studs above the floor the bed emitters sit
 })
 local Tuning = table.clone(Defaults) :: { [string]: any }
 local DebugDraw = { Zones = false }
 
--- Which one-shots each room likes (weights).
+-- Which one-shots each room likes (weights). No drips: the random dripping was
+-- taken out (2026-12-18).
 local ONE_SHOTS: { [string]: { { any } } } = {
-	Warehouse = { { "Ambience.Creak", 3 }, { "Ambience.Pipe", 3 }, { "Ambience.Thud", 2 }, { "Ambience.Drip", 1 } },
-	Atrium = { { "Ambience.Drip", 3 }, { "Ambience.Creak", 2 }, { "Ambience.Thud", 1 } },
-	GreatHall = { { "Ambience.Creak", 3 }, { "Ambience.Thud", 2 }, { "Ambience.Drip", 1 } },
-	Greenhouse = { { "Ambience.Drip", 5 }, { "Ambience.Creak", 1 } }, -- dripping glass
-	HallOfLegends = { { "Ambience.Creak", 3 }, { "Ambience.Drip", 1 } }, -- old timbers settling
-	Default = { { "Ambience.Creak", 3 }, { "Ambience.Drip", 2 }, { "Ambience.Pipe", 1 }, { "Ambience.Thud", 1 } },
+	Warehouse = { { "Ambience.Creak", 3 }, { "Ambience.Pipe", 3 }, { "Ambience.Thud", 2 } },
+	Atrium = { { "Ambience.Creak", 2 }, { "Ambience.Thud", 1 } },
+	GreatHall = { { "Ambience.Creak", 3 }, { "Ambience.Thud", 2 } },
+	Greenhouse = { { "Ambience.Creak", 1 } },
+	HallOfLegends = { { "Ambience.Creak", 3 } }, -- old timbers settling
+	Default = { { "Ambience.Creak", 3 }, { "Ambience.Pipe", 1 }, { "Ambience.Thud", 1 } },
 }
 
 type Room = { Part: BasePart, Zone: any, Name: string, Bed: string, Reverb: string, Volume: number, CFrame: CFrame, Size: Vector3 }
@@ -62,7 +65,7 @@ local AmbienceController = Knit.CreateController({ Name = "AmbienceController" }
 function AmbienceController:KnitInit()
 	self._trove = Trove.new()
 	self._rooms = {} :: { [BasePart]: Room }
-	self._beds = {} :: { [string]: any } -- bed key -> AudioController loop handle
+	self._beds = {} :: { [Room]: { any } } -- room -> its bed's AudioController loop handles (3D)
 	self._current = nil :: Room?
 	self._nextOneShot = 0
 	self._random = Random.new()
@@ -113,13 +116,28 @@ function AmbienceController:CurrentRoom(): string?
 	return if room then room.Name else nil
 end
 
-function AmbienceController:_bed(key: string): any
-	local handle = self._beds[key]
-	if handle == nil then
-		handle = self._audio:Loop(key, nil, 0)
-		self._beds[key] = handle
+-- A room's bed: four 3D emitters spread over the room's quarters, loud
+-- anywhere inside it and fading out over the next room or so, so the room
+-- sounds around you instead of in your head.
+function AmbienceController:_bedFor(room: Room): { any }
+	local handles = self._beds[room]
+	if handles then
+		return handles
 	end
-	return handle
+	handles = {}
+	local size = room.Size
+	local reach = math.max(size.X, size.Z)
+	local range = { Min = math.max(reach * 0.3, 8), Max = math.sqrt(size.X ^ 2 + size.Z ^ 2) * 0.5 + 40 }
+	local y = -size.Y / 2 + math.min(Tuning.BedHeight, size.Y * 0.5)
+	for _, corner in { Vector2.new(-1, -1), Vector2.new(1, -1), Vector2.new(-1, 1), Vector2.new(1, 1) } do
+		local position = room.CFrame:PointToWorldSpace(Vector3.new(corner.X * size.X / 4, y, corner.Y * size.Z / 4))
+		local handle = self._audio:Loop(room.Bed, position, 0, range)
+		if handle then
+			table.insert(handles, handle)
+		end
+	end
+	self._beds[room] = handles
+	return handles
 end
 
 function AmbienceController:_pickOneShot(room: Room): string
@@ -151,12 +169,21 @@ function AmbienceController:_step()
 		self._current = room
 		self._audio:SetReverb(if room then room.Reverb else "None")
 	end
-	local wanted = if room and Tuning.Beds then room.Bed else nil
+	local wanted = if room and Tuning.Beds then room else nil
 	if wanted then
-		self:_bed(wanted)
+		self:_bedFor(wanted)
 	end
-	for key, handle in self._beds do
-		handle:SetVolume(if key == wanted then 1 else 0, fade)
+	for bedRoom, handles in self._beds do
+		if bedRoom == wanted then
+			for _, handle in handles do
+				handle:SetVolume(Tuning.BedShare, fade)
+			end
+		else
+			for _, handle in handles do
+				handle:Stop(fade) -- fades out, then frees itself
+			end
+			self._beds[bedRoom] = nil
+		end
 	end
 
 	local now = time()
@@ -195,7 +222,13 @@ local function checkbox(target: { [string]: any }, key: string, label: string)
 	Iris.PopId()
 end
 
-local SLIDERS = { { "OneShotMin", 1, 60, 0.5 }, { "OneShotMax", 1, 90, 0.5 }, { "OneShotMinDistance", 0, 60, 1 } }
+local SLIDERS = {
+	{ "OneShotMin", 1, 60, 0.5 },
+	{ "OneShotMax", 1, 90, 0.5 },
+	{ "OneShotMinDistance", 0, 60, 1 },
+	{ "BedShare", 0, 1, 0.05 },
+	{ "BedHeight", 0, 30, 1 },
+}
 
 function AmbienceController:_drawPanel()
 	local room = self._current
@@ -255,8 +288,10 @@ function AmbienceController:KnitStart()
 		for part in self._rooms do
 			self:_onZoneRemoved(part)
 		end
-		for _, handle in self._beds do
-			handle:Stop()
+		for _, handles in self._beds do
+			for _, handle in handles do
+				handle:Stop()
+			end
 		end
 	end)
 

@@ -210,7 +210,7 @@ function PaintingController:KnitStart()
 	trove:Connect(service.Collected, function(amount: number, position: Vector3)
 		self:_toast(amount)
 		self._audio:Play("Gold.Pickup", position)
-		self._audio:Play("Ui.GoldToast", nil)
+		self._audio:Play("Ui.GoldToast", position) -- 3D, from where the gold was
 	end)
 	trove:Connect(service.Dropped, function(frame: BasePart)
 		if frame then

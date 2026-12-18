@@ -11,14 +11,15 @@
 	    AudioListener (on the camera, AudioInteractionGroup "Bus<Name>")
 	      -> BusIn fader -> [Ambience/Sfx: Muffle equalizer -> Room reverb]
 	      -> Master fader -> AudioDeviceOutput
-	  2D sounds wire straight into their bus's BusIn.
-	  3D sounds: AudioPlayer -> AudioEmitter (same interaction group) on the
-	  part, or on an Attachment at a position; distance from SoundConfig Min/Max.
+	  Every sound is 3D: AudioPlayer -> AudioEmitter (same interaction group)
+	  on the part, or on an Attachment at a position; distance from SoundConfig
+	  Min/Max (or a Loop's range). A sound with no source (at = nil) plays from
+	  an AudioHead attachment that follows the camera, so nothing is 2D.
 
 	API:
 	  Play(key, at: BasePart | Attachment | Vector3 | nil, options?) one-shot
 	      options: { Volume: number?, Pitch: number? } (multipliers)
-	  Loop(key, at?, startVolume?) -> Handle
+	  Loop(key, at?, startVolume?, range?: { Min, Max }) -> Handle
 	      Handle:SetVolume(v, fadeSeconds?) (multiplier of the key's Volume)
 	      Handle:SetPitch(p) (multiplier of the key's Pitch)
 	      Handle:Stop(fadeSeconds?) (destroys it once faded)
@@ -217,16 +218,35 @@ end
 -- Players
 ---------------------------------------------------------------------------
 type Target = BasePart | Attachment | Vector3 | nil
+export type Range = { Min: number, Max: number }
 
--- Wires a new AudioPlayer for `entry` into its bus (2D) or an emitter at `at` (3D).
-function AudioController:_player(entry: SoundConfig.Entry, at: Target, trove: any): (AudioPlayer, AudioEmitter?)
+-- Where sounds with no source play: an attachment that follows the camera, so
+-- every sound is 3D (heard "in your head" when it has nowhere better to be).
+function AudioController:_headAnchor(): Attachment
+	local head = self._head
+	if head == nil or head.Parent == nil then
+		head = Instance.new("Attachment")
+		head.Name = "AudioHead"
+		head.Parent = Workspace.Terrain
+		self._trove:Add(head)
+		self._head = head
+	end
+	local camera = Workspace.CurrentCamera
+	if camera then
+		head.WorldPosition = camera.CFrame.Position
+	end
+	return head
+end
+
+-- Wires a new AudioPlayer for `entry` into an emitter at `at` (always 3D; nil
+-- means the listener's head). `range` overrides the key's Min/Max distances.
+function AudioController:_player(entry: SoundConfig.Entry, at: Target, trove: any, range: Range?): (AudioPlayer, AudioEmitter?)
 	local player = trove:Add(Instance.new("AudioPlayer"))
 	player.Asset = entry.Asset
 	player.Looping = entry.Loop
 	player.Parent = self._folder
 	if at == nil then
-		trove:Add(wire(player, self._buses[entry.Bus].In, self._folder))
-		return player, nil
+		at = self:_headAnchor()
 	end
 	local parent: Instance
 	if typeof(at) == "Vector3" then
@@ -239,11 +259,12 @@ function AudioController:_player(entry: SoundConfig.Entry, at: Target, trove: an
 	end
 	local emitter = trove:Add(Instance.new("AudioEmitter"))
 	emitter.AudioInteractionGroup = groupOf(entry.Bus)
-	local min = math.max(entry.Min, 0)
-	emitter:SetDistanceAttenuation({ [0] = 1, [min] = 1, [math.max(entry.Max, min + 1)] = 0 })
+	local min = math.max(if range then range.Min else entry.Min, 0)
+	local max = math.max(if range then range.Max else entry.Max, min + 1)
+	emitter:SetDistanceAttenuation({ [0] = 1, [min] = 1, [max] = 0 })
 	emitter.Parent = parent
 	trove:Add(wire(player, emitter, emitter))
-	self._emitters[emitter] = entry.Max
+	self._emitters[emitter] = max
 	trove:Add(function()
 		self._emitters[emitter] = nil
 	end)
@@ -348,7 +369,7 @@ function Handle.Stop(self: Handle, fade: number?)
 	self.Stopping = true
 end
 
-function AudioController:Loop(key: string, at: Target, startVolume: number?): Handle?
+function AudioController:Loop(key: string, at: Target, startVolume: number?, range: Range?): Handle?
 	local entry = Sounds[key]
 	if entry == nil then
 		warn("[AudioController] unknown sound key " .. key)
@@ -358,7 +379,7 @@ function AudioController:Loop(key: string, at: Target, startVolume: number?): Ha
 		return nil
 	end
 	local trove = self:_soundTrove()
-	local player, emitter = self:_player(entry, at, trove)
+	local player, emitter = self:_player(entry, at, trove, range)
 	player.Looping = true
 	player.PlaybackSpeed = entry.Pitch
 	local volume = startVolume or 1
@@ -366,7 +387,7 @@ function AudioController:Loop(key: string, at: Target, startVolume: number?): Ha
 		Key = key,
 		Player = player,
 		Emitter = emitter,
-		Max = entry.Max,
+		Max = if range then range.Max else entry.Max,
 		Base = entry.Volume,
 		Current = volume,
 		Target = volume,
@@ -563,6 +584,7 @@ function AudioController:KnitStart()
 		self:_fade(FADE_STEP)
 	end)
 	self._trove:Connect(RunService.RenderStepped, function()
+		self:_headAnchor() -- keep "no source" sounds on the listener
 		self:_drawGizmos()
 	end)
 	fadeTimer:StartNow()

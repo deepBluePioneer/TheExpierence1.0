@@ -60,12 +60,13 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	-- Room ambience beds (2D, crossfaded by AmbienceController)
 	["Ambience.Lobby"] = { Asset = "rbxassetid://116908081391348", Bus = "Ambience", Volume = 0.5, Loop = true },
 	["Ambience.GreatHall"] = { Asset = "rbxassetid://77607872060489", Bus = "Ambience", Volume = 0.55, Loop = true },
-	["Ambience.Warehouse"] = { Asset = "rbxassetid://75719005522624", Bus = "Ambience", Volume = 0.5, Loop = true },
-	["Ambience.Offices"] = { Asset = "rbxassetid://120208857072931", Bus = "Ambience", Volume = 0.45, Loop = true },
+	["Ambience.Warehouse"] = { Asset = "rbxassetid://108951187189401", Bus = "Ambience", Volume = 0.5, Loop = true },
+	["Ambience.Offices"] = { Asset = "rbxassetid://134980621747159", Bus = "Ambience", Volume = 0.45, Loop = true },
 	["Ambience.Atrium"] = { Asset = "rbxassetid://114605703857486", Bus = "Ambience", Volume = 0.5, Loop = true },
-	["Ambience.Corridor"] = { Asset = "rbxassetid://111096487819513", Bus = "Ambience", Volume = 0.4, Loop = true },
+	["Ambience.Corridor"] = { Asset = "rbxassetid://85416774684145", Bus = "Ambience", Volume = 0.4, Loop = true },
 	["Ambience.Egypt"] = { Asset = "rbxassetid://90043247990887", Bus = "Ambience", Volume = 0.45, Loop = true },
 	["Ambience.Fossils"] = { Asset = "rbxassetid://114066762506439", Bus = "Ambience", Volume = 0.5, Loop = true },
+	["Ambience.Legends"] = { Asset = "rbxassetid://102959611207563", Bus = "Ambience", Volume = 0.5, Loop = true }, -- a strange attic: the Hall of Legends' own bed
 	-- Room music from the ceiling speakers (3D on the Music bus; SpeakerController
 	-- fades a room's track in while you're in that room). Quiet: it sits under
 	-- the beds and gameplay sounds.
@@ -114,12 +115,12 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	-- Tentacle ball
 	["Ball.Move"] = { Asset = "rbxassetid://85695127706048", Volume = 0.8, Loop = true, Min = 8, Max = 90 },
 	["Ball.Prowl"] = { Asset = "rbxassetid://85326891670753", Volume = 0.6, PitchJitter = 0.12, Min = 8, Max = 70, Cooldown = 2 },
-	["Ball.Spotted"] = { Asset = "rbxassetid://91718092925411", Bus = "Music", Volume = 0.9, Cooldown = 6 },
+	["Ball.Spotted"] = { Asset = "rbxassetid://91718092925411", Bus = "Music", Volume = 0.9, Cooldown = 6, Min = 40, Max = 200 },
 	["Ball.Search"] = { Asset = "rbxassetid://85326891670753", Volume = 0.6, PitchJitter = 0.1, Min = 8, Max = 70, Cooldown = 3 },
 	["Ball.Strike"] = { Asset = "rbxassetid://120667355393069", Volume = 0.9, PitchJitter = 0.08, Min = 8, Max = 90, Cooldown = 0.8 },
 	["Ball.CheckHide"] = { Asset = "rbxassetid://82760752466510", Volume = 0.8, PitchJitter = 0.08, Min = 6, Max = 60, Cooldown = 2 },
 	["Ball.Thud"] = { Asset = "rbxassetid://119771616994223", Volume = 0.9, PitchJitter = 0.1, Min = 10, Max = 100, Cooldown = 0.5 },
-	["Ball.Hit"] = { Asset = "rbxassetid://133297473612156", Bus = "Ui", Volume = 0.9, PitchJitter = 0.06, Cooldown = 0.3 },
+	["Ball.Hit"] = { Asset = "rbxassetid://133297473612156", Bus = "Ui", Volume = 0.9, PitchJitter = 0.06, Cooldown = 0.3, Min = 10, Max = 80 },
 	["Music.Chase"] = { Asset = "rbxassetid://71160199544516", Bus = "Music", Volume = 0.7, Loop = true },
 
 	-- Security cameras
@@ -139,18 +140,18 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Bot.Impact"] = { Asset = "rbxassetid://131554003472219", Volume = 0.6, PitchJitter = 0.15, Min = 3, Max = 45 },
 
 	-- Storm (StormController): thunder after each lightning strike, rain at windows and glass roofs
-	["Storm.ThunderNear"] = { Asset = "rbxassetid://85887604560857", Bus = "Ambience", Volume = 1, PitchJitter = 0.06 },
-	["Storm.ThunderFar"] = { Asset = "rbxassetid://135330898063492", Bus = "Ambience", Volume = 0.8, PitchJitter = 0.08 },
-	["Storm.ThunderMuffled"] = { Asset = "rbxassetid://80316724608981", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.08 }, -- a real rumble, low-passed as if through walls
+	["Storm.ThunderNear"] = { Asset = "rbxassetid://85887604560857", Bus = "Ambience", Volume = 1, PitchJitter = 0.06, Min = 60, Max = 500 },
+	["Storm.ThunderFar"] = { Asset = "rbxassetid://135330898063492", Bus = "Ambience", Volume = 0.8, PitchJitter = 0.08, Min = 60, Max = 500 },
+	["Storm.ThunderMuffled"] = { Asset = "rbxassetid://80316724608981", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.08, Min = 60, Max = 500 }, -- a real rumble, low-passed as if through walls
 	["Storm.RainGlass"] = { Asset = "rbxassetid://118625807092894", Bus = "Ambience", Volume = 0.5, Loop = true, Min = 4, Max = 40 },
 	["Storm.RainRoof"] = { Asset = "rbxassetid://104254464571247", Bus = "Ambience", Volume = 0.7, Loop = true, Min = 10, Max = 70 },
 	["Storm.RainDistant"] = { Asset = "rbxassetid://101385151790976", Bus = "Ambience", Volume = 0.25, Loop = true },
 
 	-- Screen UI
 	["Ui.Click"] = { Asset = "rbxassetid://115150232316011", Bus = "Ui", Volume = 0.6 },
-	["Ui.AlarmSting"] = { Asset = "rbxassetid://130254568878691", Bus = "Ui", Volume = 0.8, Cooldown = 3 },
-	["Ui.MeterTick"] = { Asset = "rbxassetid://104971505830022", Bus = "Ui", Volume = 0.4, Cooldown = 0.12 },
-	["Ui.GoldToast"] = { Asset = "rbxassetid://87218197967215", Bus = "Ui", Volume = 0.6 },
+	["Ui.AlarmSting"] = { Asset = "rbxassetid://130254568878691", Bus = "Ui", Volume = 0.8, Cooldown = 3, Min = 30, Max = 160 },
+	["Ui.MeterTick"] = { Asset = "rbxassetid://104971505830022", Bus = "Ui", Volume = 0.4, Cooldown = 0.12, Min = 30, Max = 160 },
+	["Ui.GoldToast"] = { Asset = "rbxassetid://87218197967215", Bus = "Ui", Volume = 0.6, Min = 20, Max = 120 },
 }
 
 local catalogue: { [string]: Entry } = {}

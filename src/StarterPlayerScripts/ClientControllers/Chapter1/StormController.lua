@@ -209,7 +209,19 @@ function StormController:_thunder(delay: number, power: number)
 	if not (room and self._windowRooms[room]) and nearest > Tuning.WindowRange then
 		key = "Storm.ThunderMuffled"
 	end
-	self._audio:Play(key, nil, { Volume = 0.4 + 0.6 * power })
+	-- 3D: the thunder comes in through the nearest window or glass roof.
+	self._audio:Play(key, self:_nearestOpening(), { Volume = 0.4 + 0.6 * power })
+end
+
+-- Where outside sounds come in: the nearest window or glass-roof point (nil: none known).
+function StormController:_nearestOpening(): Vector3?
+	local best, bestDistance = nil, math.huge
+	for _, window in self._windows do
+		if window.Distance < bestDistance and window.Part.Parent ~= nil then
+			best, bestDistance = window.Part.Position, window.Distance
+		end
+	end
+	return best
 end
 
 -- 0..~1.5: how bright the flash is `t` seconds after the strike.
@@ -332,10 +344,22 @@ function StormController:_scan()
 		end
 	end
 
-	-- The distant rain everywhere.
+	-- The distant rain everywhere, heard through the nearest opening.
+	local opening = self:_nearestOpening()
+	if opening and self._bedAnchor then
+		self._bedAnchor.WorldPosition = opening
+	end
 	local bedOn = enabled and Switches.Rain and Tuning.RainBed
 	if bedOn and not self._bed then
-		self._bed = self._audio:Loop("Storm.RainDistant", nil, 0)
+		-- 3D: from the nearest window, following you as you move (anchor moves each scan).
+		self._bedAnchor = self._bedAnchor or self._trove:Add(Instance.new("Attachment"))
+		self._bedAnchor.Name = "RainBedAnchor"
+		self._bedAnchor.Parent = Workspace.Terrain
+		self._bed = self._audio:Loop("Storm.RainDistant", self._bedAnchor, 0, { Min = 25, Max = 180 })
+		local first = self:_nearestOpening()
+		if first then
+			self._bedAnchor.WorldPosition = first
+		end
 		if self._bed then
 			self._bed:SetVolume(1, 3)
 		end

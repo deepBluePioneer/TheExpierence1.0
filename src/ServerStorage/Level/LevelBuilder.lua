@@ -4304,7 +4304,7 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	EgyptianHall = { "Ambience.Egypt", "Hall" },
 	FlightHall = { "Ambience.Atrium", "Hall" },
 	Greenhouse = { "Ambience.Atrium", "Room" },
-	HallOfLegends = { "Ambience.Warehouse", "Room" }, -- no music: the quiet room
+	HallOfLegends = { "Ambience.Legends", "Room" }, -- no music: the quiet room
 	AssyrianRooms = { "Ambience.Egypt", "Hall" },
 	GreekRooms = { "Ambience.GreatHall", "Hall" },
 }
@@ -5222,6 +5222,7 @@ SECTIONS.Windows = function(folder)
 
 	-- Glass roofs: sky points over the glass, flashing down, and rain falling on it.
 	local roofs = 0
+	local walls = 0
 	for _, roomModel in levelRooms(folder) do
 		local roof = roomModel:FindFirstChild("Ceiling")
 		if roof and roof:IsA("BasePart") and roof.Material == Enum.Material.Glass then
@@ -5279,6 +5280,51 @@ SECTIONS.Windows = function(folder)
 			splash.Acceleration = Vector3.new(0, -50, 0)
 			splash.Parent = splashPart
 			CollectionService:AddTag(splashPart, RAIN_EMITTER)
+
+			-- Glass walls (the Greenhouse): rain falls outside them like outside a
+			-- window, in ~24-stud sections, each with its own storm point (flash
+			-- through the glass, rain-on-glass sound). Only panes that face out:
+			-- a ray from the outer face must meet nothing for 120 studs.
+			local wallRays = RaycastParams.new()
+			wallRays.FilterType = Enum.RaycastFilterType.Exclude
+			wallRays.FilterDescendantsInstances = { roomModel, windows }
+			local centre = roof.Position
+			for _, pane in roomModel:GetChildren() do
+				if not (pane:IsA("BasePart") and pane.Name == "Glass") then
+					continue
+				end
+				local thinX = pane.Size.X < pane.Size.Z
+				local outward = if thinX
+					then Vector3.new(math.sign(pane.Position.X - centre.X), 0, 0)
+					else Vector3.new(0, 0, math.sign(pane.Position.Z - centre.Z))
+				local along = if thinX then Vector3.new(0, 0, 1) else Vector3.new(1, 0, 0)
+				local length = if thinX then pane.Size.Z else pane.Size.X
+				local thick = if thinX then pane.Size.X else pane.Size.Z
+				local paneTop = pane.Position.Y + pane.Size.Y / 2
+				local sections = math.max(1, math.round(length / 24))
+				local width = length / sections
+				for i = 1, sections do
+					local offset = -length / 2 + width * (i - 0.5)
+					local at = pane.Position + along * offset
+					local outer = at + outward * (thick / 2 + 0.2)
+					if Workspace:Raycast(outer, outward * 120, wallRays) then
+						continue -- faces another building, not the street
+					end
+					-- +Z of `facing` points outside, as for the windows.
+					local facing = CFrame.lookAt(at, at - outward)
+					local point = part(holder, "StormWall", Vector3.new(math.max(width - 1, 1), 0.2, 0.2), facing, GLASS)
+					invisible(point)
+					point:SetAttribute("Room", roomModel.Name)
+					point:SetAttribute("Kind", "Window")
+					flashLight(point, holder, facing * CFrame.new(0, pane.Size.Y * 0.15, 6), 46, 75)
+					local rainAt = Instance.new("Attachment")
+					rainAt.Name = "Rain"
+					rainAt.Parent = point
+					CollectionService:AddTag(point, STORM_WINDOW)
+					rainEmitter(holder, facing * CFrame.new(0, paneTop - at.Y + 5, 9), Vector3.new(width + 4, 0.2, 14), roomModel.Name)
+					walls += 1
+				end
+			end
 		end
 	end
 
@@ -5287,7 +5333,7 @@ SECTIONS.Windows = function(folder)
 		table.insert(list, name .. " " .. n)
 	end
 	table.sort(list)
-	return string.format("Windows: %d windows (%s); %d sky points over glass roofs", count, table.concat(list, ", "), roofs)
+	return string.format("Windows: %d windows (%s); %d sky points over glass roofs; %d glass-wall sections", count, table.concat(list, ", "), roofs, walls)
 end
 
 ---------------------------------------------------------------------------

@@ -738,7 +738,11 @@ function TentacleBallController:_startSounds()
 	local audio = Knit.GetController("AudioController")
 	self._audio = audio
 	self._ballSounds = {} :: { [BasePart]: BallSound }
-	self._chaseMusic = audio:Loop("Music.Chase", nil, 0)
+	-- Chase music is 3D: it plays from the ball that's chasing you (the anchor follows it).
+	self._chaseAnchor = trove:Add(Instance.new("Attachment"))
+	self._chaseAnchor.Name = "ChaseMusicAnchor"
+	self._chaseAnchor.Parent = Workspace.Terrain
+	self._chaseMusic = audio:Loop("Music.Chase", self._chaseAnchor, 0, { Min = 40, Max = 220 })
 	self._lastHealth = nil :: number?
 
 	local function added(instance: Instance)
@@ -801,7 +805,7 @@ function TentacleBallController:_updateSounds(dt: number)
 			if behavior ~= sound.Behavior then
 				local cue = ENTER_CUES[behavior]
 				if cue and sound.Behavior ~= nil then
-					audio:Play(cue, if cue == "Ball.Spotted" then nil else ball)
+					audio:Play(cue, ball)
 				end
 				sound.Behavior = behavior
 			end
@@ -814,7 +818,11 @@ function TentacleBallController:_updateSounds(dt: number)
 			local distance = (position - me).Magnitude
 			closest = math.min(closest, distance)
 			if behavior == "Chase" or behavior == "Strike" or behavior == "Lunge" then
-				chase = math.max(chase, 1 - distance / CHASE_MUSIC_RANGE)
+				local amount = 1 - distance / CHASE_MUSIC_RANGE
+				if amount > chase and self._chaseAnchor then
+					self._chaseAnchor.WorldPosition = position
+				end
+				chase = math.max(chase, amount)
 			end
 		end
 	end

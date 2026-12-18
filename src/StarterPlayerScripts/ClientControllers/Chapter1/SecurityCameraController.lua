@@ -447,28 +447,39 @@ end
 function SecurityCameraController:_updateHud()
 	local me = Players.LocalPlayer.UserId
 	local detect, alarmUntil = 0, 0
+	local watcher: Model? = nil -- the camera these sounds come from
 	for model in self._visuals do
 		if model:GetAttribute("TargetUserId") == me then
 			local state = model:GetAttribute("CameraState")
 			if state == "Suspicious" then
-				detect = math.max(detect, number(model, "Detect", 0))
+				local d = number(model, "Detect", 0)
+				if d >= detect then
+					watcher = watcher or model
+				end
+				detect = math.max(detect, d)
 			elseif state == "Alarm" then
 				alarmUntil = math.max(alarmUntil, number(model, "AlarmUntil", 0))
+				watcher = model
 			end
 		end
 	end
+	-- The HUD sounds are 3D, from the camera that's watching you.
+	local source: Vector3? = if watcher then watcher:GetPivot().Position else nil
+	if source and self._alarmAnchor then
+		self._alarmAnchor.WorldPosition = source
+	end
 	local serverNow = Workspace:GetServerTimeNow()
 	self._clock:set(serverNow)
-	-- HUD sounds: a tick as your meter fills, a sting and a 2D alarm layer while you're the alarm's target.
+	-- HUD sounds: a tick as your meter fills, a sting and an alarm layer while you're the alarm's target.
 	local alarmed = alarmUntil > serverNow
 	if detect > self._lastDetect + 0.1 then
 		self._lastDetect = detect
-		self._audio:Play("Ui.MeterTick", nil, { Pitch = 1 + detect * 0.5 })
+		self._audio:Play("Ui.MeterTick", source, { Pitch = 1 + detect * 0.5 })
 	elseif detect < self._lastDetect then
 		self._lastDetect = detect
 	end
 	if alarmed and not self._wasAlarmed then
-		self._audio:Play("Ui.AlarmSting", nil)
+		self._audio:Play("Ui.AlarmSting", source)
 	end
 	self._wasAlarmed = alarmed
 	if self._alarmLayer then
@@ -761,7 +772,11 @@ function SecurityCameraController:KnitStart()
 	self._audio = Knit.GetController("AudioController")
 	self._lastDetect = 0
 	self._wasAlarmed = false
-	self._alarmLayer = self._audio:Loop("Camera.AlarmLayer", nil, 0)
+	-- The alarm drums play from the alarming camera (the anchor follows it).
+	self._alarmAnchor = trove:Add(Instance.new("Attachment"))
+	self._alarmAnchor.Name = "AlarmLayerAnchor"
+	self._alarmAnchor.Parent = Workspace.Terrain
+	self._alarmLayer = self._audio:Loop("Camera.AlarmLayer", self._alarmAnchor, 0, { Min = 30, Max = 160 })
 	trove:Add(function()
 		if self._alarmLayer then
 			self._alarmLayer:Stop()
