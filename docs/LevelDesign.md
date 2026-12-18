@@ -287,3 +287,30 @@ Audit before: 93 placed exhibit props, none clipping a wall, floating, facing a 
 
 ### Left over
 - None from this pass. Next: the lighting pass.
+
+## Pass 9 (2026-12-18): lighting
+
+Focus: intentional, themed lighting with darker, exhibit-led contrast (the user: "lighting is very important").
+
+| Group | Before | After | Evidence |
+|---|---|---|---|
+| Signposting | 2 | 3 | Every room reads by its light: red paper lanterns (East Asian), oil lamps (Egypt), candle rings (Arms & Armour), cool track spots on the exhibits (Fossils, Flight), sodium cages (Warehouse), flickering tubes (Offices). 27 green exit signs over room-to-corridor openings. |
+| Pacing | 2 | 3 | Fills dropped to low, short pools with dark gaps between; corridors are dim and cold with red emergency lamps every 30 studs, so rooms feel like arrivals. |
+| Telegraphing | 2 | 2 | Unchanged system (flicker near the ball); now 112 of 152 lamps can misbehave, and the Offices tubes mostly do. |
+| Cover / hiding | 2 | 3 | The dark gaps between pools are new soft cover. |
+
+### Changes
+- **New `LightingFixtures` set** (10 packages, `assets/models/lighting/CREDITS.md`): three CC0 brass chandeliers, a CC0 wall lamp and ceiling dome, three CC-BY sconces, a caged pendant and an exit sign. Each carries a `Lamp` part (or `LightCore` + `Mount` for chandeliers) so the flicker and sway code works unchanged.
+- **`ROOM_LIGHTING` recipes** in `SECTIONS.Lighting` re-dress every `addLights` grid point with the room's fixture, colour, fill and a cap on shadow-casting fills. Built fixtures: `Lantern`, `OilLamp`, `IronRing`, `Track` (two heads aimed at the nearest plinth, case or dais), `Tube`.
+- **Wall sconces** on clear wall spots (`wallSpots`: the wall must be there, no doorway within 3 studs, nothing in front) in the Great Hall, Lobby, Atrium, Arms & Armour and Egypt; 22 in all.
+- **Exit signs** over each doorway between a room and a corridor, on the room side; **emergency lamps** along corridor walls.
+- **Chandeliers**: the Great Hall and Lobby use the brass ones; the Atrium keeps its long-chain chandelier. Chandelier parts no longer cast shadows (their arms hid the light core).
+- **Grade** (`GRADE`, applied by the Lighting section): darker OutdoorAmbient and diffuse, more specular, tuned Bloom and Atmosphere, a new `LevelGrade` ColorCorrection (slight contrast, cool tint).
+- Rooms now carry `RoomMin` / `RoomMax` attributes (set by `room()`), which the lighting pass uses to find a point's room.
+
+Lights: before 174 point, 139 spot, 0 surface, 236 casting shadows; after 225 point, 171 spot, 27 surface, 131 casting shadows. Check, PropCheck (0 issues) and Audit (7 loops, no dead ends, no player-only spots) unchanged.
+
+### Left over
+- Studio's `screen_capture` with a camera override showed dark patches where lights had not updated around its temporary camera; the editor camera's own view renders them correctly. Judge lighting in a playtest.
+- No playtest yet. Tune `ROOM_LIGHTING` brightness and range there.
+- Next: the PBR materials pass, then audio.

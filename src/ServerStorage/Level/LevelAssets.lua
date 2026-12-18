@@ -11,6 +11,18 @@
 ]]
 
 return table.freeze({
+	LightingFixtures = table.freeze({
+		Chandelier_Brass01 = 106446766799584,
+		Chandelier_Brass02 = 129219664025016,
+		Chandelier_Brass03 = 103558444096211,
+		Lamp_Ceiling = 104335732331707,
+		Lamp_Wall = 140021335318198,
+		Pendant_Caged = 103714933577472,
+		Sconce_Arandela = 81321888307183,
+		Sconce_Brass = 114486116935262,
+		Sconce_Candle = 132238778962590,
+		Sign_Exit = 74900097506937,
+	}),
 	MuseumProps = table.freeze({
 		Bust_Greek = 99877088763742,
 		Bust_Marble = 70497941759930,

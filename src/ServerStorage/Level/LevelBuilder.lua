@@ -302,6 +302,8 @@ local function room(parent: Instance, spec: Room): Model
 		table.insert(bySide[door.side], door)
 	end
 	local x0, x1, z0, z1 = spec.x0, spec.x1, spec.z0, spec.z1
+	model:SetAttribute("RoomMin", Vector3.new(x0, y0, z0)) -- the lighting pass reads the room box
+	model:SetAttribute("RoomMax", Vector3.new(x1, y1, z1))
 
 	-- Walls close the corners only where the neighbouring side is closed, so an
 	-- open corridor end never pokes a wall stub into the next space.
@@ -2598,29 +2600,516 @@ SECTIONS.Art = function(folder)
 end
 
 -- Rooms lit mainly by chandeliers: every ceiling lamp there flickers (never just
--- Buzz) and is dimmed, so the chandelier's swinging shadows read clearly.
-local CHANDELIER_ROOMS = { { -60, 60, -170, -110 }, { -50, 50, 110, 190 } } -- Great Hall, Atrium (x0, x1, z0, z1)
-local CHANDELIER_ROOM_LAMP_SCALE = 0.45
+-- Buzz), so the chandeliers' swinging shadows read clearly.
+local CHANDELIER_ROOMS: { [string]: boolean } = { GreatHall = true, Lobby = true, Atrium = true }
 
--- A chandelier template (LevelObjects Chandelier_Hall: 8 chain, 6 arms;
--- Chandelier_Atrium: 18 chain, 8 arms) hung from a ceiling point.
-local function chandelier(parent: Instance, name: string, variant: string, ceiling: Vector3)
-	local model = template("LevelObjects", variant, CFrame.new(ceiling), nil)
+-- A chandelier template hung from a ceiling point: LightingFixtures
+-- Chandelier_Brass01..03 (CC0 brass) or LevelObjects Chandelier_Atrium (18 chain).
+local function chandelier(parent: Instance, name: string, set: string, variant: string, ceiling: Vector3)
+	local model = template(set, variant, CFrame.new(ceiling), nil)
 	if not model then
 		return
 	end
 	model.Name = name
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- mount and body stream together
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CastShadow = false -- its own arms would hide its light core
+		end
+	end
 	model:SetAttribute("FlickerSeed", math.floor(math.abs(ceiling.X * 13 + ceiling.Z * 7)) % 997 + 11)
 	model.Parent = parent
 end
 
-SECTIONS.Lighting = function(folder)
-	local old = folder:FindFirstChild("Chandeliers")
-	if old then
-		old:Destroy()
+---------------------------------------------------------------------------
+-- Lighting recipes. Every room's ceiling grid (addLights) is re-dressed from
+-- ROOM_LIGHTING: one fixture per grid point, a colour, a low fill and a cap
+-- on shadow-casting lights, so light pools on the exhibits with dark gaps
+-- between (good for hiding). Extras per room: wall sconces, track spots aimed
+-- at the exhibits, chandeliers. Every fixture keeps a part named "Lamp" with a
+-- PointLight, so the flicker pick and LightingController work unchanged, and
+-- stays a Model named CeilingLamp pivoted on its ceiling point, so re-running
+-- Lighting re-dresses the same points. Found fixtures are the LightingFixtures
+-- set (assets/models/lighting/CREDITS.md); Lantern, OilLamp, IronRing, Track
+-- and Tube are built here.
+---------------------------------------------------------------------------
+type LightRecipe = {
+	fixture: string,
+	color: Color3,
+	brightness: number,
+	range: number,
+	shadows: number, -- most shadow-casting fills in the room
+	drop: number?, -- studs a built fixture hangs below the ceiling
+	sconce: string?, -- LightingFixtures wall template set along the walls
+	sconceSpacing: number?,
+	flicker: number?, -- share of lamps that misbehave (default FLICKER_SHARE)
+}
+local LIGHT_WARM = Color3.fromRGB(255, 206, 150)
+local LIGHT_AMBER = Color3.fromRGB(255, 170, 92)
+local LIGHT_LANTERN = Color3.fromRGB(255, 104, 56)
+local LIGHT_FLAME = Color3.fromRGB(255, 140, 60)
+local LIGHT_COOL = Color3.fromRGB(205, 222, 255)
+local LIGHT_SODIUM = Color3.fromRGB(255, 176, 84)
+local LIGHT_TUBE = Color3.fromRGB(226, 240, 255)
+local LIGHT_CORRIDOR = Color3.fromRGB(186, 200, 232)
+local LIGHT_EXIT = Color3.fromRGB(60, 255, 130)
+local LIGHT_EMERGENCY = Color3.fromRGB(255, 36, 28)
+local IRON = Color3.fromRGB(34, 32, 30)
+local BRONZE = Color3.fromRGB(140, 96, 48)
+
+local ROOM_LIGHTING: { [string]: LightRecipe } = {
+	GreatHall = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 34, shadows = 1, sconce = "Sconce_Brass", sconceSpacing = 22 },
+	Lobby = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 34, shadows = 1, sconce = "Sconce_Brass", sconceSpacing = 24 },
+	Atrium = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.6, range = 40, shadows = 1, sconce = "Sconce_Brass", sconceSpacing = 26 },
+	ArmsArmour = { fixture = "IronRing", color = LIGHT_AMBER, brightness = 0.8, range = 32, shadows = 2, drop = 6, sconce = "Sconce_Candle", sconceSpacing = 20 },
+	EastAsianGallery = { fixture = "Lantern", color = LIGHT_LANTERN, brightness = 0.9, range = 32, shadows = 2, drop = 5 },
+	EgyptianHall = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.85, range = 34, shadows = 2, drop = 9, sconce = "Sconce_Arandela", sconceSpacing = 24 },
+	HallOfFossils = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 40, shadows = 0 },
+	FlightHall = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 50, shadows = 0 },
+	Warehouse = { fixture = "Pendant_Caged", color = LIGHT_SODIUM, brightness = 0.8, range = 34, shadows = 3 },
+	Offices = { fixture = "Tube", color = LIGHT_TUBE, brightness = 0.7, range = 30, shadows = 1, flicker = 0.85 },
+}
+-- Corridors and loop links: dim cold domes, red emergency lamps, exit signs.
+local CORRIDOR_LIGHTING: LightRecipe = { fixture = "Lamp_Ceiling", color = LIGHT_CORRIDOR, brightness = 0.4, range = 28, shadows = 0 }
+local EMERGENCY_SPACING = 30
+local TRACK_SPOT = { Brightness = 4, Angle = 34, Color = Color3.fromRGB(240, 244, 255), Reach = 30 }
+
+-- Post-processing: darker fill, a little contrast and a cool tint, so warm
+-- fixtures and neon read as the light sources.
+local GRADE = table.freeze({
+	OutdoorAmbient = Color3.fromRGB(24, 24, 30),
+	EnvironmentDiffuseScale = 0.22,
+	EnvironmentSpecularScale = 0.5,
+	Bloom = { Intensity = 0.75, Size = 30, Threshold = 1.35 },
+	Atmosphere = { Density = 0.42, Offset = 0.2, Haze = 0.15, Glare = 0, Color = Color3.fromRGB(150, 156, 172), Decay = Color3.fromRGB(58, 62, 74) },
+	ColorCorrection = { Brightness = -0.02, Contrast = 0.12, Saturation = -0.1, TintColor = Color3.fromRGB(236, 240, 255) },
+})
+
+local BUILT_FIXTURES: { [string]: boolean } = { Lantern = true, OilLamp = true, IronRing = true, Track = true, Tube = true }
+
+local function isCorridor(name: string): boolean
+	return name:find("Corridor") ~= nil or name:match("^Loop") ~= nil
+end
+
+local function recipeFor(name: string): LightRecipe?
+	return ROOM_LIGHTING[name] or (if isCorridor(name) then CORRIDOR_LIGHTING else nil)
+end
+
+local function fixturePart(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
+	local p = part(parent, name, size, cframe, color, material)
+	if shape then
+		p.Shape = shape
 	end
-	-- Flicker: a seeded pick of ceiling lamps, so rebuilds choose the same ones.
+	return p
+end
+
+-- A built fixture hanging from `point` (the ceiling underside), pivoted there.
+local function builtFixture(kind: string, point: Vector3, drop: number): Model
+	local model = Instance.new("Model")
+	local down = -Vector3.yAxis
+	local function cord(length: number)
+		fixturePart(model, "Cord", Vector3.new(0.14, length, 0.14), CFrame.new(point + down * (length / 2)), IRON, Enum.Material.Metal)
+	end
+	local sideways = CFrame.Angles(0, 0, math.pi / 2) -- a Cylinder's axis is X: stand it up
+	if kind == "Lantern" then
+		cord(drop)
+		local top = point + down * drop
+		fixturePart(model, "Cap", Vector3.new(0.35, 1.5, 1.5), CFrame.new(top + down * 0.17) * sideways, IRON, Enum.Material.Wood, Enum.PartType.Cylinder)
+		fixturePart(model, "Lamp", Vector3.new(3, 2.4, 2.4), CFrame.new(top + down * 1.85) * sideways, Color3.fromRGB(190, 58, 32), Enum.Material.Neon, Enum.PartType.Cylinder)
+		fixturePart(model, "Base", Vector3.new(0.3, 1.5, 1.5), CFrame.new(top + down * 3.5) * sideways, IRON, Enum.Material.Wood, Enum.PartType.Cylinder)
+		fixturePart(model, "Tassel", Vector3.new(0.2, 1.2, 0.2), CFrame.new(top + down * 4.25), Color3.fromRGB(150, 30, 24), Enum.Material.Fabric)
+	elseif kind == "OilLamp" then
+		cord(drop)
+		local bowl = point + down * (drop + 0.3)
+		fixturePart(model, "Bowl", Vector3.new(0.6, 2.4, 2.4), CFrame.new(bowl) * sideways, BRONZE, Enum.Material.Metal, Enum.PartType.Cylinder)
+		fixturePart(model, "Rim", Vector3.new(0.15, 2.7, 2.7), CFrame.new(bowl - down * 0.3) * sideways, BRONZE, Enum.Material.Metal, Enum.PartType.Cylinder)
+		fixturePart(model, "Lamp", Vector3.new(0.6, 0.6, 0.6), CFrame.new(bowl - down * 0.6), LIGHT_FLAME, Enum.Material.Neon, Enum.PartType.Ball)
+	elseif kind == "IronRing" then
+		cord(drop)
+		local ring = point + down * drop
+		fixturePart(model, "Hoop", Vector3.new(0.25, 4.2, 4.2), CFrame.new(ring) * sideways, IRON, Enum.Material.Metal, Enum.PartType.Cylinder)
+		for i = 0, 5 do
+			local a = i * math.pi / 3
+			local at = ring + Vector3.new(math.cos(a) * 1.7, 0, math.sin(a) * 1.7)
+			fixturePart(model, "Candle", Vector3.new(0.7, 0.3, 0.3), CFrame.new(at - down * 0.47) * sideways, Color3.fromRGB(232, 222, 196), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+			fixturePart(model, "Flame", Vector3.new(0.18, 0.32, 0.18), CFrame.new(at - down * 0.98), LIGHT_AMBER, Enum.Material.Neon)
+		end
+		fixturePart(model, "Lamp", Vector3.new(0.45, 0.45, 0.45), CFrame.new(ring + down * 0.4), LIGHT_AMBER, Enum.Material.Neon, Enum.PartType.Ball)
+	elseif kind == "Tube" then
+		fixturePart(model, "Housing", Vector3.new(1.4, 0.3, 5.2), CFrame.new(point + down * 0.15), Color3.fromRGB(170, 172, 168), Enum.Material.Metal)
+		fixturePart(model, "Lamp", Vector3.new(0.5, 0.2, 4.8), CFrame.new(point + down * 0.4), LIGHT_TUBE, Enum.Material.Neon)
+	else -- Track: a rail with two adjustable heads (aimed later) and a dim lens
+		fixturePart(model, "Rail", Vector3.new(0.3, 0.25, 8), CFrame.new(point + down * 0.125), IRON, Enum.Material.Metal)
+		fixturePart(model, "Lamp", Vector3.new(0.4, 0.1, 0.4), CFrame.new(point + down * 0.3), LIGHT_COOL, Enum.Material.Neon)
+		for _, dz in { -3, 3 } do
+			local head = fixturePart(model, "TrackHead", Vector3.new(0.7, 0.7, 1.1), CFrame.new(point + Vector3.new(0, -0.8, dz)), IRON, Enum.Material.Metal)
+			local spot = Instance.new("SpotLight")
+			spot.Face = Enum.NormalId.Front
+			spot.Brightness = TRACK_SPOT.Brightness
+			spot.Angle = TRACK_SPOT.Angle
+			spot.Color = TRACK_SPOT.Color
+			spot.Shadows = false
+			spot.Parent = head
+		end
+	end
+	model.WorldPivot = CFrame.new(point)
+	return model
+end
+
+-- Dress one ceiling point with the room's recipe. Returns the fixture's Lamp.
+local function placeFixture(parent: Instance, roomName: string, recipe: LightRecipe, point: Vector3): BasePart?
+	local model: Model?
+	if BUILT_FIXTURES[recipe.fixture] then
+		model = builtFixture(recipe.fixture, point, recipe.drop or 3)
+	else
+		model = template("LightingFixtures", recipe.fixture, CFrame.new(point), nil)
+	end
+	if not model then
+		return nil
+	end
+	model.Name = "CeilingLamp"
+	model:SetAttribute("Fixture", recipe.fixture)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.CastShadow = false
+		end
+	end
+	local lamp = model:FindFirstChild("Lamp", true)
+	if not (lamp and lamp:IsA("BasePart")) then
+		model.Parent = parent
+		return nil
+	end
+	local light = lamp:FindFirstChildWhichIsA("PointLight") or Instance.new("PointLight")
+	light.Color = recipe.color
+	light.Brightness = recipe.brightness
+	light.Range = recipe.range
+	light.Shadows = false
+	light.Parent = lamp
+	lamp:SetAttribute("Room", roomName)
+	model.Parent = parent
+	return lamp
+end
+
+local function levelRooms(folder: Instance): { Model }
+	local rooms = {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("Model") and typeof(d:GetAttribute("RoomMin")) == "Vector3" then
+			table.insert(rooms, d)
+		end
+	end
+	return rooms
+end
+
+-- The room whose box holds `p` (the smallest, so a link beats a hall).
+local function roomAt(rooms: { Model }, p: Vector3): Model?
+	local best, bestArea = nil, math.huge
+	for _, r in rooms do
+		local lo, hi = r:GetAttribute("RoomMin") :: Vector3, r:GetAttribute("RoomMax") :: Vector3
+		if p.X >= lo.X and p.X <= hi.X and p.Z >= lo.Z and p.Z <= hi.Z and p.Y >= lo.Y - 1 and p.Y <= hi.Y + 1 then
+			local area = (hi.X - lo.X) * (hi.Z - lo.Z)
+			if area < bestArea then
+				best, bestArea = r, area
+			end
+		end
+	end
+	return best
+end
+
+-- Clear spots on a room's own walls, `height` above its floor, every `spacing`
+-- studs: the wall must be there, no doorway within 3 studs, nothing in front.
+local function wallSpots(roomModel: Model, spacing: number, height: number, doorways: { BasePart }): { CFrame }
+	local lo, hi = roomModel:GetAttribute("RoomMin") :: Vector3, roomModel:GetAttribute("RoomMax") :: Vector3
+	local y = lo.Y + height
+	local ray = RaycastParams.new()
+	ray.FilterType = Enum.RaycastFilterType.Include
+	ray.FilterDescendantsInstances = { roomModel }
+	local overlap = OverlapParams.new()
+	local sides = {
+		{ Vector3.new(lo.X, y, lo.Z), Vector3.xAxis, Vector3.zAxis, hi.X - lo.X },
+		{ Vector3.new(lo.X, y, hi.Z), Vector3.xAxis, -Vector3.zAxis, hi.X - lo.X },
+		{ Vector3.new(lo.X, y, lo.Z), Vector3.zAxis, Vector3.xAxis, hi.Z - lo.Z },
+		{ Vector3.new(hi.X, y, lo.Z), Vector3.zAxis, -Vector3.xAxis, hi.Z - lo.Z },
+	}
+	local spots = {}
+	for _, side in sides do
+		local start, along, inward, length = side[1], side[2], side[3], side[4]
+		local count = math.floor(length / spacing)
+		for i = 1, count do
+			local guess = start + along * (length * (i - 0.5) / count)
+			local hit = Workspace:Raycast(guess + inward * 1.5, -inward * 3, ray)
+			if not hit or hit.Instance.Name ~= "Wall" then
+				continue -- an open corridor end, or a lintel over a door
+			end
+			local face = hit.Position
+			local blocked = false
+			for _, d in doorways do
+				local rel = d.CFrame:PointToObjectSpace(face)
+				if math.abs(rel.X) < d.Size.X / 2 + 3 and math.abs(rel.Z) < 4 and math.abs(rel.Y) < d.Size.Y / 2 + 4 then
+					blocked = true
+					break
+				end
+			end
+			local cf = CFrame.lookAt(face, face + inward)
+			if not blocked and boxClear(cf * CFrame.new(0, 0, -1.4), Vector3.new(2.6, 3.4, 2.4), overlap) then
+				table.insert(spots, cf)
+			end
+		end
+	end
+	return spots
+end
+
+local function emergencyLamp(parent: Instance, cf: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "EmergencyLamp"
+	fixturePart(model, "Plate", Vector3.new(1, 0.6, 0.15), cf * CFrame.new(0, 0, -0.075), IRON, Enum.Material.Metal)
+	local glow = fixturePart(model, "Glow", Vector3.new(0.75, 0.38, 0.3), cf * CFrame.new(0, 0, -0.3), LIGHT_EMERGENCY, Enum.Material.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = LIGHT_EMERGENCY
+	light.Brightness = 0.8
+	light.Range = 11
+	light.Shadows = false
+	light.Parent = glow
+	for _, d in model:GetChildren() do
+		local p = d :: BasePart
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+	end
+	model.WorldPivot = cf
+	model.Parent = parent
+end
+
+-- Aim each track head at the nearest exhibit group (plinth, case, dais) in
+-- its room within reach, each group lit by at most two heads.
+local function aimTracks(heads: { BasePart }, targets: { Vector3 })
+	local used: { [number]: number } = {}
+	for _, head in heads do
+		local best, bestDist = nil, TRACK_SPOT.Reach
+		for i, t in targets do
+			local flat = Vector3.new(t.X - head.Position.X, 0, t.Z - head.Position.Z).Magnitude
+			if (used[i] or 0) < 2 and flat < bestDist then
+				best, bestDist = i, flat
+			end
+		end
+		local aim = if best then targets[best] else head.Position - Vector3.new(0, 10, 0.01)
+		if best then
+			used[best] = (used[best] or 0) + 1
+		end
+		head.CFrame = CFrame.lookAt(head.Position, aim)
+		local spot = head:FindFirstChildWhichIsA("SpotLight")
+		if spot then
+			spot.Range = math.min(60, (aim - head.Position).Magnitude + 12)
+		end
+	end
+end
+
+local function applyGrade()
+	local lighting = game:GetService("Lighting")
+	lighting.OutdoorAmbient = GRADE.OutdoorAmbient
+	lighting.EnvironmentDiffuseScale = GRADE.EnvironmentDiffuseScale
+	lighting.EnvironmentSpecularScale = GRADE.EnvironmentSpecularScale
+	local bloom = lighting:FindFirstChildOfClass("BloomEffect") or Instance.new("BloomEffect")
+	bloom.Intensity = GRADE.Bloom.Intensity
+	bloom.Size = GRADE.Bloom.Size
+	bloom.Threshold = GRADE.Bloom.Threshold
+	bloom.Parent = lighting
+	local atmosphere = lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+	for key, value in GRADE.Atmosphere do
+		(atmosphere :: any)[key] = value
+	end
+	atmosphere.Parent = lighting
+	local grade = lighting:FindFirstChild("LevelGrade") or Instance.new("ColorCorrectionEffect")
+	grade.Name = "LevelGrade"
+	for key, value in GRADE.ColorCorrection do
+		(grade :: any)[key] = value
+	end
+	grade.Parent = lighting
+end
+
+local function lightCounts(folder: Instance): string
+	local point, spot, surface, shadowed = 0, 0, 0, 0
+	for _, d in folder:GetDescendants() do
+		if d:IsA("Light") then
+			if d:IsA("PointLight") then
+				point += 1
+			elseif d:IsA("SpotLight") then
+				spot += 1
+			else
+				surface += 1
+			end
+			if d.Shadows then
+				shadowed += 1
+			end
+		end
+	end
+	return string.format("%d point, %d spot, %d surface, %d with shadows", point, spot, surface, shadowed)
+end
+
+SECTIONS.Lighting = function(folder)
+	for _, name in { "Chandeliers", "LightFixtures" } do
+		local old = folder:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
+	end
+	local before = lightCounts(folder)
+	local rooms = levelRooms(folder)
+	local doorways: { BasePart } = {}
+	for _, d in CollectionService:GetTagged(DOORWAY_TAG) do
+		if d:IsA("BasePart") and d:IsDescendantOf(folder) then
+			table.insert(doorways, d)
+		end
+	end
+	local exhibits: { Vector3 } = {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("Model") then
+			for _, prefix in PLAQUE_GROUP_PREFIXES do
+				if d.Name:sub(1, #prefix) == prefix then
+					local cf, size = d:GetBoundingBox()
+					table.insert(exhibits, cf.Position + Vector3.new(0, size.Y / 2, 0))
+					break
+				end
+			end
+		end
+	end
+
+	-- 1. Re-dress every ceiling point with its room's fixture.
+	local roomLamps: { [string]: { BasePart } } = {}
+	local heads: { [string]: { BasePart } } = {}
+	for _, roomModel in rooms do
+		local recipe = recipeFor(roomModel.Name)
+		if not recipe then
+			continue
+		end
+		local points = {}
+		for _, child in roomModel:GetChildren() do
+			if child:IsA("Model") and child.Name == "CeilingLamp" then
+				table.insert(points, child:GetPivot().Position)
+				child:Destroy()
+			end
+		end
+		table.sort(points, function(a, b)
+			return if a.X == b.X then a.Z < b.Z else a.X < b.X
+		end)
+		local lamps = {}
+		for _, point in points do
+			local lamp = placeFixture(roomModel, roomModel.Name, recipe, point)
+			if lamp then
+				table.insert(lamps, lamp)
+				local fixture = lamp:FindFirstAncestorWhichIsA("Model")
+				for _, head in if fixture then fixture:GetChildren() else {} do
+					if head:IsA("BasePart") and head.Name == "TrackHead" then
+						heads[roomModel.Name] = heads[roomModel.Name] or {}
+						table.insert(heads[roomModel.Name], head)
+					end
+				end
+			end
+		end
+		-- Shadows on a spread-out few fills only.
+		local step = if recipe.shadows > 0 then math.max(1, math.floor(#lamps / recipe.shadows)) else 0
+		local cast = 0
+		for i, lamp in lamps do
+			if step > 0 and cast < recipe.shadows and (i - 1) % step == 0 then
+				(lamp:FindFirstChildWhichIsA("PointLight") :: PointLight).Shadows = true
+				cast += 1
+			end
+		end
+		roomLamps[roomModel.Name] = lamps
+	end
+	for roomName, list in heads do
+		local targets = {}
+		for _, t in exhibits do
+			local r = roomAt(rooms, t)
+			if r and r.Name == roomName then
+				table.insert(targets, t)
+			end
+		end
+		aimTracks(list, targets)
+	end
+
+	-- 2. Wall sconces, emergency lamps and exit signs.
+	local fixtures = Instance.new("Folder")
+	fixtures.Name = "LightFixtures"
+	fixtures.Parent = folder -- in Workspace, so the clearance queries see what's placed
+	local sconces, emergency, exits = 0, 0, 0
+	for _, roomModel in rooms do
+		local recipe = recipeFor(roomModel.Name)
+		if recipe and recipe.sconce then
+			for _, cf in wallSpots(roomModel, recipe.sconceSpacing or 24, 9, doorways) do
+				local model = template("LightingFixtures", recipe.sconce, cf, nil)
+				local lamp = model and model:FindFirstChild("Lamp", true)
+				if model and lamp and lamp:IsA("BasePart") then
+					local light = lamp:FindFirstChildWhichIsA("PointLight")
+					if light then
+						light.Color = recipe.color
+						light.Brightness = 0.9
+						light.Range = 12
+						light.Shadows = false
+					end
+					lamp:SetAttribute("Room", roomModel.Name)
+					model.Parent = fixtures
+					sconces += 1
+				end
+			end
+		end
+		if isCorridor(roomModel.Name) then
+			for i, cf in wallSpots(roomModel, EMERGENCY_SPACING, 10, doorways) do
+				if i % 2 == 1 then
+					emergencyLamp(fixtures, cf)
+					emergency += 1
+				end
+			end
+		end
+	end
+	-- An exit sign over every opening from a room into a corridor, on the room side.
+	for _, d in doorways do
+		local look = d.CFrame.LookVector
+		local reach = d.Size.Z / 2 + 3
+		local a, b = roomAt(rooms, d.Position + look * reach), roomAt(rooms, d.Position - look * reach)
+		if not (a and b) or isCorridor(a.Name) == isCorridor(b.Name) then
+			continue
+		end
+		local inward = if isCorridor(a.Name) then -look else look
+		local roomSide = if isCorridor(a.Name) then b else a
+		local top = d.Position.Y + d.Size.Y / 2
+		if top + 2 > (roomSide:GetAttribute("RoomMax") :: Vector3).Y then
+			continue -- no lintel to hang it on
+		end
+		local face = d.Position + inward * (d.Size.Z / 2) + Vector3.new(0, 1.1, 0) + Vector3.new(0, d.Size.Y / 2, 0)
+		local sign = template("LightingFixtures", "Sign_Exit", CFrame.lookAt(face, face + inward), nil)
+		if sign then
+			local light = sign:FindFirstChildWhichIsA("SurfaceLight", true)
+			if light then
+				light.Color = LIGHT_EXIT
+			end
+			sign.Parent = fixtures
+			exits += 1
+		end
+	end
+	for _, d in fixtures:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.CastShadow = false
+		end
+	end
+
+	-- 3. Chandeliers.
+	local chandeliers = Instance.new("Folder")
+	chandeliers.Name = "Chandeliers"
+	chandelier(chandeliers, "HallChandelierWest", "LightingFixtures", "Chandelier_Brass01", Vector3.new(-30, H, -140))
+	chandelier(chandeliers, "HallChandelierEast", "LightingFixtures", "Chandelier_Brass01", Vector3.new(30, H, -140))
+	chandelier(chandeliers, "LobbyChandelier", "LightingFixtures", "Chandelier_Brass02", Vector3.new(0, H, 0))
+	chandelier(chandeliers, "AtriumChandelier", "LevelObjects", "Chandelier_Atrium", Vector3.new(-6, 46, 146))
+	chandeliers.Parent = folder
+
+	-- 4. Flicker: a seeded pick of lamps, so rebuilds choose the same ones.
 	local rng = Random.new(42)
 	local lamps = {}
 	for _, d in folder:GetDescendants() do
@@ -2634,23 +3123,11 @@ SECTIONS.Lighting = function(folder)
 	local flickering = 0
 	for i, lamp in lamps do
 		CollectionService:RemoveTag(lamp, FLICKER_TAG)
-		local light = lamp:FindFirstChildWhichIsA("PointLight") :: PointLight
-		-- Remember the built brightness once, so re-running this never compounds the dimming.
-		local built = lamp:GetAttribute("BuiltBrightness")
-		if typeof(built) ~= "number" then
-			built = light.Brightness
-			lamp:SetAttribute("BuiltBrightness", built)
-		end
-		local inChandelierRoom = false
-		for _, r in CHANDELIER_ROOMS do
-			local p = lamp.Position
-			if p.X > r[1] and p.X < r[2] and p.Z > r[3] and p.Z < r[4] then
-				inChandelierRoom = true
-			end
-		end
-		light.Brightness = (built :: number) * (if inChandelierRoom then CHANDELIER_ROOM_LAMP_SCALE else 1)
+		local roomName = lamp:GetAttribute("Room")
+		local recipe = if typeof(roomName) == "string" then recipeFor(roomName) else nil
+		local inChandelierRoom = typeof(roomName) == "string" and CHANDELIER_ROOMS[roomName] == true
 		local roll = rng:NextNumber()
-		if inChandelierRoom or roll < FLICKER_SHARE then
+		if inChandelierRoom or roll < (if recipe and recipe.flicker then recipe.flicker else FLICKER_SHARE) then
 			local pick, style = rng:NextNumber(), "Buzz"
 			for _, entry in FLICKER_STYLES do
 				if pick < entry[2] then
@@ -2669,15 +3146,9 @@ SECTIONS.Lighting = function(folder)
 		end
 	end
 
-	local chandeliers = Instance.new("Folder")
-	chandeliers.Name = "Chandeliers"
-	-- Great Hall: ceiling y = 22, between the ceiling lamps, over the walkway.
-	chandelier(chandeliers, "HallChandelierWest", "Chandelier_Hall", Vector3.new(-30, H, -140))
-	chandelier(chandeliers, "HallChandelierEast", "Chandelier_Hall", Vector3.new(30, H, -140))
-	-- Atrium: tall room (46), one big chandelier on a long chain.
-	chandelier(chandeliers, "AtriumChandelier", "Chandelier_Atrium", Vector3.new(-6, 46, 146))
-	chandeliers.Parent = folder
-	print(string.format("Lighting: %d of %d lamps flicker", flickering, #lamps))
+	applyGrade()
+	print(string.format("Lighting: %d sconces, %d emergency lamps, %d exit signs; %d of %d lamps flicker", sconces, emergency, exits, flickering, #lamps))
+	print("Lights before: " .. before .. "\nLights after:  " .. lightCounts(folder))
 end
 
 ---------------------------------------------------------------------------
