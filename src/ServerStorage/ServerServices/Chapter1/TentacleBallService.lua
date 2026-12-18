@@ -13,7 +13,15 @@
 	game (parented to nil, kept here), so its crawler, its client tentacles and
 	everything that finds it by tag stop. Enabling puts each back at the spot it
 	started from. workspace attribute TentacleBallEnabled shows the state.
+
+	SPAWN_MONSTER (below) is the master switch. While it is false the ball never
+	enters the game: balls the level builds are parked at once, and the round
+	flow (GameFlowService) can't wake it. Only the dev switch in the Iris panel
+	(Studio / DebugConfig users) can still turn it on, for testing.
 ]]
+
+-- The ball monster is held back for now (2026-12-18): set true to bring it back.
+local SPAWN_MONSTER = false
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -193,7 +201,8 @@ function TentacleBallService:KnitInit()
 	self._crawlers = {} :: { [Instance]: any }
 	self._spawns = {} :: { [BasePart]: { CFrame: CFrame, Parent: Instance } } -- where each ball started
 	self._parked = {} :: { BasePart } -- balls taken out while disabled
-	self.Enabled = true
+	self.Spawning = SPAWN_MONSTER -- false: the ball stays out unless a dev forces it on
+	self.Enabled = SPAWN_MONSTER
 	self.Tuning = table.clone(Config)
 end
 
@@ -210,6 +219,19 @@ function TentacleBallService:KnitStart()
 		end
 		if self._spawns[instance] == nil and instance.Parent then
 			self._spawns[instance] = { CFrame = instance.CFrame, Parent = instance.Parent }
+		end
+		if not self.Enabled then
+			-- Disabled (or not spawning yet): park it as soon as it appears.
+			local ball = instance :: BasePart
+			if not table.find(self._parked, ball) then
+				table.insert(self._parked, ball)
+			end
+			task.defer(function()
+				if not self.Enabled and ball.Parent ~= nil then
+					ball.Parent = nil
+				end
+			end)
+			return
 		end
 		self._crawlers[instance] = TentacleCrawler.new(instance, self.Tuning)
 	end
@@ -235,6 +257,9 @@ function TentacleBallService:KnitStart()
 	Workspace:SetAttribute("TentacleBallEnabled", self.Enabled)
 	trove:Connect(self.Client.SetEnabled, function(player: Player, enabled: unknown)
 		if canTune(player) and typeof(enabled) == "boolean" then
+			if enabled then
+				self.Spawning = true -- a dev forcing it on for a test
+			end
 			self:SetEnabled(enabled)
 		end
 	end)
@@ -272,6 +297,9 @@ end
 
 -- Turns the ball monster on or off entirely (see header).
 function TentacleBallService:SetEnabled(enabled: boolean)
+	if enabled and not self.Spawning then
+		return -- held back: see SPAWN_MONSTER
+	end
 	if enabled == self.Enabled then
 		return
 	end
