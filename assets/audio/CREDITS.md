@@ -84,3 +84,14 @@ Rejected by Roblox moderation (probably audio matching on well-known recordings)
 - Music.EastAsian: Shakuhachi flute play, gonzooka (Freesound 486487, CC0), id 118476654985104.
 
 Lesson: Roblox rejects well-known recordings even when they are CC0 or public domain. Prefer original CC0 works on Freesound.
+
+## Storm
+
+| Key(s) | Sound | Author | Licence | Roblox ID |
+|---|---|---|---|---|
+| Storm.ThunderNear | [Thunderclap](https://freesound.org/people/Fission9/sounds/534023/) | Fission9 | CC0 | 140711695625209 |
+| Storm.ThunderFar | [Distant Thunder 4](https://freesound.org/people/Fission9/sounds/581125/) | Fission9 | CC0 | 140028658714160 |
+| Storm.ThunderMuffled | [230405 Thunder DRY rolling distant low rumbles](https://freesound.org/people/TRP/sounds/717845/) | TRP | CC0 | 72236323810678 |
+| Storm.RainGlass | [Rain on window](https://freesound.org/people/cb9382/sounds/872403/) | cb9382 | CC0 | 118625807092894 |
+| Storm.RainRoof | [Rain as heard from inside a greenhouse](https://freesound.org/people/richwise/sounds/724263/) | richwise | CC0 | 74741798117463 |
+| Storm.RainDistant | [Heavy_Rain_Loop.wav](https://freesound.org/people/Rubaoliva/sounds/624645/) | Rubaoliva | CC0 | 86707022698836 |

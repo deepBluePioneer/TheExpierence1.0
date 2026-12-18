@@ -326,7 +326,9 @@ function StormController:_scan()
 		if emitter then
 			local on = enabled and Switches.Rain and (record.Part.Position - eye).Magnitude <= Tuning.RainRange + 20
 			emitter.Enabled = on
-			emitter.Rate = Tuning.ParticleRate
+			if emitter.Name == "Rain" then
+				emitter.Rate = Tuning.ParticleRate -- splashes keep their own rate
+			end
 		end
 	end
 

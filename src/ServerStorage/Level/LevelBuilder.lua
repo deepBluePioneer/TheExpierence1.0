@@ -5042,7 +5042,9 @@ SECTIONS.Windows = function(folder)
 		spot.Enabled = false
 		spot.Parent = source
 	end
-	local function rainEmitter(parent: Instance, cf: CFrame, size: Vector3, roomName: string)
+	-- `fall`: studs the drops may fall before they die. Particles pass through
+	-- everything, so rain over a glass roof has to stop just above the glass.
+	local function rainEmitter(parent: Instance, cf: CFrame, size: Vector3, roomName: string, fall: number?)
 		local p = part(parent, "RainEmitter", size, cf, GLASS)
 		invisible(p)
 		p:SetAttribute("Room", roomName)
@@ -5062,6 +5064,12 @@ SECTIONS.Windows = function(folder)
 		e.LightEmission = 0.7 -- visible at night, brighter in the flashes
 		e.Brightness = 2.5
 		e.Acceleration = Vector3.new(0, -20, 0)
+		if fall then
+			local speed = 46
+			e.Speed = NumberRange.new(speed)
+			e.Acceleration = Vector3.zero
+			e.Lifetime = NumberRange.new(fall / speed * 0.85, fall / speed)
+		end
 		e.Parent = p
 		CollectionService:AddTag(p, RAIN_EMITTER)
 	end
@@ -5249,7 +5257,28 @@ SECTIONS.Windows = function(folder)
 				end
 			end
 			local ex = Vector3.new(math.abs(cf.RightVector.X) * size.X + math.abs(cf.LookVector.X) * size.Z, 0, math.abs(cf.RightVector.Z) * size.X + math.abs(cf.LookVector.Z) * size.Z)
-			rainEmitter(holder, CFrame.new(roof.Position.X, top + 16, roof.Position.Z), Vector3.new(ex.X, 0.2, ex.Z), roomModel.Name)
+			rainEmitter(holder, CFrame.new(roof.Position.X, top + 14, roof.Position.Z), Vector3.new(ex.X, 0.2, ex.Z), roomModel.Name, 13.6)
+			-- Splashes where the drops hit the glass: tiny droplets kicked up and falling back.
+			local splashPart = part(holder, "RainSplash", Vector3.new(ex.X, 0.1, ex.Z), CFrame.new(roof.Position.X, top + 0.15, roof.Position.Z), GLASS)
+			invisible(splashPart)
+			splashPart:SetAttribute("Room", roomModel.Name)
+			local splash = Instance.new("ParticleEmitter")
+			splash.Name = "Splash"
+			splash.Enabled = false
+			splash.EmissionDirection = Enum.NormalId.Top
+			splash.Speed = NumberRange.new(3, 7)
+			splash.SpreadAngle = Vector2.new(55, 55)
+			splash.Lifetime = NumberRange.new(0.15, 0.3)
+			splash.Rate = 260
+			splash.Texture = "rbxassetid://118141077671559" -- the rain streak, squat: a droplet
+			splash.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(1, 0.03) })
+			splash.Color = ColorSequence.new(Color3.fromRGB(200, 215, 235))
+			splash.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+			splash.LightEmission = 0.3 -- dim, so bloom doesn't turn them into stars
+			splash.Brightness = 1
+			splash.Acceleration = Vector3.new(0, -50, 0)
+			splash.Parent = splashPart
+			CollectionService:AddTag(splashPart, RAIN_EMITTER)
 		end
 	end
 
