@@ -45,7 +45,15 @@ local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 
 local SoundConfig = require(ReplicatedStorage.Source.Shared.SoundConfig)
 
-local Sounds = SoundConfig.Sounds
+-- A live, editable copy of every entry: the Audio window (F4 → "Audio window")
+-- tunes these, and "Print" writes them back out as SoundConfig lines.
+local Sounds: { [string]: SoundConfig.Entry } = {}
+local KeyOf: { [SoundConfig.Entry]: string } = {}
+for key, entry in SoundConfig.Sounds do
+	local live = table.clone(entry)
+	Sounds[key] = live
+	KeyOf[live] = key
+end
 local Mix = table.clone(SoundConfig.Mix) :: { [string]: number }
 local Muted: { [string]: boolean } = { Ambience = false, Sfx = false, Music = false, Ui = false }
 local DebugDraw = { Emitters = false }
@@ -69,6 +77,9 @@ export type Handle = {
 }
 
 type Bus = { In: AudioFader, Listener: AudioListener, Equalizer: AudioEqualizer?, Reverb: AudioReverb? }
+-- What the Audio window knows about each live emitter. Ranged: its Min/Max came
+-- from code (a Loop range), so key tuning leaves its distances alone.
+type EmitterInfo = { Key: string, Min: number, Max: number, Ranged: boolean, Player: AudioPlayer }
 
 local AudioController = Knit.CreateController({ Name = "AudioController" })
 
@@ -76,7 +87,8 @@ function AudioController:KnitInit()
 	self._trove = Trove.new()
 	self._buses = {} :: { [string]: Bus }
 	self._handles = {} :: { [Handle]: true }
-	self._emitters = {} :: { [AudioEmitter]: number } -- live 3D emitters -> Max (gizmo)
+	self._emitters = {} :: { [AudioEmitter]: EmitterInfo } -- live 3D emitters (gizmos, Audio window)
+	self._tuned = {} :: { [string]: true } -- keys changed in the Audio window
 	self._lastPlayed = {} :: { [string]: number }
 	self._voices = {} :: { [string]: number } -- one-shots of each key playing now (MaxVoices)
 	self._random = Random.new()
@@ -264,7 +276,7 @@ function AudioController:_player(entry: SoundConfig.Entry, at: Target, trove: an
 	emitter:SetDistanceAttenuation({ [0] = 1, [min] = 1, [max] = 0 })
 	emitter.Parent = parent
 	trove:Add(wire(player, emitter, emitter))
-	self._emitters[emitter] = max
+	self._emitters[emitter] = { Key = KeyOf[entry] or "?", Min = min, Max = max, Ranged = range ~= nil, Player = player }
 	trove:Add(function()
 		self._emitters[emitter] = nil
 	end)
@@ -560,22 +572,282 @@ function AudioController:_drawPanel()
 	end
 end
 
+-- Audio window settings (gizmos and the list). Distances are from the listener.
+local View = {
+	Gizmos = true, -- draw emitters in the world
+	MinRings = true, -- green: full volume inside
+	MaxRings = true, -- red: silent beyond
+	Labels = true, -- key, distance and gain over each emitter
+	Lines = false, -- a line from you to each audible emitter
+	OnlyAudible = false, -- hide emitters you're too far from to hear
+	Within = 150, -- only emitters this close (studs)
+	Selected = "", -- the key being tuned
+}
+
+-- How loud an emitter is for the listener at distance d (its attenuation curve).
+local function gainAt(info: EmitterInfo, d: number): number
+	if d <= info.Min then
+		return 1
+	elseif d >= info.Max then
+		return 0
+	end
+	return 1 - (d - info.Min) / (info.Max - info.Min)
+end
+
+local function emitterPosition(emitter: AudioEmitter): Vector3?
+	local parent = emitter.Parent
+	if parent and parent:IsA("BasePart") then
+		return parent.Position
+	elseif parent and parent:IsA("Attachment") then
+		return parent.WorldPosition
+	end
+	return nil
+end
+
+local function listenerPosition(): Vector3
+	local camera = Workspace.CurrentCamera
+	return if camera then camera.CFrame.Position else Vector3.zero
+end
+
 function AudioController:_drawGizmos()
-	if not (DebugDraw.Emitters and Ceive.Enabled ~= false) then
+	if not ((DebugDraw.Emitters or View.Gizmos) and Ceive.Enabled ~= false) then
 		return
 	end
-	Ceive.PushProperty("Color3", Color3.fromRGB(80, 220, 255))
-	for emitter, max in self._emitters do
-		local parent = emitter.Parent
-		local position = if parent and parent:IsA("BasePart")
-			then parent.Position
-			elseif parent and parent:IsA("Attachment") then parent.WorldPosition
-			else nil
-		if position then
-			Ceive.Sphere:Draw(position, 0.4, 8, 8)
-			Ceive.Circle:Draw(CFrame.new(position) * CFrame.Angles(math.pi / 2, 0, 0), max, 24, 360)
+	local me = listenerPosition()
+	for emitter, info in self._emitters do
+		local position = emitterPosition(emitter)
+		if position == nil or emitter.Name == "" then
+			continue
+		end
+		local d = (position - me).Magnitude
+		local gain = gainAt(info, d)
+		if d > View.Within or (View.OnlyAudible and gain <= 0) then
+			continue
+		end
+		local selected = info.Key == View.Selected
+		local flat = CFrame.new(position) * CFrame.Angles(math.pi / 2, 0, 0)
+		Ceive.PushProperty("Color3", if selected then Color3.fromRGB(255, 220, 60) else Color3.fromRGB(80, 220, 255))
+		Ceive.Sphere:Draw(CFrame.new(position), if selected then 0.8 else 0.4, 8, 8) -- imgizmo wants a CFrame
+		if View.MinRings and info.Min > 0 then
+			Ceive.PushProperty("Color3", Color3.fromRGB(90, 230, 120))
+			Ceive.Circle:Draw(flat, info.Min, 32, 360)
+		end
+		if View.MaxRings then
+			Ceive.PushProperty("Color3", Color3.fromRGB(240, 90, 80))
+			Ceive.Circle:Draw(flat, info.Max, 48, 360)
+		end
+		if View.Lines and gain > 0 then
+			Ceive.PushProperty("Color3", Color3.fromRGB(200, 200, 255))
+			Ceive.Line:Draw(me, position)
+		end
+		if View.Labels then
+			Ceive.PushProperty("Color3", Color3.new(1, 1, 1))
+			local playing = if info.Player.IsPlaying then "" else " (stopped)"
+			Ceive.Text:Draw(position + Vector3.new(0, 1.5, 0), string.format("%s  %.0f st  %d%%%s", info.Key, d, math.round(gain * 100), playing), 13)
 		end
 	end
+end
+
+-- Pushes a key's tuned settings onto everything of it that's alive now.
+function AudioController:_applyKey(key: string)
+	local entry = Sounds[key]
+	for emitter, info in self._emitters do
+		if info.Key == key and not info.Ranged then
+			info.Min = math.max(entry.Min, 0)
+			info.Max = math.max(entry.Max, info.Min + 1)
+			emitter:SetDistanceAttenuation({ [0] = 1, [info.Min] = 1, [info.Max] = 0 })
+		end
+	end
+	for handle in self._handles do
+		if handle.Key == key then
+			handle.Base = entry.Volume
+			handle.Player.Volume = entry.Volume * handle.Current
+			handle.Player.PlaybackSpeed = math.max(entry.Pitch, 0.05)
+		end
+	end
+end
+
+-- One key as a SoundConfig line: only the fields that differ from the defaults.
+local FIELD_ORDER = { "Asset", "Bus", "Volume", "Loop", "Pitch", "PitchJitter", "Min", "Max", "Cooldown", "Length", "RandomStart", "MaxVoices" }
+local function configLine(key: string): string
+	local entry = Sounds[key] :: any
+	local defaults = SoundConfig.Defaults :: any
+	local parts = {}
+	for _, field in FIELD_ORDER do
+		local value = entry[field]
+		if field == "Asset" or value ~= defaults[field] then
+			local text = if typeof(value) == "string"
+				then string.format("%q", value)
+				elseif typeof(value) == "number" then string.format("%g", math.round(value * 1000) / 1000)
+				else tostring(value)
+			table.insert(parts, field .. " = " .. text)
+		end
+	end
+	return string.format('\t["%s"] = { %s },', key, table.concat(parts, ", "))
+end
+
+local TUNE_FIELDS = {
+	{ "Volume", 0, 3, 0.01 },
+	{ "Min", 0, 300, 1 },
+	{ "Max", 1, 600, 1 },
+	{ "Pitch", 0.25, 3, 0.01 },
+	{ "PitchJitter", 0, 0.5, 0.01 },
+	{ "Cooldown", 0, 10, 0.05 },
+}
+
+function AudioController:_drawAudioWindow()
+	local me = listenerPosition()
+	-- Live emitters, nearest first.
+	local rows = {}
+	for emitter, info in self._emitters do
+		local position = emitterPosition(emitter)
+		if position then
+			local d = (position - me).Magnitude
+			if d <= View.Within and not (View.OnlyAudible and gainAt(info, d) <= 0) then
+				table.insert(rows, { Info = info, Distance = d })
+			end
+		end
+	end
+	table.sort(rows, function(a, b)
+		return a.Distance < b.Distance
+	end)
+	local count = 0
+	for _ in self._emitters do
+		count += 1
+	end
+	Iris.Text({ string.format("%d live emitters · %d shown within %d studs · you at %.0f, %.0f, %.0f", count, #rows, View.Within, me.X, me.Y, me.Z) })
+
+	Iris.SeparatorText({ "Gizmos" })
+	Iris.SameLine()
+	checkbox(View, "Gizmos", "Draw")
+	checkbox(View, "MinRings", "Min (green)")
+	checkbox(View, "MaxRings", "Max (red)")
+	checkbox(View, "Labels", "Labels")
+	checkbox(View, "Lines", "Lines to you")
+	Iris.End()
+	Iris.SameLine()
+	checkbox(View, "OnlyAudible", "Only audible")
+	Iris.PushId("Within")
+	local within = Iris.State(View.Within)
+	if Iris.SliderNum({ "Show within (studs)", 5, 10, 1000 }, { number = within }).numberChanged() then
+		View.Within = within:get()
+	end
+	Iris.PopId()
+	Iris.End()
+
+	Iris.SeparatorText({ "Emitters (click one to tune its key)" })
+	for i = 1, math.min(#rows, 30) do
+		local row = rows[i]
+		local info = row.Info
+		Iris.PushId("row" .. i)
+		local label = string.format(
+			"%s%-26s %5.0f st  gain %3d%%  min %g  max %g%s%s",
+			if info.Key == View.Selected then "▶ " else "  ",
+			info.Key,
+			row.Distance,
+			math.round(gainAt(info, row.Distance) * 100),
+			info.Min,
+			info.Max,
+			if info.Ranged then "  (range from code)" else "",
+			if info.Player.IsPlaying then "" else "  stopped"
+		)
+		if Iris.Button({ label }).clicked() then
+			View.Selected = info.Key
+		end
+		Iris.PopId()
+	end
+	if #rows > 30 then
+		Iris.Text({ string.format("… and %d more (narrow 'Show within')", #rows - 30) })
+	end
+
+	Iris.SeparatorText({ "Tune" })
+	local key = View.Selected
+	local entry = Sounds[key]
+	if entry == nil then
+		Iris.Text({ "Click an emitter above to tune its sound." })
+	else
+		Iris.Text({ string.format("%s  [%s%s]%s", key, entry.Bus, if entry.Loop then ", loop" else "", if self._tuned[key] then "  · changed" else "") })
+		for _, f in TUNE_FIELDS do
+			local field = f[1]
+			Iris.PushId(key .. field)
+			local state = Iris.State((entry :: any)[field])
+			if state:get() ~= (entry :: any)[field] then
+				state:set((entry :: any)[field])
+			end
+			if Iris.SliderNum({ field, f[4], f[2], f[3] }, { number = state }).numberChanged() then
+				(entry :: any)[field] = state:get()
+				self._tuned[key] = true
+				self:_applyKey(key)
+			end
+			Iris.PopId()
+		end
+		Iris.SameLine()
+		if Iris.Button({ "Play in front of me" }).clicked() then
+			local camera = Workspace.CurrentCamera
+			if camera then
+				if entry.Loop then
+					local handle = self:Loop(key, camera.CFrame.Position + camera.CFrame.LookVector * 10)
+					if handle then
+						self._trove:AddPromise(Promise.delay(4):andThen(function()
+							handle:Stop(0.5)
+						end))
+					end
+				else
+					self:Play(key, camera.CFrame.Position + camera.CFrame.LookVector * 10)
+				end
+			end
+		end
+		if Iris.Button({ "Reset this key" }).clicked() then
+			for field, value in SoundConfig.Sounds[key] do
+				(entry :: any)[field] = value
+			end
+			self._tuned[key] = nil
+			self:_applyKey(key)
+		end
+		if Iris.Button({ "Print this key" }).clicked() then
+			print("[Audio] SoundConfig line:\n" .. configLine(key))
+		end
+		Iris.End()
+	end
+
+	Iris.SeparatorText({ "Copy out" })
+	Iris.SameLine()
+	if Iris.Button({ "Print changed keys" }).clicked() then
+		local keys = {}
+		for k in self._tuned do
+			table.insert(keys, k)
+		end
+		table.sort(keys)
+		if #keys == 0 then
+			print("[Audio] Nothing changed yet.")
+		else
+			local lines = {}
+			for _, k in keys do
+				table.insert(lines, configLine(k))
+			end
+			print("[Audio] " .. #keys .. " changed SoundConfig line(s), paste over the old ones:\n" .. table.concat(lines, "\n"))
+		end
+	end
+	if Iris.Button({ "Print keys playing near me" }).clicked() then
+		local seen, lines = {}, {}
+		for _, row in rows do
+			if not seen[row.Info.Key] then
+				seen[row.Info.Key] = true
+				table.insert(lines, configLine(row.Info.Key))
+			end
+		end
+		print("[Audio] SoundConfig lines for the emitters shown:\n" .. table.concat(lines, "\n"))
+	end
+	if Iris.Button({ "Reset all" }).clicked() then
+		for k in self._tuned do
+			for field, value in SoundConfig.Sounds[k] do
+				(Sounds[k] :: any)[field] = value
+			end
+			self:_applyKey(k)
+		end
+		table.clear(self._tuned)
+	end
+	Iris.End()
 end
 
 function AudioController:KnitStart()
@@ -590,6 +862,9 @@ function AudioController:KnitStart()
 	fadeTimer:StartNow()
 	self._trove:Add(Knit.GetController("DebugPanelController"):Register("Audio", function()
 		self:_drawPanel()
+	end))
+	self._trove:Add(Knit.GetController("DebugPanelController"):RegisterWindow("Audio", function()
+		self:_drawAudioWindow()
 	end))
 end
 

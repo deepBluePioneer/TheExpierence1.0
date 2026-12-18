@@ -51,11 +51,11 @@ local DebugDraw = { Enabled = false, Windows = true, Rain = true, Shadows = true
 local Switches = { Flash = true, Thunder = true, Rain = true }
 
 local TUNING = {
-	{ "FlashBrightness", 0, 20, 0.25 },
-	{ "FlashRange", 10, 60, 1 },
+	{ "FlashBrightness", 0, 40, 0.25 },
+	{ "FlashRange", 10, 100, 1 },
 	{ "FlashAngle", 20, 120, 1 },
-	{ "RoofBrightness", 0, 20, 0.25 },
-	{ "RoofRange", 20, 120, 1 },
+	{ "RoofBrightness", 0, 40, 0.25 },
+	{ "RoofRange", 20, 160, 1 },
 	{ "FlashLength", 0.2, 2, 0.05 },
 	{ "Pulses", 1, 6, 1 },
 	{ "OutdoorFlash", 0, 1, 0.05 },
@@ -68,6 +68,7 @@ local TUNING = {
 	{ "RainRange", 20, 150, 1 },
 	{ "RainLoops", 0, 12, 1 },
 	{ "ParticleRate", 0, 400, 5 },
+	{ "RainFade", 1, 80, 1 },
 }
 local GIZMO_GROUPS = {
 	{ "Windows", "Windows and sky points (blue)" },
@@ -84,7 +85,18 @@ type Window = {
 	Distance: number,
 	Shadow: boolean,
 }
-type Emitter = { Part: BasePart, Emitter: ParticleEmitter? }
+-- Strength 0..1 eases toward Target each frame, so rain fades in and out at the
+-- edge of its range instead of popping. BaseRate / BaseAlpha: the emitter's own
+-- rate and transparency at full strength.
+type Emitter = {
+	Part: BasePart,
+	Emitter: ParticleEmitter?,
+	Strength: number,
+	Target: number,
+	Applied: number,
+	BaseRate: number,
+	BaseAlpha: NumberSequence?,
+}
 type Pulse = { Start: number, Length: number, Amp: number }
 
 local StormController = Knit.CreateController({ Name = "StormController" })
@@ -152,9 +164,51 @@ function StormController:_refreshRooms()
 	self._windowRooms = rooms
 end
 
+-- Eases each rain emitter's strength toward its target (about a second for a
+-- full fade) and applies it as a drop rate and a transparency.
+local FADE_PER_SECOND = 1.2
+local function fadedAlpha(base: NumberSequence?, strength: number): NumberSequence
+	local keys = {}
+	for _, k in (if base then base.Keypoints else { NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0) }) do
+		table.insert(keys, NumberSequenceKeypoint.new(k.Time, 1 - (1 - k.Value) * strength))
+	end
+	return NumberSequence.new(keys)
+end
+
+function StormController:_fadeRain(dt: number)
+	local step = FADE_PER_SECOND * dt
+	for _, record in self._emitters do
+		local emitter = record.Emitter
+		if emitter then
+			local s = record.Strength
+			s = if s < record.Target then math.min(s + step, record.Target) else math.max(s - step, record.Target)
+			record.Strength = s
+			if math.abs(s - record.Applied) > 0.02 or (s == 0 and record.Applied ~= 0) or (s == 1 and record.Applied ~= 1) then
+				record.Applied = s
+				emitter.Enabled = s > 0
+				local base = if emitter.Name == "Rain" then Tuning.ParticleRate else record.BaseRate
+				emitter.Rate = base * s
+				emitter.Transparency = fadedAlpha(record.BaseAlpha, s)
+			end
+		end
+	end
+end
+
 function StormController:_addEmitter(instance: Instance)
 	if instance:IsA("BasePart") then
-		self._emitters[instance] = { Part = instance, Emitter = instance:FindFirstChildWhichIsA("ParticleEmitter") }
+		local emitter = instance:FindFirstChildWhichIsA("ParticleEmitter")
+		self._emitters[instance] = {
+			Part = instance,
+			Emitter = emitter,
+			Strength = 0,
+			Target = 0,
+			Applied = -1,
+			BaseRate = if emitter then emitter.Rate else 0,
+			BaseAlpha = if emitter then emitter.Transparency else nil,
+		}
+		if emitter then
+			emitter.Enabled = false
+		end
 	end
 end
 
@@ -333,14 +387,13 @@ function StormController:_scan()
 	end
 
 	-- Raindrops outside the glass near you.
+	-- Rain particles: each emitter's target strength is 1 inside RainRange and
+	-- falls to 0 over the next RainFade studs; _fadeRain eases toward it.
 	for _, record in self._emitters do
-		local emitter = record.Emitter
-		if emitter then
-			local on = enabled and Switches.Rain and (record.Part.Position - eye).Magnitude <= Tuning.RainRange + 20
-			emitter.Enabled = on
-			if emitter.Name == "Rain" then
-				emitter.Rate = Tuning.ParticleRate -- splashes keep their own rate
-			end
+		if record.Emitter then
+			local d = (record.Part.Position - eye).Magnitude
+			local on = enabled and Switches.Rain
+			record.Target = if on then math.clamp(1 - (d - Tuning.RainRange) / math.max(Tuning.RainFade, 1), 0, 1) else 0
 		end
 	end
 
@@ -526,8 +579,9 @@ function StormController:KnitStart()
 	end)
 	scan:StartNow()
 
-	trove:Connect(RunService.RenderStepped, function()
+	trove:Connect(RunService.RenderStepped, function(dt: number)
 		self:_step()
+		self:_fadeRain(dt)
 		self:_drawGizmos()
 	end)
 

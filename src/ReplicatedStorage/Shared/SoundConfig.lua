@@ -165,6 +165,7 @@ end
 
 return table.freeze({
 	Sounds = table.freeze(catalogue),
+	Defaults = table.freeze(table.clone(DEFAULTS)), -- the fields an entry gets when it leaves one out
 	Buses = table.freeze({ "Ambience", "Sfx", "Music", "Ui" }),
 	-- Bus volumes and effects (AudioController reads its live copy).
 	Mix = table.freeze({

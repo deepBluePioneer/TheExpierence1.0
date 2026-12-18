@@ -24,6 +24,7 @@ local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 
 type Section = { Name: string, Draw: () -> () }
+type ToolWindow = { Name: string, Draw: () -> (), Open: any? }
 
 local DebugPanelController = Knit.CreateController({ Name = "DebugPanelController" })
 
@@ -38,7 +39,22 @@ end
 function DebugPanelController:KnitInit()
 	self._trove = Trove.new()
 	self._sections = {} :: { Section }
+	self._windows = {} :: { ToolWindow } -- separate tool windows (e.g. "Audio")
 	self.Enabled = isAllowed()
+end
+
+-- Adds a separate tool window, opened from a checkbox at the top of the Debug
+-- window (and hidden with it on F4). `draw` fills the window's body. Returns an
+-- unregister function.
+function DebugPanelController:RegisterWindow(name: string, draw: () -> ()): () -> ()
+	local tool: ToolWindow = { Name = name, Draw = draw, Open = nil }
+	table.insert(self._windows, tool)
+	return function()
+		local index = table.find(self._windows, tool)
+		if index then
+			table.remove(self._windows, index)
+		end
+	end
 end
 
 -- Adds a collapsible section to the debug window. Returns an unregister function.
@@ -102,6 +118,12 @@ function DebugPanelController:_start()
 			if master.checked() or master.unchecked() then
 				Ceive.Enabled = gizmosOn:get()
 			end
+			for _, tool in self._windows do
+				Iris.PushId("window_" .. tool.Name)
+				tool.Open = tool.Open or Iris.State(false)
+				Iris.Checkbox({ tool.Name .. " window" }, { isChecked = tool.Open })
+				Iris.PopId()
+			end
 			Iris.Separator()
 			for _, section in self._sections do
 				Iris.PushId(section.Name)
@@ -114,6 +136,18 @@ function DebugPanelController:_start()
 		Iris.End()
 		if window.closed() then
 			visible:set(false)
+		end
+		for _, tool in self._windows do
+			if tool.Open and tool.Open:get() then
+				Iris.PushId("toolwindow_" .. tool.Name)
+				local toolWindow = Iris.Window({ tool.Name }, { isOpened = tool.Open })
+				tool.Draw()
+				Iris.End()
+				if toolWindow.closed() then
+					tool.Open:set(false)
+				end
+				Iris.PopId()
+			end
 		end
 	end)
 end

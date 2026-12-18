@@ -12,14 +12,14 @@ return table.freeze({
 	PowerMax = 1,
 
 	-- Flash (client)
-	FlashBrightness = 7, -- window SpotLight brightness at full power
-	FlashRange = 46,
+	FlashBrightness = 18, -- window SpotLight brightness at full power
+	FlashRange = 60,
 	FlashAngle = 75,
-	RoofBrightness = 5, -- glass-roof sky lights (the Greenhouse)
-	RoofRange = 70,
+	RoofBrightness = 14, -- glass-roof sky lights (the Greenhouse, the Great Court)
+	RoofRange = 95,
 	FlashLength = 0.7, -- seconds the flicker lasts
 	Pulses = 3, -- most bright pulses per strike
-	OutdoorFlash = 0.55, -- how far the outdoor ambient jumps toward white
+	OutdoorFlash = 0.85, -- how far the outdoor ambient jumps toward white
 	ShadowWindows = 6, -- nearest windows whose flash casts shadows (the bars on the floor)
 	MaxDistance = 220, -- windows further than this from the camera don't flash
 
@@ -33,5 +33,6 @@ return table.freeze({
 	RainRange = 70, -- rain loops and particles run for windows this close
 	RainLoops = 6, -- at most this many rain-on-glass loops at once
 	RainBed = true, -- the faint distant rain heard everywhere
-	ParticleRate = 320, -- raindrops per second per emitter
+	ParticleRate = 320, -- raindrops per second per emitter (at full; fades with distance)
+	RainFade = 30, -- studs over which rain fades in/out at the edge of RainRange
 })
