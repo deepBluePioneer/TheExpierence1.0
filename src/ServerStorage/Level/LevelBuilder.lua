@@ -1,12 +1,19 @@
 --!strict
 --[[
-	LevelBuilder (dev tool, never required by the game)
+	LevelBuilder
 
-	Builds the chase level into Workspace.Level of the "Chapter: 1" place (open
-	that place in Studio, not the Hub Place) from the command bar or
-	the MCP, one section per call:
+	Builds the chase level into Workspace.Level of the "Chapter: 1" place.
 
-		local B = require(game.ServerStorage.Source.Dev.LevelBuilder)
+	In the game: LevelService calls BuildRuntime() when the server starts, with
+	the latest version of every package (UseTemplates), so the level is always
+	built from what was last published in the Assets place. The level saved in
+	the place is only a Studio preview and is replaced on start.
+
+	In Studio (the preview, and Check/Audit), from the command bar or the MCP,
+	one section per call:
+
+		local B = require(game.ServerStorage.Source.Level.LevelBuilder)
+		B.Build("All") -- Prepare, then every section below in order
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
 		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
@@ -121,11 +128,24 @@ end
 ---------------------------------------------------------------------------
 local AUTHORING_ATTRIBUTES = { "Normalized", "NormCounts", "FrontYaw", "RootAnchor", "CFrameAttrsLocal", "DisplayName", "Flavor" }
 
-local function template(set: string, name: string, cframe: CFrame, parent: Instance?): Model?
+-- Templates given by UseTemplates (the latest packages, at runtime) win over
+-- the copies saved in ReplicatedStorage.Assets.
+local overrides: { [string]: { [string]: Model } } = {}
+
+local function findTemplate(set: string, name: string): Model?
+	local given = overrides[set] and overrides[set][name]
+	if given then
+		return given
+	end
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local folder = assets and assets:FindFirstChild(set)
 	local source = folder and folder:FindFirstChild(name)
-	if not (source and source:IsA("Model")) then
+	return if source and source:IsA("Model") then source else nil
+end
+
+local function template(set: string, name: string, cframe: CFrame, parent: Instance?): Model?
+	local source = findTemplate(set, name)
+	if not source then
 		warn(string.format("template missing: ReplicatedStorage.Assets.%s.%s (insert its package from the Assets place)", set, name))
 		return nil
 	end
@@ -167,9 +187,7 @@ end
 
 -- An attribute of a template itself (e.g. its Footprint), without copying it.
 local function templateAttribute(set: string, name: string, key: string): any
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local folder = assets and assets:FindFirstChild(set)
-	local source = folder and folder:FindFirstChild(name)
+	local source = findTemplate(set, name)
 	return source and source:GetAttribute(key)
 end
 
@@ -2192,6 +2210,43 @@ SECTIONS.Audio = function(folder)
 	print(string.format("Audio: %d ambience zones", #zones:GetChildren()))
 end
 
+-- The order "All" builds in: later sections cut into or dress earlier ones.
+local BUILD_ORDER = {
+	"Core", "Hall", "Warehouse", "Offices", "Loops", "Atrium", "Bridge", "Doors", "Paintings", "Museum",
+	"Landmarks", "Exhibits", "Alcoves", "HidingSpots", "Cameras", "Lighting", "Audio", "Elevator", "Finish",
+}
+
+-- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.
+-- Missing names still fall back to ReplicatedStorage.Assets. nil clears them.
+function LevelBuilder.UseTemplates(sets: { [string]: { [string]: Model } }?)
+	overrides = sets or {}
+end
+
+-- The game's build (LevelService): replaces Workspace.Level (the Studio
+-- preview) without a backup, then builds every section in order.
+function LevelBuilder.BuildRuntime(): string
+	local old = Workspace:FindFirstChild("Level")
+	if old then
+		old:Destroy()
+	end
+	-- Studio backups (Level_Backup, _Level_PreTemplates, _LevelSnapshot) carry
+	-- live tags too: drop them from the running game so no service sees a
+	-- second set of doors or hiding spots.
+	for _, child in ServerStorage:GetChildren() do
+		if child.Name:match("^_?Level") then
+			child:Destroy()
+		end
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Level"
+	folder.Parent = Workspace
+	local report = {}
+	for _, name in BUILD_ORDER do
+		table.insert(report, LevelBuilder.Build(name))
+	end
+	return table.concat(report, "\n")
+end
+
 function LevelBuilder.Build(section: string): string
 	if section == "Check" then
 		return check(level())
@@ -2217,6 +2272,13 @@ function LevelBuilder.Build(section: string): string
 		folder.Name = "Level"
 		folder.Parent = Workspace
 		return "prepared"
+	end
+	if section == "All" then
+		local report = { LevelBuilder.Build("Prepare") }
+		for _, name in BUILD_ORDER do
+			table.insert(report, LevelBuilder.Build(name))
+		end
+		return table.concat(report, "\n")
 	end
 	local build = SECTIONS[section]
 	assert(build, "unknown section " .. section)

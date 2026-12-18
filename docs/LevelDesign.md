@@ -1,12 +1,12 @@
 # Level design log
 
-Each `/level-iterate` pass audits the chase level against Mike Barclay's level design guidelines ([My Level Design Guidelines](https://mikebarclay.co.uk/my-level-design-guidelines/), 2016), adapted for a chase/horror game against the tentacle ball. It then builds the three highest-value changes in `src/ServerStorage/Dev/LevelBuilder.lua` and records the result here.
+Each `/level-iterate` pass audits the chase level against Mike Barclay's level design guidelines ([My Level Design Guidelines](https://mikebarclay.co.uk/my-level-design-guidelines/), 2016), adapted for a chase/horror game against the tentacle ball. It then builds the three highest-value changes in `src/ServerStorage/Level/LevelBuilder.lua` and records the result here.
 
 Scores: 0 missing, 1 weak, 2 fine, 3 strong. To measure the level, run in Studio's command bar (two separate calls):
 
 ```lua
-require(game.ServerStorage.Source.Dev.LevelBuilder:Clone()).Build("AuditPrep") -- door panels non-solid
-local B = require(game.ServerStorage.Source.Dev.LevelBuilder:Clone()) return B.Build("Check") .. "\n" .. B.Build("Audit")
+require(game.ServerStorage.Source.Level.LevelBuilder:Clone()).Build("AuditPrep") -- door panels non-solid
+local B = require(game.ServerStorage.Source.Level.LevelBuilder:Clone()) return B.Build("Check") .. "\n" .. B.Build("Audit")
 ```
 
 ---

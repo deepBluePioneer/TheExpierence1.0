@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local Promise = require(ReplicatedStorage.Packages.promise)
 local Input = require(ReplicatedStorage.Packages.Input)
 local Iris = require(ReplicatedStorage.Packages.iris)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
@@ -56,7 +57,20 @@ function DebugPanelController:KnitStart()
 	if not self.Enabled then
 		return
 	end
+	-- Start Iris once the first character has spawned: a spawn that lands
+	-- just after Iris.Init (Chapter places load characters only when the
+	-- level is built) resets PlayerGui under it and breaks its root widget.
+	local player = Players.LocalPlayer
+	if player.Character then
+		self:_start()
+	else
+		self._trove:AddPromise(Promise.fromEvent(player.CharacterAdded):andThen(function()
+			self:_start()
+		end))
+	end
+end
 
+function DebugPanelController:_start()
 	Iris.Init()
 	self._trove:Add(function()
 		Iris.Shutdown()

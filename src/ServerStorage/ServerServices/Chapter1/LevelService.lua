@@ -1,0 +1,135 @@
+--!strict
+--[[
+	LevelService (server, Chapter 1): builds the level when the server starts.
+
+	Loads the latest version of every package in Level/LevelAssets
+	(InsertService:LoadAsset, which always returns the newest published
+	version), then runs LevelBuilder.BuildRuntime(), which replaces the Studio
+	preview in Workspace.Level. A package that fails to load is built from its
+	copy saved in ReplicatedStorage.Assets instead.
+
+	The build runs in KnitInit, so every other service's KnitStart (which
+	finds doors, paintings, hiding spots ... by tag) only runs once the level
+	exists. Characters don't load until it's built; players already in when
+	it finishes are (re)spawned.
+
+	Workspace attribute LevelReady is true once built. The debug panel reads
+	the Report property: { Ready, Seconds, Latest, Fallback = { "Set.Name" },
+	Error? } (attribute strings are capped at 50 characters, so the names and
+	any error go here instead).
+]]
+
+local InsertService = game:GetService("InsertService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
+
+local Knit = require(ReplicatedStorage.Packages.Knit)
+local Promise = require(ReplicatedStorage.Packages.promise)
+
+local Config = require(ReplicatedStorage.Source.Shared.LevelConfig)
+local LevelAssets = require(ServerStorage.Source.Level.LevelAssets)
+local LevelBuilder = require(ServerStorage.Source.Level.LevelBuilder)
+
+type Templates = { [string]: { [string]: Model } }
+
+local LevelService = Knit.CreateService({
+	Name = "LevelService",
+	Client = {
+		Report = Knit.CreateProperty({ Ready = false, Seconds = 0, Latest = 0, Fallback = {} }),
+	},
+})
+
+-- The newest version of one package: LoadAsset returns a Model holding it.
+local function loadPackage(name: string, id: number)
+	return Promise.retry(function()
+		return Promise.new(function(resolve, reject)
+			local container = InsertService:LoadAsset(id)
+			local root = container:FindFirstChild(name)
+			if root and root:IsA("Model") then
+				root.Parent = nil
+				container:Destroy()
+				resolve(root)
+			else
+				container:Destroy()
+				reject(string.format("package %d has no model named %s", id, name))
+			end
+		end):timeout(Config.LoadTimeout)
+	end, Config.LoadRetries)
+end
+
+-- Every package's newest version, plus the names that failed (built from
+-- the saved copies instead).
+local function loadTemplates(): (Templates, { string })
+	local templates: Templates = {}
+	local failed: { string } = {}
+	local loads = {}
+	for set, ids in LevelAssets do
+		templates[set] = {}
+		for name, id in ids do
+			table.insert(
+				loads,
+				loadPackage(name, id)
+					:andThen(function(model: Model)
+						templates[set][name] = model
+					end)
+					:catch(function(err)
+						warn(string.format("[LevelService] %s.%s: using the saved copy (%s)", set, name, tostring(err)))
+						table.insert(failed, set .. "." .. name)
+					end)
+			)
+		end
+	end
+	Promise.all(loads):await()
+	table.sort(failed)
+	return templates, failed
+end
+
+function LevelService:KnitInit()
+	Players.CharacterAutoLoads = false
+	Workspace:SetAttribute("LevelReady", false)
+	local started = os.clock()
+
+	local latest, failed = 0, {} :: { string }
+	if Config.UseLatestPackages then
+		local templates
+		templates, failed = loadTemplates()
+		for _, set in templates do
+			for _ in set do
+				latest += 1
+			end
+		end
+		LevelBuilder.UseTemplates(templates)
+	end
+
+	local ok, err = pcall(LevelBuilder.BuildRuntime)
+	LevelBuilder.UseTemplates(nil)
+	if not ok then
+		warn("[LevelService] level build failed: " .. tostring(err))
+	end
+
+	local seconds = os.clock() - started
+	self.Client.Report:Set({
+		Ready = true,
+		Seconds = math.floor(seconds * 100) / 100,
+		Latest = latest,
+		Fallback = failed,
+		Error = if ok then nil else tostring(err),
+	})
+	Workspace:SetAttribute("LevelReady", true)
+	print(string.format("[LevelService] level built in %.1fs (%d latest packages, %d saved copies)", seconds, latest, #failed))
+end
+
+function LevelService:KnitStart()
+	-- Anyone who joined during the build spawns now; a character from before
+	-- it (stood on the removed preview) is replaced.
+	Players.CharacterAutoLoads = true
+	for _, player in Players:GetPlayers() do
+		Promise.try(function()
+			player:LoadCharacter()
+		end):catch(warn)
+	end
+end
+
+return LevelService
