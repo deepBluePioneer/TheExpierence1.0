@@ -3560,6 +3560,96 @@ Fixtures.LightParts = {
 }
 Fixtures.Emergency = { Sign_Exit = true }
 
+-- Brighter and further-reaching than the recipes, now that the rooms are lit
+-- only by their fixtures.
+Fixtures.BrightnessBoost = 1.5
+Fixtures.RangeBoost = 1.25
+
+-- Parts that are the glass, shade, bulb or flame of a fixture model, by
+-- model name pattern -> part name patterns (plain find). Their bulbs are
+-- inside them, so these glow instead (FixtureGlow).
+Fixtures.GlowParts = {
+	CeilingLamp = { "Light_Ceiling23", "NauticalLamp_Lamp" }, -- the ceiling globe; the warehouse lantern's glass
+	Sconce_Brass = { "Light Bulb", "WallLampCloth" },
+	Sconce_Arandela = { "Glass" },
+	Sconce_Candle = { "Object_22" },
+	Chandelier = { "Line008.0002", "Cylinder010.0022" }, -- the shade rings
+}
+
+function Fixtures.markGlow(glowPart: BasePart, onColor: Color3)
+	if glowPart:GetAttribute("Glow") == true then
+		return
+	end
+	glowPart:SetAttribute("Glow", true)
+	glowPart:SetAttribute("GlowColor", onColor)
+	glowPart:SetAttribute("OffColor", glowPart.Color)
+	glowPart:SetAttribute("OffMaterial", if glowPart.Material == Enum.Material.Neon then "SmoothPlastic" else glowPart.Material.Name)
+	glowPart.Material = Enum.Material.Neon
+	if glowPart.Transparency > 0 and glowPart.Transparency < 1 then
+		glowPart.Transparency = 0
+	end
+end
+
+-- A glowing lens on the face a spotlight shines from: 70% of that face,
+-- 0.06 thick, just proud of it.
+function Fixtures.addLens(holder: BasePart, light: Light, color: Color3)
+	local face = if light:IsA("SpotLight") then light.Face elseif light:IsA("SurfaceLight") then light.Face else Enum.NormalId.Bottom
+	local n = Vector3.FromNormalId(face)
+	local a = Vector3.new(math.abs(n.X), math.abs(n.Y), math.abs(n.Z))
+	local size = holder.Size * (Vector3.one - a) * 0.7 + a * 0.06
+	local depth = (holder.Size * a).Magnitude / 2 + 0.03
+	local lens = Instance.new("Part")
+	lens.Name = "Lens"
+	lens.Anchored = true
+	lens.CanCollide = false
+	lens.CanQuery = false
+	lens.CanTouch = false
+	lens.CastShadow = false
+	lens.Size = size
+	lens.CFrame = holder.CFrame * CFrame.new(n * depth)
+	lens.Color = Color3.fromRGB(40, 40, 38)
+	lens.Material = Enum.Material.SmoothPlastic
+	lens.Parent = holder
+	Fixtures.markGlow(lens, color)
+end
+
+function Fixtures.glow(holder: BasePart, light: Light)
+	local color = light.Color:Lerp(Color3.new(1, 1, 1), 0.35)
+	if holder.Transparency < 1 and holder.Material == Enum.Material.Neon then
+		Fixtures.markGlow(holder, holder.Color)
+		holder:SetAttribute("GlowColor", holder.Color)
+	end
+	local model = holder.Parent
+	if model and model:IsA("Model") and model:GetAttribute("RoomMin") == nil then
+		if model.Name == "CeilingLamp" then
+			-- Built fixtures' own neon (the iron ring's flames, a track's rail lamp).
+			for _, d in model:GetDescendants() do
+				if d:IsA("BasePart") and d.Material == Enum.Material.Neon and d.Transparency < 1 then
+					Fixtures.markGlow(d, d.Color)
+				end
+			end
+		end
+		for modelPattern, names in Fixtures.GlowParts do
+			if not string.find(model.Name, modelPattern, 1, true) then
+				continue
+			end
+			for _, d in model:GetDescendants() do
+				if d:IsA("BasePart") and d.Transparency < 1 then
+					for _, name in names do
+						if string.find(d.Name, name, 1, true) then
+							Fixtures.markGlow(d, color)
+						end
+					end
+				end
+			end
+		end
+	end
+	-- A solid spotlight head (picture lights, uplights, track heads...) gets a lens.
+	if light:IsA("SpotLight") and holder.Transparency < 1 and holder.Material ~= Enum.Material.Neon then
+		Fixtures.addLens(holder, light, color)
+	end
+end
+
 function Fixtures.mark(folder: Instance, rooms: { Model }): (number, number)
 	local fixtures, lights = 0, 0
 	local seen: { [BasePart]: boolean } = {}
@@ -3573,12 +3663,17 @@ function Fixtures.mark(folder: Instance, rooms: { Model }): (number, number)
 		end
 		d.Shadows = true
 		d:SetAttribute("WantsShadow", true)
+		d.Brightness *= Fixtures.BrightnessBoost
+		if d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
+			(d :: any).Range = math.min(60, (d :: any).Range * Fixtures.RangeBoost)
+		end
 		lights += 1
 		if seen[holder] then
 			continue
 		end
 		seen[holder] = true
 		fixtures += 1
+		Fixtures.glow(holder, d)
 		holder.CastShadow = false
 		CollectionService:AddTag(holder, Fixtures.FixtureTag)
 		if typeof(holder:GetAttribute("Room")) ~= "string" then

@@ -4,7 +4,8 @@
 
 	Shows LightSwitchService's room light state: in a room switched off, every
 	fixture (parts tagged LightFixture with that Room) has its lights disabled
-	and its glowing parts dimmed, except exit signs
+	and its glowing parts (FixtureGlow: bulbs, globes, shades, lenses) unlit,
+	except exit signs
 	(Emergency), which stay lit. Each switch is a big wall lever: it swings
 	up for on and down for off, and its indicator lamp glows green or red so
 	it can be found in the dark. The click (Lights.Switch) plays from the
@@ -30,6 +31,7 @@ local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
+local FixtureGlow = require(ReplicatedStorage.Source.Shared.FixtureGlow)
 
 -- Lever geometry, matching LevelBuilder's Fixtures.switch.
 local LEVER_ON = math.rad(-30)
@@ -42,7 +44,7 @@ local LAMP_OFF = Color3.fromRGB(255, 40, 30)
 type Lever = { Plate: BasePart, Lever: BasePart?, Grip: BasePart?, Lamp: BasePart?, Angle: number, Target: number }
 local DebugDraw = { Enabled = false, Switches = true }
 
-type Fixture = { Part: BasePart, Lights: { Light }, Glows: { { Part: BasePart, Material: Enum.Material } }, Room: string?, Emergency: boolean }
+type Fixture = { Part: BasePart, Lights: { Light }, Glows: { FixtureGlow.Glow }, Room: string?, Emergency: boolean, Trove: any }
 
 local LightSwitchController = Knit.CreateController({ Name = "LightSwitchController" })
 
@@ -57,34 +59,13 @@ function LightSwitchController:KnitInit()
 	self._known = {} :: { [string]: boolean } -- rooms the server has told us about
 end
 
--- The parts that glow with a fixture: its light part, plus the other neon
--- parts of a built ceiling fixture (the iron ring's flames).
-local function glowsOf(part: BasePart): { { Part: BasePart, Material: Enum.Material } }
-	local list = {}
-	local function add(p: BasePart)
-		if p.Material == Enum.Material.Neon then
-			table.insert(list, { Part = p, Material = p.Material })
-		end
-	end
-	add(part)
-	local model = part.Parent
-	if model and model:IsA("Model") and model.Name == "CeilingLamp" then
-		for _, d in model:GetDescendants() do
-			if d:IsA("BasePart") and d ~= part then
-				add(d)
-			end
-		end
-	end
-	return list
-end
-
 function LightSwitchController:_apply(fixture: Fixture)
 	local on = fixture.Emergency or fixture.Room == nil or not self._off[fixture.Room :: string]
 	for _, light in fixture.Lights do
 		light.Enabled = on
 	end
 	for _, glow in fixture.Glows do
-		glow.Part.Material = if on then glow.Material else Enum.Material.SmoothPlastic
+		FixtureGlow.Set(glow, on)
 	end
 end
 
@@ -102,11 +83,25 @@ function LightSwitchController:_addFixture(instance: Instance)
 	local fixture: Fixture = {
 		Part = instance,
 		Lights = lights,
-		Glows = glowsOf(instance),
+		Glows = FixtureGlow.Of(instance),
 		Room = if typeof(room) == "string" then room else nil,
 		Emergency = instance:GetAttribute("Emergency") == true,
+		Trove = Trove.new(),
 	}
 	self._fixtures[instance] = fixture
+	-- Streaming can deliver a fixture's glass or lens after the fixture itself:
+	-- pick those up as they arrive.
+	local function arrived(d: Instance)
+		if d:IsA("BasePart") and d:GetAttribute("Glow") == true then
+			fixture.Glows = FixtureGlow.Of(instance)
+			self:_apply(fixture)
+		end
+	end
+	fixture.Trove:Connect(instance.ChildAdded, arrived)
+	local model = instance.Parent
+	if model and model:IsA("Model") and model:GetAttribute("RoomMin") == nil then
+		fixture.Trove:Connect(model.DescendantAdded, arrived)
+	end
 	if fixture.Room and not fixture.Emergency then
 		local set = self._byRoom[fixture.Room :: string]
 		if not set then
@@ -124,6 +119,7 @@ function LightSwitchController:_removeFixture(instance: Instance)
 		return
 	end
 	self._fixtures[instance :: BasePart] = nil
+	fixture.Trove:Destroy()
 	local set = fixture.Room and self._byRoom[fixture.Room :: string]
 	if set then
 		set[fixture] = nil

@@ -46,6 +46,7 @@ local Timer = require(ReplicatedStorage.Packages.timer)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local LightingConfig = require(ReplicatedStorage.Source.Shared.LightingConfig)
 local LightFlicker = require(ReplicatedStorage.Source.Shared.LightFlicker)
+local FixtureGlow = require(ReplicatedStorage.Source.Shared.FixtureGlow)
 
 local Tuning = table.clone(LightingConfig)
 local TUNING = {
@@ -94,6 +95,7 @@ type Lamp = {
 	Style: LightFlicker.Style,
 	Factor: number,
 	Buzz: any?, -- AudioController loop while you're near
+	Glows: { FixtureGlow.Glow }, -- its glass, shade or lens, flickering with it
 }
 
 type Chandelier = {
@@ -224,7 +226,13 @@ function LightingController:_addLamp(instance: Instance)
 		Style = if typeof(style) == "string" and STYLES[style] then style :: any else "Buzz",
 		Factor = 1,
 		Buzz = nil,
+		Glows = {},
 	}
+	for _, glow in FixtureGlow.Of(instance) do
+		if not glow.IsHolder then
+			table.insert(self._lamps[instance].Glows, glow)
+		end
+	end
 end
 
 function LightingController:_removeLamp(instance: Instance)
@@ -247,7 +255,11 @@ function LightingController:_applyLamp(lamp: Lamp, factor: number)
 	if lamp.Light then
 		lamp.Light.Brightness = lamp.BaseBrightness * factor
 	end
-	lamp.Part.Color = lamp.BaseColor:Lerp(DARK, (1 - factor) * Tuning.DarkColorBlend)
+	local dark = (1 - factor) * Tuning.DarkColorBlend
+	lamp.Part.Color = lamp.BaseColor:Lerp(DARK, dark)
+	for _, glow in lamp.Glows do
+		glow.Part.Color = glow.OnColor:Lerp(DARK, dark)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -345,7 +357,16 @@ function LightingController:_step()
 				lamp.Buzz:Stop(0.2)
 				lamp.Buzz = nil
 			end
+			lamp.Factor = -1 -- re-apply the flicker colour when it comes back on
+			lamp.Glows = {} -- and re-read its glass then (it may have streamed in since)
 			continue
+		end
+		if lamp.Factor == -1 then
+			for _, glow in FixtureGlow.Of(lamp.Part) do
+				if not glow.IsHolder then
+					table.insert(lamp.Glows, glow)
+				end
+			end
 		end
 		local distance = (lamp.Part.Position - eye).Magnitude
 		self:_lampSound(lamp, distance)
