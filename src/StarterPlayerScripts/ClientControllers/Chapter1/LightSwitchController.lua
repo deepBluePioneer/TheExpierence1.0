@@ -4,9 +4,11 @@
 
 	Shows LightSwitchService's room light state: in a room switched off, every
 	fixture (parts tagged LightFixture with that Room) has its lights disabled
-	and its glowing parts dimmed, except exit signs and emergency lamps
-	(Emergency), which stay lit. Each switch's toggle flips, and the click
-	(Lights.Switch) plays from the switch whenever its room changes.
+	and its glowing parts dimmed, except exit signs
+	(Emergency), which stay lit. Each switch is a big wall lever: it swings
+	up for on and down for off, and its indicator lamp glows green or red so
+	it can be found in the dark. The click (Lights.Switch) plays from the
+	switch whenever its room changes.
 
 	Fixtures streaming in pick up the current state; LightingController's
 	shadow budget, flicker and hum skip disabled lights by themselves.
@@ -29,7 +31,15 @@ local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 
-local TOGGLE_ANGLE = math.rad(15)
+-- Lever geometry, matching LevelBuilder's Fixtures.switch.
+local LEVER_ON = math.rad(-30)
+local LEVER_OFF = math.rad(-150)
+local LEVER_SPEED = 14 -- easing rate per second
+local HUB_OFFSET = CFrame.new(0, 0, -0.25)
+local LAMP_ON = Color3.fromRGB(60, 255, 90)
+local LAMP_OFF = Color3.fromRGB(255, 40, 30)
+
+type Lever = { Plate: BasePart, Lever: BasePart?, Grip: BasePart?, Lamp: BasePart?, Angle: number, Target: number }
 local DebugDraw = { Enabled = false, Switches = true }
 
 type Fixture = { Part: BasePart, Lights: { Light }, Glows: { { Part: BasePart, Material: Enum.Material } }, Room: string?, Emergency: boolean }
@@ -41,6 +51,8 @@ function LightSwitchController:KnitInit()
 	self._fixtures = {} :: { [BasePart]: Fixture }
 	self._byRoom = {} :: { [string]: { [Fixture]: boolean } }
 	self._switches = {} :: { [BasePart]: string }
+	self._levers = {} :: { [BasePart]: Lever }
+	self._moving = {} :: { [Lever]: boolean }
 	self._off = {} :: { [string]: boolean }
 	self._known = {} :: { [string]: boolean } -- rooms the server has told us about
 end
@@ -118,11 +130,52 @@ function LightSwitchController:_removeFixture(instance: Instance)
 	end
 end
 
-function LightSwitchController:_poseToggle(plate: BasePart, on: boolean)
-	local model = plate.Parent
-	local toggle = model and model:FindFirstChild("Toggle")
-	if toggle and toggle:IsA("BasePart") then
-		toggle.CFrame = plate.CFrame * CFrame.new(0, 0, -0.12) * CFrame.Angles(if on then -TOGGLE_ANGLE else TOGGLE_ANGLE, 0, 0)
+local function child(model: Instance?, name: string): BasePart?
+	local found = model and model:FindFirstChild(name)
+	return if found and found:IsA("BasePart") then found else nil
+end
+
+function LightSwitchController:_poseLever(lever: Lever)
+	local hub = lever.Plate.CFrame * HUB_OFFSET * CFrame.Angles(lever.Angle, 0, 0)
+	if lever.Lever then
+		lever.Lever.CFrame = hub * CFrame.new(0, 0.65, 0)
+	end
+	if lever.Grip then
+		lever.Grip.CFrame = hub * CFrame.new(0, 1.35, 0)
+	end
+end
+
+-- Set where a lever is going; instant (no swing) the first time.
+function LightSwitchController:_setLever(plate: BasePart, on: boolean, instant: boolean)
+	local lever = self._levers[plate]
+	if not lever then
+		return
+	end
+	lever.Target = if on then LEVER_ON else LEVER_OFF
+	if lever.Lamp then
+		lever.Lamp.Color = if on then LAMP_ON else LAMP_OFF
+		local glow = lever.Lamp:FindFirstChildWhichIsA("Light")
+		if glow then
+			glow.Color = lever.Lamp.Color
+		end
+	end
+	if instant then
+		lever.Angle = lever.Target
+		self:_poseLever(lever)
+	else
+		self._moving[lever] = true
+	end
+end
+
+function LightSwitchController:_swing(dt: number)
+	local alpha = 1 - math.exp(-LEVER_SPEED * dt)
+	for lever in self._moving do
+		lever.Angle += (lever.Target - lever.Angle) * alpha
+		if math.abs(lever.Target - lever.Angle) < 0.01 then
+			lever.Angle = lever.Target
+			self._moving[lever] = nil
+		end
+		self:_poseLever(lever)
 	end
 end
 
@@ -135,7 +188,25 @@ function LightSwitchController:_addSwitch(instance: Instance)
 		return
 	end
 	self._switches[instance] = room
-	self:_poseToggle(instance, not self._off[room])
+	local model = instance.Parent
+	self._levers[instance] = {
+		Plate = instance,
+		Lever = child(model, "Lever"),
+		Grip = child(model, "Grip"),
+		Lamp = child(model, "Indicator"),
+		Angle = LEVER_OFF,
+		Target = LEVER_OFF,
+	}
+	self:_setLever(instance, not self._off[room], true)
+end
+
+function LightSwitchController:_removeSwitch(instance: Instance)
+	self._switches[instance :: BasePart] = nil
+	local lever = self._levers[instance :: BasePart]
+	if lever then
+		self._levers[instance :: BasePart] = nil
+		self._moving[lever] = nil
+	end
 end
 
 -- A new state from the server: apply it, flip toggles and click where a room changed.
@@ -165,7 +236,7 @@ function LightSwitchController:_onState(state: { [string]: boolean }, first: boo
 	end
 	for plate, room in self._switches do
 		if changed[room] then
-			self:_poseToggle(plate, not off[room])
+			self:_setLever(plate, not off[room], first or not self._known[room])
 			-- Click only for a real flip, not when a room first reports in dark.
 			if not first and self._known[room] then
 				self._audio:Play("Lights.Switch", plate)
@@ -241,7 +312,7 @@ function LightSwitchController:KnitStart()
 		self:_addSwitch(instance)
 	end)
 	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.LightSwitch), function(instance)
-		self._switches[instance :: BasePart] = nil
+		self:_removeSwitch(instance)
 	end)
 	for _, instance in CollectionService:GetTagged(Tags.LightSwitch) do
 		self:_addSwitch(instance)
@@ -253,7 +324,10 @@ function LightSwitchController:KnitStart()
 		first = false
 	end))
 
-	trove:Connect(RunService.RenderStepped, function()
+	trove:Connect(RunService.RenderStepped, function(dt)
+		if next(self._moving) then
+			self:_swing(dt)
+		end
 		self:_drawGizmos()
 	end)
 	trove:Add(Knit.GetController("DebugPanelController"):Register("Light switches", function()

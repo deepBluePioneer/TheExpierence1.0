@@ -3055,7 +3055,6 @@ local LIGHT_SODIUM = Color3.fromRGB(255, 176, 84)
 local LIGHT_TUBE = Color3.fromRGB(226, 240, 255)
 local LIGHT_CORRIDOR = Color3.fromRGB(186, 200, 232)
 local LIGHT_EXIT = Color3.fromRGB(60, 255, 130)
-local LIGHT_EMERGENCY = Color3.fromRGB(255, 36, 28)
 local IRON = Color3.fromRGB(34, 32, 30)
 local BRONZE = Color3.fromRGB(140, 96, 48)
 
@@ -3075,9 +3074,8 @@ local ROOM_LIGHTING: { [string]: LightRecipe } = {
 	AssyrianRooms = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.75, range = 30, drop = 6 },
 	GreekRooms = { fixture = "Lamp_Ceiling", color = LIGHT_WARM, brightness = 0.5, range = 30, sconce = "Sconce_Brass", sconceSpacing = 22 },
 }
--- Corridors and loop links: dim cold domes, red emergency lamps, exit signs.
+-- Corridors and loop links: dim cold domes and exit signs.
 local CORRIDOR_LIGHTING: LightRecipe = { fixture = "Lamp_Ceiling", color = LIGHT_CORRIDOR, brightness = 0.4, range = 28 }
-local EMERGENCY_SPACING = 30
 local TRACK_SPOT = { Brightness = 4, Angle = 34, Color = Color3.fromRGB(240, 244, 255), Reach = 30 }
 
 -- Post-processing: darker fill, a little contrast and a cool tint, so warm
@@ -3267,28 +3265,6 @@ local function wallSpots(roomModel: Model, spacing: number, height: number, door
 		end
 	end
 	return spots
-end
-
-local function emergencyLamp(parent: Instance, cf: CFrame)
-	local model = Instance.new("Model")
-	model.Name = "EmergencyLamp"
-	fixturePart(model, "Plate", Vector3.new(1, 0.6, 0.15), cf * CFrame.new(0, 0, -0.075), IRON, Enum.Material.Metal)
-	local glow = fixturePart(model, "Glow", Vector3.new(0.75, 0.38, 0.3), cf * CFrame.new(0, 0, -0.3), LIGHT_EMERGENCY, Enum.Material.Neon)
-	local light = Instance.new("PointLight")
-	light.Color = LIGHT_EMERGENCY
-	light.Brightness = 0.8
-	light.Range = 11
-	light.Shadows = false
-	light.Parent = glow
-	for _, d in model:GetChildren() do
-		local p = d :: BasePart
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.CastShadow = false
-	end
-	model.WorldPivot = cf
-	model.Parent = parent
 end
 
 -- Aim each track head at the nearest exhibit group (plinth, case, dais) in
@@ -3554,7 +3530,7 @@ end
 ---------------------------------------------------------------------------
 -- Fixture lights. Every light fixture's light may cast shadows: the part
 -- holding it is tagged LightFixture (with its Room, and Emergency for exit
--- signs and emergency lamps, which a switch never turns off) and its lights
+-- signs, which a switch never turns off) and its lights
 -- get WantsShadow. Built with Shadows on, so the Studio preview shows them;
 -- in the game each client's LightingController lets only the nearest few
 -- cast (ShadowBudget). Fixture geometry never shadows its own light.
@@ -3569,7 +3545,6 @@ local Fixtures = {
 }
 Fixtures.LightParts = {
 	Lamp = true, -- ceiling lamps, pendants, lanterns, oil lamps, iron rings, tubes, sconces, exit signs
-	Glow = true, -- emergency lamps
 	TrackHead = true,
 	LightCore = true, -- chandeliers
 	PictureLight = true,
@@ -3583,7 +3558,7 @@ Fixtures.LightParts = {
 	Bulb = true,
 	CabLight = true,
 }
-Fixtures.Emergency = { EmergencyLamp = true, Sign_Exit = true }
+Fixtures.Emergency = { Sign_Exit = true }
 
 function Fixtures.mark(folder: Instance, rooms: { Model }): (number, number)
 	local fixtures, lights = 0, 0
@@ -3631,21 +3606,47 @@ end
 -- PromptLocation; LightSwitchService adds the prompt and keeps each room's
 -- state, LightSwitchController turns that room's fixtures on and off.
 ---------------------------------------------------------------------------
+-- A big wall lever: an iron backplate, a brass hub, a lever arm with a
+-- crossbar grip that swings up (on) or down (off) through the front, and an
+-- indicator lamp (red off, green on) so the switch can be found in the dark.
+-- Built in the off pose; LightSwitchController swings it and colours the lamp.
+-- The lever's pose is Fixtures.leverPose, shared with the client by geometry:
+-- hub = Plate.CFrame * (0, 0, -0.25), arm turned about the plate's X axis.
+Fixtures.LeverOff = math.rad(-150)
+function Fixtures.leverPose(hub: CFrame, angle: number, along: number): CFrame
+	return hub * CFrame.Angles(angle, 0, 0) * CFrame.new(0, along, 0)
+end
+
 function Fixtures.switch(parent: Instance, roomName: string, cf: CFrame)
 	local model = Instance.new("Model")
 	model.Name = "LightSwitch"
-	local plate = part(model, "Plate", Vector3.new(0.9, 1.3, 0.1), cf * CFrame.new(0, 0, -0.05), BRASS, Enum.Material.Metal)
-	part(model, "Toggle", Vector3.new(0.18, 0.42, 0.16), cf * CFrame.new(0, 0, -0.17) * CFrame.Angles(math.rad(-15), 0, 0), Color3.fromRGB(236, 228, 210), Enum.Material.SmoothPlastic)
-	local prompt = part(model, "PromptLocation", Vector3.one * 0.5, cf * CFrame.new(0, 0, -0.6), BRASS)
+	local iron = Color3.fromRGB(46, 44, 42)
+	local plate = part(model, "Plate", Vector3.new(1.5, 2.8, 0.2), cf * CFrame.new(0, 0, -0.1), iron, Enum.Material.DiamondPlate)
+	local hub = plate.CFrame * CFrame.new(0, 0, -0.25)
+	local hubPart = part(model, "Hub", Vector3.new(0.5, 0.55, 0.55), hub, BRASS, Enum.Material.Metal)
+	hubPart.Shape = Enum.PartType.Cylinder
+	part(model, "Lever", Vector3.new(0.22, 1.3, 0.22), Fixtures.leverPose(hub, Fixtures.LeverOff, 0.65), Color3.fromRGB(70, 66, 62), Enum.Material.Metal)
+	local grip = part(model, "Grip", Vector3.new(0.95, 0.32, 0.32), Fixtures.leverPose(hub, Fixtures.LeverOff, 1.35), Color3.fromRGB(150, 32, 28), Enum.Material.SmoothPlastic)
+	grip.Shape = Enum.PartType.Cylinder
+	local lamp = part(model, "Indicator", Vector3.one * 0.28, plate.CFrame * CFrame.new(0.55, 0.6, -0.2), Color3.fromRGB(255, 40, 30), Enum.Material.Neon)
+	lamp.Shape = Enum.PartType.Ball
+	local glow = Instance.new("PointLight")
+	glow.Name = "Glow"
+	glow.Color = lamp.Color
+	glow.Brightness = 0.8
+	glow.Range = 5
+	glow.Shadows = false
+	glow.Parent = lamp
+	local prompt = part(model, "PromptLocation", Vector3.one * 0.5, cf * CFrame.new(0, 0, -1), BRASS)
 	prompt.Transparency = 1
-	prompt:SetAttribute("ActionText", "Switch")
+	prompt:SetAttribute("ActionText", "Pull")
 	prompt:SetAttribute("ObjectText", "Lights")
 	for _, p in model:GetChildren() do
 		local bp = p :: BasePart
 		bp.CanCollide = false
 		bp.CanTouch = false
 		bp.CanQuery = false
-		bp.CastShadow = false
+		bp.CastShadow = p.Name == "Lever" or p.Name == "Grip"
 	end
 	plate:SetAttribute("Room", roomName)
 	CollectionService:AddTag(plate, Fixtures.SwitchTag)
@@ -3689,7 +3690,7 @@ function Fixtures.placeSwitches(parent: Instance, rooms: { Model }, doorways: { 
 					local hit = Workspace:Raycast(base + flatIn * 2, -flatIn * 4, ray)
 					if hit and hit.Instance.Name == "Wall" then
 						local cf = CFrame.lookAt(hit.Position, hit.Position + flatIn)
-						if boxClear(cf * CFrame.new(0, 0, -0.7), Vector3.new(1.2, 1.6, 1.2), overlap) then
+						if boxClear(cf * CFrame.new(0, 0, -0.9), Vector3.new(1.9, 3.2, 1.7), overlap) then
 							Fixtures.switch(parent, roomModel.Name, cf)
 							table.insert(placed, roomModel.Name)
 							done = true
@@ -3725,14 +3726,25 @@ function Fixtures.wallSwitch(parent: Instance, roomModel: Model, lo: Vector3, ra
 	end
 	local centre = Vector3.new((lo.X + hi.X) / 2, lo.Y + Fixtures.SwitchHeight, (lo.Z + hi.Z) / 2)
 	local reach = math.max(hi.X - lo.X, hi.Z - lo.Z)
+	-- Walls only, so exhibits in the middle (the Hall of Legends' statues) don't stop the rays.
+	local walls = {}
+	for _, c in roomModel:GetChildren() do
+		if c.Name == "Wall" then
+			table.insert(walls, c)
+		end
+	end
+	ray = RaycastParams.new()
+	ray.FilterType = Enum.RaycastFilterType.Include
+	ray.FilterDescendantsInstances = walls
 	local spots = {}
 	for _, dir in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
 		local side = Vector3.new(dir.Z, 0, dir.X)
-		for _, offset in { 0, 4, -4, 8, -8 } do
+		for _, offset in { 0, 4, -4, 8, -8, 12, -12, 16, -16, 20, -20 } do
 			local from = centre + side * offset
 			local hit = Workspace:Raycast(from, dir * reach, ray)
-			if hit and hit.Instance.Name == "Wall" then
-				table.insert(spots, { Position = hit.Position, Out = -dir, Distance = hit.Distance + math.abs(offset) * 0.1 })
+			local out = if hit then Vector3.new(hit.Normal.X, 0, hit.Normal.Z) else Vector3.zero
+			if hit and out.Magnitude > 0.5 then
+				table.insert(spots, { Position = hit.Position, Out = out.Unit, Distance = hit.Distance + math.abs(offset) * 0.1 })
 			end
 		end
 	end
@@ -3741,7 +3753,7 @@ function Fixtures.wallSwitch(parent: Instance, roomModel: Model, lo: Vector3, ra
 	end)
 	for _, spot in spots do
 		local cf = CFrame.lookAt(spot.Position, spot.Position + spot.Out)
-		if boxClear(cf * CFrame.new(0, 0, -0.7), Vector3.new(1.2, 1.6, 1.2), overlap) then
+		if boxClear(cf * CFrame.new(0, 0, -0.9), Vector3.new(1.9, 3.2, 1.7), overlap) then
 			Fixtures.switch(parent, roomModel.Name, cf)
 			return true
 		end
@@ -3822,11 +3834,11 @@ SECTIONS.Lighting = function(folder)
 		aimTracks(list, targets)
 	end
 
-	-- 2. Wall sconces, emergency lamps and exit signs.
+	-- 2. Wall sconces and exit signs.
 	local fixtures = Instance.new("Folder")
 	fixtures.Name = "LightFixtures"
 	fixtures.Parent = folder -- in Workspace, so the clearance queries see what's placed
-	local sconces, emergency, exits = 0, 0, 0
+	local sconces, exits = 0, 0
 	for _, roomModel in rooms do
 		local recipe = recipeFor(roomModel.Name)
 		if recipe and recipe.sconce then
@@ -3844,14 +3856,6 @@ SECTIONS.Lighting = function(folder)
 					lamp:SetAttribute("Room", roomModel.Name)
 					model.Parent = fixtures
 					sconces += 1
-				end
-			end
-		end
-		if isCorridor(roomModel.Name) then
-			for i, cf in wallSpots(roomModel, EMERGENCY_SPACING, 10, doorways) do
-				if i % 2 == 1 then
-					emergencyLamp(fixtures, cf)
-					emergency += 1
 				end
 			end
 		end
@@ -3942,7 +3946,7 @@ SECTIONS.Lighting = function(folder)
 	local switched = Fixtures.placeSwitches(fixtures, rooms, doorways)
 
 	applyGrade()
-	print(string.format("Lighting: %d sconces, %d emergency lamps, %d exit signs; %d of %d lamps flicker", sconces, emergency, exits, flickering, #lamps))
+	print(string.format("Lighting: %d sconces, %d exit signs; %d of %d lamps flicker", sconces, exits, flickering, #lamps))
 	print(string.format("Fixtures: %d fixtures with %d shadow lights; %d light switches (%s)", fixtureCount, fixtureLights, #switched, table.concat(switched, ", ")))
 	print("Lights before: " .. before .. "\nLights after:  " .. lightCounts(folder))
 end

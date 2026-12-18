@@ -11,7 +11,7 @@
 	State is one table, RoomLights = { [room] = on }, one entry per room
 	with a switch (rooms not in it, such as the elevator, are always lit),
 	replicated as a Knit property so streaming doesn't matter. LightSwitchController turns the room's fixtures on and off,
-	flips the toggle and plays the click; exit signs and emergency lamps stay
+	swings the lever and plays the click; exit signs stay
 	lit.
 
 	Dev only (Studio / DebugConfig.AllowedUserIds): SetRoom(room, on) and
@@ -69,7 +69,7 @@ function LightSwitchService:SetRoom(room: string, on: boolean)
 	self:_publish()
 	for _, switch in self._switches do
 		if switch.Room == room then
-			switch.Prompt.ActionText = if on then "Turn off" else "Turn on"
+			switch.Prompt.ActionText = if on then "Pull down" else "Pull up"
 		end
 	end
 end
@@ -89,7 +89,7 @@ function LightSwitchService:_onAdded(instance: Instance)
 	local trove = Trove.new()
 	local prompt = trove:Add(Instance.new("ProximityPrompt"))
 	prompt.Name = "LightSwitchPrompt"
-	prompt.ActionText = if self:IsOn(room) then "Turn off" else "Turn on"
+	prompt.ActionText = if self:IsOn(room) then "Pull down" else "Pull up"
 	prompt.ObjectText = "Lights"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = REACH
