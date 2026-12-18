@@ -16,7 +16,7 @@
 		B.Build("All") -- Prepare, then every section below in order
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Plaques") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Plaques") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Materials") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
 		B.Build("PropCheck") -- read-only: plaques facing walls or in doorways, props clipping/floating/facing walls, exhibits without plaques
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
@@ -2950,6 +2950,116 @@ local function lightCounts(folder: Instance): string
 	return string.format("%d point, %d spot, %d surface, %d with shadows", point, spot, surface, shadowed)
 end
 
+---------------------------------------------------------------------------
+-- Materials: CC0 PBR MaterialVariants (assets/materials/CREDITS.md), made in
+-- MaterialService when the level builds, so they arrive with the level like
+-- every package. Each room gets a floor finish (a thin, non-colliding,
+-- non-queryable overlay, so the Ground stays the physics floor) and its walls
+-- re-skinned; plinths and display cabinets get marble and dark wood. A part's
+-- Color tints its variant, so walls keep their room colours.
+---------------------------------------------------------------------------
+type MaterialSpec = { base: Enum.Material, color: number, normal: number, roughness: number, metalness: number?, tile: number }
+local MATERIALS: { [string]: MaterialSpec } = {
+	SB_MarbleFloor = { base = Enum.Material.Marble, color = 76321400274220, normal = 107389084061983, roughness = 121694669763043, tile = 12 },
+	SB_StoneFloor = { base = Enum.Material.Slate, color = 137327352746886, normal = 130928112691764, roughness = 73561130432184, tile = 10 },
+	SB_Tatami = { base = Enum.Material.Fabric, color = 128769570724241, normal = 118267864829357, roughness = 110324590845769, tile = 10 },
+	SB_Sandstone = { base = Enum.Material.Sandstone, color = 116333470625044, normal = 121129789382636, roughness = 110936026641862, tile = 12 },
+	SB_Parquet = { base = Enum.Material.WoodPlanks, color = 134914757740040, normal = 122696555242016, roughness = 76129438009274, tile = 8 },
+	SB_Concrete = { base = Enum.Material.Concrete, color = 93830991900784, normal = 123600306895984, roughness = 127947209203672, tile = 14 },
+	SB_SteelPlate = { base = Enum.Material.Metal, color = 71737045006735, normal = 102006546756017, roughness = 112399137358023, metalness = 127672029875188, tile = 10 },
+	SB_Plaster = { base = Enum.Material.Plaster, color = 128983908203965, normal = 109749162801478, roughness = 131295319516983, tile = 12 },
+	SB_DarkWood = { base = Enum.Material.Wood, color = 115699309875400, normal = 71367213820942, roughness = 135321716464165, tile = 8 },
+}
+-- floor variant, its tint, wall variant (nil keeps the wall as built)
+type RoomFinish = { floor: string, tint: Color3, walls: string? }
+local FLOOR_LIGHT = Color3.fromRGB(235, 232, 226)
+local ROOM_FINISH: { [string]: RoomFinish } = {
+	GreatHall = { floor = "SB_MarbleFloor", tint = Color3.fromRGB(190, 184, 176), walls = "SB_Plaster" },
+	Lobby = { floor = "SB_MarbleFloor", tint = Color3.fromRGB(190, 184, 176), walls = "SB_Plaster" },
+	Atrium = { floor = "SB_MarbleFloor", tint = Color3.fromRGB(170, 170, 176), walls = "SB_Plaster" },
+	ArmsArmour = { floor = "SB_StoneFloor", tint = FLOOR_LIGHT, walls = "SB_StoneFloor" },
+	EastAsianGallery = { floor = "SB_Tatami", tint = FLOOR_LIGHT, walls = "SB_Plaster" },
+	EgyptianHall = { floor = "SB_Sandstone", tint = FLOOR_LIGHT, walls = "SB_Sandstone" },
+	HallOfFossils = { floor = "SB_Concrete", tint = Color3.fromRGB(150, 146, 140), walls = "SB_Plaster" },
+	FlightHall = { floor = "SB_SteelPlate", tint = Color3.fromRGB(150, 154, 160), walls = "SB_Concrete" },
+	Warehouse = { floor = "SB_Concrete", tint = FLOOR_LIGHT, walls = "SB_Concrete" },
+	Offices = { floor = "SB_Parquet", tint = FLOOR_LIGHT, walls = "SB_Plaster" },
+}
+local CORRIDOR_FINISH: RoomFinish = { floor = "SB_Concrete", tint = Color3.fromRGB(130, 128, 124), walls = "SB_Plaster" }
+local WALL_PARTS: { [string]: boolean } = { Wall = true, Lintel = true, Sill = true }
+
+local function makeVariants()
+	local service = game:GetService("MaterialService")
+	for name, spec in MATERIALS do
+		local variant = service:FindFirstChild(name) or Instance.new("MaterialVariant")
+		variant.Name = name
+		variant.BaseMaterial = spec.base
+		variant.ColorMap = "rbxassetid://" .. spec.color
+		variant.NormalMap = "rbxassetid://" .. spec.normal
+		variant.RoughnessMap = "rbxassetid://" .. spec.roughness
+		variant.MetalnessMap = if spec.metalness then "rbxassetid://" .. spec.metalness else ""
+		variant.StudsPerTile = spec.tile
+		variant.Parent = service
+	end
+end
+
+local function skin(p: BasePart, variant: string)
+	p.Material = MATERIALS[variant].base
+	p.MaterialVariant = variant
+end
+
+SECTIONS.Materials = function(folder)
+	makeVariants()
+	local old = folder:FindFirstChild("FloorFinish")
+	if old then
+		old:Destroy()
+	end
+	local floors = Instance.new("Folder")
+	floors.Name = "FloorFinish"
+	local rooms, walls, cases = 0, 0, 0
+	for _, roomModel in levelRooms(folder) do
+		local finish = ROOM_FINISH[roomModel.Name] or (if isCorridor(roomModel.Name) then CORRIDOR_FINISH else nil)
+		if not finish then
+			continue
+		end
+		local lo, hi = roomModel:GetAttribute("RoomMin") :: Vector3, roomModel:GetAttribute("RoomMax") :: Vector3
+		local p = part(floors, "Floor_" .. roomModel.Name, Vector3.new(hi.X - lo.X, 0.04, hi.Z - lo.Z), CFrame.new((lo.X + hi.X) / 2, lo.Y + 0.02, (lo.Z + hi.Z) / 2), finish.tint)
+		skin(p, finish.floor)
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		rooms += 1
+		if finish.walls then
+			for _, d in roomModel:GetDescendants() do
+				if d:IsA("BasePart") and WALL_PARTS[d.Name] then
+					skin(d, finish.walls)
+					walls += 1
+				end
+			end
+		end
+	end
+	floors.Parent = folder
+	-- Exhibit furniture: marble plinths, dark wood cabinets.
+	for _, d in folder:GetDescendants() do
+		if d:IsA("BasePart") and d.Parent and d.Parent:IsA("Model") then
+			local group = d.Parent.Name
+			if group:sub(1, 7) == "Plinth_" or group:sub(1, 5) == "Base_" then
+				if d.Material == Enum.Material.Marble then
+					skin(d, "SB_MarbleFloor")
+					cases += 1
+				elseif d.Material == Enum.Material.Wood then
+					skin(d, "SB_DarkWood")
+					cases += 1
+				end
+			elseif group:sub(1, 5) == "Case_" and d.Material == Enum.Material.Wood then
+				skin(d, "SB_DarkWood")
+				cases += 1
+			end
+		end
+	end
+	print(string.format("Materials: %d variants; %d room floors, %d wall parts, %d plinth and case parts", #game:GetService("MaterialService"):GetChildren(), rooms, walls, cases))
+end
+
 SECTIONS.Lighting = function(folder)
 	for _, name in { "Chandeliers", "LightFixtures" } do
 		local old = folder:FindFirstChild(name)
@@ -3723,7 +3833,7 @@ end
 -- The order "All" builds in: later sections cut into or dress earlier ones.
 local BUILD_ORDER = {
 	"Core", "Hall", "Warehouse", "Offices", "Loops", "Atrium", "Bridge", "Doors", "Paintings", "Museum",
-	"Landmarks", "Exhibits", "Wings", "Plaques", "Alcoves", "HidingSpots", "Cameras", "Art", "Lighting", "Audio", "Elevator", "Finish",
+	"Landmarks", "Exhibits", "Wings", "Plaques", "Alcoves", "HidingSpots", "Cameras", "Art", "Materials", "Lighting", "Audio", "Elevator", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.

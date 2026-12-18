@@ -314,3 +314,20 @@ Lights: before 174 point, 139 spot, 0 surface, 236 casting shadows; after 225 po
 - Studio's `screen_capture` with a camera override showed dark patches where lights had not updated around its temporary camera; the editor camera's own view renders them correctly. Judge lighting in a playtest.
 - No playtest yet. Tune `ROOM_LIGHTING` brightness and range there.
 - Next: the PBR materials pass, then audio.
+
+## Pass 10 (2026-12-18): PBR materials
+
+Focus: real surface materials and more variety between rooms (the user: "include more PBR materials for variety").
+
+### Changes
+- **Nine CC0 MaterialVariants** (`assets/materials/CREDITS.md`), created in MaterialService by a new `Materials` section (built after Art, before Lighting): marble, medieval stone, tatami, sandstone blocks, herringbone parquet, garage concrete, steel plate, plaster and dark planks.
+- **`ROOM_FINISH`**: each room gets a floor finish and a wall skin. Marble and plaster in the Great Hall, Lobby and Atrium; stone floor and walls in Arms & Armour; tatami in the East Asian gallery; sandstone floor and walls in Egypt; concrete in Fossils and the Warehouse; steel plate and concrete in Flight & Space; parquet in the Offices; darker concrete and plaster in the corridors. Walls keep their colour, which tints the variant.
+- Floors are a 0.04-stud overlay per room with collisions, queries and touch off, so the Ground stays the physics and raycast floor (pathfinding, PropCheck and footsteps unchanged).
+- Plinths and exhibit bases use the marble variant, and display cabinets the dark wood one (107 parts).
+
+Check (39 paintings) and PropCheck (0 issues) unchanged; no geometry changed.
+
+### Left over
+- Two roughness maps (tatami, sandstone) were still in moderation review at upload; Studio logged nine "asset not found" texture loads right after upload. Recheck in a playtest.
+- `StudsPerTile` values are first guesses; tune them in a playtest.
+- Next: the audio pass.
