@@ -1430,6 +1430,34 @@ local ARMOUR_EXHIBITS: { Exhibit } = {
 	{ kind = "dais", prop = "Sword_Arming", x = -100, z = -200, h = 0.12, base = 2.8, max = 4.5, facing = -Vector3.xAxis },
 }
 
+-- East Asian Gallery (mirrors Arms & Armour): the seated Buddha faces the loop door
+-- down a red runner, flanked by bonsai; the terracotta army west of it, samurai
+-- armour on the east wall, guardian lions inside the loop door, stone lanterns at
+-- the link door, small pieces by the south wall.
+local EAST_DAIS = Color3.fromRGB(40, 30, 28)
+local EAST_RUNNER = Color3.fromRGB(110, 26, 22)
+local EAST_EXHIBITS: { Exhibit } = {
+	{ kind = "dais", prop = "Statue_Buddha", x = 150, z = -240, h = 7.5, base = 1.5, max = 6, facing = Vector3.zAxis },
+	{ kind = "plinth", prop = "Bonsai_Sakura", x = 139, z = -244, h = 2.2, base = 3.2, facing = Vector3.zAxis },
+	{ kind = "plinth", prop = "Bonsai_Sakura", x = 161, z = -244, h = 2.2, base = 3.2, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_TerracottaHorse", x = 117, z = -236, h = 6.5, base = 0.8, max = 8, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_TerracottaWarrior", x = 104, z = -238, h = 6, base = 0.8, max = 4, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_TerracottaArcher", x = 128, z = -238, h = 6.5, base = 0.8, max = 5, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Armour_SamuraiScan", x = 178, z = -205, h = 5.5, base = 1.2, max = 4, facing = -Vector3.xAxis },
+	{ kind = "dais", prop = "Armour_Samurai", x = 178, z = -232, h = 6, base = 0.8, max = 5, facing = -Vector3.xAxis },
+	{ kind = "plinth", prop = "Statue_WarDrummer", x = 184, z = -186, h = 4.5, base = 2.6, facing = -Vector3.xAxis },
+	{ kind = "dais", prop = "Statue_GuardianLion", x = 139, z = -172, h = 5.5, base = 0.6, max = 7, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_GuardianLion", x = 161, z = -172, h = 5.5, base = 0.6, max = 7, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Lantern_Stone", x = 80, z = -228, h = 6, base = 0.3, max = 3.5, facing = Vector3.xAxis },
+	{ kind = "dais", prop = "Lantern_Stone", x = 80, z = -206, h = 6, base = 0.3, max = 3.5, facing = Vector3.xAxis },
+	{ kind = "dais", prop = "Sword_Katana", x = 100, z = -196, h = 0.45, base = 2.8, max = 4.5, facing = Vector3.xAxis },
+	{ kind = "plinth", prop = "Stand_Katana", x = 100, z = -184, h = 1.1, base = 3, facing = Vector3.xAxis },
+	{ kind = "case", prop = "Mask_Menpo", x = 100, z = -170, h = 1.6, facing = -Vector3.zAxis },
+	{ kind = "plinth", prop = "Head_Buddha", x = 116, z = -171, h = 2.5, base = 3.4, facing = -Vector3.zAxis },
+	{ kind = "plinth", prop = "Vase_Porcelain", x = 172, z = -171, h = 3, base = 3.2, facing = -Vector3.zAxis },
+	{ kind = "plinth", prop = "Vase_Baluster", x = 184, z = -171, h = 3, base = 3.2, facing = -Vector3.zAxis },
+}
+
 local function placeExhibits(parent: Instance, exhibits: { Exhibit }, kicker: string, daisColor: Color3?)
 	for _, e in exhibits do
 		local reach = 2
@@ -1468,8 +1496,8 @@ SECTIONS.Wings = function(folder)
 	wingSign(wings, Vector3.new(0, 17.5, -169.85), Vector3.zAxis, "Hall of Fossils", "Natural History")
 	placeExhibits(fossils, FOSSIL_EXHIBITS, "Natural History")
 
-	-- Arms & Armour (west) and the East Asian Gallery (east): shells for now,
-	-- filled by later passes. Each joins the Hall of Fossils and a loop.
+	-- Arms & Armour (west) and the East Asian Gallery (east). Each joins the
+	-- Hall of Fossils and a loop.
 	room(wings, {
 		name = "ArmsArmour",
 		x0 = -190, x1 = -75, z0 = -250, z1 = -165,
@@ -1499,6 +1527,9 @@ SECTIONS.Wings = function(folder)
 	room(wings, { name = "EastLinkCorridor", x0 = 62, x1 = 73, z0 = -224, z1 = -210, color = link, open = { "E", "W" } })
 	room(wings, { name = "EastLoopCorridor", x0 = 143, x1 = 157, z0 = -163, z1 = -149, color = link, open = { "N", "S" } })
 	wingSign(wings, Vector3.new(150, 17.5, -146.85), Vector3.zAxis, "East Asian Gallery", "Japan & China")
+	local eastAsian = wings:FindFirstChild("EastAsianGallery") :: Model
+	box(eastAsian, "Runner", 146, 0, -231, 154, 0.06, -165, EAST_RUNNER, Enum.Material.Fabric) -- from the loop door to the Buddha
+	placeExhibits(eastAsian, EAST_EXHIBITS, "Japan & China", EAST_DAIS)
 
 	wings.Parent = folder
 end
@@ -1547,6 +1578,7 @@ local CABINET_SPOTS = {
 	{ -40, 182, "S" }, { 40, 182, "S" }, { -44, 172, "W" }, -- Atrium
 	{ -46, -246, "N" }, { 46, -246, "N" }, -- Hall of Fossils
 	{ -100, -246, "N" }, { -186, -176, "W" }, -- Arms & Armour
+	{ 92, -246, "N" }, { 186, -218, "E" }, -- East Asian Gallery
 }
 local CRAWL_SPOTS = {
 	{ -22, -16, "E" }, { 22, 16, "W" }, -- Lobby
@@ -1556,6 +1588,7 @@ local CRAWL_SPOTS = {
 	{ 22, 150, "W" }, -- Atrium
 	{ -20, -192, "E" }, -- Hall of Fossils
 	{ -128, -214, "E" }, -- Arms & Armour
+	{ 140, -208, "W" }, -- East Asian Gallery
 }
 local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
 

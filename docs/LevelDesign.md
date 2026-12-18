@@ -192,3 +192,26 @@ Focus: the walls were mostly bare, with 34 frames in two sizes. The new `Art` se
 ### Left over
 - The new images were still in moderation ("Reviewing") at build time, so playtests print "No asset content representation" for some of them until they are approved. Recheck later and drop any that are rejected.
 - Title-plate text is small at a distance; a larger font or a shorter credit line is an easy tweak.
+
+## Pass 5 (2026-12-18): era wings, wave 3, the East Asian Gallery
+
+The East Asian Gallery shell (x 75..190, z -250..-165) now holds a Japan & China collection. Its layout mirrors Arms & Armour.
+
+| Group | Before | After | Evidence |
+|---|---|---|---|
+| Theme (sub-themes) | 2 | 3 | Lacquer-red walls, a red runner, and ukiyo-e on the walls (Art section) |
+| Landmarks | 0 | 3 | Seated Buddha on a dais facing the loop door down the runner; the terracotta horse, warrior and archer; samurai armour (Audit lists 7 landmark daises) |
+| Cover → hiding | 1 | 2 | Audit: 17 full / 2 half; added a cabinet on the north wall, one on the east wall and a crawlspace by the runner |
+| Non-linearity and loops | 3 | 3 | Unchanged: 23 spaces, 27 links, 5 loops, no dead ends; player and ball reach the gallery |
+
+### Changes
+- **Assets:** 16 models (14 CC-BY, 2 CC0; `assets/models/eastasian/CREDITS.md`), decimated to ≤ 18k triangles, uploaded, normalised and published as packages in a new `EastAsian` set. The untextured samurai armour was painted black lacquer with red and gold in Studio.
+- **LevelBuilder:**
+  - `EAST_EXHIBITS`: the Buddha flanked by two sakura bonsai, the terracotta group, the two samurai armours and the war drummer on the east wall, guardian lions inside the loop door, stone lanterns at the link door, the katana and its display stand, and the mask, Buddha head and two vases by the south wall. Each exhibit has a plaque (kicker "Japan & China").
+  - A red runner from the loop door to the Buddha.
+  - `CABINET_SPOTS` and `CRAWL_SPOTS` entries for the gallery.
+
+### Left over
+- The bonsai is 295 small mesh parts (about 900 instances per copy, two copies). Merge it in Blender if instance count matters.
+- Not yet playtested with the gallery: a playtest was already running when the code landed.
+- Next waves: Egyptian (off the Atrium and Offices), Space & Science (off the Atrium and Warehouse).
