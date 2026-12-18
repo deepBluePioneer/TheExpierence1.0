@@ -152,7 +152,7 @@ local function findTemplate(set: string, name: string): Model?
 end
 
 -- Exhibits live in one set per collection (one per era): the first set holding the name.
-local EXHIBIT_SETS = { "MuseumProps", "NaturalHistory", "ArmsArmour", "EastAsian", "Egyptian", "Space" }
+local EXHIBIT_SETS = { "MuseumProps", "NaturalHistory", "ArmsArmour", "EastAsian", "Egyptian", "Space", "Legends" }
 
 local function exhibitSet(name: string): string
 	for _, set in EXHIBIT_SETS do
@@ -1660,7 +1660,7 @@ GH.DRESSING = {
 	{ "Pot_Plant02", -106, 210, Vector3.xAxis }, { "Houseplant_A", -106, 262, Vector3.xAxis },
 	{ "Pot_Plant04", -40, 277, -Vector3.zAxis }, { "Houseplant_B", -30, 277, -Vector3.zAxis },
 	{ "Pot_AnthuriumSmall", 28, 277, -Vector3.zAxis }, { "Pot_CalatheaSmall", -84, 277, -Vector3.zAxis },
-	{ "Pot_Plant02", 46, 212, -Vector3.xAxis }, { "CompostBags", 46, 256, -Vector3.xAxis },
+	{ "Pot_Plant02", 46, 234, -Vector3.xAxis }, { "CompostBags", 46, 256, -Vector3.xAxis },
 }
 
 -- A Greenhouse plant at its baked size, standing on `y`, turned to `facing`.
@@ -1868,7 +1868,7 @@ SECTIONS.Wings = function(folder)
 		x0 = 62, x1 = 200, z0 = 62, z1 = 121.5,
 		height = 44,
 		color = FLIGHT_WALL,
-		doors = { { side = "N", at = 115 }, { side = "W", at = 116 } },
+		doors = { { side = "N", at = 115 }, { side = "W", at = 116 }, { side = "S", at = 115 } }, -- S: Hall of Legends
 	})
 	room(wings, { name = "FlightLinkCorridor", x0 = 52, x1 = 60, z0 = 109, z1 = 123, color = link, open = { "E", "W" } })
 	room(wings, { name = "FlightNorthCorridor", x0 = 108, x1 = 122, z0 = 9, z1 = 60, color = link, open = { "N", "S" } })
@@ -1889,7 +1889,7 @@ SECTIONS.Wings = function(folder)
 		x0 = g.x0, x1 = g.x1, z0 = g.z0, z1 = g.z1,
 		height = g.height,
 		color = GH.BRICK,
-		doors = { { side = "N", at = -92 }, { side = "N", at = 40 } },
+		doors = { { side = "N", at = -92 }, { side = "N", at = 40 }, { side = "E", at = 215 } }, -- E: Hall of Legends
 	})
 	room(wings, { name = "GreenhouseAtriumCorridor", x0 = 33, x1 = 47, z0 = 192, z1 = 198, color = link, open = { "N", "S" } })
 	room(wings, { name = "GreenhouseEgyptCorridor", x0 = -99, x1 = -85, z0 = 192, z1 = 198, color = link, open = { "N", "S" } })
@@ -1906,6 +1906,60 @@ SECTIONS.Wings = function(folder)
 	end
 	for _, d in GH.DRESSING do
 		GH.plant(beds, d[1], d[2], 0.05, d[3], d[4])
+	end
+
+	-- Hall of Legends: the darkest room, south of the Flight Hall (link under the
+	-- upper bridge, between its supports) and east of the Greenhouse, so
+	-- Flight -> Legends -> Greenhouse -> Atrium -> Flight is a new loop.
+	-- Folklore and public-domain figures only (assets/models/legends/CREDITS.md),
+	-- each on a dark dais under a cold spot; Krampus on the centre dais is the landmark.
+	local legends = room(wings, {
+		name = "HallOfLegends",
+		x0 = 62, x1 = 160, z0 = 150, z1 = 230,
+		height = 26,
+		color = Color3.fromRGB(38, 40, 44),
+		doors = { { side = "N", at = 115 }, { side = "W", at = 215 } },
+	})
+	room(wings, { name = "LegendsFlightCorridor", x0 = 108, x1 = 122, z0 = 123.5, z1 = 148, height = 18, color = link, open = { "N", "S" } })
+	room(wings, { name = "LegendsGreenhouseCorridor", x0 = 52, x1 = 60, z0 = 208, z1 = 222, color = link, open = { "E", "W" } })
+	wingSign(wings, Vector3.new(115, 17.5, 121.35), -Vector3.zAxis, "Hall of Legends", "Folklore & Monsters")
+	wingSign(wings, Vector3.new(49.85, 17.5, 215), -Vector3.xAxis, "Hall of Legends", "Folklore & Monsters")
+	box(legends, "Runner", 111, 0, 150, 119, 0.06, 182, Color3.fromRGB(70, 18, 22), Enum.Material.Fabric) -- from the Flight door to Krampus
+	local legendExhibits: { Exhibit } = {
+		{ kind = "dais", prop = "Krampus", x = 115, z = 192, h = 8, base = 1, max = 11, facing = -Vector3.zAxis },
+		-- Gargoyles guard the Flight door, watching the aisle.
+		{ kind = "plinth", prop = "Gargoyle", x = 101, z = 158, h = 3, base = 3, facing = Vector3.xAxis },
+		{ kind = "plinth", prop = "Gargoyle", x = 129, z = 158, h = 3, base = 3, facing = -Vector3.xAxis },
+		-- West wall (the Greenhouse door is at z 215).
+		{ kind = "dais", prop = "PlagueDoctor", x = 70, z = 170, h = 6.5, base = 0.8, max = 6, facing = Vector3.xAxis },
+		{ kind = "dais", prop = "Scarecrow", x = 70, z = 193, h = 7, base = 0.8, max = 7, facing = Vector3.xAxis },
+		-- East wall.
+		{ kind = "dais", prop = "Werewolf", x = 151, z = 168, h = 8, base = 0.8, max = 9, facing = -Vector3.xAxis },
+		{ kind = "dais", prop = "Wendigo", x = 151, z = 194, h = 9, base = 0.8, max = 8, facing = -Vector3.xAxis },
+		-- South wall, facing back up the hall.
+		{ kind = "dais", prop = "Mothman", x = 98, z = 222, h = 8.5, base = 0.8, max = 12, facing = -Vector3.zAxis },
+		{ kind = "dais", prop = "GrimReaper", x = 122, z = 222, h = 8, base = 0.8, max = 7, facing = -Vector3.zAxis },
+		{ kind = "dais", prop = "HeadlessHorseman", x = 143, z = 222, h = 7, base = 0.8, max = 5, facing = -Vector3.zAxis },
+	}
+	placeExhibits(legends, legendExhibits, "Folklore & Legend", Color3.fromRGB(30, 30, 34))
+	for _, d in legends:GetDescendants() do -- single cold spots instead of the warm gallery uplights
+		if d:IsA("SpotLight") and d.Parent and d.Parent.Name == "Uplight" then
+			d.Color = Color3.fromRGB(170, 196, 255)
+			d.Brightness = 5
+		end
+	end
+	for _, e in legendExhibits do -- and one narrow cold spot from the ceiling per exhibit, so each reads from the doors
+		local can = part(legends, "ExhibitSpot", Vector3.new(1.2, 1, 1.2), CFrame.new(e.x, 25.5, e.z), Color3.fromRGB(20, 20, 22), Enum.Material.Metal)
+		can.CanCollide = false
+		can.CanQuery = false
+		local spot = Instance.new("SpotLight")
+		spot.Face = Enum.NormalId.Bottom
+		spot.Angle = 28
+		spot.Range = 34
+		spot.Brightness = 6
+		spot.Color = Color3.fromRGB(180, 204, 255)
+		spot.Shadows = true
+		spot.Parent = can
 	end
 
 	wings.Parent = folder
@@ -2149,6 +2203,7 @@ local CABINET_SPOTS = {
 	{ -186, 112, "W" }, { -78, 112, "E" }, -- Egyptian Hall
 	{ 66, 70, "W" }, { 196, 70, "E" }, -- Hall of Flight & Space
 	{ 46, 268, "E" }, -- Greenhouse (potting shed corner)
+	{ 156, 213, "E" }, { 66, 157, "W" }, -- Hall of Legends
 }
 local CRAWL_SPOTS = {
 	{ -22, -16, "E" }, { 22, 16, "W" }, -- Lobby
@@ -2162,6 +2217,7 @@ local CRAWL_SPOTS = {
 	{ -96, 124, "E" }, -- Egyptian Hall
 	{ 92, 114, "N" }, -- Hall of Flight & Space
 	{ -62, 273, "N" }, { 8, 273, "N" }, -- Greenhouse (potting benches on the south wall)
+	{ 80, 223, "N" }, -- Hall of Legends (under a display bench, south-west corner)
 }
 local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
 
@@ -2458,7 +2514,7 @@ local ART_ROOM_SETS: { [string]: { string } } = {
 }
 local ART_CORRIDOR_SETS = { "Landscapes", "StillLife", "OldMasters" }
 local ART_SALON = { GreatHall = true, Lobby = true }
-local ART_SKIP = { Elevator = true, BridgeA = true, BridgeB = true, Greenhouse = true, GreenhouseAtriumCorridor = true, GreenhouseEgyptCorridor = true }
+local ART_SKIP = { Elevator = true, BridgeA = true, BridgeB = true, Greenhouse = true, GreenhouseAtriumCorridor = true, GreenhouseEgyptCorridor = true, HallOfLegends = true, LegendsFlightCorridor = true, LegendsGreenhouseCorridor = true }
 -- Parts an art frame may overlap: the room's own shell.
 local ART_STRUCTURE = { Wall = true, Lintel = true, Sill = true, Ceiling = true, Floor = true, Runner = true, Baseplate = true }
 
@@ -2876,6 +2932,7 @@ local ROOM_LIGHTING: { [string]: LightRecipe } = {
 	HallOfFossils = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 40, shadows = 0 },
 	FlightHall = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 50, shadows = 0 },
 	Greenhouse = { fixture = "Pendant_Caged", color = LIGHT_COOL, brightness = 0.35, range = 30, shadows = 0 }, -- plus moonlight spots (glassHouse)
+	HallOfLegends = { fixture = "Pendant_Caged", color = Color3.fromRGB(255, 70, 60), brightness = 0.35, range = 28, shadows = 0, flicker = 0.9 }, -- the darkest room: red emergency glow, exhibits lit by their own cold spots
 	Warehouse = { fixture = "Pendant_Caged", color = LIGHT_SODIUM, brightness = 0.8, range = 34, shadows = 3 },
 	Offices = { fixture = "Tube", color = LIGHT_TUBE, brightness = 0.7, range = 30, shadows = 1, flicker = 0.85 },
 }
@@ -3192,6 +3249,7 @@ local ROOM_FINISH: { [string]: RoomFinish } = {
 	EgyptianHall = { floor = "SB_Sandstone", tint = FLOOR_LIGHT, walls = "SB_Sandstone" },
 	HallOfFossils = { floor = "SB_Concrete", tint = Color3.fromRGB(150, 146, 140), walls = "SB_Plaster" },
 	FlightHall = { floor = "SB_SteelPlate", tint = Color3.fromRGB(150, 154, 160), walls = "SB_Concrete" },
+	HallOfLegends = { floor = "SB_StoneFloor", tint = Color3.fromRGB(90, 88, 92), walls = "SB_Plaster" },
 	Warehouse = { floor = "SB_Concrete", tint = FLOOR_LIGHT, walls = "SB_Concrete" },
 	Offices = { floor = "SB_Parquet", tint = FLOOR_LIGHT, walls = "SB_Plaster" },
 }
@@ -3692,7 +3750,7 @@ end
 -- non-solid so the navigation mesh can rebuild with every door open; Audit
 -- then measures and puts the doors back.
 ---------------------------------------------------------------------------
-local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall", "FlightHall", "Greenhouse" }
+local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall", "FlightHall", "Greenhouse", "HallOfLegends" }
 -- Raised places a player can stand (mezzanines, bridge) that the ball must reach too.
 local RAISED_SPOTS: { { any } } = {
 	{ "Warehouse mezzanine", Vector3.new(215, UPPER + 3, 0) },
@@ -4031,6 +4089,7 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	EgyptianHall = { "Ambience.Egypt", "Hall" },
 	FlightHall = { "Ambience.Atrium", "Hall" },
 	Greenhouse = { "Ambience.Atrium", "Room" },
+	HallOfLegends = { "Ambience.Warehouse", "Room" }, -- no music: the quiet room
 }
 local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
 

@@ -164,6 +164,17 @@ return table.freeze({
 		Tree_Pachira = 109630458840232,
 		Tree_PachiraSmall = 85079866700079,
 	}),
+	Legends = table.freeze({ -- Hall of Legends folklore figures (assets/models/legends/CREDITS.md)
+		Gargoyle = 111655737018145,
+		GrimReaper = 98133687212324,
+		HeadlessHorseman = 93389962837826,
+		Krampus = 74851722873714,
+		Mothman = 96629550960385,
+		PlagueDoctor = 131769725841141,
+		Scarecrow = 91364265034070,
+		Werewolf = 112749122155695,
+		Wendigo = 79482002921403,
+	}),
 	LevelObjects = table.freeze({
 		CeilingLamp = 132139604137911,
 		Chandelier_Atrium = 81483484623645,

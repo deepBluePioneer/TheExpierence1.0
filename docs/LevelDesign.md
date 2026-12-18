@@ -358,3 +358,30 @@ Check (39 paintings) and PropCheck (0 issues) unchanged; no geometry changed.
 - **Checks:** Check passes 39/39; PropCheck 0 issues; Audit has 8 loops, no dead ends, player and ball reach everywhere, and no player-only spots.
 - **Playtest:** 161 latest packages with 0 saved copies; spawn in the elevator.
 - **Follow-up:** the server build now takes about 6 s, so clients log Knit "infinite yield possible" warnings while they wait. These are harmless, but worth silencing later.
+
+## Pass 13: the Hall of Legends, 2026-12-18
+
+- **Room** (`SECTIONS.Wings`): x 62..160, z 150..230, 26 tall, south of the Flight Hall and east of the Greenhouse. It's the darkest room: charcoal walls, a stone floor and a blood-red runner.
+- **Doors:** the Flight Hall south wall at x 115 (the link runs under the upper bridge, between its supports at x 100 and 130) and the Greenhouse east wall at z 215. Flight → Legends → Greenhouse → Atrium → Flight is a new loop (8 → 9). One Greenhouse pot moved off the new door.
+- **Exhibits:** nine folklore and public-domain figures (the new `Legends` set, added to `EXHIBIT_SETS`).
+  - **Centre:** Krampus on a dais, the landmark seen from both doors.
+  - **Flight door:** two gargoyles on plinths guard it.
+  - **West wall:** Plague Doctor, Scarecrow.
+  - **East wall:** Werewolf, Wendigo.
+  - **South wall:** Mothman, Grim Reaper, Headless Horseman.
+  - The plaques are written as folklore. The Wendigo is told as a story of winter famine.
+- **Light:** red emergency pendants (brightness 0.35, 90% flicker), no sconces or art (ART_SKIP), cold uplights on each dais, and one narrow cold ceiling spot per exhibit.
+  - Studio's edit camera can render a black frame right after jumping into the room before its lighting catches up. The playtest view is fine.
+- **Sound:** Warehouse bed with room reverb, extra creaks, no music.
+- **Hiding:** cabinets on the east (156, 213) and west (66, 157) walls, and a crawlspace in the south-west corner (44 spots, up from 41).
+- **Assets:**
+  - Uploaded and published: 9 CC-BY models, credited in `assets/models/legends/CREDITS.md`.
+  - Swapped or dropped:
+    - The Grim Reaper A pick was 13M triangles, so Falibu's replaced it.
+    - Dropped: the Vampire (an empty coat, then an unsuitable figure), the Banshee (a blob) and the Jersey Devil (its origin couldn't be checked).
+  - Fixes:
+    - The Grim Reaper and Mothman came untextured and were painted.
+    - Decimation scrambled Krampus's texture, so it is now a stone statue.
+    - The Sketchfab node hierarchy was flattened, so PropCheck doesn't count nested "Base" models as props.
+- **Checks:** Check passes 39/39; PropCheck 0 issues; Audit has 9 loops, no dead ends, player and ball reach everywhere, and no player-only spots. Playtest: 170 latest packages, 0 saved copies, no errors.
+- **Next wave:** Frankenstein's creature (as in the novel), Baba Yaga, a 1922-style vampire, a banshee.
