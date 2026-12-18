@@ -163,3 +163,32 @@ Focus: the museum read as one Classical collection. New wings, one per era, so e
 - The build now takes ~5.6 s, so clients print "Infinite yield possible" for Knit services while it runs (harmless, but noisy). Load the packages in parallel batches or raise the clients' wait if it grows.
 - The skeleton uplights are dim under in-game lighting; check them at the next playtest.
 - An in-game credits list for the CC-BY authors is a `/new-feature` follow-up.
+
+## Pass 4 (2026-12-18): wall art in many sizes, and murals
+
+Focus: the walls were mostly bare, with 34 frames in two sizes. The new `Art` section fills the free wall space of every room with public-domain art chosen for the room's era, in five sizes, plus a mural high on each big wall.
+
+| Group | Before | After | Evidence |
+|---|---|---|---|
+| Theme (sub-themes) | 3 | 3 | Each wing hangs its own era: ukiyo-e in the East Asian Gallery, medieval panels and the Bayeux Tapestry in Arms & Armour, natural-history plates and Knight's *Leaping Laelaps* in the Hall of Fossils |
+| Signposting / landmarks | 3 | 3 | 9 murals (the Great Wave, *Hunters in the Snow*, Bayeux panels and others) give big rooms a far wall to read |
+| Objectives and rewards | 2 | 3 | 6 more gold nooks behind art frames (Nook101–106), 1–3 bars each; 40 pull-off paintings in all |
+| Non-linearity and loops | 3 | 3 | Audit unchanged: 23 spaces, 27 links, 5 loops, no dead ends; every room reachable by player and ball with the doors open |
+
+### Changes
+- **Art:** 76 public-domain images (Art Institute of Chicago CC0, plus Wikimedia Commons for the murals), ≤ 1024 px, uploaded as Images. Credits are in `assets/art/CREDITS.md`, and the catalogue is `src/ServerStorage/Level/ArtCatalog.lua` (sets OldMasters, Landscapes, StillLife, Medieval, EastAsian, Nature).
+- **LevelBuilder:**
+  - `frameArt` builds a procedural frame (gilt, dark wood or black) around a canvas with the image's aspect ratio. Frames from M up get a brass title plate, and frames from 12 studs wide get a picture light.
+  - The new section `Art` runs after `Cameras`. A frame goes only where raycasts find flat wall behind all four corners and nothing but the room shell stands within 3 studs in front.
+    - Great Hall and Lobby: salon walls with two staggered rows.
+    - Other rooms: one row of S/M/L/XL frames, with a mural above it (bottom at y 13.5) on walls 40+ studs long.
+    - Corridors: a light row, one frame every 15–20 studs.
+  - Within a room, a piece only repeats once its set runs out, and never twice in a row.
+  - Gold art frames use the existing `Painting` tag, `HidesNook` and `NookId`, with an inner `Painting` model and a `PromptLocation` at the canvas centre. `PaintingService` needs no change.
+  - The original 34 paintings now scale ×0.8 / 1 / 1.3 / 1.6 (`PAINTING_SCALES`, own seed); a hiding painting is never the small one.
+  - `Check` ignores the art folder when it raycasts for walls.
+- **Result:** about 345 frames (94 S, 182 M, 64 L, 5 XL) and 9 murals. Check 40/40. The playtest build takes 2.9 s, and pulling a gold art frame opens its nook with 3 bars.
+
+### Left over
+- The new images were still in moderation ("Reviewing") at build time, so playtests print "No asset content representation" for some of them until they are approved. Recheck later and drop any that are rejected.
+- Title-plate text is small at a distance; a larger font or a shorter credit line is an easy tweak.

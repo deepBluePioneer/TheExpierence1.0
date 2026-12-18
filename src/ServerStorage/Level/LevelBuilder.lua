@@ -16,7 +16,7 @@
 		B.Build("All") -- Prepare, then every section below in order
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
 
@@ -653,6 +653,7 @@ local PAINTING_SPOTS: { { Vector3 } } = {
 	{ Vector3.new(110, PAINTING_Y, -133), -Vector3.zAxis }, { Vector3.new(-120, PAINTING_Y, -147), Vector3.zAxis },
 }
 local HIDING_COUNT = 7
+local PAINTING_SCALES = { 0.8, 1, 1.3, 1.6 } -- small, medium, large, extra large
 local NOOK_SIZE = Vector3.new(3.2, 2.4, 1.3) -- width, height, depth into the wall
 
 -- Cut a recess into whatever wall is behind `face` (CSG), returning the new wall.
@@ -708,7 +709,7 @@ local PLAQUE_TITLES: { [string]: { string } } = {
 -- A framed painting (LevelObjects Painting_Portrait / Painting_Landscape:
 -- frame and canvas in an inner "Painting" model that PaintingService drops,
 -- plus the brass plaque and picture light), hung on the wall at `face`.
-local function hangPainting(parent: Instance, index: number, face: Vector3, normal: Vector3, decal: Decal, hides: boolean)
+local function hangPainting(parent: Instance, index: number, face: Vector3, normal: Vector3, decal: Decal, hides: boolean, scale: number)
 	local landscape = string.sub(decal.Name, 1, 10) == "Landscape_"
 	local model = template("LevelObjects", if landscape then "Painting_Landscape" else "Painting_Portrait", CFrame.lookAt(face, face + normal), nil)
 	local frame = model and tagged(model, PAINTING_TAG)
@@ -717,6 +718,9 @@ local function hangPainting(parent: Instance, index: number, face: Vector3, norm
 		return
 	end
 	model.Name = string.format("Painting_%02d", index)
+	if scale ~= 1 then
+		model:ScaleTo(model:GetScale() * scale) -- about its pivot on the wall face
+	end
 	for _, old in canvas:GetChildren() do
 		if old:IsA("Decal") then
 			old:Destroy()
@@ -795,10 +799,13 @@ SECTIONS.Paintings = function(folder)
 	local paintings = Instance.new("Folder")
 	paintings.Name = "Paintings"
 	paintings.Parent = folder
+	local sizes = Random.new(11) -- its own stream, so the layout above stays the same
 	for index, spot in PAINTING_SPOTS do
 		local face, normal = spot[1], spot[2]
 		local hides = hiding[index] == true and cutNook(face, normal, folder)
-		hangPainting(paintings, index, face, normal, decals[(index - 1) % #decals + 1], hides)
+		-- Small, medium or large; a hiding painting is never small (it must cover its nook).
+		local scale = PAINTING_SCALES[sizes:NextInteger(if hides then 2 else 1, #PAINTING_SCALES)]
+		hangPainting(paintings, index, face, normal, decals[(index - 1) % #decals + 1], hides, scale)
 		if hides then
 			fillNook(paintings, index, face, normal, rng:NextInteger(1, 3))
 		end
@@ -1803,6 +1810,389 @@ end
 ---------------------------------------------------------------------------
 local FLICKER_SHARE = 0.65
 local FLICKER_STYLES = { { "Buzz", 0.35 }, { "Stutter", 0.4 }, { "Dying", 0.25 } }
+---------------------------------------------------------------------------
+-- Art: fills the free wall space of every room with framed public-domain art
+-- (Level/ArtCatalog) in five sizes, plus one mural high on each big wall.
+-- Runs after every prop, hiding spot and camera is placed: a frame only goes
+-- where the wall face is solid behind all of it (no door, alcove or nook) and
+-- nothing stands within ART_CLEARANCE in front of it. Salon rooms hang two
+-- staggered rows; other rooms one row under a mural; corridors a few small
+-- frames. ART_GOLD_FRAMES of the frames also hide a gold nook (Painting tag,
+-- pulled off the wall by PaintingService like the original 34).
+---------------------------------------------------------------------------
+local ArtCatalog = require(ServerStorage.Source.Level.ArtCatalog)
+
+type ArtPiece = { Id: number, Title: string, Artist: string, Date: string, Aspect: number, Mural: boolean }
+type ArtStyle = { Frame: Color3, Material: Enum.Material }
+
+local ART_STYLES: { ArtStyle } = {
+	{ Frame = Color3.fromRGB(181, 145, 72), Material = Enum.Material.Metal }, -- gilt
+	{ Frame = Color3.fromRGB(64, 42, 28), Material = Enum.Material.Wood }, -- dark wood
+	{ Frame = Color3.fromRGB(22, 22, 24), Material = Enum.Material.SmoothPlastic }, -- black
+}
+-- Width ranges (studs) by size class, and the chance of each in a normal row.
+local ART_SIZES = { S = { 2.5, 3.5 }, M = { 4, 6 }, L = { 7, 10 }, XL = { 12, 16 } }
+local ART_ROW_WEIGHTS = { { "M", 0.45 }, { "L", 0.35 }, { "S", 0.12 }, { "XL", 0.08 } }
+local ART_CLEARANCE = 3 -- nothing may stand this close in front of a frame
+local ART_GAP = { 1.5, 3 } -- space between frames
+local ART_CORRIDOR_GAP = { 10, 16 } -- corridors stay light: a frame every 15-20 studs
+local ART_MARGIN = 2.5 -- from the ends of a wall segment
+local ART_GOLD_FRAMES = 6
+local ART_ROOM_SETS: { [string]: { string } } = {
+	GreatHall = { "OldMasters", "Landscapes" },
+	Lobby = { "OldMasters", "StillLife" },
+	Offices = { "StillLife", "OldMasters" },
+	Atrium = { "Landscapes" },
+	Warehouse = { "Landscapes" },
+	HallOfFossils = { "Nature" },
+	ArmsArmour = { "Medieval" },
+	EastAsianGallery = { "EastAsian" },
+}
+local ART_CORRIDOR_SETS = { "Landscapes", "StillLife", "OldMasters" }
+local ART_SALON = { GreatHall = true, Lobby = true }
+local ART_SKIP = { Elevator = true, BridgeA = true, BridgeB = true }
+-- Parts an art frame may overlap: the room's own shell.
+local ART_STRUCTURE = { Wall = true, Lintel = true, Sill = true, Ceiling = true, Floor = true, Runner = true, Baseplate = true }
+
+-- A framed artwork on the wall face at `center` (canvas centre), looking along `normal`.
+-- gold: the frame and canvas sit in an inner "Painting" model with the Painting tag, so
+-- PaintingService can pull them off the wall.
+local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal: Vector3, width: number, height: number, style: ArtStyle, gold: string?): Model
+	local model = Instance.new("Model")
+	model.Name = "Art_" .. tostring(art.Id)
+	model:SetAttribute("ArtTitle", string.sub(art.Title, 1, 48))
+	local holder: Instance = model
+	if gold then
+		local inner = Instance.new("Model")
+		inner.Name = "Painting"
+		inner.Parent = model
+		holder = inner
+	end
+	local look = CFrame.lookAt(center, center + normal)
+	local function piece(name: string, size: Vector3, offset: Vector3, color: Color3, material: Enum.Material): BasePart
+		local p = part(holder, name, size, look * CFrame.new(offset), color, material)
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CastShadow = false
+		return p
+	end
+	-- Canvas slightly off the wall; its Front face (-Z of the CFrame) looks along `normal`.
+	local canvas = piece("Canvas", Vector3.new(width, height, 0.08), Vector3.new(0, 0, -0.12), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+	local decal = Instance.new("Decal")
+	decal.Face = Enum.NormalId.Front
+	decal.Texture = "rbxassetid://" .. tostring(art.Id)
+	decal.Parent = canvas
+	local bar = math.clamp(width * 0.05, 0.15, 0.55)
+	local frame = piece("Frame", Vector3.new(width + bar * 2, bar, 0.3), Vector3.new(0, height / 2 + bar / 2, -0.15), style.Frame, style.Material)
+	piece("FrameBottom", Vector3.new(width + bar * 2, bar, 0.3), Vector3.new(0, -height / 2 - bar / 2, -0.15), style.Frame, style.Material)
+	piece("FrameLeft", Vector3.new(bar, height, 0.3), Vector3.new(-width / 2 - bar / 2, 0, -0.15), style.Frame, style.Material)
+	piece("FrameRight", Vector3.new(bar, height, 0.3), Vector3.new(width / 2 + bar / 2, 0, -0.15), style.Frame, style.Material)
+	if gold then
+		frame:SetAttribute("Title", string.sub(art.Title, 1, 48))
+		frame:SetAttribute("HidesNook", true)
+		frame:SetAttribute("NookId", gold)
+		CollectionService:AddTag(frame, PAINTING_TAG)
+		-- The Pull prompt sits at the canvas centre, not on the top bar (out of reach
+		-- on tall frames). In the outer model, so it stays put when the frame drops.
+		local location = part(model, "PromptLocation", Vector3.new(1, 1, 0.2), look * CFrame.new(0, 0, -0.5), Color3.new(1, 1, 1))
+		location.Transparency = 1
+		location.CanCollide = false
+		location.CanTouch = false
+		location.CanQuery = false
+		location:SetAttribute("ActionText", "Pull")
+		location:SetAttribute("ObjectText", "Painting")
+	end
+	-- Title plate under frames from M up (stays on the wall when a gold frame drops).
+	if width >= 4 then
+		local plateCF = look * CFrame.new(0, -height / 2 - bar - 0.45, -0.08)
+		local plate = part(model, "TitlePlate", Vector3.new(math.min(width, 3.2), 0.5, 0.06), plateCF, BRASS, Enum.Material.Metal)
+		plate.CanCollide = false
+		plate.CanTouch = false
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 80
+		gui.LightInfluence = 0.6
+		gui.Parent = plate
+		for i, line in { art.Title, art.Artist .. (if art.Date ~= "" then ", " .. art.Date else "") } do
+			local label = Instance.new("TextLabel")
+			label.Name = if i == 1 then "Title" else "Credit"
+			label.BackgroundTransparency = 1
+			label.Position = UDim2.fromScale(0.04, if i == 1 then 0.04 else 0.55)
+			label.Size = UDim2.fromScale(0.92, if i == 1 then 0.5 else 0.38)
+			label.TextScaled = true
+			label.TextTruncate = Enum.TextTruncate.AtEnd
+			label.TextColor3 = Color3.fromRGB(30, 24, 16)
+			label.FontFace = Font.new("rbxasset://fonts/families/Balthazar.json", if i == 1 then Enum.FontWeight.Bold else Enum.FontWeight.Regular)
+			label.Text = line
+			label.Parent = gui
+		end
+	end
+	-- Large frames and murals get a picture light washing down over them.
+	if width >= 12 then
+		local lamp = part(model, "PictureLight", Vector3.new(math.min(width * 0.5, 6), 0.25, 0.4), look * CFrame.new(0, height / 2 + bar + 0.4, -0.6), BRASS, Enum.Material.Metal)
+		lamp.CanCollide = false
+		local light = Instance.new("SpotLight")
+		light.Face = Enum.NormalId.Bottom
+		light.Angle = 100
+		light.Range = height + 4
+		light.Brightness = 2.2
+		light.Color = Color3.fromRGB(255, 226, 180)
+		light.Parent = lamp
+	end
+	model.Parent = parent
+	return model
+end
+
+-- The interior face of one wall segment: its centre line at floor level, the
+-- direction into the room, the axis along the wall, its usable length and height.
+type WallFace = { Origin: Vector3, Normal: Vector3, Along: Vector3, Length: number, Bottom: number, Top: number, Wall: BasePart }
+
+local function wallFace(wall: BasePart, roomCenter: Vector3): WallFace?
+	local size = wall.Size
+	local alongX = size.X > size.Z
+	if math.min(size.X, size.Z) > T + 0.5 or math.max(size.X, size.Z) < 6 then
+		return nil -- not a straight wall segment, or too short for art
+	end
+	local p = wall.Position
+	local normal = if alongX then Vector3.new(0, 0, if roomCenter.Z > p.Z then 1 else -1) else Vector3.new(if roomCenter.X > p.X then 1 else -1, 0, 0)
+	local thickness = if alongX then size.Z else size.X
+	return {
+		Origin = Vector3.new(p.X, p.Y - size.Y / 2, p.Z) + normal * (thickness / 2),
+		Normal = normal,
+		Along = if alongX then Vector3.xAxis else Vector3.zAxis,
+		Length = if alongX then size.X else size.Z,
+		Bottom = p.Y - size.Y / 2,
+		Top = p.Y + size.Y / 2,
+		Wall = wall,
+	}
+end
+
+-- True when a frame of `width` x `height` centred at `center` on `face` has solid wall
+-- behind every part of it and nothing but the room shell within ART_CLEARANCE in front.
+local function artFits(face: WallFace, center: Vector3, width: number, height: number, levelFolder: Instance): boolean
+	local rays = RaycastParams.new()
+	rays.FilterType = Enum.RaycastFilterType.Include
+	rays.FilterDescendantsInstances = { levelFolder }
+	local up = Vector3.yAxis
+	for _, offset in { Vector3.zero, face.Along * (width / 2 - 0.2) + up * (height / 2 - 0.2), face.Along * -(width / 2 - 0.2) + up * (height / 2 - 0.2),
+		face.Along * (width / 2 - 0.2) - up * (height / 2 - 0.2), face.Along * -(width / 2 - 0.2) - up * (height / 2 - 0.2) } do
+		local start = center + offset + face.Normal * 0.6
+		local hit = Workspace:Raycast(start, -face.Normal * 1.2, rays)
+		if not hit or not ART_STRUCTURE[hit.Instance.Name] or hit.Distance > 0.75 then
+			return false -- an opening, a recess, or something hanging there already
+		end
+	end
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { levelFolder }
+	local boxSize = Vector3.new(width + 1, height + 1, ART_CLEARANCE)
+	local boxCF = CFrame.lookAt(center + face.Normal * (ART_CLEARANCE / 2 + 0.05), center + face.Normal * 5)
+	for _, hit in Workspace:GetPartBoundsInBox(boxCF, boxSize, params) do
+		if not ART_STRUCTURE[hit.Name] then
+			return false
+		end
+	end
+	return true
+end
+
+-- Gold frames keep the same distance from doors and door buttons that Check asks of paintings.
+local function nearDoor(center: Vector3, width: number): boolean
+	for _, doorway in CollectionService:GetTagged(DOORWAY_TAG) do
+		if doorway:IsA("BasePart") then
+			local p = doorway.CFrame:PointToObjectSpace(center)
+			if math.abs(p.X) < (doorway.Size.X + width) / 2 + 5 and math.abs(p.Z) < 4 then
+				return true
+			end
+		end
+	end
+	for _, tag in { DOOR_TAG, DOOR_BUTTON_TAG } do
+		for _, instance in CollectionService:GetTagged(tag) do
+			local pos = if instance:IsA("BasePart") then instance.Position elseif instance:IsA("Model") then instance:GetPivot().Position else nil
+			if pos and (pos - center).Magnitude < width / 2 + 6 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Artworks for a room from its sets, shuffled. peek() is the next one; take() uses it.
+-- When the pool runs out it is reshuffled, so a big room with a small set repeats
+-- pieces rather than leaving walls bare (never the same piece twice in a row).
+type ArtPicker = { peek: () -> ArtPiece?, take: () -> () }
+local function artPicker(sets: { string }, rng: Random, murals: boolean): ArtPicker
+	local pool: { ArtPiece } = {}
+	for _, setName in sets do
+		for _, art in (ArtCatalog :: any)[setName] or {} do
+			if art.Mural == murals then
+				table.insert(pool, art)
+			end
+		end
+	end
+	rng:Shuffle(pool)
+	local i = 1
+	local last: ArtPiece? = nil
+	return {
+		peek = function()
+			return pool[i]
+		end,
+		take = function()
+			last = pool[i]
+			i += 1
+			if i > #pool and #pool > 1 and not murals then
+				rng:Shuffle(pool)
+				if pool[1] == last then
+					pool[1], pool[#pool] = pool[#pool], pool[1]
+				end
+				i = 1
+			end
+		end,
+	}
+end
+
+local function pickSize(rng: Random, weights: { { any } }): string
+	local roll = rng:NextNumber()
+	for _, entry in weights do
+		roll -= entry[2]
+		if roll <= 0 then
+			return entry[1]
+		end
+	end
+	return "M"
+end
+
+SECTIONS.Art = function(folder)
+	local old = folder:FindFirstChild("Art")
+	if old then
+		old:Destroy()
+	end
+	local artFolder = Instance.new("Folder")
+	artFolder.Name = "Art"
+	artFolder.Parent = folder -- placed frames count as obstacles for the next ones
+	local rng = Random.new(31)
+	local counts = { S = 0, M = 0, L = 0, XL = 0, Mural = 0 }
+	local perRoom: { [string]: number } = {}
+	local goldLeft = ART_GOLD_FRAMES
+	local goldIndex = 100 -- NookIds Nook101.. stay clear of the original 34
+
+	local rooms = {}
+	for _, d in folder:GetDescendants() do
+		if d:IsA("Model") and d:FindFirstChild("Ceiling") and not ART_SKIP[d.Name] and not d:IsDescendantOf(artFolder) then
+			table.insert(rooms, d)
+		end
+	end
+	table.sort(rooms, function(a, b)
+		return a.Name < b.Name
+	end)
+
+	for _, roomModel in rooms do
+		local ceiling = roomModel:FindFirstChild("Ceiling") :: BasePart
+		local roomCenter = ceiling.Position
+		local corridor = string.find(roomModel.Name, "Corridor") ~= nil or string.find(roomModel.Name, "Loop") ~= nil
+		local sets = ART_ROOM_SETS[roomModel.Name] or ART_CORRIDOR_SETS
+		local nextArt = artPicker(sets, rng, false)
+		local nextMural = artPicker(sets, rng, true)
+		local salon = ART_SALON[roomModel.Name] == true
+		local placed = 0
+
+		local function hang(face: WallFace, art: ArtPiece, along: number, centerY: number, width: number, height: number, sizeName: string, canGold: boolean): boolean
+			local center = face.Origin + face.Along * along + Vector3.new(0, centerY - face.Bottom, 0)
+			if not artFits(face, center, width + 0.8, height + 1.2, folder) then
+				return false
+			end
+			local gold: string? = nil
+			if canGold and goldLeft > 0 and width >= 4.5 and height >= 3.6 and rng:NextNumber() < 0.35 and not nearDoor(center, width) then
+				goldIndex += 1
+				local nook = Vector3.new(center.X, centerY, center.Z)
+				if cutNook(nook, face.Normal, folder) then
+					gold = string.format("Nook%02d", goldIndex)
+					fillNook(artFolder, goldIndex, nook, face.Normal, rng:NextInteger(1, 3))
+					goldLeft -= 1
+				end
+			end
+			frameArt(artFolder, art, center + face.Normal * 0.02, face.Normal, width, height, ART_STYLES[rng:NextInteger(1, #ART_STYLES)], gold)
+			counts[sizeName] += 1
+			placed += 1
+			return true
+		end
+
+		-- Pack one row along a wall face: frames of random sizes centred at centerY, at most maxHeight tall.
+		local function row(face: WallFace, centerY: number, maxHeight: number, weights: { { any } }, canGold: boolean, gap: { number })
+			local cursor = ART_MARGIN
+			local limit = face.Length - ART_MARGIN
+			local misses = 0
+			while cursor < limit and misses < 40 do
+				local art = nextArt.peek()
+				if not art then
+					return
+				end
+				local sizeName = pickSize(rng, weights)
+				local range = ART_SIZES[sizeName]
+				local width = rng:NextNumber(range[1], range[2])
+				local height = width / art.Aspect
+				if height > maxHeight then
+					height = maxHeight
+					width = height * art.Aspect
+				end
+				if cursor + width > limit then
+					return
+				end
+				local along = -face.Length / 2 + cursor + width / 2
+				if hang(face, art, along, centerY, width, height, sizeName, canGold) then
+					nextArt.take()
+					cursor += width + rng:NextNumber(gap[1], gap[2])
+				else
+					cursor += 2 -- blocked: step past it and try the next piece here
+					misses += 1
+				end
+			end
+		end
+
+		for _, child in roomModel:GetChildren() do
+			if child:IsA("BasePart") and child.Name == "Wall" then
+				local face = wallFace(child, roomCenter)
+				local wallHeight = face and face.Top - face.Bottom or 0
+				if face and wallHeight >= 12 then
+					local base = face.Bottom
+					if corridor then
+						if face.Length >= 14 then
+							row(face, base + 8, 4, { { "S", 0.4 }, { "M", 0.6 } }, false, ART_CORRIDOR_GAP)
+						end
+					elseif salon then
+						row(face, base + 7.5, 6.5, { { "M", 0.5 }, { "L", 0.35 }, { "S", 0.15 } }, true, ART_GAP)
+						row(face, base + 14.5, 5, { { "S", 0.45 }, { "M", 0.55 } }, false, ART_GAP)
+					else
+						local muralTop = math.min(face.Top - 1.5, base + 21.5)
+						if face.Length >= 40 and muralTop - (base + 13.5) >= 5 then
+							local art = nextMural.peek()
+							if art then
+								nextMural.take()
+								local height = math.min(muralTop - (base + 13.5), 9)
+								local width = math.min(height * art.Aspect, face.Length * 0.7)
+								height = width / art.Aspect
+								hang(face, art, 0, base + 13.5 + height / 2, width, height, "Mural", false)
+							end
+						end
+						row(face, base + 8, 9.5, ART_ROW_WEIGHTS, true, ART_GAP)
+					end
+				end
+			end
+		end
+		perRoom[roomModel.Name] = placed
+	end
+
+	local roomsLine = {}
+	for name, n in perRoom do
+		if n > 0 then
+			table.insert(roomsLine, name .. " " .. n)
+		end
+	end
+	table.sort(roomsLine)
+	print(string.format("Art: %d S, %d M, %d L, %d XL, %d murals; %d hide gold; %s",
+		counts.S, counts.M, counts.L, counts.XL, counts.Mural, ART_GOLD_FRAMES - goldLeft, table.concat(roomsLine, ", ")))
+end
+
 -- Rooms lit mainly by chandeliers: every ceiling lamp there flickers (never just
 -- Buzz) and is dimmed, so the chandelier's swinging shadows read clearly.
 local CHANDELIER_ROOMS = { { -60, 60, -170, -110 }, { -50, 50, 110, 190 } } -- Great Hall, Atrium (x0, x1, z0, z1)
@@ -2018,7 +2408,7 @@ local function check(folder: Folder): string
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local exclude: { Instance } = {}
-	for _, name in { "Paintings", "Museum", "Chandeliers" } do
+	for _, name in { "Paintings", "Museum", "Chandeliers", "Art" } do
 		local child = folder:FindFirstChild(name)
 		if child then
 			table.insert(exclude, child)
@@ -2456,7 +2846,7 @@ end
 -- The order "All" builds in: later sections cut into or dress earlier ones.
 local BUILD_ORDER = {
 	"Core", "Hall", "Warehouse", "Offices", "Loops", "Atrium", "Bridge", "Doors", "Paintings", "Museum",
-	"Landmarks", "Exhibits", "Wings", "Alcoves", "HidingSpots", "Cameras", "Lighting", "Audio", "Elevator", "Finish",
+	"Landmarks", "Exhibits", "Wings", "Alcoves", "HidingSpots", "Cameras", "Art", "Lighting", "Audio", "Elevator", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.

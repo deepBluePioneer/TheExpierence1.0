@@ -1,0 +1,101 @@
+--!strict
+--[[
+	ArtCatalog: the public-domain artworks LevelBuilder hangs (section Art).
+	Each is an Image uploaded through Open Cloud (assets/art/CREDITS.md lists
+	source pages). Aspect = width / height; Mural = wide enough to hang as a
+	mural or frieze high on a big wall. Sets are by era; LevelBuilder
+	decides which rooms show which sets.
+]]
+
+export type Art = { Id: number, Title: string, Artist: string, Date: string, Aspect: number, Mural: boolean }
+
+return table.freeze({
+	OldMasters = table.freeze({
+		{ Id = 77159802439633, Title = "Francesco de' Medici", Artist = "Alessandro Allori", Date = "c. 1560", Aspect = 0.766, Mural = false },
+		{ Id = 106948511712870, Title = "Interrupted Reading", Artist = "Jean Baptiste Camille Corot", Date = "c. 1870", Aspect = 0.703, Mural = false },
+		{ Id = 130452713493284, Title = "Portrait of Mme Lisle and Mme Loubens", Artist = "Hilaire Germain Edgar Degas", Date = "c. 1867", Aspect = 1.164, Mural = false },
+		{ Id = 87759168773627, Title = "Helena Tromper Du Bois", Artist = "Anthony van Dyck", Date = "c. 1631", Aspect = 0.817, Mural = false },
+		{ Id = 98566290592685, Title = "Amédée-David, the Comte de Pastoret", Artist = "Jean Auguste Dominique Ingres", Date = "1823–26", Aspect = 0.808, Mural = false },
+		{ Id = 71415393782853, Title = "Portrait of General José Manuel Romero", Artist = "Francisco José de Goya y Lucientes", Date = "c. 1810", Aspect = 0.785, Mural = false },
+		{ Id = 76572503042595, Title = "Alfred Sisley", Artist = "Pierre-Auguste Renoir", Date = "1876", Aspect = 0.834, Mural = false },
+		{ Id = 134697542727512, Title = "Lucie Berard", Artist = "Pierre-Auguste Renoir", Date = "1883", Aspect = 0.8, Mural = false },
+		{ Id = 130315614047520, Title = "Madame Léon Clapisson", Artist = "Pierre-Auguste Renoir", Date = "1883", Aspect = 0.797, Mural = false },
+		{ Id = 107988753175284, Title = "The Laundress", Artist = "Pierre-Auguste Renoir", Date = "1877–79", Aspect = 0.679, Mural = false },
+		{ Id = 123665001022917, Title = "Mrs. George Swinton", Artist = "John Singer Sargent", Date = "1897", Aspect = 0.531, Mural = false },
+		{ Id = 80425093385223, Title = "Mrs. Potter Palmer", Artist = "Anders Zorn", Date = "1893", Aspect = 0.545, Mural = false },
+	}),
+	Landscapes = table.freeze({
+		{ Id = 96538727624830, Title = "Mountain Brook", Artist = "Albert Bierstadt", Date = "1863", Aspect = 0.814, Mural = false },
+		{ Id = 79573867833217, Title = "Capture of the Tripoli by the Enterprise", Artist = "Thomas Birch", Date = "1806–12", Aspect = 1.362, Mural = false },
+		{ Id = 93233030879731, Title = "View of Cotopaxi", Artist = "Frederic Edwin Church", Date = "1857", Aspect = 1.506, Mural = false },
+		{ Id = 88169781666805, Title = "Distant View of Niagara Falls", Artist = "Thomas Cole", Date = "1830", Aspect = 1.291, Mural = false },
+		{ Id = 130991925271928, Title = "New England Scenery", Artist = "Thomas Cole", Date = "1839", Aspect = 0.783, Mural = false },
+		{ Id = 84602476384811, Title = "Blasted Tree", Artist = "Jasper Francis Cropsey", Date = "1850", Aspect = 0.778, Mural = false },
+		{ Id = 88079100425113, Title = "Boats at Rest", Artist = "Arthur Wesley Dow", Date = "c. 1895", Aspect = 1.382, Mural = false },
+		{ Id = 112162808909001, Title = "Hunters in the Snow", Artist = "Pieter Bruegel the Elder", Date = "1565", Aspect = 1.407, Mural = true },
+		{ Id = 118510145398694, Title = "York Harbor, Coast of Maine", Artist = "Martin Johnson Heade", Date = "1877", Aspect = 2.004, Mural = true },
+		{ Id = 117202392397539, Title = "Flower Girl in Holland", Artist = "George Hitchcock", Date = "1887", Aspect = 1.893, Mural = false },
+		{ Id = 120652003242952, Title = "Coast of Maine", Artist = "Winslow Homer", Date = "1893", Aspect = 1.255, Mural = false },
+		{ Id = 102490787793821, Title = "A Marine", Artist = "George Inness", Date = "c. 1874–75", Aspect = 1.54, Mural = false },
+		{ Id = 108889982793538, Title = "After a Summer Shower", Artist = "George Inness", Date = "1894", Aspect = 1.318, Mural = false },
+		{ Id = 81613347762898, Title = "Catskill Mountains", Artist = "George Inness", Date = "1870", Aspect = 1.506, Mural = false },
+		{ Id = 133650507032169, Title = "The Old Mill", Artist = "George Inness", Date = "1849", Aspect = 1.459, Mural = false },
+		{ Id = 102337580427546, Title = "Sea View, Calm Weather", Artist = "Édouard Manet", Date = "1864", Aspect = 1.27, Mural = false },
+		{ Id = 71812118572639, Title = "Boats on the Beach at Étretat", Artist = "Claude Monet", Date = "1885", Aspect = 1.255, Mural = false },
+		{ Id = 121071198835687, Title = "The Beach at Sainte-Adresse", Artist = "Claude Monet", Date = "1867", Aspect = 1.354, Mural = false },
+	}),
+	StillLife = table.freeze({
+		{ Id = 138075683658615, Title = "Magnolias on Light Blue Velvet Cloth", Artist = "Martin Johnson Heade", Date = "1885–95", Aspect = 1.628, Mural = false },
+		{ Id = 79404828300366, Title = "Still Life with Geranium", Artist = "Henri Matisse", Date = "1906", Aspect = 0.804, Mural = false },
+		{ Id = 94144730269994, Title = "Apples and Grapes", Artist = "Claude Monet", Date = "1880", Aspect = 1.252, Mural = false },
+		{ Id = 95804949050792, Title = "Still Life – Strawberries, Nuts, &c.", Artist = "Raphaelle Peale", Date = "1822", Aspect = 1.397, Mural = false },
+		{ Id = 78372066105760, Title = "Still Life with Flowers", Artist = "Odilon Redon", Date = "1905", Aspect = 0.684, Mural = false },
+		{ Id = 107492444027218, Title = "Fruit Piece", Artist = "Hannah Brown Skeele", Date = "1860", Aspect = 1.193, Mural = false },
+	}),
+	Medieval = table.freeze({
+		{ Id = 105801377657086, Title = "Bayeux Tapestry, panel 1", Artist = "Anglo-Saxon embroiderers", Date = "1070s", Aspect = 3.333, Mural = true },
+		{ Id = 140248487434221, Title = "Bayeux Tapestry, panel 2", Artist = "Anglo-Saxon embroiderers", Date = "1070s", Aspect = 3.333, Mural = true },
+		{ Id = 119704473814227, Title = "Bayeux Tapestry, panel 3", Artist = "Anglo-Saxon embroiderers", Date = "1070s", Aspect = 3.333, Mural = true },
+		{ Id = 109043433648108, Title = "Bayeux Tapestry, panel 4", Artist = "Anglo-Saxon embroiderers", Date = "1070s", Aspect = 3.333, Mural = true },
+		{ Id = 80071615546991, Title = "Scenes", Artist = "Bartolomeo di Giovanni", Date = "1490/95", Aspect = 2.036, Mural = true },
+		{ Id = 106255606070956, Title = "Saint George and the Dragon", Artist = "Bernat Martorell", Date = "1434–35", Aspect = 0.624, Mural = false },
+		{ Id = 78838212321837, Title = "Saint George", Artist = "Benedetto Montagna", Date = "1506", Aspect = 0.781, Mural = false },
+		{ Id = 122876487508267, Title = "Saint John the Baptist Entering the Wilderness", Artist = "Giovanni di Paolo", Date = "1455–60", Aspect = 0.509, Mural = false },
+		{ Id = 129881212744176, Title = "Saint Francis", Artist = "Peter Paul Rubens", Date = "c. 1615", Aspect = 0.717, Mural = false },
+		{ Id = 127623042938528, Title = "Horae Beatae Mariae Virginis", Artist = "Unknown artist", Date = "1460 (binding 1580/90)", Aspect = 0.689, Mural = false },
+		{ Id = 101745836180120, Title = "Viper in a Rocky Garden from Manafi' al-Hayawan of Ibn…", Artist = "Unknown artist", Date = "c. 1300", Aspect = 0.822, Mural = false },
+	}),
+	EastAsian = table.freeze({
+		{ Id = 132524049456929, Title = "Pigeons and Rhododendrons", Artist = "Unknown Artist", Date = "late 17th century", Aspect = 1.098, Mural = false },
+		{ Id = 119116327376783, Title = "A Cuckoo Against the Moon", Artist = "Utagawa Hiroshige", Date = "c. 1843/46", Aspect = 1.266, Mural = false },
+		{ Id = 104247977028441, Title = "Bamboo Yards and Kyo Bridge", Artist = "Utagawa Hiroshige", Date = "1857", Aspect = 0.677, Mural = false },
+		{ Id = 115141629882508, Title = "Chofu Jewel River in Musashi Province", Artist = "Utagawa Hiroshige", Date = "c. 1835/39", Aspect = 0.356, Mural = false },
+		{ Id = 108917577979720, Title = "Kinryuzan Temple at Asakusa", Artist = "Utagawa Hiroshige", Date = "1856", Aspect = 0.679, Mural = false },
+		{ Id = 136524530790492, Title = "Seki – No. 48", Artist = "Utagawa Hiroshige", Date = "c. 1847/52", Aspect = 1.575, Mural = false },
+		{ Id = 107409173098512, Title = "Shono", Artist = "Utagawa Hiroshige", Date = "c. 1837/42", Aspect = 1.382, Mural = false },
+		{ Id = 70421088585564, Title = "The Sea off Satta in Suruga Province", Artist = "Utagawa Hiroshige", Date = "1858", Aspect = 0.666, Mural = false },
+		{ Id = 84013546950132, Title = "Eight Views of Omi in Etching Style and cover sheet", Artist = "Katsushika Hokusai", Date = "1804/16", Aspect = 1.316, Mural = false },
+		{ Id = 93463155139189, Title = "Fishing Boats at Choshi in Shimosa", Artist = "Katsushika Hokusai", Date = "c. 1833/34", Aspect = 1.354, Mural = false },
+		{ Id = 138360084161614, Title = "Fishing by Torch in Kai Province", Artist = "Katsushika Hokusai", Date = "c. 1833/34", Aspect = 1.388, Mural = false },
+		{ Id = 97381117514382, Title = "Hares and Roses", Artist = "Katsushika Hokusai", Date = "c. 1783", Aspect = 0.196, Mural = false },
+		{ Id = 77501679921757, Title = "Paddy Bird and Magnolia Flowers", Artist = "Katsushika Hokusai", Date = "c. 1834", Aspect = 0.729, Mural = false },
+		{ Id = 84659914428075, Title = "Sumida River seen from Azuma Bridge, from a group of…", Artist = "Katsushika Hokusai", Date = "c. 1800/05", Aspect = 1.657, Mural = false },
+		{ Id = 96105209107234, Title = "The Back of Mount Fuji Seen from Minobu River", Artist = "Katsushika Hokusai", Date = "1830-33", Aspect = 1.459, Mural = false },
+		{ Id = 128438143319274, Title = "The Great Wave off Kanagawa", Artist = "Katsushika Hokusai", Date = "1830/33", Aspect = 1.459, Mural = true },
+		{ Id = 106413293954897, Title = "Whaling off the Coast of the Goto Islands", Artist = "Katsushika Hokusai", Date = "c. 1831–33", Aspect = 1.354, Mural = false },
+		{ Id = 92105074571023, Title = "Bamboo and Fences", Artist = "Tosa Mitsuoki", Date = "1654/81", Aspect = 1.954, Mural = true },
+		{ Id = 115608713666475, Title = "Folding Screen", Artist = "Unknown artist", Date = "17th century", Aspect = 1.501, Mural = false },
+		{ Id = 115267757835857, Title = "Genre Scenes", Artist = "Unknown artist", Date = "About 1640", Aspect = 2.333, Mural = true },
+	}),
+	Nature = table.freeze({
+		{ Id = 117971574495123, Title = "Tiger Resting", Artist = "Pierre Andrieu", Date = "c. 1845", Aspect = 1.977, Mural = true },
+		{ Id = 105140343089096, Title = "Tiger Ready to Spring", Artist = "Eugène Delacroix", Date = "n.d.", Aspect = 1.208, Mural = false },
+		{ Id = 123389083822545, Title = "Cat and Monkey", Artist = "Gottfried Engelmann", Date = "1814/16", Aspect = 0.844, Mural = false },
+		{ Id = 133357352672199, Title = "Yellow bird and hibiscus", Artist = "Utagawa Hiroshige", Date = "c. 1830s", Aspect = 0.634, Mural = false },
+		{ Id = 123878008522996, Title = "Japanese Grosbeak and Marvel of Peru", Artist = "Katsushika Hokusai", Date = "c. 1834", Aspect = 0.735, Mural = false },
+		{ Id = 90853076054366, Title = "A Bat Flying near a Pine Tree", Artist = "Issho", Date = "19th century", Aspect = 0.818, Mural = false },
+		{ Id = 77238209120140, Title = "Leaping Laelaps", Artist = "Charles R. Knight", Date = "1897", Aspect = 1.473, Mural = true },
+		{ Id = 107969048382767, Title = "The Bull", Artist = "Paulus Potter", Date = "1650", Aspect = 1.321, Mural = false },
+		{ Id = 106008655918476, Title = "Marigold and Rashomon Flowers", Artist = "Kubo Shunman", Date = "1810s", Aspect = 0.839, Mural = false },
+	}),
+}) :: { [string]: { Art } }
