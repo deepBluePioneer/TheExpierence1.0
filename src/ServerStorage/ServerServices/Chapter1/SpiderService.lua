@@ -25,6 +25,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local SpiderConfig = require(ReplicatedStorage.Source.Shared.SpiderConfig)
+local SpiderScale = require(ReplicatedStorage.Source.Shared.SpiderScale)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 local SpiderCrawler = require(ServerStorage.Source.Components.SpiderCrawler)
 
@@ -35,6 +36,9 @@ local TUNABLE: { [string]: boolean } = {
 	WanderChange = true,
 	PauseChance = true,
 	PauseTime = true,
+	MinScale = true,
+	MaxScale = true,
+	Count = true,
 	ClimbChance = true,
 	BodyHeight = true,
 	SnapDistance = true,
@@ -73,7 +77,7 @@ local function folder(): Folder
 end
 
 -- On the floor of the spawn room's box, facing a random way.
-function SpiderService:_spawnPose(index: number): CFrame?
+function SpiderService:_spawnPose(index: number, height: number): CFrame?
 	local zone: BasePart? = nil
 	for _, candidate in CollectionService:GetTagged(Tags.AmbienceZone) do
 		if candidate:IsA("BasePart") and candidate:GetAttribute("Room") == self.Tuning.SpawnRoom then
@@ -91,7 +95,7 @@ function SpiderService:_spawnPose(index: number): CFrame?
 
 	-- Just outside the start lift, toward the middle of the room.
 	local lift = CollectionService:GetTagged(Tags.Elevator)[1]
-	if self.Tuning.SpawnOutsideLift > 0 and lift and lift:IsA("BasePart") then
+	if index == 1 and self.Tuning.SpawnOutsideLift > 0 and lift and lift:IsA("BasePart") then
 		local toRoom = zone.Position - lift.Position
 		toRoom = Vector3.new(toRoom.X, 0, toRoom.Z)
 		if toRoom.Magnitude > 1e-3 then
@@ -100,7 +104,7 @@ function SpiderService:_spawnPose(index: number): CFrame?
 			local spot = lift.Position + dir * (reach + self.Tuning.SpawnOutsideLift) + Vector3.new(0, lift.Size.Y / 2, 0)
 			local hit = Workspace:Raycast(spot, Vector3.new(0, -lift.Size.Y * 2, 0), params)
 			if hit and hit.Normal.Y > 0.7 then
-				local at = hit.Position + Vector3.yAxis * self.Tuning.BodyHeight
+				local at = hit.Position + Vector3.yAxis * height
 				return CFrame.lookAt(at, at + dir) -- facing into the room, away from the lift
 			end
 		end
@@ -111,7 +115,7 @@ function SpiderService:_spawnPose(index: number): CFrame?
 		local hit = Workspace:Raycast(top, Vector3.new(0, -zone.Size.Y, 0), params)
 		if hit and hit.Normal.Y > 0.7 then
 			local heading = CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0).LookVector
-			local at = hit.Position + Vector3.yAxis * self.Tuning.BodyHeight
+			local at = hit.Position + Vector3.yAxis * height
 			return CFrame.lookAt(at, at + heading)
 		end
 	end
@@ -138,8 +142,12 @@ end
 function SpiderService:_spawnAll()
 	self:_clear()
 	self._seed += 1
-	for i = 1, self.Tuning.Count do
-		local pose = self:_spawnPose(i)
+	local sizes = Random.new(self._seed)
+	for i = 1, math.clamp(math.floor(self.Tuning.Count), 0, 40) do
+		-- The first is the full-size one; the rest mixed sizes (more small ones).
+		local scale = if i == 1 then 1 else self.Tuning.MinScale + (self.Tuning.MaxScale - self.Tuning.MinScale) * sizes:NextNumber() ^ 1.6
+		local settings = SpiderScale.view(self.Tuning, scale)
+		local pose = self:_spawnPose(i, settings.BodyHeight)
 		if pose then
 			local root = Instance.new("Part")
 			root.Name = "Spider"
@@ -150,9 +158,10 @@ function SpiderService:_spawnAll()
 			root.CanTouch = false
 			root.CanQuery = false
 			root.CFrame = pose
+			root:SetAttribute("Scale", scale)
 			root:AddTag(Tags.Spider)
 			root.Parent = folder()
-			local spider = SpiderCrawler.new(root, self.Tuning, self._seed * 100 + i, pose)
+			local spider = SpiderCrawler.new(root, settings, self._seed * 100 + i, pose)
 			spider:SetIgnore(self:_ignoreList())
 			table.insert(self._spiders, spider)
 		end

@@ -26,6 +26,7 @@ local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local SpiderConfig = require(ReplicatedStorage.Source.Shared.SpiderConfig)
+local SpiderScale = require(ReplicatedStorage.Source.Shared.SpiderScale)
 local SpiderBody = require((script:FindFirstAncestor("ClientControllers") :: Instance).Parent.Components.SpiderBody)
 
 local Tuning = table.clone(SpiderConfig) :: { [string]: any }
@@ -38,6 +39,9 @@ local SERVER_TUNING = {
 	{ "WanderChange", 0.2, 5, 0.1 },
 	{ "PauseChance", 0, 1, 0.01 },
 	{ "PauseTime", 0, 6, 0.1 },
+	{ "Count", 0, 40, 1 }, -- (Respawn to apply)
+	{ "MinScale", 0.15, 2, 0.05 }, -- (Respawn to apply)
+	{ "MaxScale", 0.15, 2, 0.05 }, -- (Respawn to apply)
 	{ "ClimbChance", 0, 1, 0.05 },
 	{ "BodyHeight", 0.3, 3, 0.05 },
 	{ "SnapDistance", 0.2, 5, 0.1 },
@@ -57,6 +61,7 @@ local CLIENT_TUNING = {
 	{ "BodySmoothing", 1, 40, 0.5 },
 	{ "BobAmount", 0, 0.5, 0.01 },
 	{ "TiltFollow", 0, 1, 0.05 },
+	{ "LegLodDistance", 20, 300, 5 },
 }
 local GIZMO_GROUPS = {
 	{ "Normal", "Surface normal and heading (green / blue)" },
@@ -68,7 +73,7 @@ local GIZMO_GROUPS = {
 
 local SpiderController = Knit.CreateController({ Name = "SpiderController" })
 
-type Record = { Body: SpiderBody.SpiderBody, Skitter: any? }
+type Record = { Body: SpiderBody.SpiderBody, Skitter: any?, Settings: { [string]: any }, Pending: number, Frame: number }
 
 function SpiderController:KnitInit()
 	self._trove = Trove.new()
@@ -80,10 +85,12 @@ function SpiderController:_add(root: Instance)
 		return
 	end
 	local audio = self._audio
-	local body = SpiderBody.new(root, Tuning, function(at: Vector3)
+	local scale = root:GetAttribute("Scale")
+	local settings = SpiderScale.view(Tuning, if type(scale) == "number" and scale > 0 then scale else 1)
+	local body = SpiderBody.new(root, settings, function(at: Vector3)
 		audio:Play("Spider.Step", at)
 	end)
-	local record: Record = { Body = body, Skitter = nil }
+	local record: Record = { Body = body, Skitter = nil, Settings = settings, Pending = 0, Frame = 0 }
 	local mesh = body.Model and body.Model:FindFirstChildWhichIsA("MeshPart", true)
 	if mesh and audio:Has("Spider.Skitter") then
 		record.Skitter = audio:Loop("Spider.Skitter", mesh, 0)
@@ -114,8 +121,17 @@ function SpiderController:_rebuild()
 end
 
 function SpiderController:_update(dt: number)
+	local camera = Workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else Vector3.zero
 	for root, record in self._spiders do
-		record.Body:Update(dt)
+		-- Far spiders update every 4th frame (with the time they missed).
+		record.Pending += dt
+		record.Frame += 1
+		local far = (root.Position - eye).Magnitude > Tuning.LegLodDistance
+		if not far or record.Frame % 4 == 0 then
+			record.Body:Update(math.min(record.Pending, 0.15))
+			record.Pending = 0
+		end
 		if record.Skitter then
 			local walking = (root:GetAttribute("Speed") or 0) :: number > 0
 			record.Skitter:SetVolume(if walking then 1 else 0, 0.25)
@@ -142,9 +158,10 @@ function SpiderController:_drawGizmos()
 		if DebugDraw.Feelers then
 			-- The same rays SpiderCrawler casts (ahead, below the next spot).
 			Ceive.PushProperty("Color3", Color3.fromRGB(255, 220, 60))
-			Ceive.Ray:Draw(cf.Position, cf.Position + forward * Tuning.ProbeAhead)
+			local s = record.Settings
+			Ceive.Ray:Draw(cf.Position, cf.Position + forward * s.ProbeAhead)
 			local next = cf.Position + forward * 0.5
-			Ceive.Ray:Draw(next + up * Tuning.BodyHeight * 0.5, next - up * (Tuning.BodyHeight + Tuning.SnapDistance))
+			Ceive.Ray:Draw(next + up * s.BodyHeight * 0.5, next - up * (s.BodyHeight + s.SnapDistance))
 		end
 		for _, leg in record.Body.Legs do
 			if DebugDraw.Targets then
@@ -170,13 +187,16 @@ end
 ---------------------------------------------------------------------------
 function SpiderController:_drawPanel()
 	local service = self._service
-	local count, speed, paused = 0, 0, false
+	local count, walking, paused = 0, 0, 0
 	for root in self._spiders do
 		count += 1
-		speed = (root:GetAttribute("Speed") or 0) :: number
-		paused = root:GetAttribute("Paused") == true
+		if root:GetAttribute("Paused") == true then
+			paused += 1
+		elseif ((root:GetAttribute("Speed") or 0) :: number) > 0 then
+			walking += 1
+		end
 	end
-	Iris.Text({ string.format("%d spider(s) drawn; %s, %.1f studs/s", count, if paused then "pausing" else "wandering", speed) })
+	Iris.Text({ string.format("%d spider(s) drawn: %d walking, %d pausing", count, walking, paused) })
 	Iris.SameLine()
 	if Iris.Button({ "Respawn" }).clicked() then
 		service.Respawn:Fire()

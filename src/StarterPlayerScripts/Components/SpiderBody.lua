@@ -184,6 +184,11 @@ function SpiderBody._build(self: SpiderBody)
 		end
 	end
 	model.Name = "SpiderBody"
+	-- This spider's size (the server sets Scale on its root).
+	local scale = self._settings.Scale or 1
+	if scale ~= 1 then
+		model:ScaleTo(model:GetScale() * scale)
+	end
 
 	local mesh = model:FindFirstChildWhichIsA("MeshPart", true)
 	if not mesh then
@@ -445,7 +450,7 @@ function SpiderBody.Update(self: SpiderBody, dt: number)
 	-- Pedipalps: curled forward and down in front of the fangs, feeling about.
 	for i, palp in self.Palps do
 		local sway = math.sin(self._clock * 3 + i * 2) * 0.12
-		local spot = palp.Hip + palp.Out * 0.15 + Vector3.new(sway * palp.Side, -0.5, -0.55 + sway)
+		local spot = palp.Hip + (palp.Out * 0.15 + Vector3.new(sway * palp.Side, -0.5, -0.55 + sway)) * (s.Scale or 1)
 		self:_solve(palp, drawn, drawn:PointToWorldSpace(spot))
 	end
 end

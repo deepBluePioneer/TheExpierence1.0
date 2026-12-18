@@ -7,7 +7,10 @@
 
 return table.freeze({
 	-- Spawning (server)
-	Count = 1, -- spiders in the level
+	Count = 13, -- spiders in the level (the first is the full-size one by the lift)
+	MinScale = 0.35, -- sizes of the others, as a share of the full-size model
+	MaxScale = 1.25,
+	RoamRoomOnly = true, -- stay in the spawn room's box (floor, walls, ceiling); false = anywhere in the level
 	SpawnRoom = "Lobby", -- Room attribute of the AmbienceZone it starts in
 	SpawnOutsideLift = 9, -- studs out from the start lift (tag Elevator) toward the room's middle; 0 = anywhere in the room
 
@@ -35,5 +38,6 @@ return table.freeze({
 	TarsusAngle = 20, -- degrees the last segment leans out from straight down
 	BodySmoothing = 14, -- how fast the drawn body follows the server's (per second)
 	BobAmount = 0.07, -- studs the body bobs while walking
+	LegLodDistance = 90, -- studs from the camera past which legs update every 4th frame
 	TiltFollow = 0.6, -- 0..1: how much the body tilts to match its feet
 })

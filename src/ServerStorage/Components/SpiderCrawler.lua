@@ -54,9 +54,10 @@ export type SpiderCrawler = typeof(setmetatable(
 ))
 
 -- Anything inside one of the level's room/corridor boxes (with a margin)?
-local function insideLevel(position: Vector3, margin: number): boolean
+-- With a room name, only that room's boxes count.
+local function insideLevel(position: Vector3, margin: number, room: string?): boolean
 	for _, zone in CollectionService:GetTagged(Tags.AmbienceZone) do
-		if zone:IsA("BasePart") then
+		if zone:IsA("BasePart") and (room == nil or zone:GetAttribute("Room") == room) then
 			local p = zone.CFrame:PointToObjectSpace(position)
 			local half = zone.Size / 2
 			if math.abs(p.X) <= half.X + margin and math.abs(p.Y) <= half.Y + margin and math.abs(p.Z) <= half.Z + margin then
@@ -112,7 +113,8 @@ end
 
 -- Takes a new pose if it's inside the level; false otherwise.
 function SpiderCrawler._take(self: SpiderCrawler, position: Vector3, up: Vector3, forward: Vector3): boolean
-	if not insideLevel(position, self._settings.ZoneMargin) then
+	local s = self._settings
+	if not insideLevel(position, s.ZoneMargin, if s.RoamRoomOnly then s.SpawnRoom else nil) then
 		return false
 	end
 	local f = flatten(forward, up)
