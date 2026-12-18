@@ -13,6 +13,6 @@
 assets/audio/raw/
 assets/audio/ready/
 
-# Downloaded museum props (uploaded to Roblox; see assets/models/museum/CREDITS.md)
-assets/models/museum/raw/
-assets/models/museum/ready/
+# Downloaded models (uploaded to Roblox; see assets/models/<set>/CREDITS.md)
+assets/models/*/raw/
+assets/models/*/ready/

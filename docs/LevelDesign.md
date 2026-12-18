@@ -134,3 +134,32 @@ Also in `Museum`:
 - **Telegraphing:** the toppled fox is static. A `/new-feature` follow-up could let the ball knock exhibits over as it passes (props tagged and unanchored on contact), which would make the trace real.
 - **Still open from pass 1:** the bridge (no hiding, no view), gold in the Lobby and loops, and the audit undercounting thin cover.
 - **Studio:** the prop library and the rebuilt sections live in the open place. Save the place to keep them.
+
+## Pass 3 (2026-12-18): era wings, wave 1, the Hall of Fossils
+
+Focus: the museum read as one Classical collection. New wings, one per era, so each part of the level has its own identity (theme, signposting, landmarks). Wave 1 adds the Natural History set and the Hall of Fossils, plus the shells of the next two wings so the new loops exist now.
+
+| Group | Before | After | Evidence |
+|---|---|---|---|
+| Theme (sub-themes) | 2 | 3 | A natural-history wing with its own palette (bone stone walls, slate floor) and its own sign |
+| Signposting | 2 | 3 | "Hall of Fossils" sign over the Great Hall's north door; the T-Rex is framed through the doorway from the hall |
+| Landmarks | 2 | 3 | T-Rex, triceratops, mammoth and Irish elk on lit daises (`Landmark`) |
+| Non-linearity and loops | 2 | 3 | Audit: 23 spaces, 27 links, 5 loops, no dead ends; every wing has 2+ exits |
+| Cover → hiding | 2 | 2 | Hall of Fossils 10 full / 1 half; 2 cabinets and 1 crawlspace added. The two shell wings have none yet |
+
+### Changes
+- **Assets:** 13 Sketchfab models (CC0 + CC-BY, `assets/models/fossils/CREDITS.md`), decimated to ≤ 20k triangles, uploaded, normalised and published as packages in a new `NaturalHistory` set. A `Plaque` template (LevelObjects) whose text LevelBuilder fills from each exhibit's `DisplayName` and `Flavor`.
+- **LevelBuilder:**
+  - exhibits are looked up across `EXHIBIT_SETS` (one set per era), so `placeProp` finds props in any era set;
+  - new section `Wings` (after `Exhibits`): `HallOfFossils` (x -60..60, z -250..-184, 30 tall) with `FOSSIL_EXHIBITS` (daises, plinths, wall cases, a plaque each), `FossilCorridor` to the Great Hall's new north door, and the shells of `ArmsArmour` (west) and `EastAsianGallery` (east), each joined to the Hall of Fossils and to its loop corridor (new north doors on LoopWestB and LoopEastA at x ∓150);
+  - helpers `plaque`, `wingSign`, `dais`, `placeExhibits`;
+  - the loop-west alcove moved from x -150 to -168 (the new door), and the Great Hall drone dock from x 0 to 26 (the sign);
+  - `MAIN_ROOMS` and `AMBIENCE_ROOMS` list the new wings.
+- Playtest: `level built in 5.6s (64 latest packages, 0 saved copies)`; Check 34/34.
+
+### Left over / next waves
+- **Arms & Armour** and the **East Asian Gallery** are empty shells (no landmark, no hiding): waves 2 and 3. Then the Egyptian wing (off the Atrium and Offices) and Space & Science (off the Atrium and Warehouse).
+- Left out of the set: the printable dinosaur skeleton and the Morasko meteorite (meshes stay over 20k triangles).
+- The build now takes ~5.6 s, so clients print "Infinite yield possible" for Knit services while it runs (harmless, but noisy). Load the packages in parallel batches or raise the clients' wait if it grows.
+- The skeleton uplights are dim under in-game lighting; check them at the next playtest.
+- An in-game credits list for the CC-BY authors is a `/new-feature` follow-up.

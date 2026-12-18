@@ -16,7 +16,7 @@
 		B.Build("All") -- Prepare, then every section below in order
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
 
@@ -141,6 +141,18 @@ local function findTemplate(set: string, name: string): Model?
 	local folder = assets and assets:FindFirstChild(set)
 	local source = folder and folder:FindFirstChild(name)
 	return if source and source:IsA("Model") then source else nil
+end
+
+-- Exhibits live in one set per collection (one per era): the first set holding the name.
+local EXHIBIT_SETS = { "MuseumProps", "NaturalHistory", "ArmsArmour", "EastAsian", "Egyptian", "Space" }
+
+local function exhibitSet(name: string): string
+	for _, set in EXHIBIT_SETS do
+		if findTemplate(set, name) then
+			return set
+		end
+	end
+	return "MuseumProps"
 end
 
 local function template(set: string, name: string, cframe: CFrame, parent: Instance?): Model?
@@ -383,7 +395,7 @@ SECTIONS.Hall = function(folder)
 		name = "GreatHall",
 		x0 = -60, x1 = 60, z0 = -170, z1 = -110,
 		color = Color3.fromRGB(90, 80, 75),
-		doors = { { side = "S", at = 0 }, { side = "E", at = -140 }, { side = "W", at = -140 } },
+		doors = { { side = "S", at = 0 }, { side = "E", at = -140 }, { side = "W", at = -140 }, { side = "N", at = 0 } }, -- N: Hall of Fossils
 	})
 	for _, x in { -54, -46, 46, 54 } do
 		crate(model, x, -164, 6)
@@ -439,7 +451,13 @@ SECTIONS.Loops = function(folder)
 	local loops = Instance.new("Folder")
 	loops.Name = "Loops"
 	-- Great Hall east -> Warehouse north
-	room(loops, { name = "LoopEastA", x0 = 62, x1 = 163, z0 = -147, z1 = -133, color = color, open = { "W", "E" } })
+	room(loops, {
+		name = "LoopEastA",
+		x0 = 62, x1 = 163, z0 = -147, z1 = -133,
+		color = color,
+		open = { "W", "E" },
+		doors = { { side = "N", at = 150 } }, -- East Asian Gallery (section Wings)
+	})
 	room(loops, {
 		name = "LoopEastB",
 		x0 = 163, x1 = 177, z0 = -147, z1 = -52,
@@ -455,7 +473,13 @@ SECTIONS.Loops = function(folder)
 		open = { "S" },
 		doors = { { side = "E", at = -140 } },
 	})
-	room(loops, { name = "LoopWestB", x0 = -183, x1 = -62, z0 = -147, z1 = -133, color = color, open = { "W", "E" } })
+	room(loops, {
+		name = "LoopWestB",
+		x0 = -183, x1 = -62, z0 = -147, z1 = -133,
+		color = color,
+		open = { "W", "E" },
+		doors = { { side = "N", at = -150 } }, -- Arms & Armour (section Wings)
+	})
 	loops.Parent = folder
 end
 
@@ -827,7 +851,7 @@ end
 -- A MuseumProps template with its front toward `facing`, scaled to `height`
 -- (and to fit `maxFootprint`), standing centred on `top`.
 local function placeProp(parent: Instance, name: string, top: Vector3, height: number, facing: Vector3, maxFootprint: number?): Vector3?
-	local model = template("MuseumProps", name, CFrame.lookAt(top, top + facing), nil)
+	local model = template(exhibitSet(name), name, CFrame.lookAt(top, top + facing), nil)
 	if not model then
 		return nil
 	end
@@ -1190,7 +1214,7 @@ local ALCOVE_SPOTS: { { Vector3 } } = {
 	{ Vector3.new(7, 0, -62), -Vector3.xAxis }, { Vector3.new(-7, 0, -95), Vector3.xAxis }, -- north corridor
 	{ Vector3.new(-7, 0, 62), Vector3.xAxis }, { Vector3.new(7, 0, 95), -Vector3.xAxis }, -- south corridor
 	{ Vector3.new(85, 0, -147), Vector3.zAxis }, { Vector3.new(140, 0, -133), -Vector3.zAxis }, -- loop east
-	{ Vector3.new(-100, 0, -133), -Vector3.zAxis }, { Vector3.new(-150, 0, -147), Vector3.zAxis }, -- loop west
+	{ Vector3.new(-100, 0, -133), -Vector3.zAxis }, { Vector3.new(-168, 0, -147), Vector3.zAxis }, -- loop west (x -150 is the Arms & Armour door)
 	{ Vector3.new(177, 0, -100), -Vector3.xAxis }, { Vector3.new(-197, 0, -100), Vector3.xAxis }, -- loop legs
 }
 
@@ -1260,6 +1284,191 @@ local function alcove(parent: Instance, index: number, face: Vector3, normal: Ve
 	return true
 end
 
+---------------------------------------------------------------------------
+-- Wings: one gallery per era, north of the Great Hall (more to the south in
+-- later passes). Each wing has its own palette, a sign over its entrance, and
+-- a plaque in front of every exhibit, filled from the prop's DisplayName
+-- attribute and Flavor StringValue (set in the Assets place, /asset-normalize).
+--
+--   [Arms & Armour]--[Hall of Fossils]--[East Asian Gallery]
+--         |                  |                  |
+--     LoopWestB         Great Hall          LoopEastA
+---------------------------------------------------------------------------
+local FOSSIL_WALL = Color3.fromRGB(150, 140, 120)
+local FOSSIL_FLOOR = Color3.fromRGB(92, 84, 72)
+local ARMOUR_WALL = Color3.fromRGB(70, 74, 82)
+local LACQUER_WALL = Color3.fromRGB(104, 42, 36)
+local SIGN_PLATE = Color3.fromRGB(28, 30, 38)
+local SIGN_SERIF = "rbxasset://fonts/families/Balthazar.json"
+
+-- A lectern plaque (LevelObjects Plaque) at `foot`, its face toward `facing`,
+-- describing `prop`: title from DisplayName, text from the Flavor StringValue.
+local function plaque(parent: Instance, prop: string, foot: Vector3, facing: Vector3, kicker: string)
+	local source = findTemplate(exhibitSet(prop), prop)
+	local model = template("LevelObjects", "Plaque", CFrame.lookAt(foot, foot + facing), nil)
+	if not (model and source) then
+		return
+	end
+	model.Name = "Plaque_" .. prop
+	local flavor = source:FindFirstChild("Flavor")
+	local title = source:GetAttribute("DisplayName")
+	for _, label in model:GetDescendants() do
+		if label:IsA("TextLabel") then
+			if label.Name == "Title" then
+				label.Text = if typeof(title) == "string" then title else prop
+			elseif label.Name == "Flavor" then
+				label.Text = if flavor and flavor:IsA("StringValue") then flavor.Value else ""
+			elseif label.Name == "Kicker" then
+				label.Text = string.upper(kicker)
+			end
+		end
+	end
+	model.Parent = parent
+end
+
+-- A sign plate over a doorway: `center` on the wall face, text facing `facing`.
+local function wingSign(parent: Instance, center: Vector3, facing: Vector3, title: string, subtitle: string)
+	local plate = part(parent, "WingSign", Vector3.new(20, 3.4, 0.2), CFrame.lookAt(center, center + facing), SIGN_PLATE, Enum.Material.SmoothPlastic)
+	plate.CanCollide = false
+	plate.CanQuery = false
+	local trim = part(parent, "WingSignTrim", Vector3.new(20.4, 3.8, 0.1), CFrame.lookAt(center - facing * 0.12, center), BRASS, Enum.Material.Metal)
+	trim.CanCollide = false
+	trim.CanQuery = false
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 50
+	gui.LightInfluence = 0.2
+	gui.Parent = plate
+	local function line(name: string, text: string, y: number, h: number, size: number, color: Color3)
+		local label = Instance.new("TextLabel")
+		label.Name = name
+		label.BackgroundTransparency = 1
+		label.Position = UDim2.fromScale(0, y)
+		label.Size = UDim2.fromScale(1, h)
+		label.FontFace = Font.new(SIGN_SERIF, Enum.FontWeight.Bold)
+		label.TextSize = size
+		label.TextColor3 = color
+		label.Text = text
+		label.Parent = gui
+	end
+	line("Title", string.upper(title), 0.08, 0.55, 78, BRASS)
+	line("Subtitle", subtitle, 0.62, 0.3, 34, Color3.fromRGB(220, 212, 196))
+end
+
+-- A low dais sized to its prop (a long skeleton gets a long one), with two uplights in front.
+local function dais(parent: Instance, x: number, z: number, height: number, prop: string, propHeight: number, facing: Vector3, maxFootprint: number): Vector3
+	local group = Instance.new("Model")
+	group.Name = "Dais_" .. prop
+	group:SetAttribute("Landmark", propHeight >= 6) -- the skeletons read as the room's landmarks (Audit)
+	group.Parent = parent
+	local size = placeProp(group, prop, Vector3.new(x, height, z), propHeight, facing, maxFootprint) or Vector3.new(4, propHeight, 4)
+	local hx, hz = size.X / 2 + 1.2, size.Z / 2 + 1.2
+	box(group, "Base", x - hx - 0.3, 0, z - hz - 0.3, x + hx + 0.3, 0.3, z + hz + 0.3, TRIM_COLOR, Enum.Material.Slate)
+	box(group, "Dais", x - hx, 0.3, z - hz, x + hx, height, z + hz, FOSSIL_FLOOR, Enum.Material.Slate)
+	local across = facing:Cross(Vector3.yAxis)
+	local reach = math.abs(facing.X) * hx + math.abs(facing.Z) * hz
+	local spread = math.abs(across.X) * hx + math.abs(across.Z) * hz
+	for _, s in { -0.6, 0.6 } do
+		local lampPos = Vector3.new(x, height + 0.3, z) + facing * (reach - 0.6) + across * (spread * s)
+		local lamp = part(group, "Uplight", Vector3.new(0.6, 0.6, 0.6), CFrame.lookAt(lampPos, Vector3.new(x, height + propHeight * 0.6, z)), BRASS, Enum.Material.Metal)
+		lamp.CanCollide = false
+		local light = Instance.new("SpotLight")
+		light.Face = Enum.NormalId.Front
+		light.Angle = 60
+		light.Range = propHeight + 14
+		light.Brightness = 7
+		light.Color = Color3.fromRGB(255, 230, 196)
+		light.Shadows = true
+		light.Parent = lamp
+	end
+	return Vector3.new(reach, size.Y, spread)
+end
+
+-- The Hall of Fossils' exhibits: data per exhibit so later passes only edit the table.
+-- kind: "dais" (big skeletons), "case" (small finds), "plinth" (mid pieces).
+type Exhibit = { kind: string, prop: string, x: number, z: number, h: number, facing: Vector3, base: number?, max: number? }
+local FOSSIL_EXHIBITS: { Exhibit } = {
+	-- Centre: the T-Rex on its diagonal, facing the entrance; a skeleton either side of the aisle.
+	{ kind = "dais", prop = "Skeleton_TRex", x = 0, z = -218, h = 12, base = 1.2, max = 30, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Skeleton_Triceratops", x = -34, z = -200, h = 6.5, base = 0.8, max = 15, facing = toward(-34, -200, 0, -186) },
+	{ kind = "dais", prop = "Skeleton_Mammoth", x = 34, z = -200, h = 9, base = 0.8, max = 14, facing = toward(34, -200, 0, -186) },
+	{ kind = "dais", prop = "Fossil_IrishDeer", x = -34, z = -236, h = 6.5, base = 0.8, max = 10, facing = toward(-34, -236, 0, -217) },
+	{ kind = "dais", prop = "Fossil_LowpolySet", x = 34, z = -236, h = 1.4, base = 1, max = 12, facing = toward(34, -236, 0, -217) },
+	-- Behind the T-Rex: the meteorites.
+	{ kind = "plinth", prop = "Meteorite_VacaMuerta", x = -14, z = -245, h = 2.2, base = 2.4, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Meteorite_Set", x = 14, z = -245.5, h = 1.2, base = 1, max = 13, facing = Vector3.zAxis },
+	-- Wall cases and plinths, clear of the side doors (z -222..-212).
+	{ kind = "plinth", prop = "Skull_Dinosaur", x = -55, z = -192, h = 2.6, base = 3.4, facing = Vector3.xAxis },
+	{ kind = "case", prop = "Skull_Lion", x = -55, z = -202, h = 1.6, facing = Vector3.xAxis },
+	{ kind = "case", prop = "Skull_Tiger", x = -55, z = -234, h = 1.6, facing = Vector3.xAxis },
+	{ kind = "plinth", prop = "Fossil_Archaeopteryx", x = 55, z = -192, h = 2.6, base = 3.4, facing = -Vector3.xAxis },
+	{ kind = "case", prop = "Fossil_Seashell", x = 55, z = -202, h = 1.2, facing = -Vector3.xAxis },
+	{ kind = "case", prop = "Skull_Spoonbill", x = 55, z = -234, h = 1.4, facing = -Vector3.xAxis },
+}
+
+local function placeExhibits(parent: Instance, exhibits: { Exhibit }, kicker: string)
+	for _, e in exhibits do
+		local reach = 2
+		if e.kind == "dais" then
+			reach = dais(parent, e.x, e.z, e.base or 0.8, e.prop, e.h, e.facing, e.max or 12).X
+		elseif e.kind == "case" then
+			displayCase(parent, e.x, e.z, e.prop, e.h, e.facing)
+			reach = 1.7
+		else
+			plinth(parent, e.x, e.z, e.base or 3, e.prop, e.h, e.facing)
+			reach = 1.6
+		end
+		plaque(parent, e.prop, Vector3.new(e.x, 0, e.z) + e.facing * (reach + 2.2), e.facing, kicker)
+	end
+end
+
+SECTIONS.Wings = function(folder)
+	local old = folder:FindFirstChild("Wings")
+	if old then
+		old:Destroy()
+	end
+	local wings = Instance.new("Folder")
+	wings.Name = "Wings"
+	local link = Color3.fromRGB(80, 85, 90)
+
+	-- Hall of Fossils: north of the Great Hall, taller (30) for the skeletons.
+	local fossils = room(wings, {
+		name = "HallOfFossils",
+		x0 = -60, x1 = 60, z0 = -250, z1 = -184,
+		height = 30,
+		color = FOSSIL_WALL,
+		doors = { { side = "S", at = 0 }, { side = "W", at = -217 }, { side = "E", at = -217 } },
+	})
+	box(fossils, "Runner", -60, 0, -250, 60, 0.06, -184, FOSSIL_FLOOR, Enum.Material.Slate)
+	room(wings, { name = "FossilCorridor", x0 = -7, x1 = 7, z0 = -182, z1 = -172, color = link, open = { "N", "S" } })
+	wingSign(wings, Vector3.new(0, 17.5, -169.85), Vector3.zAxis, "Hall of Fossils", "Natural History")
+	placeExhibits(fossils, FOSSIL_EXHIBITS, "Natural History")
+
+	-- Arms & Armour (west) and the East Asian Gallery (east): shells for now,
+	-- filled by later passes. Each joins the Hall of Fossils and a loop.
+	room(wings, {
+		name = "ArmsArmour",
+		x0 = -190, x1 = -75, z0 = -250, z1 = -165,
+		color = ARMOUR_WALL,
+		doors = { { side = "E", at = -217 }, { side = "S", at = -150 } },
+	})
+	room(wings, { name = "ArmourLinkCorridor", x0 = -73, x1 = -62, z0 = -224, z1 = -210, color = link, open = { "E", "W" } })
+	room(wings, { name = "ArmourLoopCorridor", x0 = -157, x1 = -143, z0 = -163, z1 = -149, color = link, open = { "N", "S" } })
+	wingSign(wings, Vector3.new(-150, 17.5, -146.85), Vector3.zAxis, "Arms & Armour", "Medieval Europe")
+	room(wings, {
+		name = "EastAsianGallery",
+		x0 = 75, x1 = 190, z0 = -250, z1 = -165,
+		color = LACQUER_WALL,
+		doors = { { side = "W", at = -217 }, { side = "S", at = 150 } },
+	})
+	room(wings, { name = "EastLinkCorridor", x0 = 62, x1 = 73, z0 = -224, z1 = -210, color = link, open = { "E", "W" } })
+	room(wings, { name = "EastLoopCorridor", x0 = 143, x1 = 157, z0 = -163, z1 = -149, color = link, open = { "N", "S" } })
+	wingSign(wings, Vector3.new(150, 17.5, -146.85), Vector3.zAxis, "East Asian Gallery", "Japan & China")
+
+	wings.Parent = folder
+end
+
 SECTIONS.Alcoves = function(folder)
 	if folder:FindFirstChild("Alcoves") then
 		warn("Alcoves already cut; rebuild the level from Prepare to recut them")
@@ -1302,6 +1511,7 @@ local CABINET_SPOTS = {
 	{ 136, -14, "W" }, { 136, 14, "W" }, { 224, 30, "E" }, -- Warehouse lockers (the last under the mezzanine)
 	{ -150, -40, "N" }, { -190, 40, "S" }, { -205, 12, "W" }, { -136, 18, "E" }, -- Offices
 	{ -40, 182, "S" }, { 40, 182, "S" }, { -44, 172, "W" }, -- Atrium
+	{ -46, -246, "N" }, { 46, -246, "N" }, -- Hall of Fossils
 }
 local CRAWL_SPOTS = {
 	{ -22, -16, "E" }, { 22, 16, "W" }, -- Lobby
@@ -1309,6 +1519,7 @@ local CRAWL_SPOTS = {
 	{ 150, -22, "S" }, { 210, 30, "W" }, -- Warehouse
 	{ -190, -12, "E" }, { -150, 2, "W" }, -- Offices
 	{ 22, 150, "W" }, -- Atrium
+	{ -20, -192, "E" }, -- Hall of Fossils
 }
 local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
 
@@ -1495,7 +1706,7 @@ local CAMERA_SPOTS = {
 }
 -- { dockId, x, y, z, inward }
 local DRONE_DOCKS = {
-	{ "GreatHall", 0, 18, -170, Vector3.zAxis },
+	{ "GreatHall", 26, 18, -170, Vector3.zAxis }, -- off centre: the Hall of Fossils sign is over the north door
 }
 -- The room a dock's drones are kept inside (interior bounds): { dockId, x0, x1, y0, y1, z0, z1 }
 local DRONE_ARENAS = {
@@ -1849,7 +2060,7 @@ end
 -- non-solid so the navigation mesh can rebuild with every door open; Audit
 -- then measures and puts the doors back.
 ---------------------------------------------------------------------------
-local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium" }
+local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery" }
 -- Raised places a player can stand (mezzanines, bridge) that the ball must reach too.
 local RAISED_SPOTS: { { any } } = {
 	{ "Warehouse mezzanine", Vector3.new(215, UPPER + 3, 0) },
@@ -2182,6 +2393,9 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	Warehouse = { "Ambience.Warehouse", "Warehouse" },
 	Offices = { "Ambience.Offices", "Room" },
 	Atrium = { "Ambience.Atrium", "Hall" },
+	HallOfFossils = { "Ambience.GreatHall", "Hall" },
+	ArmsArmour = { "Ambience.GreatHall", "Hall" },
+	EastAsianGallery = { "Ambience.Offices", "Room" },
 }
 local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
 
@@ -2213,7 +2427,7 @@ end
 -- The order "All" builds in: later sections cut into or dress earlier ones.
 local BUILD_ORDER = {
 	"Core", "Hall", "Warehouse", "Offices", "Loops", "Atrium", "Bridge", "Doors", "Paintings", "Museum",
-	"Landmarks", "Exhibits", "Alcoves", "HidingSpots", "Cameras", "Lighting", "Audio", "Elevator", "Finish",
+	"Landmarks", "Exhibits", "Wings", "Alcoves", "HidingSpots", "Cameras", "Lighting", "Audio", "Elevator", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.
