@@ -66,6 +66,12 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Ambience.Corridor"] = { Asset = "rbxassetid://85416774684145", Bus = "Ambience", Volume = 0.4, Loop = true },
 	["Ambience.Egypt"] = { Asset = "rbxassetid://90043247990887", Bus = "Ambience", Volume = 0.45, Loop = true },
 	["Ambience.Fossils"] = { Asset = "rbxassetid://114066762506439", Bus = "Ambience", Volume = 0.5, Loop = true },
+	["Ambience.ArmsArmour"] = { Asset = "rbxassetid://121305637511323", Bus = "Ambience", Volume = 0.5, Loop = true }, -- a dark castle hall
+	["Ambience.Greek"] = { Asset = "rbxassetid://100514288248462", Bus = "Ambience", Volume = 0.5, Loop = true }, -- a vast, almost empty hall with air handling
+	["Ambience.Assyrian"] = { Asset = "rbxassetid://116512402816188", Bus = "Ambience", Volume = 0.45, Loop = true }, -- an ancient tomb drone
+	["Ambience.Flight"] = { Asset = "rbxassetid://127427852814202", Bus = "Ambience", Volume = 0.45, Loop = true }, -- a huge hangar-like hall, machines far off
+	["Ambience.Greenhouse"] = { Asset = "rbxassetid://72217070936640", Bus = "Ambience", Volume = 0.45, Loop = true }, -- rain heard inside a greenhouse
+	["Ambience.EastAsian"] = { Asset = "rbxassetid://71921007469115", Bus = "Ambience", Volume = 0.45, Loop = true }, -- bamboo creaking in the wind
 	["Ambience.Legends"] = { Asset = "rbxassetid://102959611207563", Bus = "Ambience", Volume = 0.5, Loop = true }, -- a strange attic: the Hall of Legends' own bed
 	-- Room music from the ceiling speakers (3D on the Music bus; SpeakerController
 	-- fades a room's track in while you're in that room). Quiet: it sits under

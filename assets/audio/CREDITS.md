@@ -123,3 +123,18 @@ Downloaded on itch.io on 2026-12-18 ([store page](https://nicholasjudy567.itch.i
 
 These replace the CC0 beds above for Offices, Corridor and Warehouse; the old uploads stay on Roblox, unused. The random Ambience.Drip one-shots were taken out of every room the same day.
 
+
+## Room beds: one per main room (2026-12-18)
+
+So that no two main rooms share a bed. All CC0 from Freesound, downloaded as Freesound's HQ previews; each is the steadiest stretch (up to 60 s), crossfaded into a seamless loop and levelled to -20 dBFS RMS.
+
+| Key | Sound | Author | Source | Licence | Roblox ID |
+|---|---|---|---|---|---|
+| Ambience.ArmsArmour | Dark Castle Hall - Haunted Horror Ambience (Arms & Armour) | LilMati | [Freesound 657538](https://freesound.org/s/657538/) | CC0 | 121305637511323 |
+| Ambience.Greek | room tone large convention hall vent large almost empty (Greek Rooms) | kyles | [Freesound 451614](https://freesound.org/s/451614/) | CC0 | 100514288248462 |
+| Ambience.Assyrian | Tomb Ambience 2 (Assyrian Rooms) | ghostemission | [Freesound 683464](https://freesound.org/s/683464/) | CC0 | 116512402816188 |
+| Ambience.Flight | Industrial Hall Drone (Flight Hall) | Qvantor | [Freesound 883872](https://freesound.org/s/883872/) | CC0 | 127427852814202 |
+| Ambience.Greenhouse | Rain Storm - Inside a Greenhouse (Storm Austen) (Greenhouse) | justamudkip | [Freesound 875618](https://freesound.org/s/875618/) | CC0 | 72217070936640 |
+| Ambience.EastAsian | Bamboo Creaking in Wind (East Asian Gallery) | Yoyodaman234 | [Freesound 335891](https://freesound.org/s/335891/) | CC0 | 71921007469115 |
+
+None is AI-generated (the castle hall is built with the Horrorbox sample library; the hall drone with the Chisper synth).

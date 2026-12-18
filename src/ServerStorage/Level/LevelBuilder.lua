@@ -4299,15 +4299,17 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	Offices = { "Ambience.Offices", "Room" },
 	Atrium = { "Ambience.Atrium", "Hall" },
 	HallOfFossils = { "Ambience.Fossils", "Hall" },
-	ArmsArmour = { "Ambience.GreatHall", "Hall" },
-	EastAsianGallery = { "Ambience.Offices", "Room" },
+	ArmsArmour = { "Ambience.ArmsArmour", "Hall" },
+	EastAsianGallery = { "Ambience.EastAsian", "Room" },
 	EgyptianHall = { "Ambience.Egypt", "Hall" },
-	FlightHall = { "Ambience.Atrium", "Hall" },
-	Greenhouse = { "Ambience.Atrium", "Room" },
+	FlightHall = { "Ambience.Flight", "Hall" },
+	Greenhouse = { "Ambience.Greenhouse", "Room" },
 	HallOfLegends = { "Ambience.Legends", "Room" }, -- no music: the quiet room
-	AssyrianRooms = { "Ambience.Egypt", "Hall" },
-	GreekRooms = { "Ambience.GreatHall", "Hall" },
+	AssyrianRooms = { "Ambience.Assyrian", "Hall" },
+	GreekRooms = { "Ambience.Greek", "Hall" },
 }
+-- Every main room has its own bed: no two rooms share a recording (Build("Check")
+-- reports any that do).
 local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
 
 -- Ceiling speakers: { SoundConfig key, where along the room's long axis (0..1) }.
@@ -6072,9 +6074,30 @@ local function propCheck(folder: Instance): string
 	return string.format("PropCheck: %d props, %d exhibit groups, %d plaques; %d issue(s)\n%s", props, groups, plaques, #issues, table.concat(issues, "\n"))
 end
 
+-- Main rooms that share a room bed (each should have its own recording).
+local function sharedBeds(): string
+	local byKey: { [string]: { string } } = {}
+	for _, name in MAIN_ROOMS do
+		local spec = AMBIENCE_ROOMS[name]
+		if spec then
+			byKey[spec[1]] = byKey[spec[1]] or {}
+			table.insert(byKey[spec[1]], name)
+		end
+	end
+	local lines = {}
+	for key, rooms in byKey do
+		if #rooms > 1 then
+			table.sort(rooms)
+			table.insert(lines, string.format("  %s is shared by %s", key, table.concat(rooms, ", ")))
+		end
+	end
+	table.sort(lines)
+	return if #lines == 0 then "Beds: every main room has its own" else "Beds: " .. #lines .. " shared\n" .. table.concat(lines, "\n")
+end
+
 function LevelBuilder.Build(section: string): string
 	if section == "Check" then
-		return check(level())
+		return check(level()) .. "\n" .. sharedBeds()
 	end
 	if section == "PropCheck" then
 		return propCheck(level())
