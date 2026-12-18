@@ -95,3 +95,18 @@ Lesson: Roblox rejects well-known recordings even when they are CC0 or public do
 | Storm.RainGlass | [Rain on window](https://freesound.org/people/cb9382/sounds/872403/) | cb9382 | CC0 | 118625807092894 |
 | Storm.RainRoof | [Rain as heard from inside a greenhouse](https://freesound.org/people/richwise/sounds/724263/) | richwise | CC0 | 74741798117463 |
 | Storm.RainDistant | [Heavy_Rain_Loop.wav](https://freesound.org/people/Rubaoliva/sounds/624645/) | Rubaoliva | CC0 | 86707022698836 |
+
+## Storm (bought): Stormwave Audio, Rain And Thunderstorm SFX Pack
+
+Bought on itch.io on 2026-12-18 ([store page](https://stormwave-audio.itch.io/rain-and-thunderstorm-sound-effects-pack)). Royalty-free licence; real field recordings, no generative AI. The files are licensed to us and are **not** in git: they live in `assets/audio/purchased/` (git-ignored). Each sound is cut, levelled and sometimes low-passed from the recording named.
+
+| Key(s) | Sound | Author | Licence | Roblox ID |
+|---|---|---|---|---|
+| Storm.ThunderNear | [Close Rain And Thunder In Open Courtyard 1 (4.2–21 s)](https://stormwave-audio.itch.io/rain-and-thunderstorm-sound-effects-pack) | Stormwave Audio | Commercial licence (bought) | 85887604560857 |
+| Storm.ThunderFar | [Light Rain And Thunder In Suburbs 1, Lviv](https://stormwave-audio.itch.io/rain-and-thunderstorm-sound-effects-pack) | Stormwave Audio | Commercial licence (bought) | 135330898063492 |
+| Storm.ThunderMuffled | [Heavy Rain And Thunderstorm 2, Zakynthos (31–46 s, low-passed)](https://stormwave-audio.itch.io/rain-and-thunderstorm-sound-effects-pack) | Stormwave Audio | Commercial licence (bought) | 80316724608981 |
+| Storm.RainRoof | [Heavy Rain On A Porch Loop 1](https://stormwave-audio.itch.io/rain-and-thunderstorm-sound-effects-pack) | Stormwave Audio | Commercial licence (bought) | 104254464571247 |
+| Storm.RainDistant | [Heavy Rain In Old Closed Italian Courtyard Loop 1 (low-passed)](https://stormwave-audio.itch.io/rain-and-thunderstorm-sound-effects-pack) | Stormwave Audio | Commercial licence (bought) | 101385151790976 |
+
+These replace the CC0 storm sounds above for the same keys (Storm.RainGlass keeps its CC0 window recording: the pack has none). The old CC0 uploads stay on Roblox, unused.
+

@@ -139,12 +139,12 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Bot.Impact"] = { Asset = "rbxassetid://131554003472219", Volume = 0.6, PitchJitter = 0.15, Min = 3, Max = 45 },
 
 	-- Storm (StormController): thunder after each lightning strike, rain at windows and glass roofs
-	["Storm.ThunderNear"] = { Asset = "rbxassetid://140711695625209", Bus = "Ambience", Volume = 1, PitchJitter = 0.06 },
-	["Storm.ThunderFar"] = { Asset = "rbxassetid://140028658714160", Bus = "Ambience", Volume = 0.8, PitchJitter = 0.08 },
-	["Storm.ThunderMuffled"] = { Asset = "rbxassetid://72236323810678", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.08, RandomStart = true, Length = 9 }, -- 9 s slices of a 3-minute take
+	["Storm.ThunderNear"] = { Asset = "rbxassetid://85887604560857", Bus = "Ambience", Volume = 1, PitchJitter = 0.06 },
+	["Storm.ThunderFar"] = { Asset = "rbxassetid://135330898063492", Bus = "Ambience", Volume = 0.8, PitchJitter = 0.08 },
+	["Storm.ThunderMuffled"] = { Asset = "rbxassetid://80316724608981", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.08 }, -- a real rumble, low-passed as if through walls
 	["Storm.RainGlass"] = { Asset = "rbxassetid://118625807092894", Bus = "Ambience", Volume = 0.5, Loop = true, Min = 4, Max = 40 },
-	["Storm.RainRoof"] = { Asset = "rbxassetid://74741798117463", Bus = "Ambience", Volume = 0.7, Loop = true, Min = 10, Max = 70 },
-	["Storm.RainDistant"] = { Asset = "rbxassetid://86707022698836", Bus = "Ambience", Volume = 0.25, Loop = true },
+	["Storm.RainRoof"] = { Asset = "rbxassetid://104254464571247", Bus = "Ambience", Volume = 0.7, Loop = true, Min = 10, Max = 70 },
+	["Storm.RainDistant"] = { Asset = "rbxassetid://101385151790976", Bus = "Ambience", Volume = 0.25, Loop = true },
 
 	-- Screen UI
 	["Ui.Click"] = { Asset = "rbxassetid://115150232316011", Bus = "Ui", Volume = 0.6 },
