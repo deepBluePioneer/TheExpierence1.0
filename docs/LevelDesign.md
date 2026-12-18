@@ -436,3 +436,12 @@ Check (39 paintings) and PropCheck (0 issues) unchanged; no geometry changed.
 - **Relayout:** doors only match an existing opening within 0.25 studs, so a moved door is walled up and cut again. New openings use precise collision, so their edges are solid exactly where they look. This fixed the Flight Hall's west door, which was 12.5 wide with its lintel past the corner.
 - **Paintings:** unique titles on every plate; a wall wash on every wall with art.
 - **Checks:** Check 26/26; PropCheck 0 issues; Audit has 8 loops, no dead ends, and full reach for player and ball. Playtest: built in 6.5 s, no errors.
+
+## Pass 16: windows and the storm (2026-12-18)
+
+- **Windows** (LevelBuilder `Windows`, after Relayout): 24 sash windows in the main rooms' outside walls (a ray out of the wall meets nothing for 120 studs), clear of doorways and of anything at the wall. CSG opening, tinted glass (tag `StormWindow`), iron frame and bars, stone sill, a `RainEmitter` outside. Each flash light sits on its own invisible `FlashSource` part (linked by an ObjectValue): a light attached to the glass is shadowed by the glass. Glass roofs (Greenhouse, Great Court) get 4 sky points each, aimed down.
+- Art keeps off windows (artFits checks the wall plane for `WindowGlass`).
+- **Grounds**: the baseplate is wet tarmac; an iron railing and 34 sodium street lamps ring the museum 30 studs out; 36 dark city blocks stand in the fog.
+- **Storm** (`StormService` + `StormController`, `Shared/StormConfig`): seeded strikes every 15–45 s on Workspace attributes; every client flashes the windows together (nearest 6 cast shadows: the bars fall across the floor), flashes the outdoor ambient, then plays thunder near/far/muffled after 0.3–4 s. Rain loops at the 6 nearest windows (rain on the roof under glass roofs) and a distant bed. Debug window section "Storm".
+- Checks: Audit unchanged (34 spaces, 8 loops, no dead ends), Check and PropCheck clean, no window behind art. Playtest: a strike lit 14 windows (6 shadowed), 5 rain emitters running, no client errors.
+- Follow-ups: storm sounds are silent `SoundConfig` slots until picked; rooms with no outside wall reachable by the ray (Front Hall, Egyptian Hall, Greek rooms) have no windows.

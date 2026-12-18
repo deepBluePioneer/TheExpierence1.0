@@ -2720,6 +2720,13 @@ local function artFits(face: WallFace, center: Vector3, width: number, height: n
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { levelFolder }
+	-- Windows sit inside the wall, where the clearance box below doesn't reach.
+	local planeCF = CFrame.lookAt(center - face.Normal * (T / 2), center + face.Normal)
+	for _, hit in Workspace:GetPartBoundsInBox(planeCF, Vector3.new(width + 1, height + 1, T), params) do
+		if hit.Name == "WindowGlass" then
+			return false
+		end
+	end
 	local boxSize = Vector3.new(width + 1, height + 1, ART_CLEARANCE)
 	local boxCF = CFrame.lookAt(center + face.Normal * (ART_CLEARANCE / 2 + 0.05), center + face.Normal * 5)
 	for _, hit in Workspace:GetPartBoundsInBox(boxCF, boxSize, params) do
@@ -4958,6 +4965,373 @@ end
 -- Decorative only: no collision, so neither players nor the ball snag on it.
 -- Each marker gets PortalTop (the surround's top) so exit signs hang above it.
 ---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- Windows: tall sash windows in every main room's outside walls, so players see
+-- the storm (StormController flashes them, rain runs down outside). A window goes
+-- where a ray out of the wall meets nothing for 120 studs, clear of doorways and
+-- of anything standing at the wall. Each one: an opening cut through the wall
+-- (CSG), glass (tagged StormWindow: Room, Kind) holding a Flash attachment with
+-- a SpotLight aimed into the room and a Rain attachment for the rain-on-glass
+-- loop, an iron frame and bars (their shadows fall across the floor on a
+-- flash), a stone sill, and a RainEmitter outside. Glass roofs (the Greenhouse)
+-- get sky points above the glass instead. Runs right after Relayout, so the
+-- trim, art and lighting passes all see the openings.
+SECTIONS.Windows = function(folder)
+	local old = folder:FindFirstChild("Windows")
+	if old then
+		old:Destroy()
+	end
+	local windows = Instance.new("Folder")
+	windows.Name = "Windows"
+	windows.Parent = folder
+	local STORM_WINDOW: string = (Tags :: any).StormWindow or "StormWindow"
+	local RAIN_EMITTER: string = (Tags :: any).RainEmitter or "RainEmitter"
+	local WIDTH, SPACING, END_MARGIN, DOOR_CLEAR = 6, 16, 5, 4
+	local SILL, TOP, MIN_HEIGHT = 4.5, 16, 8
+	local GLASS = Color3.fromRGB(120, 140, 160)
+	local FRAME_IRON = Color3.fromRGB(38, 36, 34)
+	local STONE = Color3.fromRGB(190, 184, 172)
+	local SKIP = { Greenhouse = true, HallOfLegends = true, Elevator = true }
+	local WALLISH = { Wall = true, Lintel = true, Sill = true, Floor = true, Ceiling = true, Runner = true, Baseplate = true, FloorFinish = true }
+
+	local rays = RaycastParams.new()
+	rays.FilterType = Enum.RaycastFilterType.Include
+	rays.FilterDescendantsInstances = { folder }
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Include
+	overlap.FilterDescendantsInstances = { folder }
+	local doorways: { BasePart } = {}
+	for _, d in CollectionService:GetTagged(DOORWAY_TAG) do
+		if d:IsA("BasePart") and d:IsDescendantOf(folder) then
+			table.insert(doorways, d)
+		end
+	end
+	local function doorClose(p: Vector3, reach: number): boolean
+		for _, d in doorways do
+			local rel = d.CFrame:PointToObjectSpace(p)
+			if math.abs(rel.X) < d.Size.X / 2 + reach and math.abs(rel.Z) < d.Size.Z / 2 + reach + 2 and p.Y < d.Position.Y + d.Size.Y / 2 + 2 then
+				return true
+			end
+		end
+		return false
+	end
+	local function invisible(p: BasePart)
+		p.Transparency = 1
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+	end
+	-- The flash lives on its own invisible part (a light attached to the glass is
+	-- shadowed by the glass itself); the tagged part points at it with an
+	-- ObjectValue "Flash". The window Model streams atomically, so both arrive.
+	local function flashLight(owner: BasePart, model: Model, cf: CFrame, range: number, angle: number)
+		local source = part(model, "FlashSource", Vector3.new(0.2, 0.2, 0.2), cf, GLASS)
+		invisible(source)
+		local link = Instance.new("ObjectValue")
+		link.Name = "Flash"
+		link.Value = source
+		link.Parent = owner
+		local spot = Instance.new("SpotLight")
+		spot.Face = Enum.NormalId.Front
+		spot.Color = Color3.fromRGB(205, 218, 255)
+		spot.Brightness = 0
+		spot.Range = range
+		spot.Angle = angle
+		spot.Shadows = false
+		spot.Enabled = false
+		spot.Parent = source
+	end
+	local function rainEmitter(parent: Instance, cf: CFrame, size: Vector3, roomName: string)
+		local p = part(parent, "RainEmitter", size, cf, GLASS)
+		invisible(p)
+		p:SetAttribute("Room", roomName)
+		local e = Instance.new("ParticleEmitter")
+		e.Name = "Rain"
+		e.Enabled = false
+		e.EmissionDirection = Enum.NormalId.Bottom
+		e.Speed = NumberRange.new(55, 70)
+		e.Lifetime = NumberRange.new(0.5, 0.8)
+		e.Rate = 140
+		e.Size = NumberSequence.new(0.06)
+		e.Squash = NumberSequence.new(3)
+		e.Orientation = Enum.ParticleOrientation.VelocityParallel
+		e.Color = ColorSequence.new(Color3.fromRGB(190, 205, 225))
+		e.Transparency = NumberSequence.new(0.45)
+		e.LightEmission = 0.2
+		e.Acceleration = Vector3.new(0, -30, 0)
+		e.Parent = p
+		CollectionService:AddTag(p, RAIN_EMITTER)
+	end
+
+	-- Cut a window-sized hole through `wall` (CSG), keeping its look.
+	local function cut(wall: BasePart, cf: CFrame, size: Vector3): boolean
+		local cutter = Instance.new("Part")
+		cutter.Size = size
+		cutter.CFrame = cf
+		cutter.Anchored = true
+		local ok, result = pcall(function()
+			return wall:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
+		end)
+		cutter:Destroy()
+		if not ok or result == nil then
+			warn("window cut failed:", result)
+			return false
+		end
+		local union = result :: UnionOperation
+		union.Name = wall.Name
+		union.Anchored = true
+		union.UsePartColor = true
+		union.Color = wall.Color
+		union.Material = wall.Material
+		union.MaterialVariant = wall.MaterialVariant
+		for k, v in wall:GetAttributes() do
+			union:SetAttribute(k, v)
+		end
+		union.Parent = wall.Parent
+		wall:Destroy()
+		return true
+	end
+
+	local count, perRoom = 0, {}
+	for _, roomModel in levelRooms(folder) do
+		local roomName = roomModel.Name
+		if SKIP[roomName] or not table.find(MAIN_ROOMS, roomName) then
+			continue
+		end
+		local lo, hi = roomModel:GetAttribute("RoomMin") :: Vector3, roomModel:GetAttribute("RoomMax") :: Vector3
+		local center = (lo + hi) / 2
+		local walls = {}
+		for _, child in roomModel:GetChildren() do
+			if child:IsA("BasePart") and child.Name == "Wall" then
+				table.insert(walls, child)
+			end
+		end
+		for _, wall in walls do
+			local face = wallFace(wall, center)
+			if not face or face.Length < WIDTH + 2 * END_MARGIN then
+				continue
+			end
+			local sill = face.Bottom + SILL
+			local top = math.min(face.Bottom + TOP, face.Top - 4)
+			local height = top - sill
+			if height < MIN_HEIGHT then
+				continue
+			end
+			local slots = math.max(1, math.floor((face.Length - 2 * END_MARGIN) / SPACING))
+			local step = (face.Length - 2 * END_MARGIN) / slots
+			local current: BasePart = wall
+			for i = 1, slots do
+				local along = -face.Length / 2 + END_MARGIN + step * (i - 0.5)
+				local mid = face.Origin + face.Along * along + Vector3.new(0, sill + height / 2 - face.Origin.Y, 0)
+				local outer = mid - face.Normal * (T + 0.1)
+				-- Outside: nothing out there at the window's middle and both edges.
+				local outside = true
+				for _, a in { -WIDTH / 2, 0, WIDTH / 2 } do
+					for _, dy in { -height / 3, height / 3 } do
+						if Workspace:Raycast(outer + face.Along * a + Vector3.new(0, dy, 0), -face.Normal * 120, rays) then
+							outside = false
+						end
+					end
+				end
+				if not outside or doorClose(mid, WIDTH / 2 + DOOR_CLEAR) then
+					continue
+				end
+				-- One wall behind the whole opening, and nothing standing in front of it.
+				local solid = true
+				for _, a in { -WIDTH / 2 - 0.5, WIDTH / 2 + 0.5 } do
+					for _, dy in { -height / 2 - 0.5, height / 2 + 0.5 } do
+						local hit = Workspace:Raycast(mid + face.Normal * 0.4 + face.Along * a + Vector3.new(0, dy, 0), -face.Normal * 1, rays)
+						if not hit or hit.Instance ~= current then
+							solid = false
+						end
+					end
+				end
+				local frontCF = CFrame.lookAt(mid + face.Normal * 1.6, mid + face.Normal * 3)
+				for _, hit in Workspace:GetPartBoundsInBox(frontCF, Vector3.new(WIDTH + 2, height + 1.5, 3), overlap) do
+					if not WALLISH[hit.Name] then
+						solid = false
+					end
+				end
+				if not solid then
+					continue
+				end
+				local plane = mid - face.Normal * (T / 2)
+				local facing = CFrame.lookAt(plane, plane + face.Normal) -- LookVector = into the room
+				if not cut(current, facing, Vector3.new(WIDTH, height, T + 0.4)) then
+					continue
+				end
+				-- The cut made a new wall part: carry on cutting that one.
+				local again = Workspace:Raycast(mid + face.Normal * 0.4 + face.Along * (WIDTH / 2 + 1), -face.Normal * 1, rays)
+				if again and again.Instance:IsA("BasePart") then
+					current = again.Instance :: BasePart
+				end
+
+				local model = Instance.new("Model")
+				model.Name = "Window_" .. roomName
+				model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+				model.Parent = windows
+				local glass = part(model, "WindowGlass", Vector3.new(WIDTH, height, 0.15), facing, GLASS, Enum.Material.Glass)
+				glass.Transparency = 0.55
+				glass.CastShadow = false
+				glass:SetAttribute("Room", roomName)
+				glass:SetAttribute("Kind", "Window")
+				flashLight(glass, model, facing * CFrame.new(0, height * 0.15, 6), 46, 75) -- 6 studs outside, aimed in
+				local rain = Instance.new("Attachment")
+				rain.Name = "Rain"
+				rain.Parent = glass
+				CollectionService:AddTag(glass, STORM_WINDOW)
+				-- Frame in the reveal, at the glass, and the glazing bars.
+				local frame = 0.35
+				for _, f in {
+					{ Vector3.new(WIDTH, frame, 0.6), CFrame.new(0, height / 2 - frame / 2, 0) },
+					{ Vector3.new(WIDTH, frame, 0.6), CFrame.new(0, -height / 2 + frame / 2, 0) },
+					{ Vector3.new(frame, height - 2 * frame, 0.6), CFrame.new(WIDTH / 2 - frame / 2, 0, 0) },
+					{ Vector3.new(frame, height - 2 * frame, 0.6), CFrame.new(-WIDTH / 2 + frame / 2, 0, 0) },
+					{ Vector3.new(0.2, height - 2 * frame, 0.32), CFrame.new(0, 0, 0.12) },
+					{ Vector3.new(WIDTH - 2 * frame, 0.2, 0.3), CFrame.new(0, height / 6, 0.13) },
+					{ Vector3.new(WIDTH - 2 * frame, 0.2, 0.3), CFrame.new(0, -height / 6, 0.13) },
+				} do
+					local bar = part(model, "WindowFrame", f[1], facing * f[2], FRAME_IRON, Enum.Material.Metal)
+					bar.CanQuery = false
+				end
+				-- Stone sill inside, proud of the wall.
+				local sillCF = CFrame.lookAt(mid + face.Normal * 0.35 + Vector3.new(0, -height / 2 - 0.18, 0), mid + face.Normal * 2 + Vector3.new(0, -height / 2 - 0.18, 0))
+				local stone = part(model, "WindowSill", Vector3.new(WIDTH + 1, 0.36, 0.7 + T), sillCF * CFrame.new(0, 0, (T) / 2), STONE, Enum.Material.Marble)
+				stone.CanQuery = false
+				-- Rain outside, falling past the glass.
+				rainEmitter(model, facing * CFrame.new(0, height / 2 + 6, -3.5), Vector3.new(WIDTH + 6, 0.2, 5), roomName)
+				count += 1
+				perRoom[roomName] = (perRoom[roomName] or 0) + 1
+			end
+		end
+	end
+
+	-- Glass roofs: sky points over the glass, flashing down, and rain falling on it.
+	local roofs = 0
+	for _, roomModel in levelRooms(folder) do
+		local roof = roomModel:FindFirstChild("Ceiling")
+		if roof and roof:IsA("BasePart") and roof.Material == Enum.Material.Glass then
+			local cf, size = roof.CFrame, roof.Size
+			local top = roof.Position.Y + size.Y / 2
+			local holder = Instance.new("Model")
+			holder.Name = "Skylight_" .. roomModel.Name
+			holder.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+			holder.Parent = windows
+			for _, u in { -0.25, 0.25 } do
+				for _, v in { -0.25, 0.25 } do
+					local at = (cf * CFrame.new(size.X * u, 0, size.Z * v)).Position
+					local sky = part(holder, "StormSky", Vector3.new(1, 0.2, 1), CFrame.lookAt(Vector3.new(at.X, top + 12, at.Z), Vector3.new(at.X, top - 10, at.Z + 0.01)), GLASS)
+					invisible(sky)
+					sky:SetAttribute("Room", roomModel.Name)
+					sky:SetAttribute("Kind", "Roof")
+					flashLight(sky, holder, sky.CFrame, 70, 90)
+					local rain = Instance.new("Attachment")
+					rain.Name = "Rain"
+					rain.WorldPosition = Vector3.new(at.X, top - 1, at.Z)
+					rain.Parent = sky
+					CollectionService:AddTag(sky, STORM_WINDOW)
+					roofs += 1
+				end
+			end
+			local ex = Vector3.new(math.abs(cf.RightVector.X) * size.X + math.abs(cf.LookVector.X) * size.Z, 0, math.abs(cf.RightVector.Z) * size.X + math.abs(cf.LookVector.Z) * size.Z)
+			rainEmitter(holder, CFrame.new(roof.Position.X, top + 16, roof.Position.Z), Vector3.new(ex.X, 0.2, ex.Z), roomModel.Name)
+		end
+	end
+
+	local list = {}
+	for name, n in perRoom do
+		table.insert(list, name .. " " .. n)
+	end
+	table.sort(list)
+	return string.format("Windows: %d windows (%s); %d sky points over glass roofs", count, table.concat(list, ", "), roofs)
+end
+
+---------------------------------------------------------------------------
+-- Grounds: what you see out of the windows on a stormy night. The baseplate
+-- becomes wet tarmac; an iron railing and sodium street lamps ring the museum
+-- about 30 studs out; dark city blocks stand in the fog beyond. Built in code,
+-- no models.
+SECTIONS.Grounds = function(folder)
+	local old = folder:FindFirstChild("Grounds")
+	if old then
+		old:Destroy()
+	end
+	local grounds = Instance.new("Folder")
+	grounds.Name = "Grounds"
+	grounds.Parent = folder
+	local RAIL_IRON = Color3.fromRGB(26, 26, 28)
+	local base = Workspace:FindFirstChild("Baseplate")
+	if base and base:IsA("BasePart") then
+		base.Material = Enum.Material.Asphalt
+		base.Color = Color3.fromRGB(30, 32, 35)
+		base.Reflectance = 0.06
+	end
+	-- The museum's footprint.
+	local lo, hi = Vector3.new(math.huge, 0, math.huge), Vector3.new(-math.huge, 0, -math.huge)
+	for _, r in levelRooms(folder) do
+		local a, b = r:GetAttribute("RoomMin") :: Vector3, r:GetAttribute("RoomMax") :: Vector3
+		lo = Vector3.new(math.min(lo.X, a.X), 0, math.min(lo.Z, a.Z))
+		hi = Vector3.new(math.max(hi.X, b.X), 0, math.max(hi.Z, b.Z))
+	end
+	local margin = 30
+	local x0, x1, z0, z1 = lo.X - margin, hi.X + margin, lo.Z - margin, hi.Z + margin
+	if base and base:IsA("BasePart") then -- keep the railing on the ground
+		local bl, bh = base.Position - base.Size / 2, base.Position + base.Size / 2
+		x0, x1, z0, z1 = math.max(x0, bl.X + 4), math.min(x1, bh.X - 4), math.max(z0, bl.Z + 4), math.min(z1, bh.Z - 4)
+	end
+	local posts, lamps = 0, 0
+	local function run(a: Vector3, b: Vector3)
+		local length = (b - a).Magnitude
+		local dir = (b - a).Unit
+		local mid = (a + b) / 2
+		local rail = part(grounds, "Railing", Vector3.new(0.25, 0.25, length), CFrame.lookAt(mid + Vector3.new(0, 4.2, 0), mid + Vector3.new(0, 4.2, 0) + dir), RAIL_IRON, Enum.Material.Metal)
+		rail.CanQuery = false
+		local low = part(grounds, "Railing", Vector3.new(0.2, 0.2, length), CFrame.lookAt(mid + Vector3.new(0, 0.8, 0), mid + Vector3.new(0, 0.8, 0) + dir), RAIL_IRON, Enum.Material.Metal)
+		low.CanQuery = false
+		for d = 0, length, 2.5 do
+			local p = a + dir * d
+			local post = part(grounds, "RailPost", Vector3.new(0.14, 4.6, 0.14), CFrame.new(p + Vector3.new(0, 2.3, 0)), RAIL_IRON, Enum.Material.Metal)
+			post.CanQuery = false
+			post.CastShadow = false
+			posts += 1
+		end
+		for d = 20, length - 10, 60 do
+			local p = a + dir * d
+			local pole = part(grounds, "LampPost", Vector3.new(0.5, 14, 0.5), CFrame.new(p + Vector3.new(0, 7, 0)), RAIL_IRON, Enum.Material.Metal)
+			pole.CanQuery = false
+			local head = part(grounds, "LampHead", Vector3.new(1.4, 1.6, 1.4), CFrame.new(p + Vector3.new(0, 14.6, 0)), Color3.fromRGB(255, 170, 80), Enum.Material.Neon)
+			head.CanQuery = false
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 160, 70)
+			light.Brightness = 1.2
+			light.Range = 28
+			light.Shadows = false
+			light.Parent = head
+			lamps += 1
+		end
+	end
+	local c = { Vector3.new(x0, 0, z0), Vector3.new(x1, 0, z0), Vector3.new(x1, 0, z1), Vector3.new(x0, 0, z1) }
+	for i = 1, 4 do
+		run(c[i], c[i % 4 + 1])
+	end
+	-- City blocks in the fog, on their own ground beyond the baseplate.
+	local rng = Random.new(1888)
+	local centre = (lo + hi) / 2
+	local blocks = 0
+	for i = 0, 35 do
+		local angle = i / 36 * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
+		local dist = rng:NextNumber(420, 560)
+		local w, d, h = rng:NextNumber(40, 90), rng:NextNumber(40, 90), rng:NextNumber(35, 140)
+		local at = centre + Vector3.new(math.cos(angle) * dist, h / 2 - 12, math.sin(angle) * dist)
+		local b = part(grounds, "CityBlock", Vector3.new(w, h, d), CFrame.lookAt(at, Vector3.new(centre.X, at.Y, centre.Z)), Color3.fromRGB(16, 17, 20), Enum.Material.Concrete)
+		b.CanQuery = false
+		b.CastShadow = false
+		blocks += 1
+	end
+	return string.format("Grounds: railing %d posts, %d street lamps, %d city blocks (fence x %.0f..%.0f, z %.0f..%.0f)", posts, lamps, blocks, x0, x1, z0, z1)
+end
+
 SECTIONS.Portals = function(folder)
 	local old = folder:FindFirstChild("Portals")
 	if old then
@@ -5453,7 +5827,7 @@ local BUILD_ORDER = {
 	-- into the British Museum plan; everything after it works on the new plan.
 	"Core", "Hall", "Warehouse", "Offices", "Doors", "Paintings", "Museum",
 	"Landmarks", "Exhibits", "Wings", "HidingSpots", "Cameras", "Elevator", "Relayout",
-	"Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Finish",
+	"Windows", "Grounds", "Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.

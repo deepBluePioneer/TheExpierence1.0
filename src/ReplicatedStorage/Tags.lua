@@ -22,5 +22,7 @@ return table.freeze({
 	ElevatorDisplay = "ElevatorDisplay", -- floor display part above the elevator doors (client builds its SurfaceGui; Face attribute)
 	ElevatorLight = "ElevatorLight", -- the cab's ceiling light (neon part with a PointLight); flickers during the ride
 	ShaftLight = "ShaftLight", -- a light bar in the fake shaft behind the cab window; Span (studs it loops over)
+	StormWindow = "StormWindow", -- a window's glass (or a glass roof's sky point): Room, Kind ("Window" | "Roof"); holds ObjectValue Flash (-> a FlashSource part with a SpotLight aimed in) and Attachment Rain (rain-on-glass sound)
+	RainEmitter = "RainEmitter", -- invisible part outside a window or over a glass roof; its ParticleEmitter rains while you're near
 	LimbDonor = "LimbDonor", -- folder of one character's Head/arm/leg parts (ReplicatedStorage.Assets.LimbDonors)
 })

@@ -138,6 +138,14 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Bot.Shot"] = { Asset = "rbxassetid://73036641392196", Volume = 0.8, PitchJitter = 0.08, Min = 6, Max = 120 },
 	["Bot.Impact"] = { Asset = "rbxassetid://131554003472219", Volume = 0.6, PitchJitter = 0.15, Min = 3, Max = 45 },
 
+	-- Storm (StormController): thunder after each lightning strike, rain at windows and glass roofs
+	["Storm.ThunderNear"] = { Asset = "", Bus = "Ambience", Volume = 1, PitchJitter = 0.06 },
+	["Storm.ThunderFar"] = { Asset = "", Bus = "Ambience", Volume = 0.8, PitchJitter = 0.08 },
+	["Storm.ThunderMuffled"] = { Asset = "", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.08 },
+	["Storm.RainGlass"] = { Asset = "", Bus = "Ambience", Volume = 0.5, Loop = true, Min = 4, Max = 40 },
+	["Storm.RainRoof"] = { Asset = "", Bus = "Ambience", Volume = 0.7, Loop = true, Min = 10, Max = 70 },
+	["Storm.RainDistant"] = { Asset = "", Bus = "Ambience", Volume = 0.25, Loop = true },
+
 	-- Screen UI
 	["Ui.Click"] = { Asset = "rbxassetid://115150232316011", Bus = "Ui", Volume = 0.6 },
 	["Ui.AlarmSting"] = { Asset = "rbxassetid://130254568878691", Bus = "Ui", Volume = 0.8, Cooldown = 3 },

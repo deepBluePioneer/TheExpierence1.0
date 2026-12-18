@@ -1,0 +1,37 @@
+--!strict
+-- The thunderstorm outside the museum (frozen defaults). StormService picks the
+-- strikes; StormController (client) flashes the windows, plays thunder and rain,
+-- and keeps a live copy the debug window (F4, "Storm") can tune.
+return table.freeze({
+	-- Strikes (server)
+	Enabled = true,
+	IntervalMin = 15, -- seconds between strikes
+	IntervalMax = 45,
+	LeadTime = 0.25, -- strikes are announced this far ahead so every client flashes together
+	PowerMin = 0.45, -- strike strength 0..1 (brightness, thunder volume)
+	PowerMax = 1,
+
+	-- Flash (client)
+	FlashBrightness = 7, -- window SpotLight brightness at full power
+	FlashRange = 46,
+	FlashAngle = 75,
+	RoofBrightness = 5, -- glass-roof sky lights (the Greenhouse)
+	RoofRange = 70,
+	FlashLength = 0.7, -- seconds the flicker lasts
+	Pulses = 3, -- most bright pulses per strike
+	OutdoorFlash = 0.55, -- how far the outdoor ambient jumps toward white
+	ShadowWindows = 6, -- nearest windows whose flash casts shadows (the bars on the floor)
+	MaxDistance = 220, -- windows further than this from the camera don't flash
+
+	-- Thunder (client)
+	ThunderDelayMin = 0.3, -- seconds after the flash (a close strike)
+	ThunderDelayMax = 4, -- (a far one)
+	NearDelay = 1.2, -- delays under this play the close crack
+	WindowRange = 45, -- within this of a window you hear the storm unmuffled
+
+	-- Rain (client)
+	RainRange = 70, -- rain loops and particles run for windows this close
+	RainLoops = 6, -- at most this many rain-on-glass loops at once
+	RainBed = true, -- the faint distant rain heard everywhere
+	ParticleRate = 140, -- raindrops per second per emitter
+})
