@@ -64,7 +64,7 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Ambience.Offices"] = { Asset = "rbxassetid://134980621747159", Bus = "Ambience", Volume = 0.45, Loop = true },
 	["Ambience.Atrium"] = { Asset = "rbxassetid://114605703857486", Bus = "Ambience", Volume = 0.5, Loop = true },
 	["Ambience.Corridor"] = { Asset = "rbxassetid://85416774684145", Bus = "Ambience", Volume = 0.4, Loop = true },
-	["Ambience.Egypt"] = { Asset = "rbxassetid://90043247990887", Bus = "Ambience", Volume = 0.45, Loop = true },
+	["Ambience.Egypt"] = { Asset = "rbxassetid://122319758410312", Bus = "Ambience", Volume = 0.45, Loop = true }, -- a dark tomb drone (was desert wind)
 	["Ambience.Fossils"] = { Asset = "rbxassetid://114066762506439", Bus = "Ambience", Volume = 0.5, Loop = true },
 	["Ambience.ArmsArmour"] = { Asset = "rbxassetid://121305637511323", Bus = "Ambience", Volume = 0.5, Loop = true }, -- a dark castle hall
 	["Ambience.Greek"] = { Asset = "rbxassetid://100514288248462", Bus = "Ambience", Volume = 0.5, Loop = true }, -- a vast, almost empty hall with air handling

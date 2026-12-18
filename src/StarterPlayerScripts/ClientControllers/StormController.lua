@@ -75,6 +75,7 @@ local TUNING = {
 	{ "RainLoops", 0, 12, 1 },
 	{ "ParticleRate", 0, 400, 5 },
 	{ "RainFade", 1, 80, 1 },
+	{ "OtherRoomGain", 0, 1, 0.05 },
 	{ "GustAmount", 0, 1, 0.05 },
 	{ "GustPeriod", 2, 40, 0.5 },
 	{ "StrikeSwell", 0, 1.5, 0.05 },
@@ -220,6 +221,16 @@ function StormController:_removeEmitter(instance: Instance)
 	self._emitters[instance :: BasePart] = nil
 end
 
+-- How loud a window's storm is where you stand: full in its own room, OtherRoomGain
+-- when it's in another room and heard through the walls.
+function StormController:_through(window: Window): number
+	local here = self._ambience and self._ambience:CurrentRoom()
+	if here == nil or window.Room == here then
+		return 1
+	end
+	return Tuning.OtherRoomGain
+end
+
 ---------------------------------------------------------------------------
 -- Strikes
 ---------------------------------------------------------------------------
@@ -275,7 +286,10 @@ function StormController:_thunder(delay: number, power: number)
 	local share = (0.4 + 0.6 * power) / math.sqrt(math.max(count, 1))
 	for i = 1, count do
 		local window = near[i]
-		self._audio:Play(key, window.Rain or window.Part, { Volume = share, Range = { Min = 12, Max = Tuning.ThunderHear } })
+		local gain = share * self:_through(window)
+		if gain > 0.01 then
+			self._audio:Play(key, window.Rain or window.Part, { Volume = gain, Range = { Min = 12, Max = Tuning.ThunderHear } })
+		end
 	end
 end
 
@@ -361,9 +375,11 @@ function StormController:_scan()
 	local swell = Tuning.StrikeSwell * math.max(0, 1 - (now - self._lastStrike) / math.max(Tuning.StrikeSwellTime, 0.1))
 	local wave = math.clamp(math.noise(now / math.max(Tuning.GustPeriod, 0.5), 7.3) * 2, -1, 1)
 	self._intensity = math.clamp(1 + Tuning.GustAmount * wave + swell, 0.15, 2)
-	for _, handles in self._loops do
+	for part, handles in self._loops do
+		local window = self._windows[part]
+		local level = self._intensity * (if window then self:_through(window) else 1)
 		for _, handle in handles do
-			handle:SetVolume(self._intensity, SCAN_STEP * 1.5)
+			handle:SetVolume(level, SCAN_STEP * 1.5)
 		end
 	end
 
@@ -404,7 +420,7 @@ function StormController:_scan()
 				end
 			end
 			for _, handle in handles do
-				handle:SetVolume(self._intensity, 2)
+				handle:SetVolume(self._intensity * self:_through(window), 2)
 			end
 			self._loops[part] = handles
 		end
@@ -544,6 +560,9 @@ function StormController:KnitStart()
 	local trove = self._trove
 	self._audio = Knit.GetController("AudioController")
 	self._service = Knit.GetService("StormService")
+	-- Only places with room zones have it (Chapters); the Hub is one room.
+	local hasAmbience, ambience = pcall(Knit.GetController, "AmbienceController")
+	self._ambience = if hasAmbience then ambience else nil
 
 	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.StormWindow), function(instance)
 		self:_addWindow(instance)

@@ -74,10 +74,11 @@ Played from the ceiling speakers (`Speaker` tag, `SpeakerController`), one track
 | Music.Egypt | Moroccan Guimbri Lute | iluppai | [Freesound 178443](https://freesound.org/s/178443/) | CC0 | 79447216934412 |
 | Music.FlightJazz | Old vinyl piano song | OSFX | [Freesound 414195](https://freesound.org/s/414195/) | CC0 | 137523861829372 |
 | Music.Space | Space Drone Ambience 01 | Magmi.Soundtracks | [Freesound 425984](https://freesound.org/s/425984/) | CC0 | 93127806423500 |
-| Ambience.Egypt | Desert wind stereo | KasDonatov | [Freesound 402710](https://freesound.org/s/402710/) | CC0 | 90043247990887 |
+| Ambience.Egypt | Tomb Ambience 2 | ghostemission | [Freesound 683464](https://freesound.org/s/683464/) | CC0 | 122319758410312 |
 | Ambience.Fossils | Cave Ambience, Vieng Xai, Laos | marc.om | [Freesound 804853](https://freesound.org/s/804853/) | CC0 | 114066762506439 |
 
 Rejected by Roblox moderation (probably audio matching on well-known recordings), replaced above:
+- Ambience.Egypt: "Desert wind stereo", KasDonatov (Freesound 402710, CC0), id 90043247990887. Replaced by request (2026-12-18), not rejected.
 - Music.GreatHall: Goldberg Variations Aria, Kimiko Ishizaka (CC0), id 136458394200056.
 - Music.FlightJazz: "Ory's Creole Trombone", Kid Ory's Sunshine Orchestra (1922, US public domain), id 89664351846091.
 - Music.Lobby: Goldberg Variations Aria da Capo, Kimiko Ishizaka (CC0), id 80706648247932.

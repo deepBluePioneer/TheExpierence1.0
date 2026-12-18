@@ -34,6 +34,7 @@ return table.freeze({
 	RainRange = 70, -- rain loops and particles run for windows this close
 	RainLoops = 8, -- at most this many windows play rain sounds at once (the nearest)
 	OutsideRain = true, -- each window also lets in the downpour outside (Storm.RainDistant)
+	OtherRoomGain = 0.25, -- rain and thunder from a window in another room (through the walls)
 	OutsideHear = 45, -- studs the downpour carries in from each window
 	ParticleRate = 320, -- raindrops per second per emitter (at full; fades with distance)
 	RainFade = 30, -- studs over which rain fades in/out at the edge of RainRange
