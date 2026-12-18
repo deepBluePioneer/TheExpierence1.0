@@ -152,9 +152,9 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Storm.ThunderNear"] = { Asset = "rbxassetid://85887604560857", Bus = "Ambience", Volume = 1, PitchJitter = 0.06, Min = 60, Max = 500 },
 	["Storm.ThunderFar"] = { Asset = "rbxassetid://135330898063492", Bus = "Ambience", Volume = 0.8, PitchJitter = 0.08, Min = 60, Max = 500 },
 	["Storm.ThunderMuffled"] = { Asset = "rbxassetid://80316724608981", Bus = "Ambience", Volume = 0.6, PitchJitter = 0.08, Min = 60, Max = 500 }, -- a real rumble, low-passed as if through walls
-	["Storm.RainGlass"] = { Asset = "rbxassetid://118625807092894", Bus = "Ambience", Volume = 0.12, Loop = true, Min = 4, Max = 40 },
-	["Storm.RainRoof"] = { Asset = "rbxassetid://104254464571247", Bus = "Ambience", Volume = 0.27, Loop = true, Min = 10, Max = 70 },
-	["Storm.RainDistant"] = { Asset = "rbxassetid://101385151790976", Bus = "Ambience", Volume = 0.1, Loop = true },
+	["Storm.RainGlass"] = { Asset = "rbxassetid://118625807092894", Bus = "Ambience", Volume = 0.06, Loop = true, Min = 4, Max = 40 },
+	["Storm.RainRoof"] = { Asset = "rbxassetid://104254464571247", Bus = "Ambience", Volume = 0.13, Loop = true, Min = 10, Max = 70 },
+	["Storm.RainDistant"] = { Asset = "rbxassetid://101385151790976", Bus = "Ambience", Volume = 0.05, Loop = true },
 
 	-- Screen UI
 	["Ui.Click"] = { Asset = "rbxassetid://115150232316011", Bus = "Ui", Volume = 0.6 },
