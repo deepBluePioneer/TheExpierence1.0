@@ -65,7 +65,9 @@ local TUNING = {
 	{ "ThunderDelayMin", 0, 3, 0.05 },
 	{ "ThunderDelayMax", 0.5, 8, 0.1 },
 	{ "NearDelay", 0, 4, 0.05 },
-	{ "WindowRange", 10, 120, 1 },
+	{ "ThunderWindows", 1, 12, 1 },
+	{ "ThunderHear", 10, 300, 1 },
+	{ "OutsideHear", 5, 150, 1 },
 	{ "RainRange", 20, 150, 1 },
 	{ "RainLoops", 0, 12, 1 },
 	{ "ParticleRate", 0, 400, 5 },
@@ -106,7 +108,7 @@ function StormController:KnitInit()
 	self._trove = Trove.new()
 	self._windows = {} :: { [BasePart]: Window }
 	self._emitters = {} :: { [BasePart]: Emitter }
-	self._loops = {} :: { [BasePart]: any } -- window part -> AudioController handle
+	self._loops = {} :: { [BasePart]: { any } } -- window part -> its rain sound handles
 	self._pulses = {} :: { Pulse }
 	self._strikeAt = -math.huge
 	self._power = 0
@@ -114,8 +116,6 @@ function StormController:KnitInit()
 	self._baseOutdoor = Lighting.OutdoorAmbient
 	self._outdoorTouched = false
 	self._lastStrike = -math.huge
-	self._windowRooms = {} :: { [string]: boolean }
-	self._bed = nil :: any
 end
 
 ---------------------------------------------------------------------------
@@ -140,7 +140,6 @@ function StormController:_addWindow(instance: Instance)
 		Distance = math.huge,
 		Shadow = false,
 	}
-	self:_refreshRooms()
 end
 
 function StormController:_removeWindow(instance: Instance)
@@ -149,20 +148,14 @@ function StormController:_removeWindow(instance: Instance)
 		return
 	end
 	self._windows[instance :: BasePart] = nil
-	local loop = self._loops[window.Part]
-	if loop then
-		loop:Stop(0.5)
-		self._loops[window.Part] = nil
-	end
-	self:_refreshRooms()
+	self:_stopLoops(window.Part, 0.5)
 end
 
-function StormController:_refreshRooms()
-	local rooms = {}
-	for _, window in self._windows do
-		rooms[window.Room] = true
+function StormController:_stopLoops(part: BasePart, fade: number)
+	for _, handle in self._loops[part] or {} do
+		handle:Stop(fade)
 	end
-	self._windowRooms = rooms
+	self._loops[part] = nil
 end
 
 -- Eases each rain emitter's strength toward its target (about a second for a
@@ -255,28 +248,25 @@ function StormController:_thunder(delay: number, power: number)
 		return
 	end
 	local key = if delay < Tuning.NearDelay then "Storm.ThunderNear" else "Storm.ThunderFar"
-	-- Deep inside, away from every window, it's a muffled rumble.
-	local room = self._ambience and self._ambience:CurrentRoom()
-	local nearest = math.huge
+	-- Each window is its own thunder emitter: the clap sounds from the nearest
+	-- few windows you're within earshot of, and nowhere else (deep inside the
+	-- building, away from every window, you don't hear it).
+	local near: { Window } = {}
 	for _, window in self._windows do
-		nearest = math.min(nearest, window.Distance)
-	end
-	if not (room and self._windowRooms[room]) and nearest > Tuning.WindowRange then
-		key = "Storm.ThunderMuffled"
-	end
-	-- 3D: the thunder comes in through the nearest window or glass roof.
-	self._audio:Play(key, self:_nearestOpening(), { Volume = 0.4 + 0.6 * power })
-end
-
--- Where outside sounds come in: the nearest window or glass-roof point (nil: none known).
-function StormController:_nearestOpening(): Vector3?
-	local best, bestDistance = nil, math.huge
-	for _, window in self._windows do
-		if window.Distance < bestDistance and window.Part.Parent ~= nil then
-			best, bestDistance = window.Part.Position, window.Distance
+		if window.Distance <= Tuning.ThunderHear and window.Part.Parent ~= nil then
+			table.insert(near, window)
 		end
 	end
-	return best
+	table.sort(near, function(a, b)
+		return a.Distance < b.Distance
+	end)
+	local count = math.min(#near, Tuning.ThunderWindows)
+	-- Several windows together shouldn't be louder than one big clap.
+	local share = (0.4 + 0.6 * power) / math.sqrt(math.max(count, 1))
+	for i = 1, count do
+		local window = near[i]
+		self._audio:Play(key, window.Rain or window.Part, { Volume = share, Range = { Min = 12, Max = Tuning.ThunderHear } })
+	end
 end
 
 -- 0..~1.5: how bright the flash is `t` seconds after the strike.
@@ -370,20 +360,32 @@ function StormController:_scan()
 			end
 		end
 	end
-	for part, handle in self._loops do
+	for part in self._loops do
 		if not wanted[part] then
-			handle:Stop(1.5)
-			self._loops[part] = nil
+			self:_stopLoops(part, 1.5)
 		end
 	end
+	-- Each window is its own rain emitter: the patter on its glass, plus the
+	-- downpour outside coming in through it. Both fade out a few dozen studs in.
 	for part, window in wanted do
 		if not self._loops[part] then
+			local handles = {}
 			local key = if window.Kind == "Roof" then "Storm.RainRoof" else "Storm.RainGlass"
-			local handle = self._audio:Loop(key, window.Rain, 0)
-			if handle then
-				handle:SetVolume(1, 2)
-				self._loops[part] = handle
+			local patter = self._audio:Loop(key, window.Rain, 0)
+			if patter then
+				table.insert(handles, patter)
 			end
+			if Tuning.OutsideRain then
+				local range = { Min = math.min(8, Tuning.OutsideHear - 1), Max = Tuning.OutsideHear }
+				local outside = self._audio:Loop("Storm.RainDistant", window.Rain, 0, range)
+				if outside then
+					table.insert(handles, outside)
+				end
+			end
+			for _, handle in handles do
+				handle:SetVolume(1, 2)
+			end
+			self._loops[part] = handles
 		end
 	end
 
@@ -396,30 +398,6 @@ function StormController:_scan()
 			local on = enabled and Switches.Rain
 			record.Target = if on then math.clamp(1 - (d - Tuning.RainRange) / math.max(Tuning.RainFade, 1), 0, 1) else 0
 		end
-	end
-
-	-- The distant rain everywhere, heard through the nearest opening.
-	local opening = self:_nearestOpening()
-	if opening and self._bedAnchor then
-		self._bedAnchor.WorldPosition = opening
-	end
-	local bedOn = enabled and Switches.Rain and Tuning.RainBed
-	if bedOn and not self._bed then
-		-- 3D: from the nearest window, following you as you move (anchor moves each scan).
-		self._bedAnchor = self._bedAnchor or self._trove:Add(Instance.new("Attachment"))
-		self._bedAnchor.Name = "RainBedAnchor"
-		self._bedAnchor.Parent = Workspace.Terrain
-		self._bed = self._audio:Loop("Storm.RainDistant", self._bedAnchor, 0, { Min = 25, Max = 180 })
-		local first = self:_nearestOpening()
-		if first then
-			self._bedAnchor.WorldPosition = first
-		end
-		if self._bed then
-			self._bed:SetVolume(1, 3)
-		end
-	elseif not bedOn and self._bed then
-		self._bed:Stop(2)
-		self._bed = nil
 	end
 end
 
@@ -455,14 +433,16 @@ function StormController:_drawGizmos()
 	end
 end
 
-local function checkbox(target: { [string]: any }, key: string, label: string)
-	Iris.PushId(key)
-	local state = IrisBind.State(target, key)
-	local box = Iris.Checkbox({ label }, { isChecked = state })
-	if box.checked() or box.unchecked() then
-		target[key] = state:get()
+local function checkbox(target: { [string]: any }, key: string, label: string): boolean
+	return IrisBind.Checkbox(target, key, label)
+end
+
+-- Stops every window's rain sounds; the next scan starts them again with the
+-- current settings (their distances are fixed when a loop starts).
+function StormController:_restartRain()
+	for part in self._loops do
+		self:_stopLoops(part, 0.5)
 	end
-	Iris.PopId()
 end
 
 function StormController:_drawPanel()
@@ -515,13 +495,18 @@ function StormController:_drawPanel()
 	end
 
 	Iris.SeparatorText({ "Tuning" })
-	checkbox(Tuning, "RainBed", "Distant rain bed")
+	if checkbox(Tuning, "OutsideRain", "Downpour through each window") then
+		self:_restartRain()
+	end
 	for _, entry in TUNING do
 		local key, min, max, increment = entry[1], entry[2], entry[3], entry[4]
 		Iris.PushId(key)
 		local state = IrisBind.State(Tuning, key)
 		if Iris.SliderNum({ key, increment, min, max }, { number = state }).numberChanged() then
 			Tuning[key] = state:get()
+			if key == "OutsideHear" then
+				self:_restartRain()
+			end
 		end
 		Iris.PopId()
 	end

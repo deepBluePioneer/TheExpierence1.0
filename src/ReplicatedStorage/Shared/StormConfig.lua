@@ -27,12 +27,14 @@ return table.freeze({
 	ThunderDelayMin = 0.3, -- seconds after the flash (a close strike)
 	ThunderDelayMax = 4, -- (a far one)
 	NearDelay = 1.2, -- delays under this play the close crack
-	WindowRange = 45, -- within this of a window you hear the storm unmuffled
+	ThunderWindows = 4, -- thunder sounds from this many of the nearest windows at once
+	ThunderHear = 90, -- studs each window's thunder carries into the building
 
 	-- Rain (client)
 	RainRange = 70, -- rain loops and particles run for windows this close
-	RainLoops = 6, -- at most this many rain-on-glass loops at once
-	RainBed = true, -- the faint distant rain heard everywhere
+	RainLoops = 8, -- at most this many windows play rain sounds at once (the nearest)
+	OutsideRain = true, -- each window also lets in the downpour outside (Storm.RainDistant)
+	OutsideHear = 45, -- studs the downpour carries in from each window
 	ParticleRate = 320, -- raindrops per second per emitter (at full; fades with distance)
 	RainFade = 30, -- studs over which rain fades in/out at the edge of RainRange
 })

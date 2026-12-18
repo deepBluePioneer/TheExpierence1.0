@@ -89,6 +89,7 @@ function HidingController:KnitInit()
 	self._trove = Trove.new()
 	self._visuals = {} :: { [BasePart]: SpotVisual }
 	self._hiddenCamera = false
+	self._spot = nil :: BasePart? -- the hiding spot you're in (its sounds come from it)
 	self._look = Vector2.zero -- hidden look-around, -1..1 each axis
 	self._hiddenParts = {} :: { BasePart }
 	self._pressing = false -- a Leave press is being held for PRESS_TIME
@@ -293,7 +294,10 @@ function HidingController:_buildGui()
 				Text = "Leave",
 				Visible = ui.Hidden,
 				[OnEvent("Activated")] = function()
-					self._audio:Play("Ui.Click", nil)
+					local spot = self._spot
+					if spot and spot.Parent then
+						self._audio:Play("Ui.Click", spot) -- from the hiding spot you're in
+					end
 					self:_pressHide()
 				end,
 				[Children] = {
@@ -361,8 +365,10 @@ function HidingController:_renderView(now: number)
 			-- Sound: creak in, muffled world, heartbeat and breath.
 			self._audio:Play("Hide.Enter", root)
 			self._audio:SetMuffle(1)
-			self._heartbeat = self._audio:Loop("Hide.Heartbeat", nil, 1)
-			self._breath = self._audio:Loop("Hide.Breath", nil, 1)
+			-- From the hiding spot itself (you're inside it), not from the listener.
+			self._spot = spot
+			self._heartbeat = self._audio:Loop("Hide.Heartbeat", spot, 1)
+			self._breath = self._audio:Loop("Hide.Breath", spot, 1)
 		end
 		-- The chapter is first person, so the mouse is locked to the centre: look
 		-- around by mouse movement (accumulated, clamped to LookYaw / LookPitch).

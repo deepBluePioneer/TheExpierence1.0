@@ -13,13 +13,14 @@
 	      -> Master fader -> AudioDeviceOutput
 	  Every sound is 3D: AudioPlayer -> AudioEmitter (same interaction group)
 	  on the part, or on an Attachment at a position; distance from SoundConfig
-	  Min/Max (or a Loop's range). A sound with no source (at = nil) plays from
-	  an AudioHead attachment that follows the camera, so nothing is 2D.
+	  Min/Max (or a Loop's range). Every sound has a place in the world; a call
+	  with no place (at = nil) is refused with a warning. Nothing plays at the
+	  listener and nothing follows the player.
 
 	API:
-	  Play(key, at: BasePart | Attachment | Vector3 | nil, options?) one-shot
-	      options: { Volume: number?, Pitch: number? } (multipliers)
-	  Loop(key, at?, startVolume?, range?: { Min, Max }) -> Handle
+	  Play(key, at: BasePart | Attachment | Vector3, options?) one-shot
+	      options: { Volume: number?, Pitch: number?, Range: { Min, Max }? }
+	  Loop(key, at, startVolume?, range?: { Min, Max }) -> Handle
 	      Handle:SetVolume(v, fadeSeconds?) (multiplier of the key's Volume)
 	      Handle:SetPitch(p) (multiplier of the key's Pitch)
 	      Handle:Stop(fadeSeconds?) (destroys it once faded)
@@ -230,37 +231,37 @@ end
 ---------------------------------------------------------------------------
 -- Players
 ---------------------------------------------------------------------------
-type Target = BasePart | Attachment | Vector3 | nil
+-- Every sound has a place in the world: a part, an attachment or a point.
+-- Never the listener's own position (nil is refused with a warning).
+type Target = BasePart | Attachment | Vector3
 export type Range = { Min: number, Max: number }
 
--- Where sounds with no source play: an attachment that follows the camera, so
--- every sound is 3D (heard "in your head" when it has nowhere better to be).
-function AudioController:_headAnchor(): Attachment
-	local head = self._head
-	if head == nil or head.Parent == nil then
-		head = Instance.new("Attachment")
-		head.Name = "AudioHead"
-		head.Parent = Workspace.Terrain
-		self._trove:Add(head)
-		self._head = head
-	end
+-- A point 10 studs in front of the camera (the debug panels' Play buttons).
+local function inFrontOfCamera(): Vector3
 	local camera = Workspace.CurrentCamera
-	if camera then
-		head.WorldPosition = camera.CFrame.Position
-	end
-	return head
+	return if camera then camera.CFrame.Position + camera.CFrame.LookVector * 10 else Vector3.zero
 end
 
--- Wires a new AudioPlayer for `entry` into an emitter at `at` (always 3D; nil
--- means the listener's head). `range` overrides the key's Min/Max distances.
+local warnedNoPlace: { [string]: true } = {}
+-- False (and one warning per key) when a sound was given no place to play from.
+local function hasPlace(key: string, at: any): boolean
+	if at ~= nil then
+		return true
+	end
+	if not warnedNoPlace[key] then
+		warnedNoPlace[key] = true
+		warn("[AudioController] " .. key .. " has no place in the world; every sound needs a part, attachment or point")
+	end
+	return false
+end
+
+-- Wires a new AudioPlayer for `entry` into an emitter at `at` (always 3D).
+-- `range` overrides the key's Min/Max distances.
 function AudioController:_player(entry: SoundConfig.Entry, at: Target, trove: any, range: Range?): (AudioPlayer, AudioEmitter?)
 	local player = trove:Add(Instance.new("AudioPlayer"))
 	player.Asset = entry.Asset
 	player.Looping = entry.Loop
 	player.Parent = self._folder
-	if at == nil then
-		at = self:_headAnchor()
-	end
 	local parent: Instance
 	if typeof(at) == "Vector3" then
 		local anchor = trove:Add(Instance.new("Attachment"))
@@ -303,13 +304,14 @@ function AudioController:Has(key: string): boolean
 	return entry ~= nil and entry.Asset ~= ""
 end
 
-function AudioController:Play(key: string, at: Target, options: { Volume: number?, Pitch: number? }?)
+-- options.Range overrides the key's Min/Max distances for this one play.
+function AudioController:Play(key: string, at: Target, options: { Volume: number?, Pitch: number?, Range: Range? }?)
 	local entry = Sounds[key]
 	if entry == nil then
 		warn("[AudioController] unknown sound key " .. key)
 		return
 	end
-	if entry.Asset == "" or self._folder == nil then
+	if entry.Asset == "" or self._folder == nil or not hasPlace(key, at) then
 		return
 	end
 	if typeof(at) == "Instance" and not at:IsDescendantOf(Workspace) then
@@ -327,7 +329,7 @@ function AudioController:Play(key: string, at: Target, options: { Volume: number
 	self._voices[key] = voices + 1
 
 	local trove = self:_soundTrove()
-	local player = self:_player(entry, at, trove)
+	local player = self:_player(entry, at, trove, options and options.Range)
 	player.Looping = false
 	player.Volume = entry.Volume * (options and options.Volume or 1)
 	local jitter = if entry.PitchJitter > 0 then self._random:NextNumber(-entry.PitchJitter, entry.PitchJitter) else 0
@@ -388,7 +390,7 @@ function AudioController:Loop(key: string, at: Target, startVolume: number?, ran
 		warn("[AudioController] unknown sound key " .. key)
 		return nil
 	end
-	if self._folder == nil then
+	if self._folder == nil or not hasPlace(key, at) then
 		return nil
 	end
 	local trove = self:_soundTrove()
@@ -548,14 +550,14 @@ function AudioController:_drawPanel()
 		Iris.SameLine()
 		if Iris.Button({ "Play" }).clicked() then
 			if entry.Loop then
-				local handle = self:Loop(key, nil)
+				local handle = self:Loop(key, inFrontOfCamera())
 				if handle then
 					self._trove:AddPromise(Promise.delay(4):andThen(function()
 						handle:Stop(0.5)
 					end))
 				end
 			else
-				self:Play(key, nil)
+				self:Play(key, inFrontOfCamera())
 			end
 		end
 		Iris.Text({ string.format("%s%s  [%s%s]", key, if entry.Asset == "" then "  (none)" else "", entry.Bus, if entry.Loop then ", loop" else "") })
@@ -778,14 +780,14 @@ function AudioController:_drawAudioWindow()
 			local camera = Workspace.CurrentCamera
 			if camera then
 				if entry.Loop then
-					local handle = self:Loop(key, camera.CFrame.Position + camera.CFrame.LookVector * 10)
+					local handle = self:Loop(key, inFrontOfCamera())
 					if handle then
 						self._trove:AddPromise(Promise.delay(4):andThen(function()
 							handle:Stop(0.5)
 						end))
 					end
 				else
-					self:Play(key, camera.CFrame.Position + camera.CFrame.LookVector * 10)
+					self:Play(key, inFrontOfCamera())
 				end
 			end
 		end
@@ -848,7 +850,6 @@ function AudioController:KnitStart()
 		self:_fade(FADE_STEP)
 	end)
 	self._trove:Connect(RunService.RenderStepped, function()
-		self:_headAnchor() -- keep "no source" sounds on the listener
 		self:_drawGizmos()
 	end)
 	fadeTimer:StartNow()

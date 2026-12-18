@@ -789,6 +789,7 @@ function TentacleBallController:_updateSounds(dt: number)
 	local me = if root and root:IsA("BasePart") then root.Position else nil
 	local chase = 0
 	local closest = math.huge
+	local closestBall: BasePart? = nil
 
 	for ball, sound in self._ballSounds do
 		local position = ball.Position
@@ -817,7 +818,9 @@ function TentacleBallController:_updateSounds(dt: number)
 		end
 		if me then
 			local distance = (position - me).Magnitude
-			closest = math.min(closest, distance)
+			if distance < closest then
+				closest, closestBall = distance, ball
+			end
 			if behavior == "Chase" or behavior == "Strike" or behavior == "Lunge" then
 				local amount = 1 - distance / CHASE_MUSIC_RANGE
 				if amount > chase and self._chaseAnchor then
@@ -836,7 +839,7 @@ function TentacleBallController:_updateSounds(dt: number)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local health = if humanoid then humanoid.Health else nil
 	if health and self._lastHealth and health < self._lastHealth and closest < 30 then
-		audio:Play("Ball.Hit", nil)
+		audio:Play("Ball.Hit", closestBall) -- from the ball that hit you
 	end
 	self._lastHealth = health
 end
