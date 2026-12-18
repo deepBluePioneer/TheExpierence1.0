@@ -6,6 +6,7 @@ return table.freeze({
 	Door = "Door", -- door panel part, placed closed; attributes DoorId, Style ("Slide" | "Lift"), SlideSign, Locked
 	DoorButton = "DoorButton", -- wall button part; attribute DoorId opens/closes every Door with that id
 	Painting = "Painting", -- a painting's frame part (its Model holds the canvas); HidesNook + NookId make it a hiding spot
+	Carryable = "Carryable", -- root part of a framed artwork you can lift and carry (Simulation/Carry); CarryId on every part, CarrySize; sim sets CarriedBy, Lifted
 	GoldBar = "GoldBar", -- a gold bar in a nook; NookId links it to its painting, Value = gold it gives
 	FlickerLight = "FlickerLight", -- ceiling lamp part with a PointLight; FlickerStyle ("Buzz" | "Stutter" | "Dying"), FlickerSeed
 	Chandelier = "Chandelier", -- swaying chandelier Model; its "Mount" part stays fixed, the rest swings from it

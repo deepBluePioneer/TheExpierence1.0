@@ -47,6 +47,7 @@ local SIM_TUNING = {
 local CLIENT_TUNING = {
 	{ "LookYaw", 0, 90, 1 },
 	{ "LookPitch", 0, 60, 1 },
+	{ "LookSensitivity", 0.0005, 0.02, 0.0005 },
 	{ "VignetteAlpha", 0, 1, 0.05 },
 	{ "HeartbeatRange", 5, 200, 1 },
 	{ "RattleAmount", 0, 1, 0.01 },
@@ -87,6 +88,7 @@ function HidingController:KnitInit()
 	self._trove = Trove.new()
 	self._visuals = {} :: { [BasePart]: SpotVisual }
 	self._hiddenCamera = false
+	self._look = Vector2.zero -- hidden look-around, -1..1 each axis
 	self._hiddenParts = {} :: { BasePart }
 	self._pressing = false -- a Leave press is being held for PRESS_TIME
 	-- Fusion UI state, written by _renderView each frame.
@@ -352,6 +354,7 @@ function HidingController:_renderView(now: number)
 		-- Inside: look out from the spot's Eye, with a little mouse look-around.
 		if not self._hiddenCamera then
 			self._hiddenCamera = true
+			self._look = Vector2.zero
 			camera.CameraType = Enum.CameraType.Scriptable
 			self:_setBodyHidden(character, true)
 			-- Sound: creak in, muffled world, heartbeat and breath.
@@ -360,10 +363,13 @@ function HidingController:_renderView(now: number)
 			self._heartbeat = self._audio:Loop("Hide.Heartbeat", nil, 1)
 			self._breath = self._audio:Loop("Hide.Breath", nil, 1)
 		end
-		local viewport = camera.ViewportSize
-		local mouse = UserInputService:GetMouseLocation()
-		local nx = math.clamp((mouse.X / math.max(viewport.X, 1)) * 2 - 1, -1, 1)
-		local ny = math.clamp((mouse.Y / math.max(viewport.Y, 1)) * 2 - 1, -1, 1)
+		-- The chapter is first person, so the mouse is locked to the centre: look
+		-- around by mouse movement (accumulated, clamped to LookYaw / LookPitch).
+		local delta = UserInputService:GetMouseDelta()
+		local look = (self._look or Vector2.zero) + delta * Tuning.LookSensitivity
+		look = Vector2.new(math.clamp(look.X, -1, 1), math.clamp(look.Y, -1, 1))
+		self._look = look
+		local nx, ny = look.X, look.Y
 		camera.CFrame = HidingSpots.Eye(spot) * CFrame.Angles(0, -nx * math.rad(Tuning.LookYaw), 0) * CFrame.Angles(-ny * math.rad(Tuning.LookPitch), 0, 0)
 
 		-- Heartbeat: edges pulse faster and darker as the ball closes in.

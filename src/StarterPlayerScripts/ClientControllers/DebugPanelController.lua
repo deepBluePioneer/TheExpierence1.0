@@ -70,6 +70,11 @@ function DebugPanelController:KnitStart()
 	end
 end
 
+-- True while the Debug window is showing (other controllers free the mouse for it).
+function DebugPanelController:IsOpen(): boolean
+	return self._visible ~= nil and self._visible:get() == true
+end
+
 function DebugPanelController:_start()
 	Iris.Init()
 	self._trove:Add(function()
@@ -77,6 +82,7 @@ function DebugPanelController:_start()
 	end)
 
 	local visible = Iris.State(DebugConfig.StartOpen)
+	self._visible = visible
 	local gizmosOn = Iris.State(Ceive.Enabled ~= false)
 
 	local keyboard = self._trove:Construct(Input.Keyboard)

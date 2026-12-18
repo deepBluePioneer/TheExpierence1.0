@@ -106,6 +106,8 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	-- Hiding
 	["Hide.Enter"] = { Asset = "rbxassetid://98136568403452", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },
 	["Hide.Exit"] = { Asset = "rbxassetid://82967651715496", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },
+	["Carry.Grab"] = { Asset = "", Volume = 0.7, PitchJitter = 0.08, Min = 4, Max = 40 }, -- art lifted off the wall (no CC0 sound yet)
+	["Carry.Drop"] = { Asset = "", Volume = 0.7, PitchJitter = 0.08, Min = 4, Max = 50 }, -- let go (no CC0 sound yet)
 	["Hide.Heartbeat"] = { Asset = "rbxassetid://130597023254925", Bus = "Ui", Volume = 0.8, Loop = true },
 	["Hide.Breath"] = { Asset = "rbxassetid://137181731155690", Bus = "Ui", Volume = 0.35, Loop = true },
 

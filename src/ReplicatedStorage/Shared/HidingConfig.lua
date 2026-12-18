@@ -17,6 +17,7 @@ return table.freeze({
 	-- Client
 	LookYaw = 40, -- degrees you can look left/right while hidden
 	LookPitch = 20, -- degrees up/down
+	LookSensitivity = 0.004, -- look-around per pixel of mouse movement (first person locks the mouse)
 	VignetteAlpha = 0.35, -- how dark the screen edges get while hidden (0 = black)
 	HeartbeatRange = 70, -- the vignette pulses faster as the ball gets closer than this
 	RattleAmount = 0.12, -- studs the cabinet doors shake while the ball pries

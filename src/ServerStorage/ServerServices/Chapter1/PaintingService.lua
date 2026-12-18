@@ -4,8 +4,9 @@
 
 	Paintings on the walls (Tags.Painting, on each painting's frame part; the
 	frame's Model also holds the canvas). Most are just decoration. Those with
-	attribute HidesNook = true get a "Pull" prompt: pulling drops the painting
-	off the wall (real physics) and reveals a nook in the wall behind it.
+	attribute HidesNook = true hide a nook in the wall: once the painting is
+	lifted off (the Carry simulation sets Lifted on its root, the frame), the
+	nook opens. There is no Pull prompt any more: players click to carry art.
 
 	Gold bars in the nook (Tags.GoldBar, attribute NookId = the painting's
 	NookId) each have a "Take" prompt that stays disabled until that painting
@@ -129,19 +130,12 @@ function PaintingService:_onPaintingAdded(instance: Instance)
 	self._paintings[instance] = record
 
 	if instance:GetAttribute("HidesNook") == true then
-		local prompt = record.Trove:Add(Instance.new("ProximityPrompt"))
-		prompt.Name = "PullPrompt"
-		prompt.ActionText = "Pull"
-		prompt.ObjectText = "Painting"
-		prompt.HoldDuration = self.Tuning.PullHoldDuration
-		prompt.MaxActivationDistance = self.Tuning.MaxActivationDistance
-		prompt.RequiresLineOfSight = false
-		prompt.Enabled = instance:GetAttribute("Dropped") ~= true
-		prompt.Parent = PromptLocation.Parent(instance)
-		record.Prompt = prompt
-		record.Trove:Connect(prompt.Triggered, function(player: Player)
-			if inRange(player, instance, self.Tuning.MaxActivationDistance) then
-				self:_drop(record)
+		-- Lifted off the wall by a player (Carry simulation): the nook is open from now on.
+		record.Trove:Connect(instance:GetAttributeChangedSignal("Lifted"), function()
+			if instance:GetAttribute("Lifted") == true and instance:GetAttribute("Dropped") ~= true then
+				instance:SetAttribute("Dropped", true)
+				self.Client.Dropped:FireAll(instance)
+				self:_refreshBars()
 			end
 		end)
 	end
@@ -186,6 +180,8 @@ function PaintingService:_rehang(record: PaintingRecord)
 		part.CFrame = record.Home[part]
 	end
 	record.Frame:SetAttribute("Dropped", false)
+	record.Frame:SetAttribute("Lifted", false)
+	record.Frame:SetAttribute("CarriedBy", 0)
 	if record.Prompt then
 		record.Prompt.Enabled = true
 	end

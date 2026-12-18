@@ -725,6 +725,34 @@ local PLAQUE_TITLES: { [string]: { string } } = {
 	YoungWoman1884 = { "Young Woman", "1884" },
 }
 
+-- Make one framed artwork carryable (Simulation/Carry): weld its parts to `root`, give
+-- every part the same CarryId, collide in the "Carryable" group (never with characters,
+-- see CarryService), and tag the root. It stays anchored on the wall until lifted.
+local function makeCarryable(holder: Instance, root: BasePart, id: string, size: number)
+	local physics = game:GetService("PhysicsService")
+	if not physics:IsCollisionGroupRegistered("Carryable") then
+		physics:RegisterCollisionGroup("Carryable")
+	end
+	for _, p in holder:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.CanCollide = true
+			p.CanQuery = true
+			p.CollisionGroup = "Carryable"
+			p:SetAttribute("CarryId", id)
+			if p ~= root then
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = root
+				weld.Part1 = p
+				weld.Parent = p
+			end
+		end
+	end
+	root:SetAttribute("CarrySize", math.floor(size * 10 + 0.5) / 10)
+	root:SetAttribute("CarriedBy", 0)
+	root:SetAttribute("Lifted", false)
+	CollectionService:AddTag(root, (Tags :: any).Carryable or "Carryable")
+end
+
 -- A framed painting (LevelObjects Painting_Portrait / Painting_Landscape:
 -- frame and canvas in an inner "Painting" model that PaintingService drops,
 -- plus the brass plaque and picture light), hung on the wall at `face`.
@@ -752,6 +780,14 @@ local function hangPainting(parent: Instance, index: number, face: Vector3, norm
 	if hides then
 		frame:SetAttribute("HidesNook", true)
 		frame:SetAttribute("NookId", string.format("Nook%02d", index))
+	end
+	if frame:IsA("BasePart") and frame.Parent then
+		for _, old in frame.Parent:GetDescendants() do -- the template's own welds: makeCarryable rewelds everything to the frame
+			if old:IsA("WeldConstraint") then
+				old:Destroy()
+			end
+		end
+		makeCarryable(frame.Parent, frame, string.format("Painting%02d", index), math.max(frame.Size.X, frame.Size.Y))
 	end
 	local title = PLAQUE_TITLES[decal.Name] or { decal.Name, "" }
 	local plaque = model:FindFirstChild("Plaque")
@@ -2525,13 +2561,10 @@ local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal
 	local model = Instance.new("Model")
 	model.Name = "Art_" .. tostring(art.Id)
 	model:SetAttribute("ArtTitle", string.sub(art.Title, 1, 48))
-	local holder: Instance = model
-	if gold then
-		local inner = Instance.new("Model")
-		inner.Name = "Painting"
-		inner.Parent = model
-		holder = inner
-	end
+	-- Frame and canvas always sit in an inner "Painting" model: it's what a player carries.
+	local holder = Instance.new("Model")
+	holder.Name = "Painting"
+	holder.Parent = model
 	local look = CFrame.lookAt(center, center + normal)
 	local function piece(name: string, size: Vector3, offset: Vector3, color: Color3, material: Enum.Material): BasePart
 		local p = part(holder, name, size, look * CFrame.new(offset), color, material)
@@ -2565,6 +2598,9 @@ local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal
 		location.CanQuery = false
 		location:SetAttribute("ActionText", "Pull")
 		location:SetAttribute("ObjectText", "Painting")
+	end
+	if width < 12 then -- murals stay on the wall
+		makeCarryable(holder, frame, string.format("Art%d_%d_%d", math.round(center.X), math.round(center.Y * 10), math.round(center.Z)), math.max(width, height) + bar * 2)
 	end
 	-- Title plate under frames from M up (stays on the wall when a gold frame drops).
 	if width >= 4 then
