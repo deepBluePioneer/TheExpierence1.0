@@ -50,6 +50,7 @@ local ONE_SHOTS: { [string]: { { any } } } = {
 	Warehouse = { { "Ambience.Creak", 3 }, { "Ambience.Pipe", 3 }, { "Ambience.Thud", 2 }, { "Ambience.Drip", 1 } },
 	Atrium = { { "Ambience.Drip", 3 }, { "Ambience.Creak", 2 }, { "Ambience.Thud", 1 } },
 	GreatHall = { { "Ambience.Creak", 3 }, { "Ambience.Thud", 2 }, { "Ambience.Drip", 1 } },
+	Greenhouse = { { "Ambience.Drip", 5 }, { "Ambience.Creak", 1 } }, -- dripping glass
 	Default = { { "Ambience.Creak", 3 }, { "Ambience.Drip", 2 }, { "Ambience.Pipe", 1 }, { "Ambience.Thud", 1 } },
 }
 

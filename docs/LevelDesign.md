@@ -339,3 +339,22 @@ Check (39 paintings) and PropCheck (0 issues) unchanged; no geometry changed.
 - **New beds:** desert wind in the Egyptian Hall, a cave bed in the Hall of Fossils.
 - **Spark fix:** Light.Spark and Light.Crackle used a 30-second recording, so every flicker started half a minute of crackle, and about 18 overlapped in a playtest. New SoundConfig one-shot fields `Length`, `RandomStart` and `MaxVoices` now cut them to 1.2 s and 2 s random slices, with at most 3 and 2 at once, at lower volumes.
 - **Moderation:** 4 of 12 music uploads were rejected (the CC0 Goldberg recordings, a 1922 public-domain jazz 78 and a shakuhachi take), probably by audio matching. They were replaced with original Freesound CC0 works (see `assets/audio/CREDITS.md`).
+
+## Pass 12: the Greenhouse, 2026-12-18
+
+- **Room** (`SECTIONS.Wings`, `GH` table): 160 × 80 at x −110..50, z 200..280, 30 tall, south of the Atrium and the Egyptian Hall. It has brick walls to 6 studs, glass with iron mullions above, and a glass roof with iron ribs. Three cool "moonlight" spots shine through the roof.
+- **Doors:** Atrium south wall at x 40 (under the mezzanine; the ramp fills that wall from x −30 to 30) and Egyptian Hall south wall at x −92. Two short link corridors join them. Atrium → Greenhouse → Egypt → Atrium is a new loop (7 → 8).
+- **Beds:** three raised brick beds with seeded planting.
+  - Centre: three palms, the room's landmark, seen from both doors.
+  - West: money trees and ferns.
+  - East: flowers.
+  - Dressing: planter boxes along the north wall, plus pots, compost bags and the hose along the others.
+  - Plants never collide, so nothing snags, but they still block sight rays. Bushes on the 1.2 bed edges hide a crouching player.
+- **Hiding:** two crawlspaces under potting benches on the south wall and a potting-shed cabinet (41 spots, up from 38). One Atrium cabinet moved off the new door, to the east wall.
+- **Assets:** 25 CC0 plants (Poly Haven and Quaternius), packaged as the `Greenhouse` set. Several source files held multiple plant variants and were split into separate models. Quaternius leaf cards needed a SurfaceAppearance with `AlphaMode.Transparency`, because a plain MeshPart TextureID ignores alpha and drew the cards as white squares.
+- **Also:**
+  - The art pass now seeds each room by its name, so adding a room no longer reshuffles the art (and the sconces in its gaps) everywhere else.
+  - The Greenhouse table is one local (`GH`): LevelBuilder is at Luau's 200-local limit.
+- **Checks:** Check passes 39/39; PropCheck 0 issues; Audit has 8 loops, no dead ends, player and ball reach everywhere, and no player-only spots.
+- **Playtest:** 161 latest packages with 0 saved copies; spawn in the elevator.
+- **Follow-up:** the server build now takes about 6 s, so clients log Knit "infinite yield possible" warnings while they wait. These are harmless, but worth silencing later.

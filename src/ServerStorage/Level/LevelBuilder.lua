@@ -44,7 +44,8 @@
 
 	Wings (SECTIONS.Wings): Hall of Fossils north of the Great Hall, Arms & Armour
 	and the East Asian Gallery either side of it, the Egyptian Hall west of the Atrium,
-	the Hall of Flight & Space east of it (craft hang on cables from its 44-high ceiling).
+	the Hall of Flight & Space east of it (craft hang on cables from its 44-high ceiling),
+	and the Greenhouse south of the Atrium and the Egyptian Hall (glass roof, raised beds).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -508,6 +509,7 @@ SECTIONS.Atrium = function(folder)
 			{ side = "N", at = 0 },
 			{ side = "W", at = 150 }, -- the Egyptian Hall
 			{ side = "E", at = 116, width = DOOR }, -- the Hall of Flight & Space
+			{ side = "S", at = 40 }, -- the Greenhouse (under the mezzanine; the ramp runs along this wall from x -30 to 30)
 			{ side = "E", at = 133, bottom = UPPER, height = 16 }, -- upper bridge -> mezzanine
 		},
 	})
@@ -1613,6 +1615,177 @@ local function hangFromCeiling(parent: Instance, h: Hanging, ceilingY: number): 
 	end
 end
 
+---------------------------------------------------------------------------
+-- Greenhouse: south of the Atrium and the Egyptian Hall, joined to both (a new
+-- loop). Brick to 6 studs, glass and iron above, a glass roof; gravel paths
+-- around three raised beds planted from the Greenhouse set (seeded, so every
+-- build is the same). Palms and money trees break the ball's line of sight;
+-- bushes on the 1.2 bed edges hide a crouching player.
+---------------------------------------------------------------------------
+local GH: { [string]: any } = {} -- the Greenhouse's data and helpers (one local: the module is near Luau's 200-local limit)
+GH.BOX = { x0 = -110, x1 = 50, z0 = 200, z1 = 280, height = 30 }
+GH.BRICK = Color3.fromRGB(122, 64, 50)
+GH.GLASS = Color3.fromRGB(176, 205, 210)
+GH.IRON = Color3.fromRGB(34, 40, 38)
+GH.SOIL = Color3.fromRGB(58, 42, 30)
+GH.PATH = Color3.fromRGB(128, 122, 110)
+GH.BRICK_HEIGHT = 6
+GH.BED_EDGE = 1.2
+
+type Bed = { x0: number, x1: number, z0: number, z1: number, feature: { { any } }, fill: { string }, count: number }
+GH.BEDS = {
+	{ -- centre: the palms, visible from both doors
+		x0 = -48, x1 = -6, z0 = 228, z1 = 256,
+		feature = { { "Palm_A", -38, 236 }, { "Palm_B", -27, 248 }, { "Palm_C", -15, 235 } },
+		fill = { "Bush_Green", "Bush_Flowering", "Bush_Leafy", "Fern", "Bush_Berry", "FernSmall" },
+		count = 18,
+	},
+	{ -- west: money trees and ferns, the shady side
+		x0 = -98, x1 = -66, z0 = 228, z1 = 256,
+		feature = { { "Tree_Pachira", -88, 236 }, { "Tree_Pachira", -75, 249 }, { "Pot_PlantLarge", -90, 251 } },
+		fill = { "Fern", "FernSmall", "Bush_Berry", "Pot_Calathea", "Bush_Low", "Bush_Leafy" },
+		count = 16,
+	},
+	{ -- east: flowers by the Atrium door
+		x0 = 14, x1 = 38, z0 = 228, z1 = 256,
+		feature = { { "Tree_PachiraSmall", 22, 236 }, { "Pot_PlantLarge", 32, 250 } },
+		fill = { "Bush_FlowerSmall", "Bush_Flowering", "Pot_Anthurium", "FernSmall", "Bush_Low", "Bush_Green" },
+		count = 13,
+	},
+}
+-- { name, x, z, facing }: pots and dressing against the brick walls.
+GH.DRESSING = {
+	{ "PlanterBox", -70, 203.6, Vector3.zAxis }, { "PlanterBox", -50, 203.6, Vector3.zAxis },
+	{ "PlanterBox", -10, 203.6, Vector3.zAxis }, { "PlanterBox", 10, 203.6, Vector3.zAxis },
+	{ "Pot_Plant02", -106, 210, Vector3.xAxis }, { "Houseplant_A", -106, 262, Vector3.xAxis },
+	{ "Pot_Plant04", -40, 277, -Vector3.zAxis }, { "Houseplant_B", -30, 277, -Vector3.zAxis },
+	{ "Pot_AnthuriumSmall", 28, 277, -Vector3.zAxis }, { "Pot_CalatheaSmall", -84, 277, -Vector3.zAxis },
+	{ "Pot_Plant02", 46, 212, -Vector3.xAxis }, { "CompostBags", 46, 256, -Vector3.xAxis },
+}
+
+-- A Greenhouse plant at its baked size, standing on `y`, turned to `facing`.
+-- Plants never collide (no snagging); they still block sight rays.
+function GH.plant(parent: Instance, name: string, x: number, y: number, z: number, facing: Vector3): Model?
+	local spot = Vector3.new(x, y, z)
+	local model = template("Greenhouse", name, CFrame.lookAt(spot, spot + facing), nil)
+	if not model then
+		return nil
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanTouch = false
+		end
+	end
+	local lo, hi = worldBounds(model)
+	model:PivotTo(model:GetPivot() + Vector3.new(x - (lo.X + hi.X) / 2, y - lo.Y, z - (lo.Z + hi.Z) / 2))
+	model.Parent = parent
+	return model
+end
+
+-- Brick below GH.BRICK_HEIGHT, glass above with iron mullions; the roof turns to
+-- glass with iron ribs. Keeps the names (Wall, Ceiling) the other passes read.
+function GH.glassHouse(model: Model, spec: { [string]: number })
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and (p.Name == "Wall" or p.Name == "Lintel") then
+			local lo, hi = p.Position - p.Size / 2, p.Position + p.Size / 2
+			if p.Name == "Wall" then
+				box(model, "Wall", lo.X, lo.Y, lo.Z, hi.X, GH.BRICK_HEIGHT, hi.Z, GH.BRICK, Enum.Material.Brick)
+			end
+			local glassLo = if p.Name == "Wall" then GH.BRICK_HEIGHT else lo.Y
+			if hi.Y - glassLo > 0.05 then
+				local glass = part(model, "Glass", Vector3.new(hi.X - lo.X, hi.Y - glassLo, hi.Z - lo.Z), CFrame.new(p.Position.X, (glassLo + hi.Y) / 2, p.Position.Z), GH.GLASS, Enum.Material.Glass)
+				glass.Transparency = 0.55
+				glass.CastShadow = false
+			end
+			local alongX = p.Size.X > p.Size.Z
+			local length = if alongX then p.Size.X else p.Size.Z
+			for i = 0, math.floor(length / 8) do
+				local a = (if alongX then lo.X else lo.Z) + math.min(i * 8, length)
+				local c = if alongX then Vector3.new(a, (glassLo + hi.Y) / 2, p.Position.Z) else Vector3.new(p.Position.X, (glassLo + hi.Y) / 2, a)
+				local bar = part(model, "Mullion", Vector3.new(0.3, hi.Y - glassLo, 0.3), CFrame.new(c), GH.IRON, Enum.Material.Metal)
+				bar.CanCollide = false
+				bar.CanQuery = false
+			end
+			p:Destroy()
+		end
+	end
+	local roof = model:FindFirstChild("Ceiling") :: BasePart
+	roof.Material = Enum.Material.Glass
+	roof.Color = GH.GLASS
+	roof.Transparency = 0.6
+	roof.CastShadow = false
+	local y = spec.height
+	for x = spec.x0, spec.x1, 10 do
+		local rib = part(model, "RoofRib", Vector3.new(0.4, 0.6, spec.z1 - spec.z0 + 4), CFrame.new(x, y - 0.3, (spec.z0 + spec.z1) / 2), GH.IRON, Enum.Material.Metal)
+		rib.CanCollide = false
+		rib.CanQuery = false
+	end
+	local spine = part(model, "RoofSpine", Vector3.new(spec.x1 - spec.x0 + 4, 0.8, 0.6), CFrame.new((spec.x0 + spec.x1) / 2, y - 0.4, (spec.z0 + spec.z1) / 2), GH.IRON, Enum.Material.Metal)
+	spine.CanCollide = false
+	spine.CanQuery = false
+	-- Moonlight through the glass: a few cool spots from the roof.
+	for _, at in { Vector3.new(-80, y - 1, 242), Vector3.new(-27, y - 1, 242), Vector3.new(26, y - 1, 242) } do
+		local holder = part(model, "Moonlight", Vector3.new(1, 0.2, 1), CFrame.new(at) * CFrame.Angles(-math.pi / 2, 0, 0), GH.GLASS)
+		holder.Transparency = 1
+		holder.CanCollide = false
+		holder.CanQuery = false
+		local spot = Instance.new("SpotLight")
+		spot.Face = Enum.NormalId.Front
+		spot.Color = Color3.fromRGB(150, 175, 230)
+		spot.Brightness = 1.2
+		spot.Range = 40
+		spot.Angle = 70
+		spot.Shadows = true
+		spot.Parent = holder
+	end
+end
+
+-- A raised bed: brick edging around soil, planted with its features and a
+-- seeded scatter of `fill` plants kept 4 studs apart.
+function GH.raisedBed(parent: Instance, bed: Bed, rng: Random)
+	local group = Instance.new("Model")
+	group.Name = "Bed"
+	group.Parent = parent
+	local x0, x1, z0, z1, t = bed.x0, bed.x1, bed.z0, bed.z1, 0.8
+	box(group, "BedEdge", x0, 0, z0, x1, GH.BED_EDGE, z0 + t, GH.BRICK, Enum.Material.Brick)
+	box(group, "BedEdge", x0, 0, z1 - t, x1, GH.BED_EDGE, z1, GH.BRICK, Enum.Material.Brick)
+	box(group, "BedEdge", x0, 0, z0, x0 + t, GH.BED_EDGE, z1, GH.BRICK, Enum.Material.Brick)
+	box(group, "BedEdge", x1 - t, 0, z0, x1, GH.BED_EDGE, z1, GH.BRICK, Enum.Material.Brick)
+	box(group, "Soil", x0 + t, 0, z0 + t, x1 - t, GH.BED_EDGE - 0.2, z1 - t, GH.SOIL, Enum.Material.Ground)
+	local soil = GH.BED_EDGE - 0.2
+	local taken: { Vector3 } = {}
+	local function facing(): Vector3
+		local a = rng:NextNumber(0, math.pi * 2)
+		return Vector3.new(math.cos(a), 0, math.sin(a))
+	end
+	for _, f in bed.feature do
+		local m = GH.plant(group, f[1], f[2], soil, f[3], facing())
+		if m and string.find(f[1], "^Palm") then
+			m:SetAttribute("Landmark", true) -- the palms read as the room's landmark (Audit)
+		end
+		table.insert(taken, Vector3.new(f[2], 0, f[3]))
+	end
+	local placed, tries = 0, 0
+	while placed < bed.count and tries < bed.count * 30 do
+		tries += 1
+		local p = Vector3.new(rng:NextNumber(x0 + 3, x1 - 3), 0, rng:NextNumber(z0 + 3, z1 - 3))
+		local clear = true
+		for _, q in taken do
+			if (p - q).Magnitude < 3.5 then
+				clear = false
+				break
+			end
+		end
+		if clear then
+			GH.plant(group, bed.fill[rng:NextInteger(1, #bed.fill)], p.X, soil, p.Z, facing())
+			table.insert(taken, p)
+			placed += 1
+		end
+	end
+end
+
 SECTIONS.Wings = function(folder)
 	local old = folder:FindFirstChild("Wings")
 	if old then
@@ -1677,7 +1850,7 @@ SECTIONS.Wings = function(folder)
 		x0 = -190, x1 = -75, z0 = 100, z1 = 190,
 		height = 30,
 		color = SANDSTONE_WALL,
-		doors = { { side = "E", at = 150 }, { side = "N", at = -150 } },
+		doors = { { side = "E", at = 150 }, { side = "N", at = -150 }, { side = "S", at = -92 } }, -- S: the Greenhouse
 	})
 	room(wings, { name = "EgyptLinkCorridor", x0 = -73, x1 = -52, z0 = 143, z1 = 157, color = link, open = { "E", "W" } })
 	room(wings, { name = "EgyptLoopCorridor", x0 = -157, x1 = -143, z0 = 52, z1 = 98, color = link, open = { "N", "S" } })
@@ -1706,6 +1879,33 @@ SECTIONS.Wings = function(folder)
 	local cables = {}
 	for _, h in SPACE_HANGING do
 		table.insert(cables, hangFromCeiling(flight, h, 44))
+	end
+
+	-- Greenhouse: south of the Atrium (door under the mezzanine) and the Egyptian
+	-- Hall, so Atrium -> Greenhouse -> Egypt -> Atrium is a new loop.
+	local g = GH.BOX
+	local greenhouse = room(wings, {
+		name = "Greenhouse",
+		x0 = g.x0, x1 = g.x1, z0 = g.z0, z1 = g.z1,
+		height = g.height,
+		color = GH.BRICK,
+		doors = { { side = "N", at = -92 }, { side = "N", at = 40 } },
+	})
+	room(wings, { name = "GreenhouseAtriumCorridor", x0 = 33, x1 = 47, z0 = 192, z1 = 198, color = link, open = { "N", "S" } })
+	room(wings, { name = "GreenhouseEgyptCorridor", x0 = -99, x1 = -85, z0 = 192, z1 = 198, color = link, open = { "N", "S" } })
+	wingSign(wings, Vector3.new(40, 17.5, 189.85), -Vector3.zAxis, "Greenhouse", "Tropical Plants")
+	wingSign(wings, Vector3.new(-92, 17.5, 189.85), -Vector3.zAxis, "Greenhouse", "Tropical Plants")
+	GH.glassHouse(greenhouse, g)
+	box(greenhouse, "Flagstones", g.x0, 0, g.z0, g.x1, 0.05, g.z1, GH.PATH, Enum.Material.Pebble)
+	local beds = Instance.new("Folder")
+	beds.Name = "Beds"
+	beds.Parent = greenhouse
+	local grng = Random.new(47)
+	for _, bed in GH.BEDS do
+		GH.raisedBed(beds, bed, grng)
+	end
+	for _, d in GH.DRESSING do
+		GH.plant(beds, d[1], d[2], 0.05, d[3], d[4])
 	end
 
 	wings.Parent = folder
@@ -1942,12 +2142,13 @@ local CABINET_SPOTS = {
 	{ -52, -122, "W" }, { 52, -122, "E" }, -- Great Hall
 	{ 136, -14, "W" }, { 136, 14, "W" }, { 224, 30, "E" }, -- Warehouse lockers (the last under the mezzanine)
 	{ -150, -40, "N" }, { -190, 40, "S" }, { -205, 12, "W" }, { -136, 18, "E" }, -- Offices
-	{ -40, 182, "S" }, { 40, 182, "S" }, { -44, 172, "W" }, -- Atrium
+	{ -40, 182, "S" }, { 46, 160, "E" }, { -44, 172, "W" }, -- Atrium (the east one moved off the Greenhouse door)
 	{ -46, -246, "N" }, { 46, -246, "N" }, -- Hall of Fossils
 	{ -100, -246, "N" }, { -186, -176, "W" }, -- Arms & Armour
 	{ 92, -246, "N" }, { 186, -218, "E" }, -- East Asian Gallery
 	{ -186, 112, "W" }, { -78, 112, "E" }, -- Egyptian Hall
 	{ 66, 70, "W" }, { 196, 70, "E" }, -- Hall of Flight & Space
+	{ 46, 268, "E" }, -- Greenhouse (potting shed corner)
 }
 local CRAWL_SPOTS = {
 	{ -22, -16, "E" }, { 22, 16, "W" }, -- Lobby
@@ -1960,6 +2161,7 @@ local CRAWL_SPOTS = {
 	{ 140, -208, "W" }, -- East Asian Gallery
 	{ -96, 124, "E" }, -- Egyptian Hall
 	{ 92, 114, "N" }, -- Hall of Flight & Space
+	{ -62, 273, "N" }, { 8, 273, "N" }, -- Greenhouse (potting benches on the south wall)
 }
 local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
 
@@ -2256,7 +2458,7 @@ local ART_ROOM_SETS: { [string]: { string } } = {
 }
 local ART_CORRIDOR_SETS = { "Landscapes", "StillLife", "OldMasters" }
 local ART_SALON = { GreatHall = true, Lobby = true }
-local ART_SKIP = { Elevator = true, BridgeA = true, BridgeB = true }
+local ART_SKIP = { Elevator = true, BridgeA = true, BridgeB = true, Greenhouse = true, GreenhouseAtriumCorridor = true, GreenhouseEgyptCorridor = true }
 -- Parts an art frame may overlap: the room's own shell.
 local ART_STRUCTURE = { Wall = true, Lintel = true, Sill = true, Ceiling = true, Floor = true, Runner = true, Baseplate = true }
 
@@ -2497,6 +2699,13 @@ SECTIONS.Art = function(folder)
 		local roomCenter = ceiling.Position
 		local corridor = string.find(roomModel.Name, "Corridor") ~= nil or string.find(roomModel.Name, "Loop") ~= nil
 		local sets = ART_ROOM_SETS[roomModel.Name] or ART_CORRIDOR_SETS
+		-- Each room draws from its own seed, so adding or changing one room never
+		-- reshuffles the art (and the sconces that fill the gaps) in the others.
+		local seed = 31
+		for i = 1, #roomModel.Name do
+			seed = (seed * 31 + string.byte(roomModel.Name, i)) % 2147483647
+		end
+		rng = Random.new(seed)
 		local nextArt = artPicker(sets, rng, false)
 		local nextMural = artPicker(sets, rng, true)
 		local salon = ART_SALON[roomModel.Name] == true
@@ -2666,6 +2875,7 @@ local ROOM_LIGHTING: { [string]: LightRecipe } = {
 	EgyptianHall = { fixture = "OilLamp", color = LIGHT_FLAME, brightness = 0.85, range = 34, shadows = 2, drop = 9, sconce = "Sconce_Arandela", sconceSpacing = 24 },
 	HallOfFossils = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 40, shadows = 0 },
 	FlightHall = { fixture = "Track", color = LIGHT_COOL, brightness = 0.35, range = 50, shadows = 0 },
+	Greenhouse = { fixture = "Pendant_Caged", color = LIGHT_COOL, brightness = 0.35, range = 30, shadows = 0 }, -- plus moonlight spots (glassHouse)
 	Warehouse = { fixture = "Pendant_Caged", color = LIGHT_SODIUM, brightness = 0.8, range = 34, shadows = 3 },
 	Offices = { fixture = "Tube", color = LIGHT_TUBE, brightness = 0.7, range = 30, shadows = 1, flicker = 0.85 },
 }
@@ -3482,7 +3692,7 @@ end
 -- non-solid so the navigation mesh can rebuild with every door open; Audit
 -- then measures and puts the doors back.
 ---------------------------------------------------------------------------
-local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall", "FlightHall" }
+local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall", "FlightHall", "Greenhouse" }
 -- Raised places a player can stand (mezzanines, bridge) that the ball must reach too.
 local RAISED_SPOTS: { { any } } = {
 	{ "Warehouse mezzanine", Vector3.new(215, UPPER + 3, 0) },
@@ -3820,6 +4030,7 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	EastAsianGallery = { "Ambience.Offices", "Room" },
 	EgyptianHall = { "Ambience.Egypt", "Hall" },
 	FlightHall = { "Ambience.Atrium", "Hall" },
+	Greenhouse = { "Ambience.Atrium", "Room" },
 }
 local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
 
