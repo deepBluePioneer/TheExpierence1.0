@@ -37,7 +37,11 @@
 	                               |                          upper bridge
 	                         south corridor                        |
 	                          [Atrium E] mezzanine <---------------+
-	                           ramp down
+	   [Egyptian Hall]---link---  ramp down
+	   (south of the Offices, loop corridor up to the east office)
+
+	Wings (SECTIONS.Wings): Hall of Fossils north of the Great Hall, Arms & Armour
+	and the East Asian Gallery either side of it, the Egyptian Hall west of the Atrium.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -433,7 +437,7 @@ SECTIONS.Offices = function(folder)
 		name = "Offices",
 		x0 = -210, x1 = -130, z0 = -50, z1 = 50,
 		color = color,
-		doors = { { side = "E", at = 0 }, { side = "N", at = -190, width = DOOR } },
+		doors = { { side = "E", at = 0 }, { side = "N", at = -190, width = DOOR }, { side = "S", at = -150, width = DOOR } },
 	})
 	-- Partition into two offices, two doors through it.
 	wallLine(model, false, -171, -169, -50, 50, 0, H, {
@@ -491,6 +495,7 @@ SECTIONS.Atrium = function(folder)
 		color = Color3.fromRGB(75, 80, 95),
 		doors = {
 			{ side = "N", at = 0 },
+			{ side = "W", at = 150 }, -- the Egyptian Hall
 			{ side = "E", at = 133, bottom = UPPER, height = 16 }, -- upper bridge -> mezzanine
 		},
 	})
@@ -643,13 +648,13 @@ local PAINTING_SPOTS: { { Vector3 } } = {
 	{ Vector3.new(-210, PAINTING_Y, -20), Vector3.xAxis }, { Vector3.new(-210, PAINTING_Y, 20), Vector3.xAxis },
 	{ Vector3.new(-130, PAINTING_Y, -26), -Vector3.xAxis }, { Vector3.new(-130, PAINTING_Y, 26), -Vector3.xAxis },
 	-- Atrium
-	{ Vector3.new(-50, PAINTING_Y, 130), Vector3.xAxis }, { Vector3.new(-50, PAINTING_Y, 150), Vector3.xAxis },
+	{ Vector3.new(-50, PAINTING_Y, 130), Vector3.xAxis }, -- (z 150 is the Egyptian Hall door)
 	{ Vector3.new(-25, PAINTING_Y, 110), Vector3.zAxis }, { Vector3.new(18, PAINTING_Y, 110), Vector3.zAxis },
 	-- Corridors
 	{ Vector3.new(70, PAINTING_Y, -7), Vector3.zAxis }, { Vector3.new(100, PAINTING_Y, 7), -Vector3.zAxis },
 	{ Vector3.new(-70, PAINTING_Y, 7), -Vector3.zAxis }, { Vector3.new(-100, PAINTING_Y, -7), Vector3.zAxis },
 	{ Vector3.new(-7, PAINTING_Y, -75), Vector3.xAxis }, { Vector3.new(7, PAINTING_Y, -90), -Vector3.xAxis },
-	{ Vector3.new(7, PAINTING_Y, 75), -Vector3.xAxis }, { Vector3.new(-7, PAINTING_Y, 90), Vector3.xAxis },
+	{ Vector3.new(7, PAINTING_Y, 80), -Vector3.xAxis }, { Vector3.new(-7, PAINTING_Y, 90), Vector3.xAxis },
 	{ Vector3.new(110, PAINTING_Y, -133), -Vector3.zAxis }, { Vector3.new(-120, PAINTING_Y, -147), Vector3.zAxis },
 }
 local HIDING_COUNT = 7
@@ -1305,6 +1310,7 @@ local FOSSIL_WALL = Color3.fromRGB(150, 140, 120)
 local FOSSIL_FLOOR = Color3.fromRGB(92, 84, 72)
 local ARMOUR_WALL = Color3.fromRGB(70, 74, 82)
 local LACQUER_WALL = Color3.fromRGB(104, 42, 36)
+local SANDSTONE_WALL = Color3.fromRGB(176, 148, 104)
 local SIGN_PLATE = Color3.fromRGB(28, 30, 38)
 local SIGN_SERIF = "rbxasset://fonts/families/Balthazar.json"
 
@@ -1458,6 +1464,35 @@ local EAST_EXHIBITS: { Exhibit } = {
 	{ kind = "plinth", prop = "Vase_Baluster", x = 184, z = -171, h = 3, base = 3.2, facing = -Vector3.zAxis },
 }
 
+-- Egyptian Hall: the gilded coffin faces the Atrium door down a sand runner,
+-- between the painted and wooden coffins; Thutmose and the sphinx north of the
+-- aisle, the colossal head and seated Anubis south of it; Anubis guardians inside
+-- the Atrium door, obelisks inside the Offices door, small finds along the walls.
+local EGYPT_DAIS = Color3.fromRGB(122, 98, 64)
+local EGYPT_RUNNER = Color3.fromRGB(196, 170, 120)
+local EGYPT_EXHIBITS: { Exhibit } = {
+	{ kind = "dais", prop = "Sarcophagus_Gold", x = -182, z = 150, h = 7, base = 1.5, max = 4, facing = Vector3.xAxis },
+	{ kind = "dais", prop = "Sarcophagus_Painted", x = -182, z = 132, h = 7, base = 0.8, max = 4, facing = Vector3.xAxis },
+	{ kind = "dais", prop = "Sarcophagus_Wooden", x = -182, z = 168, h = 7, base = 0.8, max = 4, facing = Vector3.xAxis },
+	{ kind = "dais", prop = "Statue_Thutmose", x = -150, z = 123, h = 9, base = 1, max = 6, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_Sphinx", x = -118, z = 122, h = 6, base = 1, max = 11, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_Amenhotep", x = -150, z = 177, h = 9, base = 1, max = 10, facing = -Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_AnubisSeated", x = -118, z = 177, h = 7, base = 1, max = 5, facing = -Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_Anubis", x = -82, z = 136, h = 6, base = 0.8, max = 5, facing = Vector3.xAxis },
+	{ kind = "dais", prop = "Statue_Anubis", x = -82, z = 164, h = 6, base = 0.8, max = 5, facing = Vector3.xAxis },
+	{ kind = "dais", prop = "Obelisk", x = -165, z = 107, h = 14, base = 0.5, max = 5, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Obelisk", x = -135, z = 107, h = 14, base = 0.5, max = 5, facing = Vector3.zAxis },
+	{ kind = "plinth", prop = "Statue_Bastet", x = -100, z = 105, h = 4, base = 2.6, facing = Vector3.zAxis },
+	{ kind = "plinth", prop = "Statue_SacredCat", x = -90, z = 105, h = 2.5, base = 3, facing = Vector3.zAxis },
+	{ kind = "plinth", prop = "Bust_Nefertiti", x = -110, z = 105, h = 2.5, base = 3.4, facing = Vector3.zAxis },
+	{ kind = "case", prop = "Jar_Canopic", x = -174, z = 185, h = 1.6, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Jar_CanopicFalcon", x = -164, z = 185, h = 1.6, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Mask_CoffinLid", x = -134, z = 185, h = 3, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Figure_Ushabti", x = -102, z = 185, h = 1.2, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Scarab_Heart", x = -92, z = 185, h = 0.5, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Regalia_CaneFlail", x = -82, z = 185, h = 2.5, facing = -Vector3.zAxis },
+}
+
 local function placeExhibits(parent: Instance, exhibits: { Exhibit }, kicker: string, daisColor: Color3?)
 	for _, e in exhibits do
 		local reach = 2
@@ -1531,6 +1566,23 @@ SECTIONS.Wings = function(folder)
 	box(eastAsian, "Runner", 146, 0, -231, 154, 0.06, -165, EAST_RUNNER, Enum.Material.Fabric) -- from the loop door to the Buddha
 	placeExhibits(eastAsian, EAST_EXHIBITS, "Japan & China", EAST_DAIS)
 
+	-- Egyptian Hall: south-west of the Offices, joining the Atrium (west door) and
+	-- the east office (south door), so Atrium -> Egypt -> Offices is a new loop.
+	room(wings, {
+		name = "EgyptianHall",
+		x0 = -190, x1 = -75, z0 = 100, z1 = 190,
+		height = 30,
+		color = SANDSTONE_WALL,
+		doors = { { side = "E", at = 150 }, { side = "N", at = -150 } },
+	})
+	room(wings, { name = "EgyptLinkCorridor", x0 = -73, x1 = -52, z0 = 143, z1 = 157, color = link, open = { "E", "W" } })
+	room(wings, { name = "EgyptLoopCorridor", x0 = -157, x1 = -143, z0 = 52, z1 = 98, color = link, open = { "N", "S" } })
+	wingSign(wings, Vector3.new(-49.85, 17.5, 150), Vector3.xAxis, "Egyptian Hall", "Ancient Egypt")
+	wingSign(wings, Vector3.new(-150, 17.5, 49.85), -Vector3.zAxis, "Egyptian Hall", "Ancient Egypt")
+	local egypt = wings:FindFirstChild("EgyptianHall") :: Model
+	box(egypt, "Runner", -176, 0, 146, -75, 0.06, 154, EGYPT_RUNNER, Enum.Material.Sandstone) -- from the Atrium door to the gilded coffin
+	placeExhibits(egypt, EGYPT_EXHIBITS, "Ancient Egypt", EGYPT_DAIS)
+
 	wings.Parent = folder
 end
 
@@ -1579,6 +1631,7 @@ local CABINET_SPOTS = {
 	{ -46, -246, "N" }, { 46, -246, "N" }, -- Hall of Fossils
 	{ -100, -246, "N" }, { -186, -176, "W" }, -- Arms & Armour
 	{ 92, -246, "N" }, { 186, -218, "E" }, -- East Asian Gallery
+	{ -186, 112, "W" }, { -78, 112, "E" }, -- Egyptian Hall
 }
 local CRAWL_SPOTS = {
 	{ -22, -16, "E" }, { 22, 16, "W" }, -- Lobby
@@ -1589,6 +1642,7 @@ local CRAWL_SPOTS = {
 	{ -20, -192, "E" }, -- Hall of Fossils
 	{ -128, -214, "E" }, -- Arms & Armour
 	{ 140, -208, "W" }, -- East Asian Gallery
+	{ -96, 124, "E" }, -- Egyptian Hall
 }
 local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
 
@@ -1880,6 +1934,7 @@ local ART_ROOM_SETS: { [string]: { string } } = {
 	HallOfFossils = { "Nature" },
 	ArmsArmour = { "Medieval" },
 	EastAsianGallery = { "EastAsian" },
+	EgyptianHall = { "OldMasters" },
 }
 local ART_CORRIDOR_SETS = { "Landscapes", "StillLife", "OldMasters" }
 local ART_SALON = { GreatHall = true, Lobby = true }
@@ -2512,7 +2567,7 @@ end
 -- non-solid so the navigation mesh can rebuild with every door open; Audit
 -- then measures and puts the doors back.
 ---------------------------------------------------------------------------
-local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery" }
+local MAIN_ROOMS = { "Lobby", "GreatHall", "Warehouse", "Offices", "Atrium", "HallOfFossils", "ArmsArmour", "EastAsianGallery", "EgyptianHall" }
 -- Raised places a player can stand (mezzanines, bridge) that the ball must reach too.
 local RAISED_SPOTS: { { any } } = {
 	{ "Warehouse mezzanine", Vector3.new(215, UPPER + 3, 0) },
@@ -2848,6 +2903,7 @@ local AMBIENCE_ROOMS: { [string]: { string } } = {
 	HallOfFossils = { "Ambience.GreatHall", "Hall" },
 	ArmsArmour = { "Ambience.GreatHall", "Hall" },
 	EastAsianGallery = { "Ambience.Offices", "Room" },
+	EgyptianHall = { "Ambience.GreatHall", "Hall" },
 }
 local AMBIENCE_CORRIDOR = { "Ambience.Corridor", "Corridor" }
 

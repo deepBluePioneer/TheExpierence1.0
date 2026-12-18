@@ -215,3 +215,26 @@ The East Asian Gallery shell (x 75..190, z -250..-165) now holds a Japan & China
 - The bonsai is 295 small mesh parts (about 900 instances per copy, two copies). Merge it in Blender if instance count matters.
 - Not yet playtested with the gallery: a playtest was already running when the code landed.
 - Next waves: Egyptian (off the Atrium and Offices), Space & Science (off the Atrium and Warehouse).
+
+## Pass 6 (2026-12-17): era wings, wave 4, the Egyptian Hall
+
+A new room, the Egyptian Hall (x -190..-75, z 100..190, 30 tall, sandstone walls), fills the empty corner south of the Offices and west of the Atrium.
+
+| Group | Before | After | Evidence |
+|---|---|---|---|
+| Theme (sub-themes) | 3 | 3 | A fourth era wing: sandstone walls, a sand runner, Egyptian plaques |
+| Landmarks | 3 | 3 | The gilded coffin at the end of the runner, between two more coffins; Thutmose III, the colossal head, the sphinx and seated Anubis on daises (Audit lists 11) |
+| Non-linearity and loops | 3 | 3 | 26 spaces, 31 links, 6 loops (was 5), no dead ends; player and ball reach the hall |
+| Cover → hiding | 2 | 2 | Audit: 20 full / 0 half; two cabinets and a crawlspace added (HidingSpots 35 of 35) |
+
+### Changes
+- **Assets:** 18 models (17 CC-BY, 1 CC0; `assets/models/egyptian/CREDITS.md`), uploaded, normalised and published as packages in a new `Egyptian` set. The Amenhotep head and the heart scarab came untextured and were painted (granite, green stone).
+- **LevelBuilder:**
+  - `SECTIONS.Wings`: the hall, `EgyptLinkCorridor` to a new west door in the Atrium (z 150), `EgyptLoopCorridor` to a new south door in the east office (x -150), wing signs on both, a sand runner, and `EGYPT_EXHIBITS` (kicker "Ancient Egypt").
+  - Registered in `MAIN_ROOMS`, `AMBIENCE_ROOMS` (Great Hall bed, hall reverb) and `ART_ROOM_SETS` (OldMasters for now).
+  - The Atrium painting at z 150 was removed for the door. The south corridor painting moved from z 75 to z 80, because the size reshuffle made it touch the elevator door.
+
+### Left over
+- The walls show Old Masters portraits. An Egyptian art set (CC0 museum tomb-painting facsimiles) would suit the room better.
+- No playtest yet with the hall.
+- Next: the Hall of Flight & Space, then the Greenhouse (plan agreed 2026-12-17).
