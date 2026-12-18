@@ -656,8 +656,8 @@ end
 local function rainAttachment(owner: BasePart, at: Vector3)
 	local rain = Instance.new("Attachment")
 	rain.Name = "Rain"
+	rain.Parent = owner -- parent first: WorldPosition on a loose attachment lands at double the offset
 	rain.WorldPosition = at
-	rain.Parent = owner
 end
 
 -- An invisible RainEmitter part: StormController fades its ParticleEmitter in
@@ -764,8 +764,10 @@ local function storm(folder: Instance)
 	local sky = folder:FindFirstChild("Skylight", true) :: BasePart?
 	if sky then
 		local top = sky.Position.Y + sky.Size.Y / 2
-		for _, u in { -0.25, 0.25 } do
-			for _, v in { -0.25, 0.25 } do
+		-- One sky point: the hall is small, so four (as over Chapter 1's big glass
+		-- roofs) all play at once and the drumming stacks up.
+		for _, u in { 0 } do
+			for _, v in { 0 } do
 				local at = sky.Position + Vector3.new(sky.Size.X * u, 0, sky.Size.Z * v)
 				local point = hidden(part(weather, "StormSky", Vector3.new(1, 0.2, 1), CFrame.lookAt(Vector3.new(at.X, top + 12, at.Z), Vector3.new(at.X, top - 10, at.Z + 0.01)), GLASS_TINT))
 				point:SetAttribute("Room", "Hub")

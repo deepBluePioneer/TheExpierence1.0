@@ -5620,8 +5620,8 @@ SECTIONS.Windows = function(folder)
 					flashLight(sky, holder, sky.CFrame, 70, 90)
 					local rain = Instance.new("Attachment")
 					rain.Name = "Rain"
+					rain.Parent = sky -- parent first: WorldPosition on a loose attachment lands at double the offset
 					rain.WorldPosition = Vector3.new(at.X, top - 1, at.Z)
-					rain.Parent = sky
 					CollectionService:AddTag(sky, STORM_WINDOW)
 					roofs += 1
 				end
