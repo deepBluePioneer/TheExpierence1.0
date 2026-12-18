@@ -9,7 +9,8 @@
 	(Lights.Switch) plays from the switch whenever its room changes.
 
 	Fixtures streaming in pick up the current state; LightingController's
-	shadow budget skips disabled lights by itself.
+	shadow budget, flicker and hum skip disabled lights by themselves.
+	Fixtures are indexed by room, so a switch touches only its own room.
 
 	Debug window section "Light switches": each room's state with a toggle,
 	all on / all off (dev remotes), and gizmos on the switches.
@@ -38,8 +39,10 @@ local LightSwitchController = Knit.CreateController({ Name = "LightSwitchControl
 function LightSwitchController:KnitInit()
 	self._trove = Trove.new()
 	self._fixtures = {} :: { [BasePart]: Fixture }
+	self._byRoom = {} :: { [string]: { [Fixture]: boolean } }
 	self._switches = {} :: { [BasePart]: string }
 	self._off = {} :: { [string]: boolean }
+	self._known = {} :: { [string]: boolean } -- rooms the server has told us about
 end
 
 -- The parts that glow with a fixture: its light part, plus the other neon
@@ -92,7 +95,27 @@ function LightSwitchController:_addFixture(instance: Instance)
 		Emergency = instance:GetAttribute("Emergency") == true,
 	}
 	self._fixtures[instance] = fixture
+	if fixture.Room and not fixture.Emergency then
+		local set = self._byRoom[fixture.Room :: string]
+		if not set then
+			set = {}
+			self._byRoom[fixture.Room :: string] = set
+		end
+		set[fixture] = true
+	end
 	self:_apply(fixture)
+end
+
+function LightSwitchController:_removeFixture(instance: Instance)
+	local fixture = self._fixtures[instance :: BasePart]
+	if not fixture then
+		return
+	end
+	self._fixtures[instance :: BasePart] = nil
+	local set = fixture.Room and self._byRoom[fixture.Room :: string]
+	if set then
+		set[fixture] = nil
+	end
 end
 
 function LightSwitchController:_poseToggle(plate: BasePart, on: boolean)
@@ -135,18 +158,22 @@ function LightSwitchController:_onState(state: { [string]: boolean }, first: boo
 		end
 	end
 	self._off = off
-	for _, fixture in self._fixtures do
-		if fixture.Room and changed[fixture.Room] then
+	for room in changed do
+		for fixture in self._byRoom[room] or {} do
 			self:_apply(fixture)
 		end
 	end
 	for plate, room in self._switches do
 		if changed[room] then
 			self:_poseToggle(plate, not off[room])
-			if not first then
+			-- Click only for a real flip, not when a room first reports in dark.
+			if not first and self._known[room] then
 				self._audio:Play("Lights.Switch", plate)
 			end
 		end
+	end
+	for room in state do
+		self._known[room] = true
 	end
 end
 
@@ -205,7 +232,7 @@ function LightSwitchController:KnitStart()
 		self:_addFixture(instance)
 	end)
 	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.LightFixture), function(instance)
-		self._fixtures[instance :: BasePart] = nil
+		self:_removeFixture(instance)
 	end)
 	for _, instance in CollectionService:GetTagged(Tags.LightFixture) do
 		self:_addFixture(instance)

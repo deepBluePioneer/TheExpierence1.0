@@ -5,10 +5,12 @@
 	Light switches: each room's switch plate (Tags.LightSwitch, attribute Room,
 	built by LevelBuilder's Lighting section) gets a ProximityPrompt at its
 	PromptLocation. Using it toggles that room's lights for everyone.
+	Every room with a switch starts dark: players find their way with their
+	head lamps (FlashlightService) and switch rooms on.
 
-	State is one table, RoomLights = { [room] = false } for rooms switched
-	off (rooms not in it are on), replicated as a Knit property so streaming
-	doesn't matter. LightSwitchController turns the room's fixtures on and off,
+	State is one table, RoomLights = { [room] = on }, one entry per room
+	with a switch (rooms not in it, such as the elevator, are always lit),
+	replicated as a Knit property so streaming doesn't matter. LightSwitchController turns the room's fixtures on and off,
 	flips the toggle and plays the click; exit signs and emergency lamps stay
 	lit.
 
@@ -33,7 +35,7 @@ local COOLDOWN = 0.35 -- seconds between uses of one switch
 local LightSwitchService = Knit.CreateService({
 	Name = "LightSwitchService",
 	Client = {
-		RoomLights = Knit.CreateProperty({}), -- { [room]: false } for rooms switched off
+		RoomLights = Knit.CreateProperty({}), -- { [room]: on } for every room with a switch
 		SetRoom = Knit.CreateSignal(), -- (room, on), dev only
 		SetAll = Knit.CreateSignal(), -- (on), dev only
 	},
@@ -44,7 +46,7 @@ type Switch = { Plate: BasePart, Room: string, Prompt: ProximityPrompt, ReadyAt:
 function LightSwitchService:KnitInit()
 	self._trove = Trove.new()
 	self._switches = {} :: { [BasePart]: Switch }
-	self._off = {} :: { [string]: boolean }
+	self._state = {} :: { [string]: boolean } -- room -> on
 end
 
 local function canTune(player: Player): boolean
@@ -52,19 +54,19 @@ local function canTune(player: Player): boolean
 end
 
 function LightSwitchService:IsOn(room: string): boolean
-	return not self._off[room]
+	return self._state[room] ~= false
+end
+
+function LightSwitchService:_publish()
+	self.Client.RoomLights:Set(table.clone(self._state))
 end
 
 function LightSwitchService:SetRoom(room: string, on: boolean)
-	if self:IsOn(room) == on then
+	if self._state[room] == on then
 		return
 	end
-	self._off[room] = if on then nil else true
-	local snapshot = {}
-	for name in self._off do
-		snapshot[name] = false
-	end
-	self.Client.RoomLights:Set(snapshot)
+	self._state[room] = on
+	self:_publish()
 	for _, switch in self._switches do
 		if switch.Room == room then
 			switch.Prompt.ActionText = if on then "Turn off" else "Turn on"
@@ -79,6 +81,10 @@ function LightSwitchService:_onAdded(instance: Instance)
 	local room = instance:GetAttribute("Room")
 	if typeof(room) ~= "string" then
 		return
+	end
+	if self._state[room] == nil then
+		self._state[room] = false -- rooms start dark
+		self:_publish()
 	end
 	local trove = Trove.new()
 	local prompt = trove:Add(Instance.new("ProximityPrompt"))
@@ -142,14 +148,7 @@ function LightSwitchService:KnitStart()
 		if not (canTune(player) and typeof(on) == "boolean") then
 			return
 		end
-		local rooms: { [string]: boolean } = {}
-		for _, switch in self._switches do
-			rooms[switch.Room] = true
-		end
-		for name in self._off do
-			rooms[name] = true
-		end
-		for name in rooms do
+		for name in self._state do
 			self:SetRoom(name, on)
 		end
 	end)

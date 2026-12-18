@@ -339,6 +339,14 @@ function LightingController:_step()
 	end
 
 	for _, lamp in self._lamps do
+		-- Switched off (LightSwitchController): no flicker work, no hum.
+		if lamp.Light and not lamp.Light.Enabled then
+			if lamp.Buzz then
+				lamp.Buzz:Stop(0.2)
+				lamp.Buzz = nil
+			end
+			continue
+		end
 		local distance = (lamp.Part.Position - eye).Magnitude
 		self:_lampSound(lamp, distance)
 		if distance > far then
@@ -367,6 +375,10 @@ function LightingController:_step()
 		if Switches.Sway then
 			local ax, az = LightFlicker.Sway(record.Seed, t, Tuning, closeness)
 			self:_poseChandelier(record, ax, az)
+		end
+		local lit = record.Lights[1]
+		if lit and not lit.Light.Enabled then
+			continue -- switched off: it still sways (the head lamps catch it), candles skip
 		end
 		for _, candle in record.Lights do
 			local wobble = 0.5 + 0.5 * math.noise(candle.Seed * 0.13, t * 6)

@@ -3625,7 +3625,7 @@ function Fixtures.mark(folder: Instance, rooms: { Model }): (number, number)
 end
 
 ---------------------------------------------------------------------------
--- Light switches: one per lit room (a ROOM_LIGHTING recipe, not corridors),
+-- Light switches: one per lit room and corridor (anything with a recipe),
 -- on the room side of a doorway, just past its jamb at hand height.
 -- A brass plate (tagged LightSwitch, Room) with a toggle and a
 -- PromptLocation; LightSwitchService adds the prompt and keeps each room's
@@ -3657,10 +3657,13 @@ function Fixtures.placeSwitches(parent: Instance, rooms: { Model }, doorways: { 
 	local placed = {}
 	local overlap = OverlapParams.new()
 	for _, roomModel in rooms do
-		if not ROOM_LIGHTING[roomModel.Name] then
+		if not recipeFor(roomModel.Name) then
 			continue
 		end
-		local lo = roomModel:GetAttribute("RoomMin") :: Vector3
+		local lo = roomModel:GetAttribute("RoomMin") :: Vector3?
+		if not lo then
+			continue
+		end
 		local ray = RaycastParams.new()
 		ray.FilterType = Enum.RaycastFilterType.Include
 		ray.FilterDescendantsInstances = { roomModel }
@@ -3702,9 +3705,48 @@ function Fixtures.placeSwitches(parent: Instance, rooms: { Model }, doorways: { 
 				break
 			end
 		end
+		if not done then
+			done = Fixtures.wallSwitch(parent, roomModel, lo, ray, overlap)
+			if done then
+				table.insert(placed, roomModel.Name)
+			end
+		end
 	end
 	table.sort(placed)
 	return placed
+end
+
+-- No clear spot beside a doorway (short connector corridors open across
+-- their whole width): the nearest clear wall seen from the room's centre.
+function Fixtures.wallSwitch(parent: Instance, roomModel: Model, lo: Vector3, ray: RaycastParams, overlap: OverlapParams): boolean
+	local hi = roomModel:GetAttribute("RoomMax") :: Vector3?
+	if not hi then
+		return false
+	end
+	local centre = Vector3.new((lo.X + hi.X) / 2, lo.Y + Fixtures.SwitchHeight, (lo.Z + hi.Z) / 2)
+	local reach = math.max(hi.X - lo.X, hi.Z - lo.Z)
+	local spots = {}
+	for _, dir in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+		local side = Vector3.new(dir.Z, 0, dir.X)
+		for _, offset in { 0, 4, -4, 8, -8 } do
+			local from = centre + side * offset
+			local hit = Workspace:Raycast(from, dir * reach, ray)
+			if hit and hit.Instance.Name == "Wall" then
+				table.insert(spots, { Position = hit.Position, Out = -dir, Distance = hit.Distance + math.abs(offset) * 0.1 })
+			end
+		end
+	end
+	table.sort(spots, function(a, b)
+		return a.Distance < b.Distance
+	end)
+	for _, spot in spots do
+		local cf = CFrame.lookAt(spot.Position, spot.Position + spot.Out)
+		if boxClear(cf * CFrame.new(0, 0, -0.7), Vector3.new(1.2, 1.6, 1.2), overlap) then
+			Fixtures.switch(parent, roomModel.Name, cf)
+			return true
+		end
+	end
+	return false
 end
 
 SECTIONS.Lighting = function(folder)
