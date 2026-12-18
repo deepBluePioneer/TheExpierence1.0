@@ -34,12 +34,37 @@ local LevelBuilder = require(ServerStorage.Source.Level.LevelBuilder)
 
 type Templates = { [string]: { [string]: Model } }
 
+-- Sets the client clones itself (LevelBuilder never places them). The newest
+-- versions replace the saved copies in ReplicatedStorage.Assets, so clients
+-- get them too, not only the server's level build.
+local CLIENT_SETS: { [string]: boolean } = { Monsters = true }
+
 local LevelService = Knit.CreateService({
 	Name = "LevelService",
 	Client = {
 		Report = Knit.CreateProperty({ Ready = false, Seconds = 0, Latest = 0, Fallback = {} }),
 	},
 })
+
+-- Replace the saved copies of client-side sets with the newest versions.
+local function shareWithClients(templates: Templates)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	if not assets then
+		return
+	end
+	for set, models in templates do
+		local folder = assets:FindFirstChild(set)
+		if CLIENT_SETS[set] and folder then
+			for name, model in models do
+				local saved = folder:FindFirstChild(name)
+				if saved then
+					saved:Destroy()
+				end
+				model:Clone().Parent = folder
+			end
+		end
+	end
+end
 
 -- The newest version of one package: LoadAsset returns a Model holding it.
 local function loadPackage(name: string, id: number)
@@ -101,6 +126,7 @@ function LevelService:KnitInit()
 			end
 		end
 		LevelBuilder.UseTemplates(templates)
+		shareWithClients(templates)
 	end
 
 	local ok, err = pcall(LevelBuilder.BuildRuntime)

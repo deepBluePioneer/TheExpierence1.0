@@ -11,8 +11,9 @@
 ]]
 
 return table.freeze({
-	-- Monsters: not placed by LevelBuilder; the client clones the saved copy in
-	-- ReplicatedStorage.Assets.Monsters (keep AutoUpdate on to follow new versions).
+	-- Monsters: not placed by LevelBuilder; the client clones them from
+	-- ReplicatedStorage.Assets.Monsters, where LevelService puts the newest
+	-- version at server start (the saved copy is the fallback).
 	Monsters = table.freeze({
 		Spider = 123791060626580,
 	}),
