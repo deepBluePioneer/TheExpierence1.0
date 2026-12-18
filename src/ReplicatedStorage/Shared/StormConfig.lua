@@ -33,5 +33,5 @@ return table.freeze({
 	RainRange = 70, -- rain loops and particles run for windows this close
 	RainLoops = 6, -- at most this many rain-on-glass loops at once
 	RainBed = true, -- the faint distant rain heard everywhere
-	ParticleRate = 140, -- raindrops per second per emitter
+	ParticleRate = 320, -- raindrops per second per emitter
 })

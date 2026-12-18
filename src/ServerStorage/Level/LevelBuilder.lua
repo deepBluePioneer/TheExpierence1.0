@@ -5050,16 +5050,18 @@ SECTIONS.Windows = function(folder)
 		e.Name = "Rain"
 		e.Enabled = false
 		e.EmissionDirection = Enum.NormalId.Bottom
-		e.Speed = NumberRange.new(55, 70)
-		e.Lifetime = NumberRange.new(0.5, 0.8)
-		e.Rate = 140
-		e.Size = NumberSequence.new(0.06)
-		e.Squash = NumberSequence.new(3)
+		e.Speed = NumberRange.new(42, 52)
+		e.Lifetime = NumberRange.new(0.8, 1.1)
+		e.Rate = 320
+		e.Texture = "rbxassetid://118141077671559" -- Storm Rain Streak (assets/textures/RainStreak.png)
+		e.Size = NumberSequence.new(0.35)
+		e.Squash = NumberSequence.new(-3) -- negative stretches it tall, along the fall
 		e.Orientation = Enum.ParticleOrientation.VelocityParallel
-		e.Color = ColorSequence.new(Color3.fromRGB(190, 205, 225))
-		e.Transparency = NumberSequence.new(0.45)
-		e.LightEmission = 0.2
-		e.Acceleration = Vector3.new(0, -30, 0)
+		e.Color = ColorSequence.new(Color3.fromRGB(215, 228, 248))
+		e.Transparency = NumberSequence.new(0.1)
+		e.LightEmission = 0.7 -- visible at night, brighter in the flashes
+		e.Brightness = 2.5
+		e.Acceleration = Vector3.new(0, -20, 0)
 		e.Parent = p
 		CollectionService:AddTag(p, RAIN_EMITTER)
 	end
@@ -5171,8 +5173,11 @@ SECTIONS.Windows = function(folder)
 				model.Name = "Window_" .. roomName
 				model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 				model.Parent = windows
-				local glass = part(model, "WindowGlass", Vector3.new(WIDTH, height, 0.15), facing, GLASS, Enum.Material.Glass)
-				glass.Transparency = 0.55
+				-- SmoothPlastic, not the Glass material: Glass hides particles behind it,
+				-- and the rain outside would vanish.
+				local glass = part(model, "WindowGlass", Vector3.new(WIDTH, height, 0.15), facing, GLASS, Enum.Material.SmoothPlastic)
+				glass.Transparency = 0.8
+				glass.Reflectance = 0.08
 				glass.CastShadow = false
 				glass:SetAttribute("Room", roomName)
 				glass:SetAttribute("Kind", "Window")
@@ -5200,7 +5205,7 @@ SECTIONS.Windows = function(folder)
 				local stone = part(model, "WindowSill", Vector3.new(WIDTH + 1, 0.36, 0.7 + T), sillCF * CFrame.new(0, 0, (T) / 2), STONE, Enum.Material.Marble)
 				stone.CanQuery = false
 				-- Rain outside, falling past the glass.
-				rainEmitter(model, facing * CFrame.new(0, height / 2 + 6, -3.5), Vector3.new(WIDTH + 6, 0.2, 5), roomName)
+				rainEmitter(model, facing * CFrame.new(0, height / 2 + 5, 9), Vector3.new(WIDTH + 18, 0.2, 16), roomName)
 				count += 1
 				perRoom[roomName] = (perRoom[roomName] or 0) + 1
 			end
@@ -5212,6 +5217,15 @@ SECTIONS.Windows = function(folder)
 	for _, roomModel in levelRooms(folder) do
 		local roof = roomModel:FindFirstChild("Ceiling")
 		if roof and roof:IsA("BasePart") and roof.Material == Enum.Material.Glass then
+			-- The Glass material hides the rain behind it: glaze the roof and the
+			-- room's glass walls with clear SmoothPlastic instead.
+			for _, pane in roomModel:GetChildren() do
+				if pane:IsA("BasePart") and (pane == roof or pane.Name == "Glass") then
+					pane.Material = Enum.Material.SmoothPlastic
+					pane.Transparency = math.max(pane.Transparency, 0.75)
+					pane.Reflectance = 0.08
+				end
+			end
 			local cf, size = roof.CFrame, roof.Size
 			local top = roof.Position.Y + size.Y / 2
 			local holder = Instance.new("Model")
