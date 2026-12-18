@@ -4968,7 +4968,7 @@ SECTIONS.Portals = function(folder)
 		return { kind = kind, color = color, material = material, accent = accent, accentMaterial = accentMaterial, text = text, font = font }
 	end
 	local GOLD = Color3.fromRGB(196, 158, 82)
-	local PORTLAND = style("Keystone", Color3.fromRGB(226, 220, 204), Enum.Material.Limestone, Color3.fromRGB(205, 198, 182), Enum.Material.Limestone, Color3.fromRGB(70, 62, 52), Enum.Font.Garamond)
+	local PORTLAND = style("Portland", Color3.fromRGB(226, 220, 204), Enum.Material.Limestone, Color3.fromRGB(205, 198, 182), Enum.Material.Limestone, Color3.fromRGB(70, 62, 52), Enum.Font.Garamond)
 	local MARBLE_STYLE = style("Pediment", Color3.fromRGB(236, 233, 226), Enum.Material.Marble, Color3.fromRGB(222, 218, 210), Enum.Material.Marble, Color3.fromRGB(64, 58, 50), Enum.Font.Garamond)
 	local STEEL = Color3.fromRGB(120, 124, 130)
 	local STYLES: { [string]: Style } = {
@@ -5129,16 +5129,14 @@ SECTIONS.Portals = function(folder)
 				end
 				piece("Frieze", w + 2 * jw, frieze, 0.4, 0, h + frieze / 2)
 				headY = h + frieze
-				if st.kind == "Keystone" or st.kind == "Pediment" or st.kind == "Library" or st.kind == "Architrave" or st.kind == "Crypt" or st.kind == "Ironwork" then
+				if st.kind == "Portland" or st.kind == "Pediment" or st.kind == "Library" or st.kind == "Architrave" or st.kind == "Crypt" or st.kind == "Ironwork" then
 					piece("Cornice", w + 2 * jw + 0.8, 0.4, 0.65, 0, headY + 0.2, st.accent, st.accentMaterial)
 					headY += 0.4
 					for _, sx in { -1, 1 } do
 						piece("Plinth", jw + 0.35, 1.3, 0.6, sx * (half + 0.125), 0.65, st.accent, st.accentMaterial)
 					end
 				end
-				if st.kind == "Keystone" then
-					piece("Keystone", 1.3, 1.6, 0.6, 0, h + 0.55, st.accent, st.accentMaterial, 0.1)
-				elseif st.kind == "Pediment" and headroom > 5 then
+				if st.kind == "Pediment" and headroom > 5 then
 					local span = (w + 2 * jw + 0.8) / 2
 					local rise = math.min(2.4, headroom - 2.5)
 					local slope = math.sqrt(span * span + rise * rise)
