@@ -2988,28 +2988,46 @@ local ROOM_FINISH: { [string]: RoomFinish } = {
 local CORRIDOR_FINISH: RoomFinish = { floor = "SB_Concrete", tint = Color3.fromRGB(130, 128, 124), walls = "SB_Plaster" }
 local WALL_PARTS: { [string]: boolean } = { Wall = true, Lintel = true, Sill = true }
 
-local function makeVariants()
+-- MaterialVariant maps can only be written by Studio and plugins (the build
+-- from the command bar), not by game scripts. So the Studio build creates the
+-- variants in MaterialService and the place saves them; the runtime build
+-- (LevelService) only checks they are there. Returns the usable names.
+local function makeVariants(): { [string]: boolean }
 	local service = game:GetService("MaterialService")
+	local usable: { [string]: boolean } = {}
 	for name, spec in MATERIALS do
-		local variant = service:FindFirstChild(name) or Instance.new("MaterialVariant")
-		variant.Name = name
-		variant.BaseMaterial = spec.base
-		variant.ColorMap = "rbxassetid://" .. spec.color
-		variant.NormalMap = "rbxassetid://" .. spec.normal
-		variant.RoughnessMap = "rbxassetid://" .. spec.roughness
-		variant.MetalnessMap = if spec.metalness then "rbxassetid://" .. spec.metalness else ""
-		variant.StudsPerTile = spec.tile
-		variant.Parent = service
+		local existing = service:FindFirstChild(name)
+		local ok = pcall(function()
+			local variant = existing or Instance.new("MaterialVariant")
+			variant.Name = name
+			variant.BaseMaterial = spec.base
+			variant.ColorMap = "rbxassetid://" .. spec.color
+			variant.NormalMap = "rbxassetid://" .. spec.normal
+			variant.RoughnessMap = "rbxassetid://" .. spec.roughness
+			variant.MetalnessMap = if spec.metalness then "rbxassetid://" .. spec.metalness else ""
+			variant.StudsPerTile = spec.tile
+			variant.Parent = service
+		end)
+		usable[name] = ok or (existing ~= nil and existing:IsA("MaterialVariant"))
+		if not usable[name] then
+			warn("Materials: MaterialVariant " .. name .. " is missing; build the level in Studio and save the place")
+		end
 	end
+	return usable
 end
 
+local usableVariants: { [string]: boolean } = {}
+
 local function skin(p: BasePart, variant: string)
+	if not usableVariants[variant] then
+		return
+	end
 	p.Material = MATERIALS[variant].base
 	p.MaterialVariant = variant
 end
 
 SECTIONS.Materials = function(folder)
-	makeVariants()
+	usableVariants = makeVariants()
 	local old = folder:FindFirstChild("FloorFinish")
 	if old then
 		old:Destroy()
@@ -3861,8 +3879,14 @@ function LevelBuilder.BuildRuntime(): string
 	folder.Name = "Level"
 	folder.Parent = Workspace
 	local report = {}
+	-- Each section on its own: one failing must not stop the rest (the
+	-- elevator and spawn come last).
 	for _, name in BUILD_ORDER do
-		table.insert(report, LevelBuilder.Build(name))
+		local ok, result = pcall(LevelBuilder.Build, name)
+		if not ok then
+			warn("[LevelBuilder] section " .. name .. " failed: " .. tostring(result))
+		end
+		table.insert(report, if ok then result else name .. ": FAILED")
 	end
 	return table.concat(report, "\n")
 end
