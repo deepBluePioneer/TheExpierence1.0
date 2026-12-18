@@ -70,7 +70,7 @@ local function statusText(zone: Instance, serverNow: number): string
 		local left = math.max(0, math.ceil(number(zone, "QueueEndsAt", 0) - serverNow))
 		return string.format("%d/%d  ·  starting in %d", count, max, left)
 	end
-	return string.format("%d/%d  ·  walk in to queue", count, max)
+	return string.format("%d/%d", count, max)
 end
 
 local function findZone(name: unknown): BasePart?

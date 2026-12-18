@@ -8,4 +8,6 @@ return table.freeze({
 	StepInterval = 0.1, -- seconds between queue steps (server Timer) and UI clock ticks (client Timer)
 	WallGroup = "QueueWall", -- collision group of the invisible queue walls
 	QueuedGroup = "Queued", -- collision group of queued players' characters
+	DoorCloseLead = 2.5, -- elevator doors start shutting this many seconds before the group leaves
+	DoorTime = 1.6, -- seconds for the elevator doors to open or shut
 })

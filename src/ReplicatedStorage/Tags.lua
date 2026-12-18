@@ -13,6 +13,7 @@ return table.freeze({
 	Doorway = "Doorway", -- optional invisible marker part in a door opening (Size.X = width, LookVector = through)
 	HidingSpot = "HidingSpot", -- invisible anchor part of a hiding spot (its CFrame = the hidden pose); HideId, HideType ("Cabinet" | "Crawlspace"), Exit, Eye; FlushAt / PryStart set by the ball
 	TeleportQueue = "TeleportQueue", -- hub queue zone part; Place = a Places key, MaxPlayers 1-4, Exit (CFrame outside the zone); server sets QueueCount, QueueEndsAt, QueueState
+	HubElevatorDoor = "HubElevatorDoor", -- hub elevator door panel; Queue = its zone name, ClosedCFrame / OpenCFrame (HubElevatorController slides it)
 	SecurityCamera = "SecurityCamera", -- wall camera Model (Head, Lens parts); Pivot (CFrame), DockId; server sets CameraState, Detect, TargetUserId, AimYaw, AimPitch, AlarmUntil
 	DroneDock = "DroneDock", -- part a camera's drones launch from and return to; DockId (LookVector = out into the room)
 	AmbienceZone = "AmbienceZone", -- invisible room box: Bed (sound key), Reverb (preset), Room
