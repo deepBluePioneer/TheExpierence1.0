@@ -40,6 +40,18 @@ return table.freeze({
 		Vase_Chinese = 91636471398710,
 		Vase_Tall = 76042283985765,
 	}),
+	ArmsArmour = table.freeze({ -- Arms & Armour wing (assets/models/armour/CREDITS.md)
+		Armour_GermanHalf = 120532162158402,
+		Armour_HenryII = 98000340861728,
+		Armour_Medieval = 100281654423788,
+		Helmet_BeakedVisor = 92758843982592,
+		Helmet_Medieval = 86890535848816,
+		Shield_Heater = 75191315176630,
+		Shield_Round = 137169927077088,
+		Statue_Knight = 96109226312830,
+		Sword_Arming = 71273139286929,
+		WeaponRack = 106330366082672,
+	}),
 	NaturalHistory = table.freeze({ -- Hall of Fossils (assets/models/fossils/CREDITS.md)
 		Fossil_Archaeopteryx = 96410931428766,
 		Fossil_IrishDeer = 125569370926539,

@@ -1357,7 +1357,7 @@ local function wingSign(parent: Instance, center: Vector3, facing: Vector3, titl
 end
 
 -- A low dais sized to its prop (a long skeleton gets a long one), with two uplights in front.
-local function dais(parent: Instance, x: number, z: number, height: number, prop: string, propHeight: number, facing: Vector3, maxFootprint: number): Vector3
+local function dais(parent: Instance, x: number, z: number, height: number, prop: string, propHeight: number, facing: Vector3, maxFootprint: number, color: Color3?): Vector3
 	local group = Instance.new("Model")
 	group.Name = "Dais_" .. prop
 	group:SetAttribute("Landmark", propHeight >= 6) -- the skeletons read as the room's landmarks (Audit)
@@ -1365,7 +1365,7 @@ local function dais(parent: Instance, x: number, z: number, height: number, prop
 	local size = placeProp(group, prop, Vector3.new(x, height, z), propHeight, facing, maxFootprint) or Vector3.new(4, propHeight, 4)
 	local hx, hz = size.X / 2 + 1.2, size.Z / 2 + 1.2
 	box(group, "Base", x - hx - 0.3, 0, z - hz - 0.3, x + hx + 0.3, 0.3, z + hz + 0.3, TRIM_COLOR, Enum.Material.Slate)
-	box(group, "Dais", x - hx, 0.3, z - hz, x + hx, height, z + hz, FOSSIL_FLOOR, Enum.Material.Slate)
+	box(group, "Dais", x - hx, 0.3, z - hz, x + hx, height, z + hz, color or FOSSIL_FLOOR, Enum.Material.Slate)
 	local across = facing:Cross(Vector3.yAxis)
 	local reach = math.abs(facing.X) * hx + math.abs(facing.Z) * hz
 	local spread = math.abs(across.X) * hx + math.abs(across.Z) * hz
@@ -1407,11 +1407,27 @@ local FOSSIL_EXHIBITS: { Exhibit } = {
 	{ kind = "case", prop = "Skull_Spoonbill", x = 55, z = -234, h = 1.4, facing = -Vector3.xAxis },
 }
 
-local function placeExhibits(parent: Instance, exhibits: { Exhibit }, kicker: string)
+-- Arms & Armour: the king's armour faces the loop door; knights along the north
+-- wall, the rack and shields on the west wall, helmets in cases by the south wall.
+local ARMOUR_DAIS = Color3.fromRGB(52, 54, 60)
+local ARMOUR_EXHIBITS: { Exhibit } = {
+	{ kind = "dais", prop = "Armour_HenryII", x = -150, z = -205, h = 6.5, base = 1.2, max = 4, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Armour_Medieval", x = -175, z = -240, h = 6.2, base = 0.8, max = 5, facing = Vector3.zAxis },
+	{ kind = "plinth", prop = "Armour_GermanHalf", x = -150, z = -243, h = 4, base = 3, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "Statue_Knight", x = -125, z = -240, h = 6.5, base = 0.8, max = 4, facing = Vector3.zAxis },
+	{ kind = "dais", prop = "WeaponRack", x = -184, z = -205, h = 6, base = 0.5, max = 6, facing = Vector3.xAxis },
+	{ kind = "plinth", prop = "Shield_Heater", x = -186, z = -188, h = 3.2, base = 3, facing = Vector3.xAxis },
+	{ kind = "plinth", prop = "Shield_Round", x = -186, z = -224, h = 3, base = 3, facing = Vector3.xAxis },
+	{ kind = "case", prop = "Helmet_BeakedVisor", x = -175, z = -170, h = 1.6, facing = -Vector3.zAxis },
+	{ kind = "case", prop = "Helmet_Medieval", x = -125, z = -170, h = 1.5, facing = -Vector3.zAxis },
+	{ kind = "dais", prop = "Sword_Arming", x = -100, z = -200, h = 0.12, base = 2.8, max = 4.5, facing = -Vector3.xAxis },
+}
+
+local function placeExhibits(parent: Instance, exhibits: { Exhibit }, kicker: string, daisColor: Color3?)
 	for _, e in exhibits do
 		local reach = 2
 		if e.kind == "dais" then
-			reach = dais(parent, e.x, e.z, e.base or 0.8, e.prop, e.h, e.facing, e.max or 12).X
+			reach = dais(parent, e.x, e.z, e.base or 0.8, e.prop, e.h, e.facing, e.max or 12, daisColor).X
 		elseif e.kind == "case" then
 			displayCase(parent, e.x, e.z, e.prop, e.h, e.facing)
 			reach = 1.7
@@ -1456,6 +1472,17 @@ SECTIONS.Wings = function(folder)
 	room(wings, { name = "ArmourLinkCorridor", x0 = -73, x1 = -62, z0 = -224, z1 = -210, color = link, open = { "E", "W" } })
 	room(wings, { name = "ArmourLoopCorridor", x0 = -157, x1 = -143, z0 = -163, z1 = -149, color = link, open = { "N", "S" } })
 	wingSign(wings, Vector3.new(-150, 17.5, -146.85), Vector3.zAxis, "Arms & Armour", "Medieval Europe")
+	local armour = wings:FindFirstChild("ArmsArmour") :: Model
+	box(armour, "Runner", -154, 0, -200, -146, 0.06, -165, VELVET, Enum.Material.Fabric) -- from the loop door to the king's armour
+	for i, bx in { -187.5, -162.5, -137.5, -112.5, -90 } do -- heraldic banners on the north wall
+		local colors = { Color3.fromRGB(120, 20, 28), Color3.fromRGB(28, 44, 110), Color3.fromRGB(150, 118, 40) }
+		local c = colors[(i - 1) % #colors + 1]
+		local banner = part(armour, "Banner", Vector3.new(3.2, 8, 0.1), CFrame.new(bx + 1.6, 15, -249.9), c, Enum.Material.Fabric)
+		banner.CanCollide = false
+		local pole = part(armour, "BannerPole", Vector3.new(4, 0.25, 0.25), CFrame.new(bx + 1.6, 19.1, -249.8), BRASS, Enum.Material.Metal)
+		pole.CanCollide = false
+	end
+	placeExhibits(armour, ARMOUR_EXHIBITS, "Arms & Armour", ARMOUR_DAIS)
 	room(wings, {
 		name = "EastAsianGallery",
 		x0 = 75, x1 = 190, z0 = -250, z1 = -165,
@@ -1512,6 +1539,7 @@ local CABINET_SPOTS = {
 	{ -150, -40, "N" }, { -190, 40, "S" }, { -205, 12, "W" }, { -136, 18, "E" }, -- Offices
 	{ -40, 182, "S" }, { 40, 182, "S" }, { -44, 172, "W" }, -- Atrium
 	{ -46, -246, "N" }, { 46, -246, "N" }, -- Hall of Fossils
+	{ -100, -246, "N" }, { -186, -176, "W" }, -- Arms & Armour
 }
 local CRAWL_SPOTS = {
 	{ -22, -16, "E" }, { 22, 16, "W" }, -- Lobby
@@ -1520,6 +1548,7 @@ local CRAWL_SPOTS = {
 	{ -190, -12, "E" }, { -150, 2, "W" }, -- Offices
 	{ 22, 150, "W" }, -- Atrium
 	{ -20, -192, "E" }, -- Hall of Fossils
+	{ -128, -214, "E" }, -- Arms & Armour
 }
 local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
 
