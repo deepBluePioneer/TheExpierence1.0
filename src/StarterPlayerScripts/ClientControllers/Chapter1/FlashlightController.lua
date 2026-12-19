@@ -8,6 +8,12 @@
 	lamp sits below and beside your eyes. Other players' lamps point the way
 	their chest faces (the aim is local and isn't sent anywhere).
 
+	Roblox lights stop at 60 studs, so your own lamp also has a Reach light
+	(client only, in Workspace.Terrain): a SpotLight held ReachBack studs short
+	of wherever the beam lands, out to Reach studs, aimed along the beam. It
+	fades in once the beam lands beyond ReachFrom, so up close nothing changes
+	and far walls get a pool of light.
+
 	The artwork you're carrying hangs between the lamp and the room, so on your
 	screen it casts no shadows while you hold it (CastShadow off, put back when
 	you let go). Everyone else still sees its shadow.
@@ -42,10 +48,16 @@ local TUNING = {
 	{ "HaloAngle", 20, 150, 1 },
 	{ "SpillBrightness", 0, 3, 0.05 },
 	{ "SpillRange", 1, 20, 0.5 },
+	{ "Reach", 60, 300, 5 },
+	{ "ReachBrightness", 0, 15, 0.1 },
+	{ "ReachAngle", 10, 120, 1 },
+	{ "ReachBack", 4, 40, 1 },
+	{ "ReachFrom", 10, 60, 1 },
+	{ "ReachFull", 10, 80, 1 },
 	{ "AimSpeed", 1, 60, 1 },
 	{ "AimMinDistance", 1, 20, 0.5 },
 }
-local DebugDraw = { Enabled = false, Aim = true }
+local DebugDraw = { Enabled = false, Aim = true, Reach = true }
 
 local FlashlightController = Knit.CreateController({ Name = "FlashlightController" })
 
@@ -54,6 +66,9 @@ function FlashlightController:KnitInit()
 	self._lamps = {} :: { [Attachment]: boolean }
 	self._held = {} :: { [BasePart]: boolean } -- carried parts with their shadows off
 	self._aimAt = nil :: Vector3?
+	self._hitDistance = 0
+	self._reach = nil :: Attachment?
+	self._reachLight = nil :: SpotLight?
 	self._ray = RaycastParams.new()
 	self._ray.FilterType = Enum.RaycastFilterType.Exclude
 end
@@ -80,6 +95,9 @@ function FlashlightController:_aim(dt: number)
 	local camera = Workspace.CurrentCamera
 	if not (lamp and torso and camera) then
 		self._aimAt = nil
+		if self._reachLight then
+			self._reachLight.Enabled = false
+		end
 		return
 	end
 	-- The point under the middle of the screen (past you and what you carry).
@@ -90,15 +108,55 @@ function FlashlightController:_aim(dt: number)
 	self._ray.FilterDescendantsInstances = ignore
 	local from = camera.CFrame.Position
 	local look = camera.CFrame.LookVector
-	local hit = Workspace:Raycast(from, look * Tuning.Range, self._ray)
-	local distance = math.max(if hit then hit.Distance else Tuning.Range, Tuning.AimMinDistance)
+	local hit = Workspace:Raycast(from, look * Tuning.Reach, self._ray)
+	-- Aim the lamp itself within its own range; the Reach light covers beyond.
+	local landed = if hit then hit.Distance else Tuning.Reach
+	local distance = math.max(math.min(landed, Tuning.Range), Tuning.AimMinDistance)
 	local target = from + look * distance
-	self._aimAt = target
+	self._aimAt = from + look * landed
+	self._hitDistance = if hit then hit.Distance else 0
 
 	local origin = (torso.CFrame * rest(torso)).Position
 	local want = torso.CFrame:ToObjectSpace(CFrame.lookAt(origin, target))
 	local alpha = 1 - math.exp(-Tuning.AimSpeed * dt)
 	lamp.CFrame = lamp.CFrame:Lerp(want, alpha)
+	self:_placeReach(origin, hit, alpha)
+end
+
+-- The far light: just short of where the beam lands, aimed along it.
+function FlashlightController:_placeReach(origin: Vector3, hit: RaycastResult?, alpha: number)
+	if not self._reach then
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "FlashlightReach"
+		local light = Instance.new("SpotLight")
+		light.Face = Enum.NormalId.Front
+		light.Shadows = false
+		light.Brightness = 0
+		light.Color = FlashlightConfig.Color
+		light.Parent = attachment
+		attachment.Parent = Workspace.Terrain
+		self._trove:Add(attachment)
+		self._reach, self._reachLight = attachment, light
+	end
+	local attachment, light = self._reach :: Attachment, self._reachLight :: SpotLight
+	local strength = 0
+	if hit then
+		local span = math.max(Tuning.ReachFull - Tuning.ReachFrom, 0.01)
+		strength = math.clamp((hit.Distance - Tuning.ReachFrom) / span, 0, 1)
+	end
+	light.Enabled = strength > 0.01
+	if not light.Enabled or not hit then
+		light.Brightness = 0 -- so it jumps into place when it next lights
+		return
+	end
+	local along = (hit.Position - origin).Unit
+	local at = hit.Position - along * Tuning.ReachBack
+	local want = CFrame.lookAt(at, hit.Position)
+	-- Jump when it first lights; glide after, so it doesn't swim on every frame.
+	attachment.WorldCFrame = if light.Brightness <= 0.01 then want else attachment.WorldCFrame:Lerp(want, alpha)
+	light.Brightness = Tuning.ReachBrightness * strength
+	light.Range = math.min(Tuning.ReachBack + 24, 60)
+	light.Angle = Tuning.ReachAngle
 end
 
 function FlashlightController:_applyTuning()
@@ -173,6 +231,13 @@ function FlashlightController:_drawGizmos()
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 120, 60))
 		Ceive.Sphere:Draw(CFrame.new(self._aimAt), 0.35, 8, 360)
 	end
+	local reach = self._reach
+	if DebugDraw.Reach and reach and self._reachLight and self._reachLight.Enabled then
+		Ceive.PushProperty("Color3", Color3.fromRGB(120, 220, 255))
+		local cf = reach.WorldCFrame
+		Ceive.Sphere:Draw(cf, 0.5, 8, 360)
+		Ceive.Ray:Draw(cf.Position, cf.Position + cf.LookVector * Tuning.ReachBack)
+	end
 end
 
 function FlashlightController:_drawPanel()
@@ -187,6 +252,8 @@ function FlashlightController:_drawPanel()
 	Iris.SeparatorText({ "Gizmos" })
 	IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")
 	IrisBind.Checkbox(DebugDraw, "Aim", "Lamp aim (yellow), aim point (orange)")
+	IrisBind.Checkbox(DebugDraw, "Reach", "Reach light (cyan)")
+	Iris.Text({ string.format("beam lands %.0f studs away; reach light %s", self._hitDistance, if self._reachLight and self._reachLight.Enabled then string.format("%.1f", self._reachLight.Brightness) else "off") })
 	Iris.SeparatorText({ "Your lamp (local preview)" })
 	local changed = false
 	for _, e in TUNING do
