@@ -6456,6 +6456,26 @@ end
 
 -- The game's build (LevelService): replaces Workspace.Level (the Studio
 -- preview) without a backup, then builds every section in order.
+-- The hand edits saved in the place (ServerStorage.LevelEdits, see LevelEdits)
+-- on top of a fresh build. Studio builds also stamp every object, so the
+-- Rebuild level plugin can tell what you changed next time.
+function LevelBuilder.ApplyEdits(folder: Instance, stamp: boolean): string
+	-- A fresh copy: Studio caches required modules, so the plugin would keep running an old LevelEdits.
+	local ok, LevelEdits = pcall(function()
+		return require((ServerStorage:FindFirstChild("Source") :: any).Level.LevelEdits:Clone())
+	end)
+	if not ok then
+		warn("[LevelBuilder] LevelEdits failed to load: " .. tostring(LevelEdits))
+		return "Edits: FAILED to load"
+	end
+	local edits = LevelEdits.Load()
+	local applied, missing = LevelEdits.Apply(folder, edits, stamp)
+	if #missing > 0 then
+		warn(string.format("[LevelBuilder] %d saved edits found nothing to apply to:\n  %s", #missing, table.concat(missing, "\n  ")))
+	end
+	return string.format("Edits: %d applied, %d not found", applied, #missing)
+end
+
 function LevelBuilder.BuildRuntime(): string
 	local old = Workspace:FindFirstChild("Level")
 	if old then
@@ -6465,7 +6485,7 @@ function LevelBuilder.BuildRuntime(): string
 	-- live tags too: drop them from the running game so no service sees a
 	-- second set of doors or hiding spots.
 	for _, child in ServerStorage:GetChildren() do
-		if child.Name:match("^_?Level") then
+		if child.Name:match("^_?Level") and child.Name ~= "LevelEdits" then -- LevelEdits is the saved hand edits
 			child:Destroy()
 		end
 	end
@@ -6482,6 +6502,7 @@ function LevelBuilder.BuildRuntime(): string
 		end
 		table.insert(report, if ok then result else name .. ": FAILED")
 	end
+	table.insert(report, LevelBuilder.ApplyEdits(folder, false))
 	return table.concat(report, "\n")
 end
 
@@ -6656,6 +6677,7 @@ function LevelBuilder.Build(section: string): string
 		for _, name in BUILD_ORDER do
 			table.insert(report, LevelBuilder.Build(name))
 		end
+		table.insert(report, LevelBuilder.ApplyEdits(level(), true))
 		return table.concat(report, "\n")
 	end
 	local build = SECTIONS[section]
