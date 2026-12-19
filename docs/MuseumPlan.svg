@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1154 856" width="1154" height="856" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#faf8f2"/>
+<line x1="59.5" y1="20" x2="59.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="59.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x -250</text>
+<line x1="144.5" y1="20" x2="144.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="144.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x -200</text>
+<line x1="229.5" y1="20" x2="229.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="229.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x -150</text>
+<line x1="314.5" y1="20" x2="314.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="314.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x -100</text>
+<line x1="399.5" y1="20" x2="399.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="399.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x -50</text>
+<line x1="484.5" y1="20" x2="484.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="484.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x 0</text>
+<line x1="569.5" y1="20" x2="569.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="569.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x 50</text>
+<line x1="654.5" y1="20" x2="654.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="654.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x 100</text>
+<line x1="739.5" y1="20" x2="739.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="739.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x 150</text>
+<line x1="824.5" y1="20" x2="824.5" y2="836.0" stroke="#ece7da" stroke-width="1"/>
+<text x="824.5" y="14" font-size="9" fill="#a39b85" text-anchor="middle">x 200</text>
+<line x1="0" y1="45.5" x2="824.5" y2="45.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="43.5" font-size="9" fill="#a39b85">z -250</text>
+<line x1="0" y1="130.5" x2="824.5" y2="130.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="128.5" font-size="9" fill="#a39b85">z -200</text>
+<line x1="0" y1="215.5" x2="824.5" y2="215.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="213.5" font-size="9" fill="#a39b85">z -150</text>
+<line x1="0" y1="300.5" x2="824.5" y2="300.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="298.5" font-size="9" fill="#a39b85">z -100</text>
+<line x1="0" y1="385.5" x2="824.5" y2="385.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="383.5" font-size="9" fill="#a39b85">z -50</text>
+<line x1="0" y1="470.5" x2="824.5" y2="470.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="468.5" font-size="9" fill="#a39b85">z 0</text>
+<line x1="0" y1="555.5" x2="824.5" y2="555.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="553.5" font-size="9" fill="#a39b85">z 50</text>
+<line x1="0" y1="640.5" x2="824.5" y2="640.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="638.5" font-size="9" fill="#a39b85">z 100</text>
+<line x1="0" y1="725.5" x2="824.5" y2="725.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="723.5" font-size="9" fill="#a39b85">z 150</text>
+<line x1="0" y1="810.5" x2="824.5" y2="810.5" stroke="#ece7da" stroke-width="1"/>
+<text x="3" y="808.5" font-size="9" fill="#a39b85">z 200</text>
+<rect x="472.6" y="594.6" width="23.8" height="17.0" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="311.1" y="458.6" width="17.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="640.9" y="458.6" width="17.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="472.6" y="329.4" width="23.8" height="17.0" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="212.5" y="383.8" width="17.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="212.5" y="533.4" width="17.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="127.5" y="383.8" width="17.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="127.5" y="533.4" width="17.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="258.4" y="329.4" width="23.8" height="17.0" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="64.6" y="329.4" width="23.8" height="17.0" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="311.1" y="264.8" width="17.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="506.6" y="207.0" width="23.8" height="17.0" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="640.9" y="264.8" width="17.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="620.5" y="152.6" width="37.4" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="686.8" y="329.4" width="23.8" height="17.0" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="686.8" y="594.6" width="23.8" height="17.0" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="552.5" y="650.7" width="105.4" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="258.4" y="594.6" width="23.8" height="37.4" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="382.5" y="650.7" width="34.0" height="23.8" fill="#f4f0e4" stroke="#9a9078" stroke-width="1"/>
+<rect x="328.1" y="346.4" width="312.8" height="248.2" fill="#e9e2cf" stroke="#8a7f62" stroke-width="2.5"/>
+<rect x="416.5" y="611.6" width="136.0" height="102.0" fill="#d9cdb0" stroke="#6e5f3e" stroke-width="2.5"/>
+<rect x="229.5" y="346.4" width="81.6" height="248.2" fill="#c9d6c4" stroke="#4f6a48" stroke-width="2.5"/>
+<rect x="144.5" y="346.4" width="68.0" height="98.6" fill="#c9d6c4" stroke="#4f6a48" stroke-width="2.5"/>
+<rect x="144.5" y="496.0" width="68.0" height="98.6" fill="#c9d6c4" stroke="#4f6a48" stroke-width="2.5"/>
+<rect x="25.5" y="346.4" width="102.0" height="248.2" fill="#d9cdb0" stroke="#6e5f3e" stroke-width="2.5"/>
+<rect x="328.1" y="224.0" width="312.8" height="105.4" fill="#c9d6c4" stroke="#4f6a48" stroke-width="2.5"/>
+<rect x="657.9" y="346.4" width="81.6" height="248.2" fill="#c9d6c4" stroke="#4f6a48" stroke-width="2.5"/>
+<rect x="657.9" y="611.6" width="115.6" height="102.0" fill="#c9d6c4" stroke="#4f6a48" stroke-width="2.5"/>
+<rect x="25.5" y="147.5" width="285.6" height="181.9" fill="#c8d3e2" stroke="#4b5d7a" stroke-width="2.5"/>
+<rect x="416.5" y="45.5" width="204.0" height="161.5" fill="#cfcfcf" stroke="#6a6a6a" stroke-width="2.5"/>
+<rect x="657.9" y="130.5" width="136.0" height="198.9" fill="#cfcfcf" stroke="#6a6a6a" stroke-width="2.5"/>
+<rect x="195.5" y="632.0" width="187.0" height="153.0" fill="#cfe6d8" stroke="#3d7356" stroke-width="2.5"/>
+<circle cx="484.5" cy="470.5" r="95.2" fill="#ddd2b6" stroke="#8a7f62" stroke-width="1.5" stroke-dasharray="5 3"/>
+<path d="M430.9,563.3 A107.1,107.1 0 0 1 415.7,388.5" fill="none" stroke="#b5532d" stroke-width="7" stroke-opacity="0.75"/>
+<circle cx="415.7" cy="388.5" r="5" fill="#b5532d"/>
+<path d="M538.0,563.3 A107.1,107.1 0 0 0 553.3,388.5" fill="none" stroke="#b5532d" stroke-width="7" stroke-opacity="0.75"/>
+<circle cx="553.3" cy="388.5" r="5" fill="#b5532d"/>
+<circle cx="484.5" cy="470.5" r="71.39999999999999" fill="#3a3540" stroke="#1d1a22" stroke-width="3"/>
+<rect x="472.6" y="396.1" width="23.8" height="6" fill="#f4f0e4"/>
+<rect x="472.6" y="538.9" width="23.8" height="6" fill="#f4f0e4"/>
+<text x="484.5" y="464.5" font-size="13" font-weight="bold" fill="#f2ecdc" text-anchor="middle">HallOfLegends</text>
+<text x="484.5" y="479.5" font-size="10" fill="#cfc6b2" text-anchor="middle">Reading Room drum</text>
+<text x="484.5" y="492.5" font-size="9" fill="#cfc6b2" text-anchor="middle">r 42, darkest room</text>
+<text x="484.5" y="362.4" font-size="13" font-weight="bold" fill="#2b2618" text-anchor="middle">Atrium</text>
+<text x="484.5" y="376.4" font-size="10" fill="#4a4330" text-anchor="middle">Great Court</text>
+<text x="484.5" y="589.6" font-size="8" fill="#7d745c" text-anchor="middle">184x146</text>
+<text x="484.5" y="658.6" font-size="13" font-weight="bold" fill="#2b2618" text-anchor="middle">Lobby</text>
+<text x="484.5" y="672.6" font-size="10" fill="#4a4330" text-anchor="middle">Front Hall (main entrance)</text>
+<text x="484.5" y="708.6" font-size="8" fill="#7d745c" text-anchor="middle">80x60</text>
+<text x="270.3" y="466.5" font-size="9.5" font-weight="bold" fill="#2b2618" text-anchor="middle">EgyptianHall</text>
+<text x="270.3" y="479.5" font-size="8.5" fill="#4a4330" text-anchor="middle">Room 4</text>
+<text x="270.3" y="490.5" font-size="8.5" fill="#4a4330" text-anchor="middle">Egyptian Sculpture</text>
+<text x="270.3" y="589.6" font-size="8" fill="#7d745c" text-anchor="middle">48x146</text>
+<text x="178.5" y="391.7" font-size="9.5" font-weight="bold" fill="#2b2618" text-anchor="middle">AssyrianRooms</text>
+<text x="178.5" y="404.7" font-size="8.5" fill="#4a4330" text-anchor="middle">Rooms 6-10</text>
+<text x="178.5" y="415.7" font-size="8.5" fill="#4a4330" text-anchor="middle">Assyria (new)</text>
+<text x="178.5" y="440.0" font-size="8" fill="#7d745c" text-anchor="middle">40x58</text>
+<text x="178.5" y="541.3" font-size="9.5" font-weight="bold" fill="#2b2618" text-anchor="middle">GreekRooms</text>
+<text x="178.5" y="554.3" font-size="8.5" fill="#4a4330" text-anchor="middle">Rooms 11-17</text>
+<text x="178.5" y="565.3" font-size="8.5" fill="#4a4330" text-anchor="middle">Greece (new)</text>
+<text x="178.5" y="589.6" font-size="8" fill="#7d745c" text-anchor="middle">40x58</text>
+<text x="76.5" y="466.5" font-size="9.5" font-weight="bold" fill="#2b2618" text-anchor="middle">GreatHall</text>
+<text x="76.5" y="479.5" font-size="8.5" fill="#4a4330" text-anchor="middle">Room 18</text>
+<text x="76.5" y="490.5" font-size="8.5" fill="#4a4330" text-anchor="middle">Parthenon gallery</text>
+<text x="76.5" y="589.6" font-size="8" fill="#7d745c" text-anchor="middle">60x146</text>
+<text x="484.5" y="272.7" font-size="13" font-weight="bold" fill="#2b2618" text-anchor="middle">EastAsianGallery</text>
+<text x="484.5" y="286.7" font-size="10" fill="#4a4330" text-anchor="middle">Room 33  Asia</text>
+<text x="484.5" y="324.4" font-size="8" fill="#7d745c" text-anchor="middle">184x62</text>
+<text x="698.7" y="466.5" font-size="9.5" font-weight="bold" fill="#2b2618" text-anchor="middle">HallOfFossils</text>
+<text x="698.7" y="479.5" font-size="8.5" fill="#4a4330" text-anchor="middle">Room 1</text>
+<text x="698.7" y="490.5" font-size="8.5" fill="#4a4330" text-anchor="middle">Enlightenment</text>
+<text x="698.7" y="589.6" font-size="8" fill="#7d745c" text-anchor="middle">48x146</text>
+<text x="715.7" y="658.6" font-size="9.5" font-weight="bold" fill="#2b2618" text-anchor="middle">ArmsArmour</text>
+<text x="715.7" y="671.6" font-size="8.5" fill="#4a4330" text-anchor="middle">Rooms 2-2a</text>
+<text x="715.7" y="708.6" font-size="8" fill="#7d745c" text-anchor="middle">68x60</text>
+<text x="168.3" y="234.4" font-size="13" font-weight="bold" fill="#2b2618" text-anchor="middle">FlightHall</text>
+<text x="168.3" y="248.4" font-size="10" fill="#4a4330" text-anchor="middle">Room 30  Exhibitions gallery</text>
+<text x="168.3" y="324.4" font-size="8" fill="#7d745c" text-anchor="middle">168x107</text>
+<text x="518.5" y="122.2" font-size="13" font-weight="bold" fill="#2b2618" text-anchor="middle">Warehouse</text>
+<text x="518.5" y="136.2" font-size="10" fill="#4a4330" text-anchor="middle">North entrance / loading</text>
+<text x="518.5" y="202.0" font-size="8" fill="#7d745c" text-anchor="middle">120x95</text>
+<text x="725.9" y="225.9" font-size="13" font-weight="bold" fill="#2b2618" text-anchor="middle">Offices</text>
+<text x="725.9" y="239.9" font-size="10" fill="#4a4330" text-anchor="middle">Back of house (staff)</text>
+<text x="725.9" y="324.4" font-size="8" fill="#7d745c" text-anchor="middle">80x117</text>
+<text x="289.0" y="704.5" font-size="13" font-weight="bold" fill="#2b2618" text-anchor="middle">Greenhouse</text>
+<text x="289.0" y="718.5" font-size="10" fill="#4a4330" text-anchor="middle">Forecourt glasshouse</text>
+<text x="289.0" y="780.0" font-size="8" fill="#7d745c" text-anchor="middle">110x90</text>
+<text x="357.0" y="575.9" font-size="9" fill="#b5532d">ramps up to the</text>
+<text x="357.0" y="586.9" font-size="9" fill="#b5532d">upper ring (y 24)</text>
+<text x="357.0" y="365.1" font-size="9" fill="#7d745c">glass roof, h 44</text>
+<rect x="586.5" y="623.5" width="37.4" height="27.2" fill="#8c6d3f" stroke="#4d3a1f"/>
+<text x="605.2" y="640.5" font-size="8.5" fill="#fff" text-anchor="middle">Lifts</text>
+<text x="605.2" y="620.1" font-size="8" fill="#4d3a1f" text-anchor="middle">start: elevator</text>
+<rect x="416.5" y="713.6" width="136.0" height="20.4" fill="#efe9d8" stroke="#9a9078" stroke-dasharray="3 2"/>
+<text x="484.5" y="727.2" font-size="9" fill="#6e5f3e" text-anchor="middle">South portico (doors locked)</text>
+<text x="639.2" y="149.2" font-size="8" fill="#6a6a6a" text-anchor="middle">staff</text>
+<g transform="translate(790.5,759.5)"><path d="M0,-22 L7,6 L0,0 L-7,6 Z" fill="#2b2618"/><text x="0" y="20" font-size="11" text-anchor="middle" fill="#2b2618">N</text></g>
+<line x1="671.5" y1="810.5" x2="756.5" y2="810.5" stroke="#2b2618" stroke-width="2"/><text x="714.0" y="806.5" font-size="9" text-anchor="middle" fill="#2b2618">50 studs ~ 25 m</text>
+<text x="844" y="40" font-size="15" font-weight="bold" fill="#2b2618">Museum relayout: British Museum plan</text>
+<text x="844" y="61" font-size="10"  fill="#6e5f3e">Step 1 for approval. 1 stud ~ 0.5 m, north = -Z (up).</text>
+<rect x="844" y="73" width="16" height="12" fill="#e9e2cf" stroke="#8a7f62"/>
+<text x="868" y="83" font-size="11" fill="#2b2618">Great Court (Atrium)</text>
+<rect x="844" y="91" width="16" height="12" fill="#d9cdb0" stroke="#6e5f3e"/>
+<text x="868" y="101" font-size="11" fill="#2b2618">Main galleries</text>
+<rect x="844" y="109" width="16" height="12" fill="#c9d6c4" stroke="#4f6a48"/>
+<text x="868" y="119" font-size="11" fill="#2b2618">Collection wings</text>
+<rect x="844" y="127" width="16" height="12" fill="#c8d3e2" stroke="#4b5d7a"/>
+<text x="868" y="137" font-size="11" fill="#2b2618">Tall hall (hanging craft)</text>
+<rect x="844" y="145" width="16" height="12" fill="#3a3540" stroke="#1d1a22"/>
+<text x="868" y="155" font-size="11" fill="#2b2618">Reading Room drum (Legends)</text>
+<rect x="844" y="163" width="16" height="12" fill="#cfe6d8" stroke="#3d7356"/>
+<text x="868" y="173" font-size="11" fill="#2b2618">Glasshouse</text>
+<rect x="844" y="181" width="16" height="12" fill="#cfcfcf" stroke="#6a6a6a"/>
+<text x="868" y="191" font-size="11" fill="#2b2618">Back of house (no music)</text>
+<rect x="844" y="199" width="16" height="12" fill="#f4f0e4" stroke="#9a9078"/>
+<text x="868" y="209" font-size="11" fill="#2b2618">Links / corridors (14 wide)</text>
+<text x="844" y="235" font-size="12" font-weight="bold" fill="#2b2618">Exits per room</text>
+<text x="844" y="253" font-size="10"  fill="#2b2618">- Atrium 5 (S, W, E, N + drum)</text>
+<text x="844" y="269" font-size="10"  fill="#2b2618">- HallOfLegends 2 (N, S)</text>
+<text x="844" y="285" font-size="10"  fill="#2b2618">- Lobby 3 (N, E, W)</text>
+<text x="844" y="301" font-size="10"  fill="#2b2618">- EgyptianHall 5</text>
+<text x="844" y="317" font-size="10"  fill="#2b2618">- Assyrian / Greek rooms 2 each</text>
+<text x="844" y="333" font-size="10"  fill="#2b2618">- GreatHall 3</text>
+<text x="844" y="349" font-size="10"  fill="#2b2618">- EastAsianGallery 4</text>
+<text x="844" y="365" font-size="10"  fill="#2b2618">- HallOfFossils 3</text>
+<text x="844" y="381" font-size="10"  fill="#2b2618">- ArmsArmour 2</text>
+<text x="844" y="397" font-size="10"  fill="#2b2618">- FlightHall 3</text>
+<text x="844" y="413" font-size="10"  fill="#2b2618">- Warehouse 2, Offices 3</text>
+<text x="844" y="429" font-size="10"  fill="#2b2618">- Greenhouse 2</text>
+<text x="844" y="445" font-size="10"  fill="#2b2618">- Dead ends: none</text>
+<text x="844" y="467" font-size="12" font-weight="bold" fill="#2b2618">Loops a chased player can circle</text>
+<text x="844" y="485" font-size="10"  fill="#2b2618">1  Court - Room 4 - Assyria - Room 18 - Greece - Room 4</text>
+<text x="844" y="501" font-size="10"  fill="#2b2618">2  Court - Room 33 - Exhibitions - Room 4</text>
+<text x="844" y="517" font-size="10"  fill="#2b2618">3  Court - Room 33 - back of house - Room 1</text>
+<text x="844" y="533" font-size="10"  fill="#2b2618">4  Room 33 - loading - back of house</text>
+<text x="844" y="549" font-size="10"  fill="#2b2618">5  Court - Front Hall - Rooms 2-2a - Room 1</text>
+<text x="844" y="565" font-size="10"  fill="#2b2618">6  Court - Front Hall - glasshouse - Room 4</text>
+<text x="844" y="581" font-size="10"  fill="#2b2618">7  Exhibitions - Room 18 - Assyria - Room 4</text>
+<text x="844" y="597" font-size="10"  fill="#2b2618">8  Round the drum at ground level</text>
+<text x="844" y="613" font-size="10"  fill="#2b2618">9  Round the upper ring (ramps W and E)</text>
+<text x="844" y="629" font-size="10"  fill="#2b2618">+ more through combinations: 12+ in all</text>
+<text x="844" y="651" font-size="12" font-weight="bold" fill="#2b2618">Raised spots</text>
+<text x="844" y="669" font-size="10"  fill="#2b2618">Upper ring round the drum (y 24), two</text>
+<text x="844" y="685" font-size="10"  fill="#2b2618">curling ramps: the ball can follow</text>
+<text x="844" y="701" font-size="10"  fill="#2b2618">Old mezzanine and bridges A/B removed</text>
+<text x="844" y="723" font-size="12" font-weight="bold" fill="#2b2618">Unchanged</text>
+<text x="844" y="741" font-size="10"  fill="#2b2618">Room names, so lighting, finishes, audio,</text>
+<text x="844" y="757" font-size="10"  fill="#2b2618">art sets and exhibits keep their recipes</text>
+<text x="844" y="773" font-size="10"  fill="#2b2618">Exhibits keep their layout inside their room</text>
+<text x="844" y="789" font-size="10"  fill="#2b2618">Walls 2, doors 10x14, ramps not steps</text>
+</svg>
