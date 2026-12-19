@@ -4051,6 +4051,7 @@ SECTIONS.Lighting = function(folder)
 		end
 	end
 	-- An exit sign over every opening from a room into a corridor, on the room side.
+	local placedExits: { Model } = {}
 	for _, d in doorways do
 		local look = d.CFrame.LookVector
 		local reach = d.Size.Z / 2 + 3
@@ -4072,8 +4073,62 @@ SECTIONS.Lighting = function(folder)
 			if light then
 				light.Color = LIGHT_EXIT
 			end
-			sign.Parent = fixtures
-			exits += 1
+			-- The doorway's surround (Portals: a pediment, battlements, a
+			-- cornice) can rise past PortalTop and stand proud of the wall:
+			-- lift the sign clear above it, or if the ceiling is too close,
+			-- bring it out in front of it.
+			local portals = folder:FindFirstChild("Portals")
+			local signCf, signSize = sign:GetBoundingBox()
+			if portals then
+				local params = OverlapParams.new()
+				params.FilterType = Enum.RaycastFilterType.Include
+				params.FilterDescendantsInstances = { portals }
+				local high, proud = -math.huge, 0
+				for _, p in Workspace:GetPartBoundsInBox(signCf, signSize + Vector3.new(0.2, 0.2, 1), params) do
+					local r = p.CFrame
+					local half = p.Size / 2
+					local function extent(axis: Vector3): number
+						return math.abs(r.RightVector:Dot(axis)) * half.X + math.abs(r.UpVector:Dot(axis)) * half.Y + math.abs(r.LookVector:Dot(axis)) * half.Z
+					end
+					high = math.max(high, p.Position.Y + extent(Vector3.yAxis))
+					proud = math.max(proud, (p.Position - face):Dot(inward) + extent(inward))
+				end
+				if high > -math.huge then
+					local lift = high + 0.15 - (signCf.Position.Y - signSize.Y / 2)
+					local ceiling = (roomSide:GetAttribute("RoomMax") :: Vector3).Y
+					if signCf.Position.Y + signSize.Y / 2 + lift < ceiling - 0.2 then
+						-- Up onto the surround's top and out to its front, so its lip can't hide the sign's lower half.
+						sign:PivotTo(sign:GetPivot() + Vector3.new(0, math.max(lift, 0), 0) + inward * math.max(proud, 0))
+					else
+						sign:PivotTo(sign:GetPivot() + inward * (proud + 0.05))
+					end
+				end
+			end
+			-- A doorway marked on both faces of its wall gets one sign: keep the
+			-- one further out into the room (the other is buried in the wall).
+			local at = sign:GetPivot()
+			local keep = true
+			for i, other in placedExits do
+				local o = other:GetPivot()
+				local apart = (o.Position - at.Position) * Vector3.new(1, 0, 1)
+				if apart.Magnitude < 3.5 and o.LookVector:Dot(at.LookVector) > 0.9 then
+					if (at.Position - o.Position):Dot(at.LookVector) > 0 then
+						other:Destroy()
+						table.remove(placedExits, i)
+						exits -= 1
+					else
+						keep = false
+					end
+					break
+				end
+			end
+			if keep then
+				sign.Parent = fixtures
+				table.insert(placedExits, sign)
+				exits += 1
+			else
+				sign:Destroy()
+			end
 		end
 	end
 	for _, d in fixtures:GetDescendants() do
