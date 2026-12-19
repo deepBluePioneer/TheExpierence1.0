@@ -14,8 +14,8 @@
 	true and OnReady() resolves. Services that save positions of level
 	objects when they first see them (doors, paintings, the elevator zone)
 	start watching their tags in LevelService:OnReady():andThen(...), so
-	they only ever see the finished level (the builder moves things in its
-	Relayout step). Characters don't load until it's built; players already
+	they only ever see the finished level (later passes still move some
+	things, e.g. Dock and Organize). Characters don't load until it's built; players already
 	in when it finishes are (re)spawned.
 
 	Workspace attribute LevelReady is true once built. The debug panel reads

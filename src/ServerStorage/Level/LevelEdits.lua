@@ -35,7 +35,8 @@ local LevelEdits = {}
 
 LevelEdits.StoreName = "LevelEdits"
 
-local PART_PROPS = { "Size", "Color", "Material", "MaterialVariant", "Transparency", "Reflectance", "CastShadow", "CanCollide" }
+local PART_PROPS =
+	{ "Size", "Color", "Material", "MaterialVariant", "Transparency", "Reflectance", "CastShadow", "CanCollide" }
 local LIGHT_PROPS = { "Brightness", "Range", "Color", "Enabled", "Shadows" }
 
 type Props = { [string]: any }
@@ -59,7 +60,12 @@ local function encode(value: any): any
 	elseif kind == "Vector3" then
 		return { "V3", round(value.X, 1e-4), round(value.Y, 1e-4), round(value.Z, 1e-4) }
 	elseif kind == "Color3" then
-		return { "C3", math.floor(value.R * 255 + 0.5), math.floor(value.G * 255 + 0.5), math.floor(value.B * 255 + 0.5) }
+		return {
+			"C3",
+			math.floor(value.R * 255 + 0.5),
+			math.floor(value.G * 255 + 0.5),
+			math.floor(value.B * 255 + 0.5),
+		}
 	elseif kind == "CFrame" then
 		local c = { value:GetComponents() }
 		for i, n in c do
@@ -274,7 +280,8 @@ local function moved(now: CFrame, built: CFrame): boolean
 		return true
 	end
 	-- Unit: imported meshes can carry slightly scaled rotations (length 0.999999).
-	return now.LookVector.Unit:Dot(built.LookVector.Unit) < TURN_TOLERANCE or now.UpVector.Unit:Dot(built.UpVector.Unit) < TURN_TOLERANCE
+	return now.LookVector.Unit:Dot(built.LookVector.Unit) < TURN_TOLERANCE
+		or now.UpVector.Unit:Dot(built.UpVector.Unit) < TURN_TOLERANCE
 end
 
 -- The hand edits in the live level: every stamped object whose state differs
@@ -364,6 +371,176 @@ function LevelEdits.Apply(level: Instance, edits: Edits, stamp: boolean): (numbe
 	end
 	table.sort(missing)
 	return #order, missing
+end
+
+-- Where an object was built, in the world: its built place (LevelCFrame,
+-- relative to the nearest Model above it) on top of that model's.
+local function builtWorld(instance: Instance, level: Instance): CFrame?
+	if instance:IsA("Light") and instance.Parent then
+		return builtWorld(instance.Parent, level) -- a light has no place of its own: its part's
+	end
+	local rel = instance:GetAttribute("LevelCFrame")
+	if typeof(rel) ~= "CFrame" then
+		return nil
+	end
+	local anchor = anchorModel(instance, level)
+	if anchor == nil then
+		return rel
+	end
+	local base = builtWorld(anchor, level)
+	return if base then base * rel else nil
+end
+
+--[[
+	After the level's layout changes (rooms shifted, things renamed), find every
+	saved edit's object again and move the edit onto it. Both levels must be
+	stamped Studio builds (Build("All")): `old` the level the edits were made on
+	(e.g. ServerStorage._LevelPreGrid), `new` the fresh build.
+
+	An edit whose key still exists is kept as it is. Otherwise its object in
+	the old level (by its LevelKey stamp) is matched to the new object with the
+	same name and class whose built place is nearest (within `reach` studs,
+	default 4). The edit's place moves by as much as its built place moved, and
+	keeps the way you turned it: a surround you faced into a room still faces
+	into it, whichever way the new build faces it.
+
+	Run it on a fresh build with the old edits (its keys are read from where
+	things were built, before edits move them).
+
+	Returns the migrated edits (not saved: LevelEdits.Save them) and the
+	`_Where` of every edit nothing could be found for.
+]]
+function LevelEdits.Migrate(old: Instance, new: Instance, reach: number?): (Edits, { string })
+	local limit = reach or 4
+	local edits = LevelEdits.Load()
+	local newKeys = LevelEdits.Keys(new)
+	local byKey: { [string]: Instance } = {}
+	for instance, key in newKeys do
+		byKey[key] = instance
+	end
+	local oldByStamp: { [string]: Instance } = {}
+	for _, d in old:GetDescendants() do
+		local key = d:GetAttribute("LevelKey")
+		if type(key) == "string" then
+			oldByStamp[asId(key)] = d
+		end
+	end
+	-- New candidates by name and class.
+	local candidates: { [string]: { Instance } } = {}
+	for instance in newKeys do
+		local id = instance.ClassName .. ":" .. instance.Name
+		candidates[id] = candidates[id] or {}
+		table.insert(candidates[id], instance)
+	end
+	-- Model names can grow a suffix (a Portal became Portal_Atrium_Lobby): match on the stem too.
+	local function stem(name: string): string
+		return (string.match(name, "^([^_]+)") or name)
+	end
+	local stems: { [string]: { Instance } } = {}
+	for instance in newKeys do
+		if instance:IsA("Model") then
+			local id = instance.ClassName .. ":" .. stem(instance.Name)
+			stems[id] = stems[id] or {}
+			table.insert(stems[id], instance)
+		end
+	end
+
+	local migrated: Edits = {}
+	local missing: { string } = {}
+	local taken: { [Instance]: boolean } = {}
+	-- Where each new object ends up once the migrated edits are applied: its own
+	-- migrated place, or its built place under its anchor's final one.
+	local finalAt: { [Instance]: CFrame } = {}
+	local function newFinal(instance: Instance): CFrame?
+		if finalAt[instance] then
+			return finalAt[instance]
+		end
+		local rel = instance:GetAttribute("LevelCFrame")
+		if typeof(rel) ~= "CFrame" then
+			return nil
+		end
+		local anchor = anchorModel(instance, new)
+		if anchor == nil then
+			return rel
+		end
+		local base = newFinal(anchor)
+		return if base then base * rel else nil
+	end
+	-- Models before what is in them, so a piece is placed under its surround's final place.
+	local order: { string } = {}
+	for key in edits do
+		table.insert(order, key)
+	end
+	local function depth(key: string): number
+		local was = oldByStamp[key]
+		local n = 0
+		local p = was and was.Parent
+		while p and p ~= old do
+			n += 1
+			p = p.Parent
+		end
+		return n
+	end
+	table.sort(order, function(a, b)
+		local da, db = depth(a), depth(b)
+		if da ~= db then
+			return da < db
+		end
+		return a < b
+	end)
+	for _, key in order do
+		local props = edits[key]
+		if byKey[key] then
+			migrated[key] = props
+			continue
+		end
+		local was = oldByStamp[key]
+		local wasAt = was and builtWorld(was, old)
+		local found: Instance? = nil
+		if was and wasAt then
+			local pool = candidates[was.ClassName .. ":" .. was.Name] or {}
+			if was:IsA("Model") then
+				pool = stems[was.ClassName .. ":" .. stem(was.Name)] or pool
+			end
+			local best = limit
+			for _, candidate in pool do
+				local at = builtWorld(candidate, new)
+				if at and not taken[candidate] then
+					local d = (at.Position - wasAt.Position).Magnitude
+					if d < best then
+						best, found = d, candidate
+					end
+				end
+			end
+		end
+		if found == nil or was == nil then
+			table.insert(missing, if type(props._Where) == "string" then props._Where else key)
+			continue
+		end
+		taken[found] = true
+		local moved = table.clone(props)
+		local edited = decode(props.CFrame)
+		local oldFinal = worldCFrame(was) -- `old` is an edited build: this is where you left it
+		local newBuiltAt = builtWorld(found, new)
+		if typeof(edited) == "CFrame" and oldFinal and wasAt and newBuiltAt then
+			-- Where you put it in the world, carried by how far its built place moved
+			-- (the way you turned it is kept as you left it), then written relative to
+			-- the anchor's final place: a surround built facing the other way now
+			-- still gets each piece back where you had it.
+			local target = CFrame.new(newBuiltAt.Position - wasAt.Position) * oldFinal
+			local anchor = anchorModel(found, new)
+			local base = if anchor then newFinal(anchor) else nil
+			local rel = if anchor == nil then target elseif base then base:Inverse() * target else nil
+			if rel then
+				moved.CFrame = encode(rel)
+				finalAt[found] = target
+			end
+		end
+		moved._Where = string.sub(found:GetFullName(), 1, 200)
+		migrated[newKeys[found]] = moved
+	end
+	table.sort(missing)
+	return migrated, missing
 end
 
 return LevelEdits

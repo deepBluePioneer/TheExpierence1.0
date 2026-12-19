@@ -1,0 +1,9857 @@
+{
+ "Missing": 0,
+ "Count": 113,
+ "Edits": [
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     5.5,
+     -6.800000000000001,
+     1.325,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    -5.5,
+    -6.8,
+    -1.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "028704a88ef65804",
+   "World": [
+    128.325,
+    0.8,
+    -210.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     34,
+     32,
+     36
+    ],
+    "CFrame": [
+     "CF",
+     7.6000000000000005,
+     -0.8,
+     1.175,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.2,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Basalt"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    -7.6,
+    -0.8,
+    -1.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "0341bc78c7cd5090",
+   "World": [
+    -7.6,
+    7,
+    41.825,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.37,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     10,
+     0.1,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.37,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "0345faa892efb1cc",
+   "World": [
+    147,
+    13.97,
+    -178.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     -4.970000000000001,
+     -0.6,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    4.97,
+    -0.6,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "05701640d272d650",
+   "World": [
+    142.03,
+    7,
+    -178.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     5.5,
+     -6.800000000000001,
+     -1.325,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    -5.5,
+    -6.8,
+    1.325,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "07d44ae846bc9cef",
+   "World": [
+    125.675,
+    0.8,
+    -210.5,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     4.970000000000001,
+     -0.6,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    -4.97,
+    -0.6,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "1049282024bc70f0",
+   "World": [
+    127.5,
+    7,
+    -209.97,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     150,
+     155,
+     160
+    ],
+    "CFrame": [
+     "CF",
+     -7.4,
+     -0.8,
+     -1.1500000000000001,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "DiamondPlate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    7.4,
+    -0.8,
+    1.15,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "11a39d54b259dbf4",
+   "World": [
+    -231.825,
+    7,
+    -82.9,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.800000000000001,
+     -1.1600000000000001,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.8,
+    1.16,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "169452489f5183b8",
+   "World": [
+    -231.815,
+    14.6,
+    -75.5,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     34,
+     32,
+     36
+    ],
+    "CFrame": [
+     "CF",
+     6.970000000000001,
+     -0.8,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Basalt"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    -6.97,
+    -0.8,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "181a42b08ce45f98",
+   "World": [
+    -6.97,
+    7,
+    42.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -5.5,
+     -6.800000000000001,
+     -1.325,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    5.5,
+    -6.8,
+    1.325,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "1825ee98622cb158",
+   "World": [
+    125.675,
+    0.8,
+    -199.5,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -2.4167,
+     7,
+     1.185,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    2.4167,
+    7,
+    -1.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "1eaa49e4060298dc",
+   "World": [
+    128.185,
+    14.6,
+    -202.5833,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Frieze",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     150,
+     155,
+     160
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.800000000000001,
+     -1.1500000000000001,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Frieze",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     15.600000000000001,
+     1.2,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "DiamondPlate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Frieze",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.8,
+    1.15,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "1fe98ea85bd7f828",
+   "World": [
+    -231.825,
+    14.6,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -2.4167,
+     7,
+     1.185,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    2.4167,
+    7,
+    -1.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "2148938818f1ee10",
+   "World": [
+    144.5833,
+    14.6,
+    -177.815,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Rivet",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     90,
+     94,
+     100
+    ],
+    "CFrame": [
+     "CF",
+     7.4,
+     -0.8,
+     -1.2,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Rivet",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.22,
+     0.22,
+     0.55
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Rivet",
+   "Model": "Portal",
+   "Built": [
+    -7.4,
+    -0.8,
+    1.2,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "254e7d50de73ce98",
+   "World": [
+    -231.775,
+    7,
+    -68.1,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     34,
+     32,
+     36
+    ],
+    "CFrame": [
+     "CF",
+     -7.6000000000000005,
+     -0.8,
+     1.175,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.2,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Basalt"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    7.6,
+    -0.8,
+    -1.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "277742f85197c790",
+   "World": [
+    7.6,
+    7,
+    41.825,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     3.3833,
+     7,
+     1.19,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -3.3833,
+    7,
+    -1.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "292d892eb67d8e80",
+   "World": [
+    150.3833,
+    14.6,
+    -177.81,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     2.4167,
+     7,
+     -1.185,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -2.4167,
+    7,
+    1.185,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "2c950bc0d6d504d0",
+   "World": [
+    125.815,
+    14.6,
+    -207.4167,
+    0,
+    0,
+    1,
+    0.5736,
+    0.8192,
+    0,
+    -0.8192,
+    0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     4.970000000000001,
+     -0.6,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    -4.97,
+    -0.6,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "31cb95b00c0d2f50",
+   "World": [
+    151.97,
+    7,
+    -179.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     4.3500000000000005,
+     7,
+     -1.19,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -4.35,
+    7,
+    1.19,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "3527b400f25e5640",
+   "World": [
+    151.35,
+    14.6,
+    -180.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Plinth",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     196,
+     158,
+     82
+    ],
+    "CFrame": [
+     "CF",
+     -7.7250000000000005,
+     -7.15,
+     1.3,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Plinth",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.55,
+     1.3,
+     0.65
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Plinth",
+   "Model": "Portal",
+   "Built": [
+    7.725,
+    -7.15,
+    -1.3,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "3b4fd366ef849708",
+   "World": [
+    -234.275,
+    0.65,
+    -83.225,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     58,
+     44,
+     34
+    ],
+    "CFrame": [
+     "CF",
+     -7.6000000000000005,
+     -0.8,
+     1.2,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.2,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Wood"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    7.6,
+    -0.8,
+    -1.2,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "3c6ce5f8d3e87b20",
+   "World": [
+    -234.175,
+    7,
+    -83.1,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.37,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     10,
+     0.1,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.37,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "3e0e95a0c9880448",
+   "World": [
+    126.5,
+    13.97,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     -4.970000000000001,
+     -0.6,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    4.97,
+    -0.6,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "4049f148a8269b88",
+   "World": [
+    126.5,
+    7,
+    -200.03,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     0.4833,
+     7,
+     -1.19,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -0.4833,
+    7,
+    1.19,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "41e27f1004609d58",
+   "World": [
+    147.4833,
+    14.6,
+    -180.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     1.4500000000000002,
+     7,
+     1.185,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -1.45,
+    7,
+    -1.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "4413bc60cd7afc48",
+   "World": [
+    128.185,
+    14.6,
+    -206.45,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Frieze",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     7,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Frieze",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     11.600000000000001,
+     1.2,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Frieze",
+   "Model": "Portal",
+   "Built": [
+    0,
+    7,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "4717949849dac178",
+   "World": [
+    125.825,
+    14.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Cornice",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     196,
+     158,
+     82
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     7.6000000000000005,
+     1.325,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Cornice",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     17.2,
+     0.4,
+     0.7000000000000001
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Cornice",
+   "Model": "Portal",
+   "Built": [
+    0,
+    7.6,
+    -1.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "49a27b646e757678",
+   "World": [
+    -234.3,
+    15.4,
+    -75.5,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     34,
+     32,
+     36
+    ],
+    "CFrame": [
+     "CF",
+     -6.970000000000001,
+     -0.8,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Basalt"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    6.97,
+    -0.8,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "515769f8f3f9006c",
+   "World": [
+    6.97,
+    7,
+    42.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     226,
+     220,
+     204
+    ],
+    "CFrame": [
+     "CF",
+     7.6000000000000005,
+     -0.8,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.2,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    -7.6,
+    -0.8,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "53cbde5042500998",
+   "World": [
+    -7.6,
+    7,
+    44.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -5.5,
+     -6.800000000000001,
+     1.325,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    5.5,
+    -6.8,
+    -1.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "598641f8621820f8",
+   "World": [
+    141.5,
+    0.8,
+    -177.675,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     4.970000000000001,
+     -0.6,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    -4.97,
+    -0.6,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "59949cd8b7c77c5c",
+   "World": [
+    151.97,
+    7,
+    -178.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.37,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     10,
+     0.1,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.37,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "5c1b8dbfa11cdae0",
+   "World": [
+    147,
+    13.97,
+    -179.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     150,
+     155,
+     160
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.17,
+     -0.47500000000000003,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     14,
+     0.1,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "DiamondPlate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.17,
+    0.475,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "5eec95b007843388",
+   "World": [
+    -232.5,
+    13.97,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     3.3833,
+     7,
+     1.19,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -3.3833,
+    7,
+    -1.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "5fa257481bce4367",
+   "World": [
+    128.19,
+    14.6,
+    -208.3833,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     58,
+     44,
+     34
+    ],
+    "CFrame": [
+     "CF",
+     7.6000000000000005,
+     -0.8,
+     1.2,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.2,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Wood"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    -7.6,
+    -0.8,
+    -1.2,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "6016e698405ca5e0",
+   "World": [
+    -234.175,
+    7,
+    -67.9,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Rivet",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     90,
+     94,
+     100
+    ],
+    "CFrame": [
+     "CF",
+     -7.4,
+     4.7,
+     -1.2,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Rivet",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.22,
+     0.22,
+     0.55
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Rivet",
+   "Model": "Portal",
+   "Built": [
+    7.4,
+    4.7,
+    1.2,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "602e5ce802f3f0a8",
+   "World": [
+    -231.775,
+    12.5,
+    -82.9,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal",
+   "Key": "617ddfafd4c5ec80",
+   "Class": "Model",
+   "Name": "Portal",
+   "Props": {
+    "_Where": "Workspace.Level.Portals.Portal",
+    "CFrame": [
+     "CF",
+     -232.97500000000002,
+     7.800000000000001,
+     -75.5,
+     0,
+     0,
+     -1,
+     0,
+     1,
+     0,
+     1,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     0.4833,
+     7,
+     -1.19,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -0.4833,
+    7,
+    1.19,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "64892518c1cf7af8",
+   "World": [
+    125.81,
+    14.6,
+    -205.4833,
+    0,
+    0,
+    1,
+    0.5736,
+    0.8192,
+    0,
+    -0.8192,
+    0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     -5.5059000000000005,
+     6.800000000000001,
+     -1.165,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    5.5059,
+    6.8,
+    1.165,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "68500358f0b65768",
+   "World": [
+    -231.81,
+    14.6,
+    -81.0059,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Frieze",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     7,
+     1.175,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Frieze",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     11.600000000000001,
+     1.2,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Frieze",
+   "Model": "Portal",
+   "Built": [
+    0,
+    7,
+    -1.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "69f018f804208b0c",
+   "World": [
+    147,
+    14.6,
+    -177.825,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.CryptLamp",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     150,
+     20,
+     16
+    ],
+    "CFrame": [
+     "CF",
+     -8.8,
+     0.88,
+     1.325,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.CryptLamp",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.5,
+     0.7000000000000001,
+     0.55
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Neon"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "CryptLamp",
+   "Model": "Portal",
+   "Built": [
+    8.8,
+    0.88,
+    -1.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "72b3c18c9500e0b8",
+   "World": [
+    8.8,
+    8.68,
+    41.675,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     5.3167,
+     7,
+     1.185,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -5.3167,
+    7,
+    -1.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "7463c8c819f69b18",
+   "World": [
+    152.3167,
+    14.6,
+    -177.815,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Frieze",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     58,
+     44,
+     34
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.800000000000001,
+     1.2,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Frieze",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     16.400000000000002,
+     1.2,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Wood"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Frieze",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.8,
+    -1.2,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "75faa5c87f962508",
+   "World": [
+    -234.175,
+    14.6,
+    -75.5,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -5.5,
+     -6.800000000000001,
+     -1.325,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    5.5,
+    -6.8,
+    1.325,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "76575f700a36c4a0",
+   "World": [
+    141.5,
+    0.8,
+    -180.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     226,
+     220,
+     204
+    ],
+    "CFrame": [
+     "CF",
+     -7.6000000000000005,
+     -0.8,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.2,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    7.6,
+    -0.8,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "780164ce7929d094",
+   "World": [
+    7.6,
+    7,
+    44.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "ModelPivot": [
+    0,
+    22,
+    143,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Path": "Workspace.Level.Rooms.Lobby.Lights.LobbyChandelier.LightCore.PointLight",
+   "Key": "7a6995ecd7d63ef8",
+   "Model": "LobbyChandelier",
+   "ModelPath": "Workspace.Level.Rooms.Lobby.Lights.LobbyChandelier",
+   "Class": "PointLight",
+   "Name": "PointLight",
+   "Props": {
+    "Enabled": true,
+    "Shadows": true,
+    "Color": [
+     "C3",
+     255,
+     220,
+     170
+    ],
+    "Brightness": 2.68,
+    "Range": 45,
+    "_Where": "Workspace.Level.Rooms.Lobby.Lights.LobbyChandelier.LightCore.PointLight"
+   }
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -1.4500000000000002,
+     7,
+     -1.185,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    1.45,
+    7,
+    1.185,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "7af025b265504040",
+   "World": [
+    125.815,
+    14.6,
+    -203.55,
+    0,
+    0,
+    1,
+    0.5736,
+    0.8192,
+    0,
+    -0.8192,
+    0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Rivet",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     90,
+     94,
+     100
+    ],
+    "CFrame": [
+     "CF",
+     7.4,
+     4.7,
+     -1.2,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Rivet",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.22,
+     0.22,
+     0.55
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Rivet",
+   "Model": "Portal",
+   "Built": [
+    -7.4,
+    4.7,
+    1.2,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "7c8ada18754fa078",
+   "World": [
+    -231.775,
+    12.5,
+    -68.1,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     150,
+     155,
+     160
+    ],
+    "CFrame": [
+     "CF",
+     6.970000000000001,
+     -0.8,
+     -0.47500000000000003,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "DiamondPlate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    -6.97,
+    -0.8,
+    0.475,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "7d98b4f0f493f354",
+   "World": [
+    -232.5,
+    7,
+    -68.53,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     5.4,
+     -0.6,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    -5.4,
+    -0.6,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "802087b0b22b6f18",
+   "World": [
+    125.825,
+    7,
+    -210.4,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Frieze",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     7,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Frieze",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     11.600000000000001,
+     1.2,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Frieze",
+   "Model": "Portal",
+   "Built": [
+    0,
+    7,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "8183fba85c8ae0f0",
+   "World": [
+    147,
+    14.6,
+    -180.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     -5.4,
+     -0.6,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    5.4,
+    -0.6,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "81a2c694cbcc0718",
+   "World": [
+    125.825,
+    7,
+    -199.6,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     -5.4,
+     -0.6,
+     1.175,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    5.4,
+    -0.6,
+    -1.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "820732784b3f5844",
+   "World": [
+    141.6,
+    7,
+    -177.825,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     150,
+     155,
+     160
+    ],
+    "CFrame": [
+     "CF",
+     7.4,
+     -0.8,
+     -1.1500000000000001,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "DiamondPlate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    -7.4,
+    -0.8,
+    1.15,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "826630509c1b72b0",
+   "World": [
+    -231.825,
+    7,
+    -68.1,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     4.3500000000000005,
+     7,
+     -1.19,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -4.35,
+    7,
+    1.19,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "86f292dca58ee7f8",
+   "World": [
+    125.81,
+    14.6,
+    -209.35,
+    0,
+    0,
+    1,
+    0.5736,
+    0.8192,
+    0,
+    -0.8192,
+    0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -1.4500000000000002,
+     7,
+     -1.185,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    1.45,
+    7,
+    1.185,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "88b880b0d80e08b8",
+   "World": [
+    145.55,
+    14.6,
+    -180.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     -4.970000000000001,
+     -0.6,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    4.97,
+    -0.6,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "8959f8f0d34cacd0",
+   "World": [
+    127.5,
+    7,
+    -200.03,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Rivet",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     90,
+     94,
+     100
+    ],
+    "CFrame": [
+     "CF",
+     -7.4,
+     -0.8,
+     -1.2,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Rivet",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.22,
+     0.22,
+     0.55
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Rivet",
+   "Model": "Portal",
+   "Built": [
+    7.4,
+    -0.8,
+    1.2,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "8a2ffe211ec60070",
+   "World": [
+    -231.775,
+    7,
+    -82.9,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     150,
+     155,
+     160
+    ],
+    "CFrame": [
+     "CF",
+     -6.970000000000001,
+     -0.8,
+     -0.47500000000000003,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "DiamondPlate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    6.97,
+    -0.8,
+    0.475,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "903042f08f421c18",
+   "World": [
+    -232.5,
+    7,
+    -82.47,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     226,
+     220,
+     204
+    ],
+    "CFrame": [
+     "CF",
+     6.970000000000001,
+     -0.8,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    -6.97,
+    -0.8,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "9050a46866ccbba8",
+   "World": [
+    -6.97,
+    7,
+    43.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     5.5,
+     -6.800000000000001,
+     -1.325,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    -5.5,
+    -6.8,
+    1.325,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "9219e180b0acb77c",
+   "World": [
+    152.5,
+    0.8,
+    -180.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     58,
+     44,
+     34
+    ],
+    "CFrame": [
+     "CF",
+     6.970000000000001,
+     -0.8,
+     0.525,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Wood"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    -6.97,
+    -0.8,
+    -0.525,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "94cee5e041785d20",
+   "World": [
+    -233.5,
+    7,
+    -68.53,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Rivet",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     90,
+     94,
+     100
+    ],
+    "CFrame": [
+     "CF",
+     7.4,
+     -5.3,
+     -1.2,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Rivet",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.22,
+     0.22,
+     0.55
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Rivet",
+   "Model": "Portal",
+   "Built": [
+    -7.4,
+    -5.3,
+    1.2,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "9efc4e40bc4924e8",
+   "World": [
+    -231.775,
+    2.5,
+    -68.1,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal",
+   "Key": "9fba2088c712ba08",
+   "Class": "Model",
+   "Name": "Portal",
+   "Props": {
+    "_Where": "Workspace.Level.Portals.Portal",
+    "CFrame": [
+     "CF",
+     127,
+     7.6000000000000005,
+     -205,
+     0,
+     0,
+     1,
+     0,
+     1,
+     0,
+     -1,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Frieze",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     7,
+     1.175,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Frieze",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     11.600000000000001,
+     1.2,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Frieze",
+   "Model": "Portal",
+   "Built": [
+    0,
+    7,
+    -1.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "a3d453907cf1a8b0",
+   "World": [
+    128.175,
+    14.6,
+    -205,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Cornice",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     205,
+     198,
+     182
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     7.6000000000000005,
+     -1.3,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Cornice",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     17.2,
+     0.4,
+     0.7000000000000001
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Cornice",
+   "Model": "Portal",
+   "Built": [
+    0,
+    7.6,
+    1.3,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "a6868600d5b42270",
+   "World": [
+    0,
+    15.4,
+    44.3,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Plinth",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     205,
+     198,
+     182
+    ],
+    "CFrame": [
+     "CF",
+     -7.7250000000000005,
+     -7.15,
+     -1.2750000000000001,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Plinth",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.55,
+     1.3,
+     0.65
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Plinth",
+   "Model": "Portal",
+   "Built": [
+    7.725,
+    -7.15,
+    1.275,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "a6c45d2003061ce0",
+   "World": [
+    7.725,
+    0.65,
+    44.275,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     58,
+     44,
+     34
+    ],
+    "CFrame": [
+     "CF",
+     -6.970000000000001,
+     -0.8,
+     0.525,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Wood"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    6.97,
+    -0.8,
+    -0.525,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "a76673e01a90be68",
+   "World": [
+    -233.5,
+    7,
+    -82.47,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Plinth",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     205,
+     198,
+     182
+    ],
+    "CFrame": [
+     "CF",
+     7.7250000000000005,
+     -7.15,
+     -1.2750000000000001,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Plinth",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.55,
+     1.3,
+     0.65
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Plinth",
+   "Model": "Portal",
+   "Built": [
+    -7.725,
+    -7.15,
+    1.275,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "aaf3307bf05257fc",
+   "World": [
+    -7.725,
+    0.65,
+    44.275,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     1.8353000000000002,
+     6.800000000000001,
+     -1.165,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -1.8353,
+    6.8,
+    1.165,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "ae99eeb8fceeb714",
+   "World": [
+    -231.81,
+    14.6,
+    -73.6647,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -3.3833,
+     7,
+     -1.19,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    3.3833,
+    7,
+    1.19,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "b1e43d7a091c3020",
+   "World": [
+    125.81,
+    14.6,
+    -201.6167,
+    0,
+    0,
+    1,
+    0.5736,
+    0.8192,
+    0,
+    -0.8192,
+    0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.CryptLamp",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     150,
+     20,
+     16
+    ],
+    "CFrame": [
+     "CF",
+     8.8,
+     0.88,
+     1.325,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.CryptLamp",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.5,
+     0.7000000000000001,
+     0.55
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Neon"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "CryptLamp",
+   "Model": "Portal",
+   "Built": [
+    -8.8,
+    0.88,
+    -1.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "b44ecd446c820e38",
+   "World": [
+    -8.8,
+    8.68,
+    41.675,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -4.3500000000000005,
+     7,
+     1.19,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    4.35,
+    7,
+    -1.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "b54f46f0a200f500",
+   "World": [
+    128.19,
+    14.6,
+    -200.65,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     -3.6706000000000003,
+     6.800000000000001,
+     -1.1600000000000001,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    3.6706,
+    6.8,
+    1.16,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "b6fcf3687085eaa0",
+   "World": [
+    -231.815,
+    14.6,
+    -79.1706,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal",
+   "Key": "b9c444b072149b98",
+   "Class": "Model",
+   "Name": "Portal",
+   "Props": {
+    "_Where": "Workspace.Level.Portals.Portal",
+    "CFrame": [
+     "CF",
+     147,
+     7.6000000000000005,
+     -179,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     2.4167,
+     7,
+     -1.185,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -2.4167,
+    7,
+    1.185,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "ba90903ec3e32fa8",
+   "World": [
+    149.4167,
+    14.6,
+    -180.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     1.4500000000000002,
+     7,
+     1.185,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -1.45,
+    7,
+    -1.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "bd2376c0b0da38d8",
+   "World": [
+    148.45,
+    14.6,
+    -177.815,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     226,
+     220,
+     204
+    ],
+    "CFrame": [
+     "CF",
+     -6.970000000000001,
+     -0.8,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    6.97,
+    -0.8,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "bed57aa43cfa2370",
+   "World": [
+    6.97,
+    7,
+    43.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Rooms.Lobby.Lights.LobbyChandelier.LightCore",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     163,
+     162,
+     165
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     -10.200000000000001,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Rooms.Lobby.Lights.LobbyChandelier.LightCore",
+    "Transparency": 1,
+    "Size": [
+     "V3",
+     0.2,
+     0.2,
+     0.2
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Plastic"
+    ],
+    "CastShadow": false,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Rooms.Lobby.Lights.LobbyChandelier",
+   "Name": "LightCore",
+   "Model": "LobbyChandelier",
+   "Built": [
+    0,
+    -4.2,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    22,
+    143,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "bf88a210a5195b3e",
+   "World": [
+    0,
+    11.8,
+    143,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -5.5,
+     -6.800000000000001,
+     1.325,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    5.5,
+    -6.8,
+    -1.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "c0391228a88806a8",
+   "World": [
+    128.325,
+    0.8,
+    -199.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     4.970000000000001,
+     -0.6,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    -4.97,
+    -0.6,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "c0cf7de0097bdee8",
+   "World": [
+    126.5,
+    7,
+    -209.97,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     -7.5,
+     -7,
+     -1.3,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    7.5,
+    -7,
+    1.3,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "c1dcf1189f7af190",
+   "World": [
+    -231.675,
+    0.8,
+    -83,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     -5.4,
+     -0.6,
+     1.175,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    5.4,
+    -0.6,
+    -1.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "c5bb5498260092a0",
+   "World": [
+    128.175,
+    7,
+    -199.6,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     5.4,
+     -0.6,
+     1.175,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    -5.4,
+    -0.6,
+    -1.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "c7116130b2919678",
+   "World": [
+    128.175,
+    7,
+    -210.4,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -5.3167,
+     7,
+     -1.185,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    5.3167,
+    7,
+    1.185,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "c8040bc8317aa478",
+   "World": [
+    141.6833,
+    14.6,
+    -180.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Frieze",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     226,
+     220,
+     204
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.800000000000001,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Frieze",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     16.400000000000002,
+     1.2,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Frieze",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.8,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "caf576602069d790",
+   "World": [
+    0,
+    14.6,
+    44.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     7.5,
+     -7,
+     -1.3,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    -7.5,
+    -7,
+    1.3,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "cb05bf5072fadb30",
+   "World": [
+    -231.675,
+    0.8,
+    -68,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Cornice",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     70,
+     22,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     7.6000000000000005,
+     1.3,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Cornice",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     17.2,
+     0.4,
+     0.7000000000000001
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Slate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Cornice",
+   "Model": "Portal",
+   "Built": [
+    0,
+    7.6,
+    -1.3,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "cba986308f5bd3c8",
+   "World": [
+    0,
+    15.4,
+    41.7,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Plinth",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     196,
+     158,
+     82
+    ],
+    "CFrame": [
+     "CF",
+     7.7250000000000005,
+     -7.15,
+     1.3,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Plinth",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.55,
+     1.3,
+     0.65
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Plinth",
+   "Model": "Portal",
+   "Built": [
+    -7.725,
+    -7.15,
+    -1.3,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "cc592f865dc060fc",
+   "World": [
+    -234.275,
+    0.65,
+    -67.775,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     -7.341200000000001,
+     6.800000000000001,
+     -1.1600000000000001,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    7.3412,
+    6.8,
+    1.16,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "cdba7fb87c784b98",
+   "World": [
+    -231.815,
+    14.6,
+    -82.8412,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     5.3167,
+     7,
+     1.185,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -5.3167,
+    7,
+    -1.185,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "d4009f78739e5c94",
+   "World": [
+    128.185,
+    14.6,
+    -210.3167,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     226,
+     220,
+     204
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.17,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     14,
+     0.1,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Limestone"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.17,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "d454adc885c22c28",
+   "World": [
+    0,
+    13.97,
+    43.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     5.4,
+     -0.6,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    -5.4,
+    -0.6,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "d57b1d707bf9ee60",
+   "World": [
+    152.4,
+    7,
+    -180.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     3.6706000000000003,
+     6.800000000000001,
+     -1.1600000000000001,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -3.6706,
+    6.8,
+    1.16,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "d68deee0107e9410",
+   "World": [
+    -231.815,
+    14.6,
+    -71.8294,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     -1.8353000000000002,
+     6.800000000000001,
+     -1.165,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    1.8353,
+    6.8,
+    1.165,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "dedd6bd8c0bad7ac",
+   "World": [
+    -231.81,
+    14.6,
+    -77.3353,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -0.4833,
+     7,
+     1.19,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    0.4833,
+    7,
+    -1.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "e3d3b54894ff9508",
+   "World": [
+    146.5167,
+    14.6,
+    -177.81,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     34,
+     32,
+     36
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.17,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     14,
+     0.1,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Basalt"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.17,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "e8149b186d268778",
+   "World": [
+    0,
+    13.97,
+    42.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Plinth",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     70,
+     22,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     7.7250000000000005,
+     -7.15,
+     1.2750000000000001,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Plinth",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.55,
+     1.3,
+     0.65
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Slate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Plinth",
+   "Model": "Portal",
+   "Built": [
+    -7.725,
+    -7.15,
+    -1.275,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "e82dc4089ead9d30",
+   "World": [
+    -7.725,
+    0.65,
+    41.725,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.37,
+     0.5,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     10,
+     0.1,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.37,
+    -0.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "ea680cb8f65ab61c",
+   "World": [
+    127.5,
+    13.97,
+    -205,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     7.341200000000001,
+     6.800000000000001,
+     -1.1600000000000001,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -7.3412,
+    6.8,
+    1.16,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "ead9cb9019a6c230",
+   "World": [
+    -231.815,
+    14.6,
+    -68.1588,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Plinth",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     70,
+     22,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -7.7250000000000005,
+     -7.15,
+     1.2750000000000001,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Plinth",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.55,
+     1.3,
+     0.65
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Slate"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Plinth",
+   "Model": "Portal",
+   "Built": [
+    7.725,
+    -7.15,
+    -1.275,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "eb9bc3a8b0cdf5d0",
+   "World": [
+    7.725,
+    0.65,
+    41.725,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -3.3833,
+     7,
+     -1.19,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    3.3833,
+    7,
+    1.19,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "ed816180960626b8",
+   "World": [
+    143.6167,
+    14.6,
+    -180.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -4.3500000000000005,
+     7,
+     1.19,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    4.35,
+    7,
+    -1.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "efc3f4a0c01ad0b8",
+   "World": [
+    142.65,
+    14.6,
+    -177.81,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     232,
+     186,
+     24
+    ],
+    "CFrame": [
+     "CF",
+     5.5059000000000005,
+     6.800000000000001,
+     -1.165,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    -5.5059,
+    6.8,
+    1.165,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "f1ae8508c5b564e8",
+   "World": [
+    -231.81,
+    14.6,
+    -69.9941,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Jamb",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     -5.4,
+     -0.6,
+     -1.175,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Jamb",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.8,
+     14,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Jamb",
+   "Model": "Portal",
+   "Built": [
+    5.4,
+    -0.6,
+    1.175,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "f28e13181f022d28",
+   "World": [
+    141.6,
+    7,
+    -180.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -5.3167,
+     7,
+     -1.185,
+     0.8192,
+     -0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.47000000000000003
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    5.3167,
+    7,
+    1.185,
+    -0.8192,
+    0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "f5c0465446497620",
+   "World": [
+    125.815,
+    14.6,
+    -199.6833,
+    0,
+    0,
+    1,
+    0.5736,
+    0.8192,
+    0,
+    -0.8192,
+    0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal",
+   "Key": "f8e77750fba6f170",
+   "Class": "Model",
+   "Name": "Portal",
+   "Props": {
+    "_Where": "Workspace.Level.Portals.Portal",
+    "CFrame": [
+     "CF",
+     0,
+     7.800000000000001,
+     43,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ]
+   }
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Frieze",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     34,
+     32,
+     36
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.800000000000001,
+     1.175,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Frieze",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     16.400000000000002,
+     1.2,
+     0.45
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Basalt"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Frieze",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.8,
+    -1.175,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    0,
+    7.8,
+    43,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "Key": "fa2ff3e008a81838",
+   "World": [
+    0,
+    14.6,
+    41.825,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Guard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     5.5,
+     -6.800000000000001,
+     1.325,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Guard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     1.1,
+     1.6,
+     0.75
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Guard",
+   "Model": "Portal",
+   "Built": [
+    -5.5,
+    -6.8,
+    -1.325,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "fac6bf703c317f44",
+   "World": [
+    152.5,
+    0.8,
+    -177.675,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Hazard",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     230,
+     182,
+     20
+    ],
+    "CFrame": [
+     "CF",
+     -0.4833,
+     7,
+     1.19,
+     -0.8192,
+     0.5736,
+     0,
+     0.5736,
+     0.8192,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Hazard",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.45,
+     1.1400000000000001,
+     0.48000000000000004
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "SmoothPlastic"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Hazard",
+   "Model": "Portal",
+   "Built": [
+    0.4833,
+    7,
+    -1.19,
+    0.8192,
+    -0.5736,
+    0,
+    0.5736,
+    0.8192,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    127,
+    7.6,
+    -205,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ],
+   "Key": "fbfe11e05af28cec",
+   "World": [
+    128.19,
+    14.6,
+    -204.5167,
+    0,
+    0,
+    -1,
+    0.5736,
+    0.8192,
+    0,
+    0.8192,
+    -0.5736,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     120,
+     124,
+     130
+    ],
+    "CFrame": [
+     "CF",
+     -4.970000000000001,
+     -0.6,
+     -0.5,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.1,
+     14,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    4.97,
+    -0.6,
+    0.5,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    147,
+    7.6,
+    -179,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "Key": "fe45123804e98650",
+   "World": [
+    142.03,
+    7,
+    -179.5,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Rivet",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     90,
+     94,
+     100
+    ],
+    "CFrame": [
+     "CF",
+     -7.4,
+     -5.3,
+     -1.2,
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Rivet",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     0.22,
+     0.22,
+     0.55
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Metal"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Rivet",
+   "Model": "Portal",
+   "Built": [
+    7.4,
+    -5.3,
+    1.2,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    -1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "fea51174e0328598",
+   "World": [
+    -231.775,
+    2.5,
+    -82.9,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "Path": "Workspace.Level.Portals.Portal.Reveal",
+   "Class": "Part",
+   "Props": {
+    "Reflectance": 0,
+    "CanCollide": false,
+    "Color": [
+     "C3",
+     58,
+     44,
+     34
+    ],
+    "CFrame": [
+     "CF",
+     0,
+     6.17,
+     0.525,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     -1
+    ],
+    "_Where": "Workspace.Level.Portals.Portal.Reveal",
+    "Transparency": 0,
+    "Size": [
+     "V3",
+     14,
+     0.1,
+     1
+    ],
+    "Material": [
+     "E",
+     "Material",
+     "Wood"
+    ],
+    "CastShadow": true,
+    "MaterialVariant": ""
+   },
+   "ModelPath": "Workspace.Level.Portals.Portal",
+   "Name": "Reveal",
+   "Model": "Portal",
+   "Built": [
+    0,
+    6.17,
+    -0.525,
+    1,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "ModelPivot": [
+    -232.975,
+    7.8,
+    -75.5,
+    0,
+    0,
+    -1,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   "Key": "ffce8550302d9320",
+   "World": [
+    -233.5,
+    13.97,
+    -75.5,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    -1,
+    0,
+    0
+   ]
+  }
+ ]
+}
