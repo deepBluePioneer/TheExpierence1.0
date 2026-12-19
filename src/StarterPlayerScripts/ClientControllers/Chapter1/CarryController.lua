@@ -403,23 +403,8 @@ function CarryController:KnitStart()
 	self._trove:Connect(RunService.RenderStepped, function()
 		self:_onFrame()
 	end)
-	-- Cursor: hidden and locked to the centre. Runs right after the camera, which
-	-- also sets MouseBehavior each frame, so this has the last word.
+	-- The cursor lock lives in CursorController (every place).
 	local debugPanel = Knit.GetController("DebugPanelController")
-	RunService:BindToRenderStep("CarryCursor", Enum.RenderPriority.Camera.Value + 1, function()
-		local free = debugPanel:IsOpen()
-		local behavior = if free then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
-		if UserInputService.MouseBehavior ~= behavior then
-			UserInputService.MouseBehavior = behavior
-		end
-		if UserInputService.MouseIconEnabled ~= free then
-			UserInputService.MouseIconEnabled = free
-		end
-	end)
-	self._trove:Add(function()
-		RunService:UnbindFromRenderStep("CarryCursor")
-		UserInputService.MouseIconEnabled = true
-	end)
 	self._trove:Add(debugPanel:Register("Carry", function()
 		self:_drawPanel()
 	end))

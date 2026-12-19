@@ -465,6 +465,8 @@ function HeistController:_showResults(results: any)
 		},
 	})
 	self._results = panel
+	-- The "Return to the Hub" button needs the mouse.
+	self._trove:Add(Knit.GetController("CursorController"):Free("Results"))
 end
 
 ---------------------------------------------------------------------------

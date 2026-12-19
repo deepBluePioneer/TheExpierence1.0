@@ -294,6 +294,26 @@ function HubQueueController:KnitStart()
 	self:_buildUi()
 	self:_watchSigns()
 
+	-- The cursor is free while queued, for the "Leave queue" button.
+	local cursor = Knit.GetController("CursorController")
+	local release: (() -> ())? = nil
+	local function syncCursor()
+		local queued = player:GetAttribute("QueueZone") ~= nil
+		if queued and not release then
+			release = cursor:Free("Queue")
+		elseif not queued and release then
+			release()
+			release = nil
+		end
+	end
+	trove:Connect(player:GetAttributeChangedSignal("QueueZone"), syncCursor)
+	syncCursor()
+	trove:Add(function()
+		if release then
+			release()
+		end
+	end)
+
 	-- UI clock: a Timer on server time drives every Computed above.
 	local clockTimer = trove:Add(Timer.new(HubConfig.StepInterval))
 	clockTimer.TimeFunction = function()
