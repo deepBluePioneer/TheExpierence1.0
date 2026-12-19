@@ -313,7 +313,11 @@ function TentacleBallService:SetEnabled(enabled: boolean)
 	if enabled then
 		for _, ball in self._parked do
 			local spawn = self._spawns[ball]
-			if spawn then
+			if spawn and not spawn.Parent:IsDescendantOf(game) then
+				-- Its home went (Chapter 1's preview level, replaced by the build): the built level has its own ball.
+				self._spawns[ball] = nil
+				ball:Destroy()
+			elseif spawn then
 				ball.AssemblyLinearVelocity = Vector3.zero
 				ball.AssemblyAngularVelocity = Vector3.zero
 				ball.CFrame = spawn.CFrame

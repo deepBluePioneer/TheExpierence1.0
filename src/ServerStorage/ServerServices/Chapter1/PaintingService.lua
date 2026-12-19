@@ -85,7 +85,9 @@ end
 local function inRange(player: Player, part: BasePart, range: number): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	return root ~= nil and root:IsA("BasePart") and (root.Position - PromptLocation.Position(part)).Magnitude <= range + 3
+	return root ~= nil
+		and root:IsA("BasePart")
+		and (root.Position - PromptLocation.Position(part)).Magnitude <= range + 3
 end
 
 function PaintingService:_paintingFor(id: string): PaintingRecord?
@@ -276,24 +278,28 @@ end
 
 function PaintingService:KnitStart()
 	local trove = self._trove
-	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Painting), function(instance)
-		self:_onPaintingAdded(instance)
-	end)
-	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Painting), function(instance)
-		self:_onPaintingRemoved(instance)
-	end)
-	for _, instance in CollectionService:GetTagged(Tags.Painting) do
-		self:_onPaintingAdded(instance)
-	end
-	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.GoldBar), function(instance)
-		self:_onBarAdded(instance)
-	end)
-	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.GoldBar), function(instance)
-		self:_onBarRemoved(instance)
-	end)
-	for _, instance in CollectionService:GetTagged(Tags.GoldBar) do
-		self:_onBarAdded(instance)
-	end
+	-- Paintings and bars save their home spots when first seen: only watch them
+	-- once the level is built (the builder moves them while it builds).
+	trove:AddPromise(Knit.GetService("LevelService"):OnReady():andThen(function()
+		trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Painting), function(instance)
+			self:_onPaintingAdded(instance)
+		end)
+		trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Painting), function(instance)
+			self:_onPaintingRemoved(instance)
+		end)
+		for _, instance in CollectionService:GetTagged(Tags.Painting) do
+			self:_onPaintingAdded(instance)
+		end
+		trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.GoldBar), function(instance)
+			self:_onBarAdded(instance)
+		end)
+		trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.GoldBar), function(instance)
+			self:_onBarRemoved(instance)
+		end)
+		for _, instance in CollectionService:GetTagged(Tags.GoldBar) do
+			self:_onBarAdded(instance)
+		end
+	end))
 
 	-- Dev tools: validate everything, the client may send anything.
 	trove:Connect(self.Client.SetTuning, function(player: Player, key: unknown, value: unknown)

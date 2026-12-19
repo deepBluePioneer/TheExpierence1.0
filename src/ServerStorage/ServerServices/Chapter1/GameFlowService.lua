@@ -274,7 +274,11 @@ function GameFlowService:_gatherEveryone()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if character then
-			local offset = Vector3.new(random:NextNumber(-half.X, half.X), -cab.Size.Y / 2 + 3.5, random:NextNumber(-half.Z, half.Z))
+			local offset = Vector3.new(
+				random:NextNumber(-half.X, half.X),
+				-cab.Size.Y / 2 + 3.5,
+				random:NextNumber(-half.Z, half.Z)
+			)
 			character:PivotTo(CFrame.new(cab.CFrame:PointToWorldSpace(offset)) * cab.CFrame.Rotation)
 		end
 	end
@@ -324,30 +328,41 @@ function GameFlowService:KnitStart()
 	self:_setMonster(false)
 	Workspace:SetAttribute("FlowExpected", 0)
 	Workspace:SetAttribute("FlowLoaded", 0)
-	self:_enter("Gathering")
+	-- The round flow (it closes the elevator doors), the elevator zones (made
+	-- from where the elevator stands) and the flow's step start once the level
+	-- is built: the builder moves the elevator while it builds.
+	trove:AddPromise(Knit.GetService("LevelService"):OnReady():andThen(function()
+		self:_enter("Gathering")
 
-	local function onZoneAdded(instance: Instance)
-		if instance:IsA("BasePart") and self._zones[instance] == nil then
-			self._zones[instance] = Zone.fromRegion(instance.CFrame, instance.Size)
+		local function onZoneAdded(instance: Instance)
+			if instance:IsA("BasePart") and self._zones[instance] == nil then
+				self._zones[instance] = Zone.fromRegion(instance.CFrame, instance.Size)
+			end
 		end
-	end
-	local function onZoneRemoved(instance: Instance)
-		local zone = self._zones[instance :: BasePart]
-		if zone then
-			self._zones[instance :: BasePart] = nil
-			zone:destroy()
+		local function onZoneRemoved(instance: Instance)
+			local zone = self._zones[instance :: BasePart]
+			if zone then
+				self._zones[instance :: BasePart] = nil
+				zone:destroy()
+			end
 		end
-	end
-	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Elevator), onZoneAdded)
-	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Elevator), onZoneRemoved)
-	for _, instance in CollectionService:GetTagged(Tags.Elevator) do
-		onZoneAdded(instance)
-	end
-	trove:Add(function()
-		for part in self._zones do
-			onZoneRemoved(part)
+		trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Elevator), onZoneAdded)
+		trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Elevator), onZoneRemoved)
+		for _, instance in CollectionService:GetTagged(Tags.Elevator) do
+			onZoneAdded(instance)
 		end
-	end)
+		trove:Add(function()
+			for part in self._zones do
+				onZoneRemoved(part)
+			end
+		end)
+
+		local timer = trove:Add(Timer.new(STEP))
+		trove:Connect(timer.Tick, function()
+			self:_step()
+		end)
+		timer:StartNow()
+	end))
 
 	trove:Connect(Players.PlayerAdded, function(player)
 		self:_onPlayerAdded(player)
@@ -358,12 +373,6 @@ function GameFlowService:KnitStart()
 	trove:Connect(Players.PlayerRemoving, function(player)
 		self._loaded[player] = nil
 	end)
-
-	local timer = trove:Add(Timer.new(STEP))
-	trove:Connect(timer.Tick, function()
-		self:_step()
-	end)
-	timer:StartNow()
 
 	-- Dev tools: validate everything, the client may send anything.
 	trove:Connect(self.Client.Command, function(player: Player, name: unknown)

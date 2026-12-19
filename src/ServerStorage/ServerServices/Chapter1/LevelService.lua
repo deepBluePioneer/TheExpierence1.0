@@ -8,10 +8,15 @@
 	preview in Workspace.Level. A package that fails to load is built from its
 	copy saved in ReplicatedStorage.Assets instead.
 
-	The build runs in KnitInit, so every other service's KnitStart (which
-	finds doors, paintings, hiding spots ... by tag) only runs once the level
-	exists. Characters don't load until it's built; players already in when
-	it finishes are (re)spawned.
+	The build runs in the background from KnitStart, so Knit finishes
+	starting at once (clients connect straight away instead of waiting the
+	whole build). It's event-driven: when it's done Workspace LevelReady goes
+	true and OnReady() resolves. Services that save positions of level
+	objects when they first see them (doors, paintings, the elevator zone)
+	start watching their tags in LevelService:OnReady():andThen(...), so
+	they only ever see the finished level (the builder moves things in its
+	Relayout step). Characters don't load until it's built; players already
+	in when it finishes are (re)spawned.
 
 	Workspace attribute LevelReady is true once built. The debug panel reads
 	the Report property: { Ready, Seconds, Latest, Fallback = { "Set.Name" },
@@ -114,6 +119,22 @@ end
 function LevelService:KnitInit()
 	Players.CharacterAutoLoads = false
 	Workspace:SetAttribute("LevelReady", false)
+	-- Resolves once the level is built (made here, so every service's KnitStart can wait on it).
+	self._ready = Promise.fromEvent(Workspace:GetAttributeChangedSignal("LevelReady"), function()
+		return Workspace:GetAttribute("LevelReady") == true
+	end)
+end
+
+-- A Promise that resolves once the level is built (at once if it already is).
+function LevelService:OnReady(): any
+	if Workspace:GetAttribute("LevelReady") == true then
+		return Promise.resolve()
+	end
+	return self._ready
+end
+
+-- Builds the level (yields: package loads and the build itself).
+function LevelService:_build()
 	local started = os.clock()
 
 	local latest, failed = 0, {} :: { string }
@@ -144,18 +165,36 @@ function LevelService:KnitInit()
 		Error = if ok then nil else tostring(err),
 	})
 	Workspace:SetAttribute("LevelReady", true)
-	print(string.format("[LevelService] level built in %.1fs (%d latest packages, %d saved copies)", seconds, latest, #failed))
+	print(
+		string.format(
+			"[LevelService] level built in %.1fs (%d latest packages, %d saved copies)",
+			seconds,
+			latest,
+			#failed
+		)
+	)
 end
 
 function LevelService:KnitStart()
-	-- Anyone who joined during the build spawns now; a character from before
-	-- it (stood on the removed preview) is replaced.
-	Players.CharacterAutoLoads = true
-	for _, player in Players:GetPlayers() do
-		Promise.try(function()
-			player:LoadCharacter()
-		end):catch(warn)
-	end
+	-- Build in the background; Knit carries on starting meanwhile.
+	Promise.defer(function(resolve)
+		self:_build()
+		resolve()
+	end)
+		:catch(function(err)
+			warn("[LevelService] level build crashed: " .. tostring(err))
+			Workspace:SetAttribute("LevelReady", true) -- let the game go on with what there is
+		end)
+		:andThen(function()
+			-- Anyone who joined during the build spawns now; a character from
+			-- before it (stood on the removed preview) is replaced.
+			Players.CharacterAutoLoads = true
+			for _, player in Players:GetPlayers() do
+				Promise.try(function()
+					player:LoadCharacter()
+				end):catch(warn)
+			end
+		end)
 end
 
 return LevelService

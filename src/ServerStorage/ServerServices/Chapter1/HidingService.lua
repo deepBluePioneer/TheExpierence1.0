@@ -71,8 +71,11 @@ end
 
 function HidingService:KnitStart()
 	local trove = self._trove
-	HidingSpots.Watch()
-	self:_checkIds()
+	-- Hiding spots (and the one-off id check) once the level is built.
+	trove:AddPromise(Knit.GetService("LevelService"):OnReady():andThen(function()
+		HidingSpots.Watch()
+		self:_checkIds()
+	end))
 
 	trove:Connect(self.Client.SetTuning, function(player: Player, key: unknown, value: unknown)
 		if not canTune(player) or typeof(key) ~= "string" then

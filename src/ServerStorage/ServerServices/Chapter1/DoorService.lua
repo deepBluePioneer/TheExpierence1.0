@@ -173,7 +173,8 @@ function DoorService:_isBlocked(part: BasePart): boolean
 		return false
 	end
 	local t = self.Tuning
-	if ballDepth(closed, part.Size, t.BlockPadding, t.BlockLookAhead) > 0
+	if
+		ballDepth(closed, part.Size, t.BlockPadding, t.BlockLookAhead) > 0
 		or ballDepth(part.CFrame, part.Size, t.BlockPadding, 0) > 0
 	then
 		return true
@@ -381,25 +382,29 @@ end
 function DoorService:KnitStart()
 	local trove = self._trove
 
-	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Door), function(instance)
-		self:_onDoorAdded(instance)
-	end)
-	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Door), function(instance)
-		self._doors[instance :: BasePart] = nil
-	end)
-	for _, instance in CollectionService:GetTagged(Tags.Door) do
-		self:_onDoorAdded(instance)
-	end
+	-- Doors save where they're closed when first seen: only watch them once the
+	-- level is built (the builder moves them while it builds).
+	trove:AddPromise(Knit.GetService("LevelService"):OnReady():andThen(function()
+		trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Door), function(instance)
+			self:_onDoorAdded(instance)
+		end)
+		trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Door), function(instance)
+			self._doors[instance :: BasePart] = nil
+		end)
+		for _, instance in CollectionService:GetTagged(Tags.Door) do
+			self:_onDoorAdded(instance)
+		end
 
-	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.DoorButton), function(instance)
-		self:_onButtonAdded(instance)
-	end)
-	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.DoorButton), function(instance)
-		self:_onButtonRemoved(instance)
-	end)
-	for _, instance in CollectionService:GetTagged(Tags.DoorButton) do
-		self:_onButtonAdded(instance)
-	end
+		trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.DoorButton), function(instance)
+			self:_onButtonAdded(instance)
+		end)
+		trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.DoorButton), function(instance)
+			self:_onButtonRemoved(instance)
+		end)
+		for _, instance in CollectionService:GetTagged(Tags.DoorButton) do
+			self:_onButtonAdded(instance)
+		end
+	end))
 
 	-- Door safety (reopen on a trapped/blocked ball, DoorClosed markers) runs on a Timer.
 	local watchTimer = trove:Add(Timer.new(WATCH_INTERVAL))
