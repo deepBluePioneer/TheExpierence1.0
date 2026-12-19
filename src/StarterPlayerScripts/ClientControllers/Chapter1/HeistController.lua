@@ -60,6 +60,58 @@ local CREAM = Color3.fromRGB(240, 236, 226)
 local GOLD = Color3.fromRGB(240, 196, 80)
 local DIM = Color3.fromRGB(20, 20, 24)
 
+-- Museum gilt: the meter and results read like the museum's own wall labels.
+local GILT = Color3.fromRGB(214, 178, 98)
+local PARCHMENT = Color3.fromRGB(236, 228, 210)
+local FADED = Color3.fromRGB(168, 158, 138)
+local INK = Color3.fromRGB(14, 12, 10)
+local TITLE_FONT = Font.fromEnum(Enum.Font.Bodoni)
+local BODY_FONT = Font.fromEnum(Enum.Font.Garamond)
+local ITALIC_FONT = Font.new(BODY_FONT.Family, Enum.FontWeight.Regular, Enum.FontStyle.Italic)
+
+-- A thin gilt rule with a small diamond in the middle.
+local function giltRule(order: number, width: number): Frame
+	return New("Frame")({
+		LayoutOrder = order,
+		Size = UDim2.fromOffset(width, 9),
+		BackgroundTransparency = 1,
+		[Children] = {
+			New("Frame")({
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, 0, 0, 1),
+				BackgroundColor3 = GILT,
+				BackgroundTransparency = 0.35,
+				BorderSizePixel = 0,
+			}),
+			New("Frame")({
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(6, 6),
+				Rotation = 45,
+				BackgroundColor3 = GILT,
+				BorderSizePixel = 0,
+			}),
+		},
+	}) :: Frame
+end
+
+-- A transparent text label in the gilt style (props override the defaults).
+local function giltLabel(props: { [any]: any }): TextLabel
+	local base: { [any]: any } = {
+		BackgroundTransparency = 1,
+		TextColor3 = PARCHMENT,
+		FontFace = BODY_FONT,
+		TextSize = 18,
+		TextStrokeColor3 = INK,
+		TextStrokeTransparency = 0.45,
+	}
+	for k, v in props do
+		base[k] = v
+	end
+	return New("TextLabel")(base) :: TextLabel
+end
+
 local HeistController = Knit.CreateController({ Name = "HeistController" })
 
 function HeistController:KnitInit()
@@ -115,7 +167,7 @@ function HeistController:_buildGui()
 	local toasts = New("Frame")({
 		Name = "Toasts",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -24, 0, 90),
+		Position = UDim2.new(1, -24, 0, 120),
 		Size = UDim2.fromOffset(340, 300),
 		BackgroundTransparency = 1,
 		[Children] = {
@@ -135,61 +187,111 @@ function HeistController:_buildGui()
 		DisplayOrder = 6,
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 		[Children] = {
-			-- Objective and quota bar.
+			-- The haul meter: a gilt wall label at the top of the screen.
 			New("Frame")({
 				Name = "Objective",
 				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.new(0.5, 0, 0, 18),
-				Size = UDim2.fromOffset(460, 64),
+				Position = UDim2.new(0.5, 0, 0, 14),
+				Size = UDim2.fromOffset(620, 96),
 				BackgroundTransparency = 1,
 				Visible = playing,
 				[Children] = {
-					New("TextLabel")({
-						Name = "Line",
-						Size = UDim2.new(1, 0, 0, 22),
-						BackgroundTransparency = 1,
-						Font = Enum.Font.GothamMedium,
-						TextSize = 16,
-						TextColor3 = Computed(function()
-							return if ui.Met:get() then GOLD else CREAM
-						end),
-						TextStrokeTransparency = 0.6,
+					-- A soft dark wash behind the label, fading out at the sides, so the
+					-- thin serif reads over bright rooms.
+					New("Frame")({
+						Name = "Wash",
+						AnchorPoint = Vector2.new(0.5, 0),
+						Position = UDim2.new(0.5, 0, 0, -10),
+						Size = UDim2.new(1, 80, 1, 14),
+						BackgroundColor3 = INK,
+						BackgroundTransparency = 0,
+						BorderSizePixel = 0,
+						ZIndex = 0,
+						[Children] = {
+							New("UIGradient")({
+								Transparency = NumberSequence.new({
+									NumberSequenceKeypoint.new(0, 1),
+									NumberSequenceKeypoint.new(0.22, 0.32),
+									NumberSequenceKeypoint.new(0.78, 0.32),
+									NumberSequenceKeypoint.new(1, 1),
+								}),
+							}),
+						},
+					}),
+					giltLabel({
+						Name = "Kicker",
+						Size = UDim2.new(1, 0, 0, 16),
+						FontFace = TITLE_FONT,
+						TextSize = 14,
+						TextColor3 = GILT,
 						Text = Computed(function()
-							return if ui.Met:get()
-								then "Quota met: drive away from the van, or keep stealing"
-								else "Steal paintings and load them into the van at the Warehouse loading dock"
+							return if ui.Met:get() then "\u{2014}   THE HAUL  \u{00B7}  SPOKEN FOR   \u{2014}" else "\u{2014}   THE HAUL   \u{2014}"
 						end),
 					}),
+					giltLabel({
+						Name = "Figures",
+						Position = UDim2.fromOffset(0, 18),
+						Size = UDim2.new(1, 0, 0, 30),
+						FontFace = TITLE_FONT,
+						TextSize = 28,
+						RichText = true,
+						Text = Computed(function()
+							return string.format(
+								'%s<font size="18" color="#a89e8a"><i>   of   </i></font>%s',
+								ArtValue.Format(ui.Haul:get()),
+								ArtValue.Format(ui.Quota:get())
+							)
+						end),
+					}),
+					-- The gilt rule fills as the haul grows; a diamond rides its end.
 					New("Frame")({
 						Name = "Bar",
-						Position = UDim2.fromOffset(0, 30),
-						Size = UDim2.new(1, 0, 0, 22),
-						BackgroundColor3 = DIM,
-						BackgroundTransparency = 0.35,
+						AnchorPoint = Vector2.new(0.5, 0),
+						Position = UDim2.new(0.5, 0, 0, 54),
+						Size = UDim2.new(0, 400, 0, 3),
+						BackgroundColor3 = GILT,
+						BackgroundTransparency = 0.8,
+						BorderSizePixel = 0,
 						[Children] = {
-							New("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 							New("Frame")({
 								Name = "Fill",
 								Size = Computed(function()
 									return UDim2.fromScale(share:get(), 1)
 								end),
 								BackgroundColor3 = Computed(function()
-									return if ui.Met:get() then GOLD else Color3.fromRGB(120, 190, 130)
+									return if ui.Met:get() then GOLD else GILT
 								end),
-								[Children] = { New("UICorner")({ CornerRadius = UDim.new(0, 6) }) },
+								BorderSizePixel = 0,
 							}),
-							New("TextLabel")({
-								Size = UDim2.fromScale(1, 1),
-								BackgroundTransparency = 1,
-								Font = Enum.Font.GothamBold,
-								TextSize = 15,
-								TextColor3 = CREAM,
-								TextStrokeTransparency = 0.4,
-								Text = Computed(function()
-									return ArtValue.Format(ui.Haul:get()) .. "  /  " .. ArtValue.Format(ui.Quota:get())
+							New("Frame")({
+								Name = "Marker",
+								AnchorPoint = Vector2.new(0.5, 0.5),
+								Position = Computed(function()
+									return UDim2.fromScale(share:get(), 0.5)
 								end),
+								Size = UDim2.fromOffset(9, 9),
+								Rotation = 45,
+								BackgroundColor3 = Computed(function()
+									return if ui.Met:get() then GOLD else GILT
+								end),
+								BorderSizePixel = 0,
 							}),
 						},
+					}),
+					giltLabel({
+						Name = "Line",
+						Position = UDim2.fromOffset(0, 66),
+						Size = UDim2.new(1, 0, 0, 20),
+						FontFace = ITALIC_FONT,
+						TextSize = 17,
+						TextColor3 = Computed(function()
+							return if ui.Met:get() then GOLD else FADED
+						end),
+						Text = Computed(function()
+							return if ui.Met:get()
+								then "The buyer is satisfied. Drive away, or linger for one more."
+								else "A private buyer awaits " .. ArtValue.Format(ui.Quota:get()) .. " in fine art. Load the truck at the loading dock."
+						end),
 					}),
 				},
 			}),
@@ -273,25 +375,28 @@ function HeistController:_toast(userId: number, label: string, value: number)
 	self._toastCount += 1
 	local player = Players:GetPlayerByUserId(userId)
 	local who = if player then player.DisplayName else ""
+	-- A small gilt-edged acquisition card: the value, then the title in italics.
 	local frame = New("Frame")({
-		Size = UDim2.fromOffset(320, 30),
-		BackgroundColor3 = DIM,
-		BackgroundTransparency = 0.35,
+		Size = UDim2.fromOffset(330, 32),
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.25,
 		LayoutOrder = -self._toastCount, -- newest on top
 		Parent = toasts,
 		[Children] = {
-			New("UICorner")({ CornerRadius = UDim.new(0, 6) }),
-			New("TextLabel")({
-				Position = UDim2.fromOffset(10, 0),
-				Size = UDim2.new(1, -20, 1, 0),
-				BackgroundTransparency = 1,
-				Font = Enum.Font.GothamMedium,
-				TextSize = 14,
+			New("UIStroke")({ Color = GILT, Thickness = 1, Transparency = 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+			giltLabel({
+				Position = UDim2.fromOffset(12, 0),
+				Size = UDim2.new(1, -24, 1, 0),
+				TextSize = 17,
 				TextXAlignment = Enum.TextXAlignment.Right,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				RichText = true,
-				TextColor3 = CREAM,
-				Text = string.format('<font color="#9fd8a8"><b>+%s</b></font>  %s%s', ArtValue.Format(value), label, if who ~= "" then "  ·  " .. who else ""),
+				Text = string.format(
+					'<font color="#d6b262"><b>+%s</b></font>   <i>%s</i>%s',
+					ArtValue.Format(value),
+					label,
+					if who ~= "" then '<font color="#a89e8a">  \u{00B7}  ' .. who .. "</font>" else ""
+				),
 			}),
 		},
 	})
@@ -307,89 +412,117 @@ function HeistController:_showResults(results: any)
 	if self._results or not self._gui then
 		return
 	end
+	-- One line per player: name on the left, their works and share on the right.
 	local rows = {}
 	for i, row in results.Players or {} do
-		table.insert(rows, New("TextLabel")({
+		local parts = {}
+		if row.Pieces > 0 then
+			table.insert(parts, string.format("%d %s, %s", row.Pieces, if row.Pieces == 1 then "work" else "works", ArtValue.Format(row.Value)))
+		end
+		if row.Gold > 0 then
+			table.insert(parts, ArtValue.Format(row.Gold) .. " in gold")
+		end
+		local works = if #parts > 0 then table.concat(parts, " and ") else "empty-handed"
+		table.insert(rows, New("Frame")({
 			LayoutOrder = i,
 			Size = UDim2.new(1, 0, 0, 26),
 			BackgroundTransparency = 1,
-			Font = Enum.Font.Gotham,
-			TextSize = 16,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			RichText = true,
-			TextColor3 = CREAM,
-			Text = string.format(
-				"<b>%s</b>   %d %s, %s%s   ·   cut <font color=\"#f0c450\"><b>%s</b></font>",
-				row.Name,
-				row.Pieces,
-				if row.Pieces == 1 then "piece" else "pieces",
-				ArtValue.Format(row.Value),
-				if row.Gold > 0 then " + " .. ArtValue.Format(row.Gold) .. " gold" else "",
-				ArtValue.Format(row.Cut)
-			),
+			[Children] = {
+				giltLabel({
+					Size = UDim2.fromScale(0.4, 1),
+					FontFace = TITLE_FONT,
+					TextSize = 19,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					Text = row.Name,
+				}),
+				giltLabel({
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.fromScale(1, 0),
+					Size = UDim2.fromScale(0.6, 1),
+					TextSize = 17,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					RichText = true,
+					Text = string.format('<i>%s</i>   <font color="#d6b262">share %s</font>', works, ArtValue.Format(row.Cut)),
+				}),
+			},
 		}))
 	end
 	local best = results.Best
+	local haul = results.Haul or 0
 	local minutes = math.floor((results.Seconds or 0) / 60)
 	local seconds = (results.Seconds or 0) % 60
 	local panel = New("Frame")({
 		Name = "Results",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(560, 420),
-		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(600, 470),
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.05,
 		ZIndex = 11,
 		Parent = self._gui,
 		[Children] = {
-			New("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
-			New("TextLabel")({
-				LayoutOrder = 1,
-				Size = UDim2.new(1, 0, 0, 44),
+			New("UIStroke")({ Color = GILT, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+			-- The inner hairline of a double gilt border.
+			New("Frame")({
+				Position = UDim2.fromOffset(8, 8),
+				Size = UDim2.new(1, -16, 1, -16),
 				BackgroundTransparency = 1,
-				Font = Enum.Font.GothamBold,
-				TextSize = 36,
-				TextColor3 = GOLD,
-				Text = "The getaway",
-			}),
-			New("TextLabel")({
-				LayoutOrder = 2,
-				Size = UDim2.new(1, 0, 0, 28),
-				BackgroundTransparency = 1,
-				Font = Enum.Font.GothamMedium,
-				TextSize = 20,
-				TextColor3 = CREAM,
-				Text = string.format("Haul %s  ·  quota %s  ·  %d:%02d", ArtValue.Format(results.Haul or 0), ArtValue.Format(results.Quota or 0), minutes, seconds),
-			}),
-			New("TextLabel")({
-				LayoutOrder = 3,
-				Size = UDim2.new(1, 0, 0, 24),
-				BackgroundTransparency = 1,
-				Font = Enum.Font.GothamMedium,
-				TextSize = 16,
-				TextColor3 = Color3.fromRGB(200, 196, 188),
-				Text = if best then string.format("Best steal: %s (%s), by %s", best.Title, ArtValue.Format(best.Value), best.Name) else "Nothing stolen",
+				[Children] = { New("UIStroke")({ Color = GILT, Thickness = 1, Transparency = 0.55, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) },
 			}),
 			New("Frame")({
-				LayoutOrder = 4,
-				Size = UDim2.new(1, 0, 0, 220),
+				Position = UDim2.fromOffset(40, 30),
+				Size = UDim2.new(1, -80, 1, -60),
 				BackgroundTransparency = 1,
 				[Children] = {
-					New("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
-					rows,
+					New("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+					giltLabel({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 16), FontFace = TITLE_FONT, TextSize = 13, TextColor3 = GILT, Text = "A F T E R   H O U R S" }),
+					giltLabel({ LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 48), FontFace = TITLE_FONT, TextSize = 46, TextColor3 = GILT, Text = "The Getaway" }),
+					giltLabel({ LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 22), FontFace = ITALIC_FONT, TextSize = 19, TextColor3 = FADED, Text = if haul > 0 then "An evening's acquisitions" else "Nothing left the building" }),
+					giltRule(4, 240),
+					giltLabel({
+						LayoutOrder = 5,
+						Size = UDim2.new(1, 0, 0, 26),
+						TextSize = 19,
+						RichText = true,
+						Text = string.format('Hauled <b>%s</b> against an asking price of %s  <font color="#a89e8a">\u{00B7}  %d:%02d inside</font>', ArtValue.Format(haul), ArtValue.Format(results.Quota or 0), minutes, seconds),
+					}),
+					giltLabel({ LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 18), FontFace = TITLE_FONT, TextSize = 13, TextColor3 = GILT, Visible = best ~= nil, Text = "F I N E S T   P I E C E" }),
+					giltLabel({
+						LayoutOrder = 7,
+						Size = UDim2.new(1, 0, 0, 24),
+						FontFace = ITALIC_FONT,
+						TextSize = 20,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+						Visible = best ~= nil,
+						Text = if best then string.format("\u{201C}%s\u{201D}, %s \u{00B7} lifted by %s", best.Title, ArtValue.Format(best.Value), best.Name) else "",
+					}),
+					giltRule(8, 420),
+					New("Frame")({
+						LayoutOrder = 9,
+						Size = UDim2.new(1, 0, 0, 150),
+						BackgroundTransparency = 1,
+						[Children] = {
+							New("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+							rows,
+						},
+					}),
+					New("TextButton")({
+						LayoutOrder = 10,
+						Size = UDim2.fromOffset(220, 40),
+						BackgroundColor3 = INK,
+						BackgroundTransparency = 0.2,
+						AutoButtonColor = true,
+						FontFace = TITLE_FONT,
+						TextSize = 19,
+						TextColor3 = GILT,
+						Text = "Return to the Hub",
+						[OnEvent("Activated")] = function()
+							Knit.GetService("HeistService").LeaveNow:Fire()
+						end,
+						[Children] = { New("UIStroke")({ Color = GILT, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) },
+					}),
 				},
-			}),
-			New("TextButton")({
-				LayoutOrder = 5,
-				Size = UDim2.fromOffset(200, 44),
-				BackgroundColor3 = Color3.fromRGB(40, 40, 46),
-				Font = Enum.Font.GothamBold,
-				TextSize = 18,
-				TextColor3 = CREAM,
-				Text = "Back to Hub",
-				[OnEvent("Activated")] = function()
-					Knit.GetService("HeistService").LeaveNow:Fire()
-				end,
-				[Children] = { New("UICorner")({ CornerRadius = UDim.new(0, 8) }) },
 			}),
 		},
 	})
