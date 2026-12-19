@@ -61,11 +61,22 @@ local RENDER_NAME = "TrailerCamera"
 local PRELOAD_RADIUS = 90 -- studs around each camera point whose meshes and textures load first
 local SPOT_SPACING = 40 -- camera points closer than this share one streaming request
 local SETTLE_QUIET = 1.5 -- seconds with nothing new streaming in before it starts
-local SETTLE_MAX = 20 -- ...but never wait longer than this
+local SETTLE_MAX = 45 -- ...but never wait longer than this
 local PRELOAD_BATCH = 40 -- objects per PreloadAsync call (so the bar moves)
-local BATCH_TIMEOUT = 8 -- seconds one batch may take (an asset that never loads mustn't stall it)
-local ART_MAX = 60 -- seconds for all the art; past this the rest is skipped
+local BATCH_TIMEOUT = 12 -- seconds one batch may take (an asset that never loads mustn't stall it)
+local ART_MAX = 180 -- seconds for all the art; past this the rest is skipped
 local CONTENT_CLASSES = { "MeshPart", "SpecialMesh", "Decal", "Texture", "SurfaceAppearance", "MaterialVariant", "ParticleEmitter", "Beam", "ImageLabel", "ImageButton" }
+local ContentProvider = game:GetService("ContentProvider")
+
+local function hasContent(instance: Instance): boolean
+	for _, class in CONTENT_CLASSES do
+		if instance:IsA(class) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Loading bar: streaming, then art, then settling.
 local STREAM_SHARE, ART_SHARE = 0.3, 0.65
 local PLAY_KEY = Enum.KeyCode.F8
@@ -484,11 +495,8 @@ function TrailerController:Play(only: Shot?)
 					return
 				end
 				seen[instance] = true
-				for _, class in CONTENT_CLASSES do
-					if instance:IsA(class) then
-						table.insert(list, instance)
-						return
-					end
+				if hasContent(instance) then
+					table.insert(list, instance)
 				end
 			end
 			local params = OverlapParams.new()
@@ -543,8 +551,21 @@ function TrailerController:Play(only: Shot?)
 			lastArrival = os.clock()
 		end))
 	-- Settle: wait until streaming goes quiet (late fixtures, glass, lenses).
-	trove:Connect(Workspace.DescendantAdded, function()
+	-- Anything with art that streams in while settling is preloaded too.
+	local inFlight = 0
+	trove:Connect(Workspace.DescendantAdded, function(instance: Instance)
 		lastArrival = os.clock()
+		if settling and loading and hasContent(instance) then
+			inFlight += 1
+			trove:AddPromise(Promise.try(function()
+				ContentProvider:PreloadAsync({ instance })
+			end)
+				:timeout(BATCH_TIMEOUT)
+				:catch(function() end)
+				:finally(function()
+					inFlight -= 1
+				end))
+		end
 	end)
 
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, function(dt: number)
@@ -555,7 +576,18 @@ function TrailerController:Play(only: Shot?)
 			local now = os.clock()
 			local quiet = math.clamp((now - lastArrival) / SETTLE_QUIET, 0, 1)
 			self._progress:set(STREAM_SHARE + ART_SHARE + (1 - STREAM_SHARE - ART_SHARE) * quiet)
-			if now - lastArrival >= SETTLE_QUIET or now - settling >= SETTLE_MAX then
+			-- Done when streaming is quiet AND nothing is still downloading.
+			local queued = ContentProvider.RequestQueueSize + inFlight
+			if queued > 0 then
+				self._status:set(string.format("Settling (%d downloads left)", queued))
+			else
+				self._status:set("Settling")
+			end
+			local done = now - lastArrival >= SETTLE_QUIET and queued == 0
+			if now - settling >= SETTLE_MAX and not done then
+				warn(string.format("[Trailer] started with %d downloads still queued after %ds", queued, SETTLE_MAX))
+			end
+			if done or now - settling >= SETTLE_MAX then
 				loading = false
 				self._progress:set(-1)
 				self._status:set("")
