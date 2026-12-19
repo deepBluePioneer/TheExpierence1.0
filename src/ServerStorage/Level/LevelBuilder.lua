@@ -16,7 +16,7 @@
 		B.Build("All") -- Prepare, then every section below in order
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Plaques") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Materials") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Plaques") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Materials") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Organize") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
 		B.Build("PropCheck") -- read-only: plaques facing walls or in doorways, props clipping/floating/facing walls, exhibits without plaques
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
@@ -4262,7 +4262,7 @@ local function check(folder: Folder): string
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local exclude: { Instance } = {}
-	for _, name in { "Paintings", "Museum", "Chandeliers", "Art" } do
+	for _, name in { "Paintings", "Museum", "Chandeliers", "Art", "Rooms" } do
 		local child = folder:FindFirstChild(name)
 		if child then
 			table.insert(exclude, child)
@@ -4618,8 +4618,7 @@ local function audit(folder: Folder): string
 				table.insert(landmarks, d.Name)
 			end
 		end
-		local museum = folder:FindFirstChild("Museum")
-		if museum then
+		for _, museum in { folder:FindFirstChild("Museum"), folder:FindFirstChild("Rooms") } do
 			for _, d in museum:GetDescendants() do
 				if d:IsA("Model") and (string.find(d.Name, "^Statue") or string.find(d.Name, "^Bust")) and inside(space, d:GetPivot().Position, 0) then
 					table.insert(landmarks, d.Name)
@@ -4627,7 +4626,13 @@ local function audit(folder: Folder): string
 			end
 		end
 		local lamps, flicker = 0, 0
-		for _, d in space.Model:GetDescendants() do
+		local organized = folder:FindFirstChild("Rooms")
+		local roomLights = organized and organized:FindFirstChild(space.Name)
+		local lampScope = space.Model:GetDescendants()
+		for _, d in if roomLights then roomLights:GetDescendants() else {} do
+			table.insert(lampScope, d)
+		end
+		for _, d in lampScope do
 			if d:IsA("BasePart") and d.Name == "Lamp" then
 				lamps += 1
 				if CollectionService:HasTag(d, FLICKER_TAG) then
@@ -6289,12 +6294,158 @@ SECTIONS.Portals = function(folder)
 	print(string.format("Portals: %d doorways, %d faces, %d pieces dropped for fixtures; %d trim runs", built, faces, dropped, trimParts))
 end
 
+---------------------------------------------------------------------------
+-- Organize (last but Finish): every light fixture and every prop goes into
+-- Level.Rooms.<Room>.Lights / .Assets, by the smallest room box (walls
+-- included) its pivot is in; anything outside every room goes to
+-- Rooms.Outside. Walls, floors, ramps, signs, windows, doors, portals, the
+-- elevator and the grounds stay where they are. The game finds everything by
+-- tag and attribute, never by folder, so moving them changes nothing in play.
+-- Rebuilding one section on its own after this leaves the old copies in
+-- Rooms: use Build("All") for the preview.
+---------------------------------------------------------------------------
+SECTIONS.Organize = function(folder)
+	-- Room-shell children that are lights (with their fittings) or structure.
+	local SHELL_LIGHTS: { [string]: boolean } = {
+		CeilingLamp = true, PaintingWash = true, WashRod = true, ExhibitSpot = true, Moonlight = true,
+	}
+	local SHELL_STRUCTURE: { [string]: boolean } = {
+		Wall = true, Ceiling = true, Floor = true, Lintel = true, DoorwayMarker = true, Ramp = true, RampBase = true,
+		RampRail = true, Mezzanine = true, MezzanineRail = true, Mullion = true, Glass = true, RoofRib = true,
+		RoofSpine = true, Runner = true, Flagstones = true, DrumFloor = true, SpaceFloor = true, WingSign = true,
+		WingSignTrim = true, Sill = true, Root = true, WingSigns = true,
+	}
+	-- Whole folders: { path under Level, "Lights" | "Assets", dissolve (file each grandchild instead of each child) }
+	local ORGANIZE_FOLDERS = {
+		{ "LightFixtures", "Lights", false },
+		{ "Chandeliers", "Lights", false },
+		{ "Paintings", "Assets", false },
+		{ "Art", "Assets", false },
+		{ "Plaques", "Assets", false },
+		{ "HidingSpots", "Assets", false },
+		{ "Landmarks", "Assets", false },
+		{ "Exhibits", "Assets", false },
+		{ "Museum", "Assets", true }, -- GreatHallGallery, LobbyPieces, OfficePieces: groups of loose props
+		{ "Plan/CourtPieces", "Assets", false }, -- the Great Court's statues (Plan's own group, not a room)
+	}
+
+	local function pivotOf(instance: Instance): Vector3?
+		if instance:IsA("Model") then
+			return instance:GetPivot().Position
+		elseif instance:IsA("BasePart") then
+			return instance.Position
+		elseif instance:IsA("Folder") then
+			local sum, n = Vector3.zero, 0
+			for _, d in instance:GetDescendants() do
+				if d:IsA("BasePart") then
+					sum += d.Position
+					n += 1
+				end
+			end
+			return if n > 0 then sum / n else nil
+		end
+		return nil
+	end
+
+	local spaces = auditRooms(folder)
+	local roomsFolder = folder:FindFirstChild("Rooms")
+	if roomsFolder == nil then
+		roomsFolder = Instance.new("Folder")
+		roomsFolder.Name = "Rooms"
+		roomsFolder.Parent = folder
+	end
+	local buckets: { [string]: Folder } = {}
+	local counts: { [string]: number } = {}
+	local function bucket(roomName: string, kind: string): Folder
+		local key = roomName .. "/" .. kind
+		local found = buckets[key]
+		if found then
+			return found
+		end
+		local roomFolder = roomsFolder:FindFirstChild(roomName)
+		if roomFolder == nil then
+			roomFolder = Instance.new("Folder")
+			roomFolder.Name = roomName
+			roomFolder.Parent = roomsFolder
+		end
+		local kindFolder = roomFolder:FindFirstChild(kind)
+		if kindFolder == nil then
+			kindFolder = Instance.new("Folder")
+			kindFolder.Name = kind
+			kindFolder.Parent = roomFolder
+		end
+		buckets[key] = kindFolder :: Folder
+		return kindFolder :: Folder
+	end
+	local function roomFor(p: Vector3): string
+		local best, bestArea = "Outside", math.huge
+		for _, space in spaces do
+			if inside(space, p, 0.5) then
+				local area = (space.Max.X - space.Min.X) * (space.Max.Z - space.Min.Z)
+				if area < bestArea then
+					best, bestArea = space.Name, area
+				end
+			end
+		end
+		return best
+	end
+	local function file(instance: Instance, kind: string, owner: string?)
+		local p = if owner then nil else pivotOf(instance)
+		local roomName = owner or (if p then roomFor(p) else "Outside") -- a shell's own things stay with it
+		instance.Parent = bucket(roomName, kind)
+		counts[kind] = (counts[kind] or 0) + 1
+	end
+
+	-- 1. Lights and props inside each room shell (they belong to that room).
+	for _, space in spaces do
+		for _, child in space.Model:GetChildren() do
+			if SHELL_LIGHTS[child.Name] then
+				file(child, "Lights", space.Name)
+			elseif not SHELL_STRUCTURE[child.Name] and (child:IsA("Model") or child:IsA("Folder") or child.Name == "Banner" or child.Name == "BannerPole") then
+				file(child, "Assets", space.Name)
+			end
+		end
+	end
+	-- 2. The Lobby's benches sit loose in Core.
+	local core = folder:FindFirstChild("Core")
+	for _, child in if core then core:GetChildren() else {} do
+		if child:IsA("Model") and child.Name == "LobbyBench" then
+			file(child, "Assets")
+		end
+	end
+	-- 3. Whole folders, by position.
+	for _, spec in ORGANIZE_FOLDERS do
+		local source: Instance? = folder
+		for _, name in string.split(spec[1], "/") do
+			source = source and source:FindFirstChild(name)
+		end
+		if source then
+			for _, child in source:GetChildren() do
+				if spec[3] and (child:IsA("Model") or child:IsA("Folder")) then
+					for _, piece in child:GetChildren() do
+						file(piece, spec[2])
+					end
+				else
+					file(child, spec[2])
+				end
+			end
+			source:Destroy()
+		end
+	end
+
+	local rooms = 0
+	for _ in roomsFolder:GetChildren() do
+		rooms += 1
+	end
+	print(string.format("Organize: %d lights and %d assets into %d room folders", counts.Lights or 0, counts.Assets or 0, rooms))
+end
+
 local BUILD_ORDER = {
 	-- The galleries are built where they first stood, then Relayout lifts them
 	-- into the British Museum plan; everything after it works on the new plan.
 	"Core", "Hall", "Warehouse", "Offices", "Doors", "Paintings", "Museum",
 	"Landmarks", "Exhibits", "Wings", "HidingSpots", "Cameras", "Elevator", "Relayout",
-	"Windows", "Grounds", "Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Finish",
+	"Windows", "Grounds", "Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Organize", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.
