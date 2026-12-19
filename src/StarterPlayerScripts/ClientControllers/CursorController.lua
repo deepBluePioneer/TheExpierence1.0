@@ -1,7 +1,7 @@
 --!strict
 --[[
-	CursorController: in every place, the mouse is locked to the centre of the
-	screen and hidden while you play.
+	CursorController: in Chapter places the mouse is locked to the centre of
+	the screen and hidden while you play. The Hub keeps a free cursor.
 
 	It sets UserInputService.MouseBehavior / MouseIconEnabled every frame right
 	after the camera (which also sets MouseBehavior each frame), so nothing else
@@ -22,10 +22,12 @@ local UserInputService = game:GetService("UserInputService")
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Iris = require(ReplicatedStorage.Packages.iris)
 local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
+local Places = require(ReplicatedStorage.Source.Shared.Places)
 
 local STEP_NAME = "CursorLock"
 
-local Tuning = { Lock = true }
+local place = Places.Current()
+local Tuning = { Lock = place ~= nil and string.sub(place, 1, 7) == "Chapter" }
 
 local CursorController = Knit.CreateController({ Name = "CursorController" })
 
