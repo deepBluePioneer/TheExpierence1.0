@@ -147,6 +147,11 @@ function LimbLibrary._applySkin(self: LimbLibrary, part: BasePart, template: Bas
 	end
 end
 
+-- The skin the pieces wear now (nil: their own looks).
+function LimbLibrary.GetSkin(self: LimbLibrary): Skin?
+	return self._skin
+end
+
 function LimbLibrary.HasDonors(self: LimbLibrary): boolean
 	return #self.Donors > 0
 end

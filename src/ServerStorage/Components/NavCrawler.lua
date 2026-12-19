@@ -32,7 +32,8 @@
 
 	Behaviour (Config.Behavior): "Reach" keeps it where it is and sends a
 	snaking arm out along the navigation mesh and climb links (NavArm).
-	"Wander" is below.
+	"Grapple" keeps it where it is and fires arms at a player's hands and
+	feet, sticking the ones it catches (NavGrapple). "Wander" is below.
 
 	Wander: rest (IdleMin..IdleMax s), then either walk to a random spot on the
 	floor or take a random climb route over a wall or ceiling, sometimes
@@ -67,7 +68,21 @@ local Config = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
 local SPIDER = Config.Gait == "Spider"
 local ClimbRoutes = require(script.Parent.ClimbRoutes)
 local NavArm = require(script.Parent.NavArm)
-local REACH = Config.Behavior == "Reach"
+local NavGrapple = require(script.Parent.NavGrapple)
+
+-- Behaviours that keep the ball where it is and act from there. Each has
+-- new(ball), Step(feet, center), IsEmerging() and Destroy(). Anything else
+-- (Wander) is NavCrawler's own walking.
+type StayBehavior = {
+	Step: (self: any, feet: Vector3, center: Vector3) -> (),
+	IsEmerging: (self: any) -> boolean,
+	Destroy: (self: any) -> (),
+}
+local STAY_BEHAVIORS: { [string]: { new: (ball: BasePart) -> any } } = {
+	Reach = NavArm, -- the snaking / hunting arm
+	Grapple = NavGrapple, -- the grab attack at a player's hands and feet
+}
+local STAY = STAY_BEHAVIORS[Config.Behavior]
 
 local UP = Vector3.yAxis
 local LINK_MATCH_TOLERANCE = 4 -- studs between a link's waypoints and its route's ends
@@ -106,7 +121,7 @@ type NavCrawlerData = {
 	_turnTo: Vector3, -- facing it turns to during this stroke's pull
 	_turnAngle: number, -- radians from _turnFrom to _turnTo about the surface normal
 	_bobClock: number, -- spider gait: phase of the walking bob
-	_arm: NavArm.NavArm?, -- Behavior "Reach": the snaking arm
+	_arm: StayBehavior?, -- a behaviour that keeps it in place (STAY_BEHAVIORS)
 	_reachAt: Vector3?, -- where it holds still while reaching
 }
 export type NavCrawler = typeof(setmetatable({} :: NavCrawlerData, NavCrawler))
@@ -253,8 +268,8 @@ function NavCrawler.new(ball: BasePart, _tuning: any?): NavCrawler
 	if floor then
 		align.Position = floor + UP * object:_offset()
 	end
-	if REACH then
-		object._arm = trove:Add(NavArm.new(ball))
+	if STAY then
+		object._arm = trove:Add(STAY.new(ball))
 	end
 	ball:SetAttribute("SpiderLegs", SPIDER)
 	ball:SetAttribute("SpiderLift", if SPIDER then Config.SpiderLift else 0)
@@ -713,8 +728,8 @@ end
 function NavCrawler.Step(self: NavCrawler, dt: number)
 	local arm = self._arm
 	if arm then
-		-- Reach: it stays put and sends the arm out, over and over.
-		self:_publish("Reach", UP)
+		-- Reach / Grapple: it stays put and acts from there.
+		self:_publish(Config.Behavior, UP)
 		local at = self._reachAt
 		if at == nil or (self._align.Position - at).Magnitude > 2 then
 			at = self._align.Position -- first step, or it was moved (a respawn)

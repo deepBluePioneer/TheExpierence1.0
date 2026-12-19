@@ -167,6 +167,9 @@ function MonsterSpawnService:Respawn(station: string?)
 	ball.Anchored = false
 	ball.CFrame = self:_spawnCFrame(station)
 	ball.AssemblyLinearVelocity = Vector3.zero
+	-- No heads on the ball's surface here: the limbs grow straight out of the
+	-- (meat) ball. A TentacleBallConfig override the client reads per ball.
+	ball:SetAttribute("HeadRoots", false)
 	ball.Parent = Workspace
 	applyTemplateTags(ball) -- tagged after parenting: TentacleBallService starts its crawler now
 	self._ball = ball

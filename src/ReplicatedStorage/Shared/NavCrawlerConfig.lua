@@ -51,9 +51,32 @@ return table.freeze({
 	ClimbCost = 2, -- path cost of a climb link (higher = climbs only when it saves more)
 	AgentPadding = 0.5, -- added to the ball's radius for AgentRadius
 
-	-- Behaviour: "Reach" (stays put and sends a snaking arm out along the nav mesh
-	-- and climb links, over and over: NavArm) or "Wander" (walks about, resting between).
-	Behavior = "Reach",
+	-- Behaviour: "Grapple" (stays put and fires arms at a player's hands and feet,
+	-- sticking the ones it catches: NavGrapple), "Reach" (stays put and sends a
+	-- snaking arm out along the nav mesh and climb links, over and over: NavArm)
+	-- or "Wander" (walks about, resting between).
+	Behavior = "Grapple",
+
+	-- Grapple (NavGrapple): the grab attack
+	GrabRange = 40, -- a player this close (and in sight) is attacked (studs)
+	GrabCooldown = 3, -- seconds after letting go before the next attack
+	GrabTelegraphTime = 0.7, -- seconds it rears back facing them before the first arm
+	GrabWindupTime = 0.35, -- each arm coils and shivers this long before it flies
+	GrabIntervalMin = 0.15, -- random gap after each arm before the next winds up (seconds)
+	GrabIntervalMax = 0.45,
+	GrabShotSpeed = 80, -- studs/s an arm flies
+	GrabLead = 0.8, -- 0..1 how much it aims ahead of a moving limb
+	GrabMaxLead = 6, -- never leads by more than this (studs)
+	GrabCatchRadius = 2.5, -- the hand/foot this close to the tip when it arrives = caught
+	GrabStickForce = 6, -- how hard a caught limb is held, as multiples of the character's weight
+	GrabStickResponsiveness = 60, -- how tightly it's held in place
+	GrabHoldTime = 4, -- seconds caught limbs stay stuck (from the last catch) before it lets go
+	GrabMissHold = 0.6, -- nothing caught: seconds before the arms reel in
+	GrabRipGapMin = 0.25, -- seconds between one arm tearing its part off (and reeling in) and the next
+	GrabRipGapMax = 0.7,
+	GrabRipTail = 1, -- seconds after the last rip before the attack is over (the last arm is still reeling in)
+	GrabLimbs = { "LeftHand", "RightHand", "LeftFoot", "RightFoot", "UpperTorso", "Head" }, -- R15 parts it aims at (one arm each)
+	GrabLimbsR6 = { "Left Arm", "Right Arm", "Left Leg", "Right Leg", "Torso", "Head" },
 
 	-- Reach (NavArm)
 	ArmMinLength = 30, -- shortest route worth sending the arm along (studs)

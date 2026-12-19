@@ -26,6 +26,21 @@
 	(coils back and shivers harder until it fires), then, once StrikeAim
 	arrives, flies there growing segments like a grapple and holds; when the
 	strike ends they all reel in.
+	The grab attack (server NavGrapple) drives the same strike limbs and adds,
+	per shot, GrabHit<shot>: the name of the hand / foot of the ArmTargetId
+	player it caught (the tip then stays on that part), "" for a miss (it goes
+	limp) or "#wall" (it stays stuck where it hit). GrabRip<shot> says when
+	that arm reels in: the name of the torn-off part's copy in
+	ball's collection (the arm carries it home on its tip) or "" (it just
+	lets go). The server staggers them.
+	Collection: ReplicatedStorage.LiveMonster.Captured.<CapturedId> holds every
+	part the ball has torn off. Each captured head grows a new limb on the ball
+	(_addTrophy) with that head as its end piece and the usual meat pieces as
+	its segments (the arm that tore it off carries it home, puts its own tip
+	back and hands it over), up to MaxTrophyLimbs, so later victims never
+	replace earlier ones. Other captured parts are carried home and gone. Every client does the same from the collection
+	(_wearCollection), so a player who joins later, or sees the ball stream
+	back in, sees the same trophies.
 
 	Probe (server CrawlerProbe, ball attribute Probe): one limb lifts ("Rise"),
 	then its points are laid along the server's route (ProbeRoute child) behind
@@ -34,6 +49,7 @@
 	through walls. Segments grow and shrink with how far out the tip is.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local VerletChain = require(ReplicatedStorage.Source.Verlet.VerletChain)
@@ -95,6 +111,10 @@ type Grapple = {
 	Backing: number?, -- 0..1 how much it's backing down its trail (the head turns round)
 	SavedTip: { Part: BasePart?, Length: number, IsHead: boolean }?, -- the limb's own tip, while a head leads
 	Sticks: boolean, -- the tip holds on where it lands (false: it hit nothing, so it falls)
+	FollowPart: BasePart?, -- grab attack: the player's hand / foot it caught (the tip stays on it)
+	GrabResult: boolean?, -- grab attack: the server has said caught / missed for this arm
+	Ripped: boolean?, -- grab attack: it has torn its part off (or let go) and is reeling in
+	Captured: BasePart?, -- grab attack: the collection copy it carries home (then a new limb wears it)
 	DropUntil: number, -- server time a dropped limb starts reeling in
 	Anchor: Vector3,
 	Start: number, -- server time the shot left
@@ -109,6 +129,8 @@ type Grapple = {
 	Thickness: number,
 	Color: Color3,
 	JointColor: Color3,
+	Material: Enum.Material, -- grown blocks wear the limb's own material (the meat skin)...
+	Variant: string, -- ...and MaterialVariant
 }
 
 export type StepContext = {
@@ -198,6 +220,14 @@ type TentacleBallData = {
 	_strikeShot: number, -- newest strike shot handled
 	_strikeRear: Vector3?, -- telegraphing: where the player is
 	_probeLimb: Limb?, -- the limb feeling around
+	_worn: { [string]: Limb }, -- grab attack: captured head copy name -> the limb it ends
+	_tipExtras: { [BasePart]: { { Part: BasePart, Offset: CFrame } } }, -- a captured tip's attached parts (accessories)
+	_carrying: { [string]: boolean }, -- captured copies an arm is reeling in right now
+	_victimCount: number, -- limbs grown for captured heads
+	_trophy: { [Limb]: boolean }, -- limbs made of captured parts (never used as arms)
+	_isCaptured: { [BasePart]: boolean }, -- drawn copies of captured parts
+	_wearCheckAt: number, -- next look through the ball's collection
+	_bornAt: number, -- server time this component was made
 	_probeId: number?, -- that probe's ProbeStart
 	_probeRoute: { Vector3 }, -- its route (from the server)
 	_probeNormals: { Vector3 }?, -- surface normals along it (NavArm routes), else nil: free in the air
@@ -213,6 +243,9 @@ type TentacleBallData = {
 	_settings: { [string]: any },
 	_debugDraw: DebugDraw,
 	_originalColor: Color3,
+	_originalMaterial: Enum.Material,
+	_originalVariant: string,
+	_ballSkin: any, -- the library skin the ball wears now (false: none yet)
 }
 
 export type TentacleBall = typeof(setmetatable({} :: TentacleBallData, TentacleBall))
@@ -280,6 +313,14 @@ function TentacleBall.new(
 		_strikeShot = 0,
 		_strikeRear = nil,
 		_probeLimb = nil,
+		_worn = {},
+		_tipExtras = {},
+		_carrying = {},
+		_victimCount = 0,
+		_trophy = {},
+		_isCaptured = {},
+		_wearCheckAt = 0,
+		_bornAt = workspace:GetServerTimeNow(),
 		_probeId = nil,
 		_probeRoute = {},
 		_strokeId = nil,
@@ -290,14 +331,56 @@ function TentacleBall.new(
 		_settings = settings,
 		_debugDraw = debugDraw,
 		_originalColor = ball.Color,
+		_originalMaterial = ball.Material,
+		_originalVariant = ball.MaterialVariant,
+		_ballSkin = false,
 	}
 	local object = setmetatable(self, TentacleBall)
 	if settings.TintBody then
 		-- Local-only tint so any gaps read as more worm, not ball.
 		ball.Color = settings.JointColor
 	end
+	object:_skinBall()
 	object:_buildLimbs()
 	return object
+end
+
+-- A plain root bulb (no head) wears the skin too, so it melts into the ball.
+function TentacleBall._skinBulb(self: TentacleBall, bulb: BasePart, skin: LimbLibrary.Skin?)
+	if skin then
+		bulb.Material = skin.Material
+		bulb.MaterialVariant = skin.Variant
+		bulb.Color = skin.Color
+	else
+		bulb.Material = Enum.Material.SmoothPlastic
+		bulb.MaterialVariant = ""
+		bulb.Color = self._settings.JointColor
+	end
+end
+
+-- The ball wears the limbs' skin too (the meat, where the place has it), on
+-- this client only; with no skin it keeps its own look (and TintBody).
+function TentacleBall._skinBall(self: TentacleBall)
+	local skin = self._library:GetSkin()
+	if skin == self._ballSkin then
+		return
+	end
+	self._ballSkin = skin
+	for _, limb in self.Limbs do
+		if not limb.BulbIsHead and limb.FromLibrary then
+			self:_skinBulb(limb.Bulb, skin)
+		end
+	end
+	local ball = self.Ball
+	if skin then
+		ball.Material = skin.Material
+		ball.MaterialVariant = skin.Variant
+		ball.Color = skin.Color
+	else
+		ball.Material = self._originalMaterial
+		ball.MaterialVariant = self._originalVariant
+		ball.Color = if self._settings.TintBody then self._settings.JointColor else self._originalColor
+	end
 end
 
 -- The few worms rooted closest to each worm (moves spread between them).
@@ -320,15 +403,21 @@ local function findNeighbors(limbs: { any }, howMany: number)
 end
 
 function TentacleBall._buildLimbs(self: TentacleBall)
+	local limbCount = coverageLimbCount(self._settings)
+	for index = 1, limbCount do
+		self:_newLimb(fibonacciDirection(index, limbCount))
+	end
+	findNeighbors(self.Limbs, 4)
+end
+
+-- One more worm, rooted on the ball where `localDirection` (ball space) points.
+function TentacleBall._newLimb(self: TentacleBall, localDirection: Vector3): Limb
 	local s = self._settings
 	local ballCFrame = self.Ball.CFrame
 	local segmentCount: number = s.Segments
-	local limbCount = coverageLimbCount(s)
 	local bulbSize = s.RootBulbRatio * self.Radius
 	local rootThickness = math.max(s.Thickness, bulbSize * 0.55)
-
-	for index = 1, limbCount do
-		local localDirection = fibonacciDirection(index, limbCount)
+	do
 		local localRoot = localDirection * (self.Radius * 0.95)
 		local sideA = perpendicular(localDirection)
 		local sideB = localDirection:Cross(sideA)
@@ -388,8 +477,8 @@ function TentacleBall._buildLimbs(self: TentacleBall)
 		self:_measureCollision(limb)
 		table.insert(self.Limbs, limb)
 		table.insert(self.Chains, chain)
+		return limb
 	end
-	findNeighbors(self.Limbs, 4)
 end
 
 -- Plain look: block segments, ball joints, ball bulb at the root.
@@ -476,6 +565,7 @@ function TentacleBall._dressWithBodyParts(self: TentacleBall, lengths: { number 
 		bulb = self._jointCache:GetPart()
 		bulb.Size = Vector3.one * bulbSize
 		bulb.Color = s.JointColor
+		self:_skinBulb(bulb, library:GetSkin())
 	end
 
 	-- Segments alternate upper/lower limb pieces, tapering toward the tip.
@@ -1297,6 +1387,8 @@ function TentacleBall._addGrappleSegment(self: TentacleBall, limb: Limb, grapple
 	local part = self._segmentCache:GetPart()
 	part.Size = Vector3.new(thickness, thickness, length)
 	part.Color = grapple.Color
+	part.Material = grapple.Material
+	part.MaterialVariant = grapple.Variant
 	table.insert(limb.Segments, part)
 	table.insert(limb.SegmentOffsets, CFrame.identity)
 	table.insert(grapple.Parts, part)
@@ -1304,6 +1396,8 @@ function TentacleBall._addGrappleSegment(self: TentacleBall, limb: Limb, grapple
 	local joint = self._jointCache:GetPart()
 	joint.Size = Vector3.one * (thickness * (if limb.FromLibrary then 1.05 else s.JointScale))
 	joint.Color = grapple.JointColor
+	joint.Material = grapple.Material
+	joint.MaterialVariant = if limb.FromLibrary then grapple.Variant else ""
 	limb.Joints[#limb.Segments] = joint
 	table.insert(grapple.JointParts, joint)
 
@@ -1344,8 +1438,15 @@ function TentacleBall._removeGrappleSegment(self: TentacleBall, limb: Limb, grap
 	limb.Joints[index] = nil
 	table.remove(limb.SegmentRadii)
 	table.remove(limb.BeadRadii, chain.Count)
-	self._segmentCache:ReturnPart(table.remove(grapple.Parts) :: BasePart)
-	self._jointCache:ReturnPart(table.remove(grapple.JointParts) :: BasePart)
+	-- Pooled blocks go back plain (other limbs share the pool).
+	local part = table.remove(grapple.Parts) :: BasePart
+	part.Material = Enum.Material.SmoothPlastic
+	part.MaterialVariant = ""
+	self._segmentCache:ReturnPart(part)
+	local joint = table.remove(grapple.JointParts) :: BasePart
+	joint.Material = Enum.Material.SmoothPlastic
+	joint.MaterialVariant = ""
+	self._jointCache:ReturnPart(joint)
 end
 
 -- Grows or shrinks to `extra` studs past the limb's own length.
@@ -1405,10 +1506,11 @@ function TentacleBall._finishGrapple(self: TentacleBall, limb: Limb)
 		self:_removeGrappleSegment(limb, grapple)
 	end
 	local saved = grapple.SavedTip
+	local captured = grapple.Captured
 	if saved then
 		-- Put the limb's own hand / foot / head back.
 		if limb.Tip then
-			self._library:Release(limb.Tip)
+			self:_releaseTip(limb.Tip)
 		end
 		limb.Tip = saved.Part
 		limb.TipLength = saved.Length
@@ -1417,6 +1519,13 @@ function TentacleBall._finishGrapple(self: TentacleBall, limb: Limb)
 	limb.TipLook = nil
 	limb.TipUp = nil
 	limb.Grapple = nil
+	if captured then
+		-- Home with a torn-off part: it goes on a new limb of its own.
+		self._carrying[captured.Name] = nil
+		if captured.Parent then
+			self:_addTrophy(captured)
+		end
+	end
 	limb.Chain.TipPin = nil
 	limb.GripState = "None"
 	local index = table.find(self._grappleLimbs, limb)
@@ -1438,7 +1547,7 @@ end
 function TentacleBall._limbsFacing(self: TentacleBall, ballCFrame: CFrame, direction: Vector3): { { Limb: Limb, Score: number } }
 	local candidates = {}
 	for _, limb in self.Limbs do
-		if limb.Grapple == nil then
+		if limb.Grapple == nil and not self._trophy[limb] then
 			local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
 			local score = outward:Dot(direction) - (if limb.GripState ~= "None" then 0.3 else 0)
 			table.insert(candidates, { Limb = limb, Score = score })
@@ -1473,7 +1582,7 @@ function TentacleBall._dressArm(self: TentacleBall, limb: Limb, grapple: Grapple
 	local scale = s.ArmHeadSize / math.max(template.Size.Y, 1e-3)
 	grapple.SavedTip = { Part = limb.Tip, Length = limb.TipLength, IsHead = limb.TipIsHead }
 	if limb.Tip then
-		limb.Tip.CFrame = CFrame.new(0, -10000, 0) -- out of sight until it comes back
+		self:_parkTip(limb.Tip) -- out of sight until it comes back
 	end
 	limb.Tip = library:Acquire(template, scale, 1)
 	limb.TipLength = template.Size.Y * scale
@@ -1511,6 +1620,8 @@ function TentacleBall._grappleWith(self: TentacleBall, limb: Limb, anchor: Vecto
 		Thickness = math.max(if last then girthRadius(last) * 2 else s.TipThickness, s.TipThickness),
 		Color = color,
 		JointColor = if limb.FromLibrary then color else s.JointColor,
+		Material = if last then last.Material else Enum.Material.SmoothPlastic,
+		Variant = if last then last.MaterialVariant else "",
 	}
 end
 
@@ -1663,6 +1774,207 @@ function TentacleBall._updateStrike(self: TentacleBall, ballCFrame: CFrame, serv
 		grapple.Start = math.min(grapple.Start, serverNow)
 		grapple.ShootTime = math.max(tonumber(ball:GetAttribute("StrikeShotTime")) or 0.2, 0.05)
 		grapple.Sticks = ball:GetAttribute("StrikeAimHit") == true
+	end
+
+	-- Grab attack: the server says which arms caught a hand / foot.
+	local targetId = tonumber(ball:GetAttribute("ArmTargetId")) or 0
+	if targetId ~= 0 then
+		for number, shotLimb in limbs do
+			local shotGrapple = shotLimb.Grapple
+			if shotGrapple == nil or shotGrapple.GrabResult or shotGrapple.State ~= "Shoot" then
+				continue
+			end
+			local result = ball:GetAttribute("GrabHit" .. number)
+			if typeof(result) ~= "string" then
+				continue
+			end
+			shotGrapple.GrabResult = true
+			if result == "" then
+				shotGrapple.Sticks = false -- missed: it goes limp
+			elseif result ~= "#wall" then
+				local player = Players:GetPlayerByUserId(targetId)
+				local character = if player then player.Character else nil
+				local part = if character then character:FindFirstChild(result) else nil
+				if part and part:IsA("BasePart") then
+					shotGrapple.FollowPart = part
+				end
+			end
+		end
+	end
+
+	-- Grab attack: arms tearing their part off and reeling in, one after another.
+	for number, shotLimb in limbs do
+		local shotGrapple = shotLimb.Grapple
+		if shotGrapple == nil or shotGrapple.Ripped or shotGrapple.State == "Retract" then
+			continue
+		end
+		local rip = ball:GetAttribute("GrabRip" .. number)
+		if typeof(rip) ~= "string" then
+			continue
+		end
+		if rip ~= "" then
+			local folder = self:_collection()
+			local template = if folder then folder:FindFirstChild(rip) else nil
+			if not (template and template:IsA("BasePart")) then
+				continue -- its copy hasn't arrived yet
+			end
+			self:_wearCaptured(shotLimb, shotGrapple, template)
+		end
+		shotGrapple.Ripped = true
+		shotGrapple.FollowPart = nil
+		shotGrapple.State = "Retract"
+	end
+end
+
+local PARKED_TIP = CFrame.new(0, -10000, 0)
+local CAPTURED_MAX_SCALE = 4
+
+-- A copy of a captured part to wear as a tip, grown to about the size of `like`
+-- (the piece it replaces: the monster's pieces are bigger than a player's), with
+-- the parts attached to it (its "Attached" children: accessories) split out to
+-- be drawn at their Offset from it.
+function TentacleBall._makeCaptured(self: TentacleBall, template: BasePart, like: BasePart?, folder: Instance): BasePart
+	local part = template:Clone()
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	local scale = 1
+	if like and part.Size.Magnitude > 1e-3 then
+		scale = math.clamp(like.Size.Magnitude / part.Size.Magnitude, 1, CAPTURED_MAX_SCALE)
+	end
+	local function grow(piece: BasePart)
+		piece.Size *= scale
+		local mesh = piece:FindFirstChildOfClass("SpecialMesh")
+		if mesh and mesh.MeshType == Enum.MeshType.FileMesh then
+			mesh.Scale *= scale -- file meshes don't follow the part's size
+		end
+	end
+	grow(part)
+	local extras = {}
+	for _, child in part:GetChildren() do
+		if child:IsA("BasePart") and child.Name == "Attached" then
+			local offset = child:GetAttribute("Offset")
+			local at = if typeof(offset) == "CFrame" then offset else CFrame.identity
+			grow(child)
+			child.Parent = folder
+			table.insert(extras, { Part = child, Offset = at.Rotation + at.Position * scale })
+		end
+	end
+	part.Parent = folder
+	if #extras > 0 then
+		self._tipExtras[part] = extras
+	end
+	self._isCaptured[part] = true
+	return part
+end
+
+-- Out of sight, attached parts too (a tip waiting to come back).
+function TentacleBall._parkTip(self: TentacleBall, part: BasePart)
+	part.CFrame = PARKED_TIP
+	for _, extra in self._tipExtras[part] or {} do
+		extra.Part.CFrame = PARKED_TIP
+	end
+end
+
+-- Gives a tip back (pooled pieces) or destroys it (captured copies), attached parts too.
+function TentacleBall._releaseTip(self: TentacleBall, part: BasePart)
+	local extras = self._tipExtras[part]
+	if extras then
+		self._tipExtras[part] = nil
+		for _, extra in extras do
+			extra.Part:Destroy()
+		end
+	end
+	if self._isCaptured[part] then
+		self._isCaptured[part] = nil
+		part:Destroy()
+		return
+	end
+	self._library:Release(part)
+end
+
+-- The arm's tip becomes a copy of the part it tore off (it keeps it once back).
+function TentacleBall._wearCaptured(self: TentacleBall, limb: Limb, grapple: Grapple, template: BasePart)
+	local like = if grapple.SavedTip then grapple.SavedTip.Part else limb.Tip
+	local part = self:_makeCaptured(template, like, limb.Bulb.Parent :: Instance)
+	if grapple.SavedTip == nil then
+		grapple.SavedTip = { Part = limb.Tip, Length = limb.TipLength, IsHead = limb.TipIsHead }
+		if limb.Tip then
+			self:_parkTip(limb.Tip) -- out of sight
+		end
+	elseif limb.Tip then
+		self:_releaseTip(limb.Tip) -- a head that led a centre arm
+	end
+	local name = template:GetAttribute("PartName")
+	limb.Tip = part
+	limb.TipLength = part.Size.Y
+	limb.TipIsHead = name == "Head"
+	grapple.Captured = template
+	self._carrying[template.Name] = true
+end
+
+-- Each captured head grows a new limb on the ball with that head as its end
+-- piece; its segments are the usual pieces (meat skin). Earlier trophies are
+-- never replaced. Other captured parts (hands, feet, chests) are carried home
+-- and gone. Rooted where the head's Order puts it on TROPHY_LATTICE, so every
+-- client and every rebuild makes the same limbs. MaxTrophyLimbs at most.
+local TROPHY_LATTICE = 97 -- a different spiral from the ball's own limbs, so they don't land on each other
+function TentacleBall._addTrophy(self: TentacleBall, copy: BasePart)
+	if self._worn[copy.Name] or copy:GetAttribute("PartName") ~= "Head" then
+		return
+	end
+	if self._victimCount >= self._settings.MaxTrophyLimbs then
+		return
+	end
+	local order = tonumber(copy:GetAttribute("Order")) or 1
+	local limb = self:_newLimb(fibonacciDirection((order - 1) % TROPHY_LATTICE + 1, TROPHY_LATTICE))
+	self._victimCount += 1
+	self._trophy[limb] = true
+	self._worn[copy.Name] = limb
+	local part = self:_makeCaptured(copy, limb.Tip, limb.Bulb.Parent :: Instance)
+	if limb.Tip then
+		self:_releaseTip(limb.Tip)
+	end
+	limb.Tip = part
+	limb.TipLength = part.Size.Y
+	limb.TipIsHead = true
+	self:_measureCollision(limb)
+	findNeighbors(self.Limbs, 4)
+end
+
+-- The ball's collection of torn-off parts (nil until it has one).
+function TentacleBall._collection(self: TentacleBall): Instance?
+	local id = self.Ball:GetAttribute("CapturedId")
+	local live = ReplicatedStorage:FindFirstChild("LiveMonster")
+	local root = if live then live:FindFirstChild("Captured") else nil
+	return if root and typeof(id) == "string" then root:FindFirstChild(id) else nil
+end
+
+-- Wears every part in the ball's collection that no limb wears yet, one per
+-- limb, on a limb picked from its Order (the same limbs every time this ball is
+-- built). Parts taken while this client watched are left a moment for the arm
+-- that tore them off (WEAR_GRACE).
+local WEAR_GRACE = 2
+local WEAR_CHECK = 0.5
+function TentacleBall._wearCollection(self: TentacleBall, serverNow: number)
+	if serverNow < self._wearCheckAt then
+		return
+	end
+	self._wearCheckAt = serverNow + WEAR_CHECK
+	local folder = self:_collection()
+	if folder == nil then
+		return
+	end
+	for _, copy in folder:GetChildren() do
+		if not copy:IsA("BasePart") or self._worn[copy.Name] or self._carrying[copy.Name] then
+			continue
+		end
+		local at = tonumber(copy:GetAttribute("At")) or 0
+		if at > self._bornAt and serverNow - at < WEAR_GRACE then
+			continue
+		end
+		self:_addTrophy(copy)
 	end
 end
 
@@ -2139,6 +2451,12 @@ function TentacleBall._stepGrapple(self: TentacleBall, limb: Limb, grapple: Grap
 		return
 	end
 
+	local follow = grapple.FollowPart
+	if follow and follow.Parent then
+		-- Caught a hand / foot: the tip slides onto it and stays on it.
+		grapple.Anchor = grapple.Anchor:Lerp(follow.Position, 1 - math.exp(-dt * s.GrabFollowRate))
+		limb.Grip = grapple.Anchor
+	end
 	local target = grapple.Anchor
 	if grapple.State == "Shoot" then
 		local progress = math.clamp((serverNow - grapple.Start - grapple.Delay) / grapple.ShootTime, 0, 1)
@@ -2204,7 +2522,9 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	self:_updateGrabs(dt, ctx, ballCFrame)
 	self:_updateGrapple(ballCFrame, ctx.GrabParams)
 	local serverNow = workspace:GetServerTimeNow()
+	self:_skinBall() -- the skin can arrive after the ball (MaterialService loading)
 	self:_updateStrike(ballCFrame, serverNow)
+	self:_wearCollection(serverNow)
 	self:_updateProbe(ballCFrame)
 	local probeLimb = self._probeLimb
 	self._armLookAt = nil
@@ -2469,16 +2789,26 @@ function TentacleBall.Collect(self: TentacleBall, parts: { BasePart }, cframes: 
 			local center = tipPosition + direction * (limb.TipLength * 0.5)
 			table.insert(parts, tip)
 			local steered = limb.TipLook
+			local tipCFrame: CFrame
 			if steered then
 				local tipUp = limb.TipUp or Vector3.yAxis
 				if math.abs(steered:Dot(tipUp.Unit)) > 0.98 then
 					tipUp = steered:Cross(Vector3.xAxis) -- looking straight along its up: any up will do
 				end
-				table.insert(cframes, CFrame.lookAt(center, center + steered, tipUp))
+				tipCFrame = CFrame.lookAt(center, center + steered, tipUp)
 			elseif limb.TipIsHead then
-				table.insert(cframes, CFrame.lookAt(center, center + direction))
+				tipCFrame = CFrame.lookAt(center, center + direction)
 			else
-				table.insert(cframes, CFrame.lookAt(center, center + direction) * limb.SegmentOffsets[1])
+				tipCFrame = CFrame.lookAt(center, center + direction) * limb.SegmentOffsets[1]
+			end
+			table.insert(cframes, tipCFrame)
+			-- A captured tip's accessories ride along where they sat on it.
+			local extras = self._tipExtras[tip]
+			if extras then
+				for _, extra in extras do
+					table.insert(parts, extra.Part)
+					table.insert(cframes, tipCFrame * extra.Offset)
+				end
 			end
 		end
 	end
@@ -2647,11 +2977,12 @@ function TentacleBall.Destroy(self: TentacleBall)
 		if limb.BulbIsHead then
 			library:Release(limb.Bulb)
 		else
+			self:_skinBulb(limb.Bulb, nil) -- plain again for the shared pool
 			self._jointCache:ReturnPart(limb.Bulb)
 		end
 		for _, part in limb.Segments do
-			if limb.FromLibrary then
-				library:Release(part)
+			if limb.FromLibrary or self._isCaptured[part] then
+				self:_releaseTip(part)
 			else
 				self._segmentCache:ReturnPart(part)
 			end
@@ -2660,13 +2991,19 @@ function TentacleBall.Destroy(self: TentacleBall)
 			self._jointCache:ReturnPart(joint)
 		end
 		if limb.Tip then
-			library:Release(limb.Tip)
+			self:_releaseTip(limb.Tip)
+		end
+		local saved = limb.Grapple and limb.Grapple.SavedTip
+		if saved and saved.Part then
+			self:_releaseTip(saved.Part) -- parked while a captured / head tip leads
 		end
 	end
 	table.clear(self.Limbs)
 	table.clear(self.Chains)
-	if self._settings.TintBody and self.Ball.Parent then
+	if self.Ball.Parent then
 		self.Ball.Color = self._originalColor
+		self.Ball.Material = self._originalMaterial
+		self.Ball.MaterialVariant = self._originalVariant
 	end
 end
 

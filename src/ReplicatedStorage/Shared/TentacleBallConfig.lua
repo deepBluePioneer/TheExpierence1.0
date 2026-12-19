@@ -221,6 +221,8 @@ return table.freeze({
 	StrikeShiverSpeed = 14, -- shakes per second
 	StrikeRear = 30, -- telegraph: limbs facing the player pull back this hard
 	StrikeDropTime = 0.45, -- a limb that hit nothing goes limp and falls this long, then reels in
+	GrabFollowRate = 18, -- grab attack: how fast a caught arm's tip slides onto the hand / foot (1/s)
+	MaxTrophyLimbs = 30, -- grab attack: most extra limbs it grows, one per captured head (the head is its end piece)
 
 	-- Probe (server: CrawlerProbe; client: the limb that snakes along the route).
 	-- While idle, prowling or waiting at a closed door it stops and feels
