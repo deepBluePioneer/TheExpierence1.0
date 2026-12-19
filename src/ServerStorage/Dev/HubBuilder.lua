@@ -574,7 +574,8 @@ local function signage(folder: Instance)
 	})
 end
 
--- The best-haul leaderboard on the east wall, north of the coat check.
+-- The best-haul leaderboard on the east wall, north of the coat check, centred
+-- between the two brass sconces (z -30 and -14).
 local function leaderboard(folder: Instance)
 	local old = folder:FindFirstChild("Leaderboard")
 	if old then
@@ -582,15 +583,15 @@ local function leaderboard(folder: Instance)
 	end
 	local model = Instance.new("Model")
 	model.Name = "Leaderboard"
-	local size = Vector3.new(16, 13, 0.4)
-	local at = Vector3.new(EAST - 0.5, 10, -24)
+	local size = Vector3.new(12, 14, 0.4)
+	local at = Vector3.new(EAST - 0.5, 10.5, -22)
 	-- The brass frame behind, then the dark panel the names are drawn on.
 	part(model, "Frame", size + Vector3.new(0.8, 0.8, -0.1), facing(at + Vector3.new(0.15, 0, 0), -Vector3.xAxis), BRASS, Enum.Material.Metal)
 	local panel = part(model, "Board", size, facing(at, -Vector3.xAxis), Color3.fromRGB(22, 19, 16), Enum.Material.Wood)
 	panel:AddTag(Tags.Leaderboard)
 	-- A brass picture light over it.
 	deco(part(model, "LampArm", Vector3.new(0.3, 0.3, 1.4), CFrame.new(EAST - 0.9, at.Y + size.Y / 2 + 1.2, at.Z) * CFrame.Angles(0, math.pi / 2, 0), BRASS, Enum.Material.Metal))
-	local shade = deco(part(model, "LampShade", Vector3.new(9, 0.5, 0.8), CFrame.new(EAST - 1.6, at.Y + size.Y / 2 + 1, at.Z) * CFrame.Angles(0, math.pi / 2, 0), BRASS, Enum.Material.Metal))
+	local shade = deco(part(model, "LampShade", Vector3.new(7, 0.5, 0.8), CFrame.new(EAST - 1.6, at.Y + size.Y / 2 + 1, at.Z) * CFrame.Angles(0, math.pi / 2, 0), BRASS, Enum.Material.Metal))
 	local light = Instance.new("SpotLight")
 	light.Face = Enum.NormalId.Bottom
 	light.Angle = 80

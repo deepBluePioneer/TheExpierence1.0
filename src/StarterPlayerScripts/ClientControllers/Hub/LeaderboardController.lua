@@ -77,22 +77,22 @@ function LeaderboardController:_onAdded(part: Instance)
 				Size = UDim2.new(1, -68, 1, -52),
 				BackgroundTransparency = 1,
 				[Children] = {
-					New("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
-					Label({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 20), FontFace = Fonts.Title, TextSize = 18, TextColor3 = Colors.Gilt, Text = "S T R I N G   B E A N   M U S E U M" }),
-					Label({ LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 52), FontFace = Fonts.Title, TextSize = 50, TextColor3 = Colors.Gilt, Text = Tuning.Title }),
-					Label({ LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 26), FontFace = Fonts.Italic, TextSize = 24, TextColor3 = Colors.Faded, Text = Tuning.Subtitle }),
+					New("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+					Label({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 18), FontFace = Fonts.Title, TextSize = 16, TextColor3 = Colors.Gilt, Text = "S T R I N G   B E A N   M U S E U M" }),
+					Label({ LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 46), FontFace = Fonts.Title, TextSize = 44, TextColor3 = Colors.Gilt, Text = Tuning.Title }),
+					Label({ LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 24), FontFace = Fonts.Italic, TextSize = 22, TextColor3 = Colors.Faded, Text = Tuning.Subtitle }),
 					Rule(4, math.floor(width * 0.45)),
 					New("Frame")({
 						LayoutOrder = 5,
-						Size = UDim2.new(1, 0, 0, 34 * Tuning.Rows),
+						Size = UDim2.new(1, 0, 0, 30 * Tuning.Rows),
 						BackgroundTransparency = 1,
 						[Children] = {
 							New("UIListLayout")({ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }),
 							Label({
 								LayoutOrder = 0,
-								Size = UDim2.new(1, 0, 0, 32),
+								Size = UDim2.new(1, 0, 0, 28),
 								FontFace = Fonts.Italic,
-								TextSize = 24,
+								TextSize = 22,
 								TextColor3 = Colors.Faded,
 								Visible = Computed(function()
 									return #rows:get() == 0
@@ -103,14 +103,14 @@ function LeaderboardController:_onAdded(part: Instance)
 								local me = row.UserId == Players.LocalPlayer.UserId
 								return i, New("Frame")({
 									LayoutOrder = i,
-									Size = UDim2.new(1, 0, 0, 32),
+									Size = UDim2.new(1, 0, 0, 28),
 									BackgroundColor3 = Colors.Gilt,
 									BackgroundTransparency = if me then 0.85 else 1,
 									BorderSizePixel = 0,
 									[Children] = {
-										Label({ Size = UDim2.new(0, 56, 1, 0), FontFace = Fonts.Title, TextSize = 24, TextColor3 = Colors.Gilt, TextXAlignment = Enum.TextXAlignment.Right, Text = (ROMAN[row.Rank] or tostring(row.Rank)) .. "." }),
-										Label({ Position = UDim2.fromOffset(72, 0), Size = UDim2.new(0.6, -72, 1, 0), FontFace = Fonts.Title, TextSize = 26, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = row.Name }),
-										Label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0.4, 1), TextSize = 26, TextXAlignment = Enum.TextXAlignment.Right, Text = ArtValue.Format(row.Best) }),
+										Label({ Size = UDim2.new(0, 56, 1, 0), FontFace = Fonts.Title, TextSize = 22, TextColor3 = Colors.Gilt, TextXAlignment = Enum.TextXAlignment.Right, Text = (ROMAN[row.Rank] or tostring(row.Rank)) .. "." }),
+										Label({ Position = UDim2.fromOffset(72, 0), Size = UDim2.new(0.6, -72, 1, 0), FontFace = Fonts.Title, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = row.Name }),
+										Label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0.4, 1), TextSize = 24, TextXAlignment = Enum.TextXAlignment.Right, Text = ArtValue.Format(row.Best) }),
 										New("Frame")({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Colors.Gilt, BackgroundTransparency = 0.82, BorderSizePixel = 0 }),
 									},
 								})
@@ -120,9 +120,9 @@ function LeaderboardController:_onAdded(part: Instance)
 					Rule(6, math.floor(width * 0.3)),
 					Label({
 						LayoutOrder = 7,
-						Size = UDim2.new(1, 0, 0, 30),
+						Size = UDim2.new(1, 0, 0, 28),
 						FontFace = Fonts.Italic,
-						TextSize = 26,
+						TextSize = 24,
 						RichText = true,
 						Text = Computed(function()
 							local best = mine:get()

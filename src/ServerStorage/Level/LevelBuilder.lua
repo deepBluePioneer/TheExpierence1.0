@@ -5736,7 +5736,15 @@ SECTIONS.Grounds = function(folder)
 	grounds.Name = "Grounds"
 	grounds.Parent = folder
 	local RAIL_IRON = Color3.fromRGB(26, 26, 28)
-	local base = Workspace:FindFirstChild("Baseplate")
+	-- The outdoor ground (top at y = 0) under the plan: the place's Baseplate if
+	-- it has one, else the level's own slab (Relayout drops Core's early one).
+	local base: Instance? = Workspace:FindFirstChild("Baseplate")
+	if base == nil then
+		local g = (require((ServerStorage:FindFirstChild("Source") :: any).Level.MuseumPlan:Clone()) :: any).GROUND
+		local ground = part(grounds, "Ground", Vector3.new(g.x1 - g.x0, 20, g.z1 - g.z0), CFrame.new((g.x0 + g.x1) / 2, -10, (g.z0 + g.z1) / 2), FLOOR_COLOR)
+		ground.Locked = true
+		base = ground
+	end
 	if base and base:IsA("BasePart") then
 		base.Material = Enum.Material.Asphalt
 		base.Color = Color3.fromRGB(30, 32, 35)
