@@ -880,14 +880,18 @@ SECTIONS.Paintings = function(folder)
 	paintings.Name = "Paintings"
 	paintings.Parent = folder
 	local sizes = Random.new(11) -- its own stream, so the layout above stays the same
+	local gold = (require((ServerStorage:FindFirstChild("Source") :: any).Level.LevelFeatures:Clone()) :: any).GoldNooks == true
 	for index, spot in spots do
 		local face, normal = spot[1], spot[2]
-		local hides = hiding[index] == true and cutNook(face, normal, folder)
+		local hides = gold and hiding[index] == true and cutNook(face, normal, folder)
 		-- Small, medium or large; a hiding painting is never small (it must cover its nook).
-		local scale = PAINTING_SCALES[sizes:NextInteger(if hides then 2 else 1, #PAINTING_SCALES)]
+		local scale = PAINTING_SCALES[sizes:NextInteger(if hiding[index] then 2 else 1, #PAINTING_SCALES)]
 		hangPainting(paintings, index, face, normal, decals[(index - 1) % #decals + 1], hides, scale)
-		if hides then
-			fillNook(paintings, index, face, normal, rng:NextInteger(1, 3))
+		if hiding[index] then
+			local bars = rng:NextInteger(1, 3) -- drawn either way, so the layout stays the same
+			if hides then
+				fillNook(paintings, index, face, normal, bars)
+			end
 		end
 	end
 end
@@ -2424,6 +2428,10 @@ SECTIONS.HidingSpots = function(folder)
 	local spots = Instance.new("Folder")
 	spots.Name = "HidingSpots"
 	spots.Parent = folder
+	if (require((ServerStorage:FindFirstChild("Source") :: any).Level.LevelFeatures:Clone()) :: any).HidingSpots ~= true then
+		print("HidingSpots: off (LevelFeatures.HidingSpots)")
+		return
+	end
 	local report = {}
 	local made = 0
 	for i, spec in CABINET_SPOTS do
@@ -2829,6 +2837,7 @@ SECTIONS.Art = function(folder)
 	local counts = { S = 0, M = 0, L = 0, XL = 0, Mural = 0 }
 	local perRoom: { [string]: number } = {}
 	local goldLeft = ART_GOLD_FRAMES
+	local goldOn = (require((ServerStorage:FindFirstChild("Source") :: any).Level.LevelFeatures:Clone()) :: any).GoldNooks == true
 	local goldIndex = 100 -- NookIds Nook101.. stay clear of the original 34
 	-- Titles stay unique across the whole level: the Paintings section's frames keep theirs.
 	local Titles = require((ServerStorage:FindFirstChild("Source") :: any).Level.ArtTitles) :: any
@@ -2885,7 +2894,11 @@ SECTIONS.Art = function(folder)
 			if canGold and goldLeft > 0 and width >= 4.5 and height >= 3.6 and rng:NextNumber() < 0.35 and not nearDoor(center, width) then
 				goldIndex += 1
 				local nook = Vector3.new(center.X, centerY, center.Z)
-				if cutNook(nook, face.Normal, folder) then
+				if not goldOn then
+					-- Gold is off: draw what a nook would, so the layout stays the same.
+					rng:NextInteger(1, 3)
+					goldLeft -= 1
+				elseif cutNook(nook, face.Normal, folder) then
 					gold = string.format("Nook%02d", goldIndex)
 					fillNook(artFolder, goldIndex, nook, face.Normal, rng:NextInteger(1, 3))
 					goldLeft -= 1
@@ -3021,7 +3034,7 @@ SECTIONS.Art = function(folder)
 	end
 	table.sort(roomsLine)
 	print(string.format("Art: %d S, %d M, %d L, %d XL, %d murals; %d hide gold; %s",
-		counts.S, counts.M, counts.L, counts.XL, counts.Mural, ART_GOLD_FRAMES - goldLeft, table.concat(roomsLine, ", ")))
+		counts.S, counts.M, counts.L, counts.XL, counts.Mural, if goldOn then ART_GOLD_FRAMES - goldLeft else 0, table.concat(roomsLine, ", ")))
 end
 
 -- Rooms lit mainly by chandeliers: every ceiling lamp there flickers (never just

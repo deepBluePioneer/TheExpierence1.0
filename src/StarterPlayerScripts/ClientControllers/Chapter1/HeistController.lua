@@ -547,6 +547,7 @@ function HeistController:_drawPanel()
 	Iris.Text({ string.format("Haul %s in %d works  state: %s", ArtValue.Format(ui.Haul:get()), ui.Pieces:get(), tostring(ui.State:get())) })
 	local service = Knit.GetService("HeistService")
 	local flow = Knit.GetService("GameFlowService")
+	Iris.SameLine()
 	if Iris.Button({ "Add $1,000" }).clicked() then
 		service.Command:Fire("AddCash")
 	end
