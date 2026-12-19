@@ -10,6 +10,8 @@
 	  StormStrikeSeed      seeds the flash's pulses (same on every client)
 	  StormStrikePower     0..1, brightness and thunder volume
 	  StormStrikeDistance  0..1, near to far: how long the thunder takes
+	  StormStrikeLinger    stretches the flash's pulses (1 normal; the
+	                       trailer's lightning cue lingers longer)
 	  StormStrikeId        bumped last; clients react to it changing
 	  StormEnabled         false stops the storm (rain and strikes)
 
@@ -57,8 +59,8 @@ function StormService:_schedule(now: number)
 	self._nextAt = now + self._random:NextNumber(t.IntervalMin, math.max(t.IntervalMin, t.IntervalMax))
 end
 
--- Announce a strike LeadTime from now.
-function StormService:Strike(power: number?)
+-- Announce a strike LeadTime from now. linger > 1 holds the flash longer.
+function StormService:Strike(power: number?, linger: number?)
 	local t = self._tuning
 	local now = Workspace:GetServerTimeNow()
 	self._id += 1
@@ -66,6 +68,7 @@ function StormService:Strike(power: number?)
 	Workspace:SetAttribute("StormStrikeSeed", self._random:NextInteger(1, 2 ^ 30))
 	Workspace:SetAttribute("StormStrikePower", power or self._random:NextNumber(t.PowerMin, t.PowerMax))
 	Workspace:SetAttribute("StormStrikeDistance", self._random:NextNumber())
+	Workspace:SetAttribute("StormStrikeLinger", math.clamp(linger or 1, 0.25, 10))
 	Workspace:SetAttribute("StormStrikeId", self._id)
 	self:_schedule(now)
 end

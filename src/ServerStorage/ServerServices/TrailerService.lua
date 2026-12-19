@@ -25,7 +25,9 @@
 	  "0 AllDoors close"           every door id
 	  "0 Spider Spider"            the big spider onto the shot's mark part
 	                               named Spider (its UpVector = the surface)
-	  "0.6 Lightning 1"            a lightning strike now (power 0..1, optional)
+	  "0.6 Lightning 1"            a lightning strike now (power 0..1, optional;
+	                               "0.6 Lightning 1 4" also sets how long the
+	                               flash lingers, default LightningLinger)
 	Marks: non-numbered parts in a shot folder (hidden like the points).
 	Cues at 0 set the scene: they run while the screen is still black.
 
@@ -73,6 +75,7 @@ export type Cue = {
 	On: boolean,
 	Text: string,
 	Power: number?, -- Lightning
+	Linger: number?, -- Lightning: flash stretch (default TrailerConfig.LightningLinger)
 	Mark: CFrame?, -- Spider: the mark part's CFrame
 }
 
@@ -111,6 +114,7 @@ local function parseCue(text: string): Cue?
 	end
 	local target, state
 	local power: number? = nil
+	local linger: number? = nil
 	if action == "Door" or action == "Lights" or action == "Spider" then
 		target, state = list[3], list[4]
 		if not target then
@@ -121,6 +125,7 @@ local function parseCue(text: string): Cue?
 		if power then
 			power = math.clamp(power, 0, 1)
 		end
+		linger = if list[4] then tonumber(list[4]) else nil
 	else
 		state = list[3]
 	end
@@ -132,6 +137,7 @@ local function parseCue(text: string): Cue?
 		On = state == "on" or state == "open",
 		Text = text,
 		Power = power,
+		Linger = linger,
 	}
 end
 
@@ -309,7 +315,7 @@ function TrailerService:RunCue(cue: Cue)
 				Knit.GetService("SpiderService"):PlaceForTrailer(cue.Mark)
 			end
 		elseif cue.Action == "Lightning" then
-			Knit.GetService("StormService"):Strike(cue.Power)
+			Knit.GetService("StormService"):Strike(cue.Power, cue.Linger or Config.LightningLinger)
 		elseif cue.Action == "Door" or cue.Action == "AllDoors" then
 			local doors = Knit.GetService("DoorService")
 			if cue.Action == "Door" then

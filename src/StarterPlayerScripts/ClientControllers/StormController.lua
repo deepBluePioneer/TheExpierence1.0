@@ -244,12 +244,14 @@ function StormController:_onStrike()
 	end
 	-- Pulses: the first is the brightest, the rest flicker after it.
 	local rng = Random.new(seed)
+	local linger = Workspace:GetAttribute("StormStrikeLinger")
+	local stretch = if typeof(linger) == "number" then math.max(linger, 0.25) else 1
 	local pulses: { Pulse } = {}
 	local count = rng:NextInteger(1, math.max(1, math.floor(Tuning.Pulses)))
 	local start = 0
 	for i = 1, count do
-		table.insert(pulses, { Start = start, Length = rng:NextNumber(0.05, 0.14), Amp = if i == 1 then 1 else rng:NextNumber(0.35, 0.9) })
-		start += rng:NextNumber(0.06, math.max(0.08, Tuning.FlashLength / count))
+		table.insert(pulses, { Start = start, Length = rng:NextNumber(0.05, 0.14) * stretch, Amp = if i == 1 then 1 else rng:NextNumber(0.35, 0.9) })
+		start += rng:NextNumber(0.06, math.max(0.08, Tuning.FlashLength / count)) * stretch
 	end
 	self._pulses = pulses
 	self._strikeAt = at

@@ -11,6 +11,14 @@
 	to FovEnd; a shot whose Transition is "Fade" comes in through black, and
 	the trailer starts and ends on black. F8 plays it all (no debug window
 	needed, so nothing of it shows in a recording); Backspace stops it.
+	Hooks (event driven, for code, recorders and tests):
+	  StateChanged(state)        "Loading" -> "Countdown" -> "Playing" ->
+	                             "Ending" -> "Idle"
+	  ShotStarted(name, index)   a shot comes on screen
+	  CueFired(text, shotName)   a cue is sent to the server
+	mirrored on LocalPlayer attributes TrailerState, TrailerShot and
+	TrailerCue ("<n> <cue text>", n counts up so repeats still change it).
+
 	From the client command bar: LocalPlayer:SetAttribute("TrailerCommand",
 	"Play") (or "Stop", or "Play:<shot name>" for one shot).
 
@@ -33,6 +41,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Iris = require(ReplicatedStorage.Packages.iris)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
@@ -54,6 +63,8 @@ local SPOT_SPACING = 40 -- camera points closer than this share one streaming re
 local SETTLE_QUIET = 1.5 -- seconds with nothing new streaming in before it starts
 local SETTLE_MAX = 20 -- ...but never wait longer than this
 local PRELOAD_BATCH = 40 -- objects per PreloadAsync call (so the bar moves)
+local BATCH_TIMEOUT = 8 -- seconds one batch may take (an asset that never loads mustn't stall it)
+local ART_MAX = 60 -- seconds for all the art; past this the rest is skipped
 local CONTENT_CLASSES = { "MeshPart", "SpecialMesh", "Decal", "Texture", "SurfaceAppearance", "MaterialVariant", "ParticleEmitter", "Beam", "ImageLabel", "ImageButton" }
 -- Loading bar: streaming, then art, then settling.
 local STREAM_SHARE, ART_SHARE = 0.3, 0.65
@@ -97,6 +108,11 @@ local function allowed(): boolean
 end
 
 function TrailerController:KnitInit()
+	self.StateChanged = Signal.new()
+	self.ShotStarted = Signal.new()
+	self.CueFired = Signal.new()
+	self._state = "Idle"
+	self._cueCount = 0
 	self._trove = Trove.new()
 	self._shots = {} :: { Shot }
 	self._paths = {} :: { [Shot]: any }
@@ -332,12 +348,35 @@ end
 ---------------------------------------------------------------------------
 -- Playback
 ---------------------------------------------------------------------------
+-- Hooks: signals plus LocalPlayer attributes (see header).
+function TrailerController:_setState(state: string)
+	if self._state == state then
+		return
+	end
+	self._state = state
+	Players.LocalPlayer:SetAttribute("TrailerState", state)
+	self.StateChanged:Fire(state)
+end
+
+function TrailerController:_shotStarted(name: string, index: number)
+	Players.LocalPlayer:SetAttribute("TrailerShot", name)
+	self.ShotStarted:Fire(name, index)
+end
+
+function TrailerController:_cueFired(text: string, shotName: string)
+	self._cueCount += 1
+	Players.LocalPlayer:SetAttribute("TrailerCue", self._cueCount .. " " .. text)
+	self.CueFired:Fire(text, shotName)
+end
+
 function TrailerController:Stop()
 	local play = self._play
 	if play then
 		self._play = nil
 		play:Destroy()
 	end
+	Players.LocalPlayer:SetAttribute("TrailerShot", nil)
+	self:_setState("Idle")
 end
 
 -- How black the screen is at time t of a cue list (fades at Fade cuts and both ends).
@@ -372,11 +411,13 @@ function TrailerController:Play(only: Shot?)
 	local trove = Trove.new()
 	self._play = trove
 	self:_enterRecording(trove)
+	self:_setState("Loading")
 	local camera = Workspace.CurrentCamera
 	local countdown = if only then 0 else Tuning.Countdown
 	local waited = 0 -- real seconds of countdown so far
 	local t = 0 -- trailer seconds
 	local after = 0 -- real seconds of black after the end
+	local shown = 0 -- index of the shot on screen (for ShotStarted)
 	self._black:set(1)
 	local service = Knit.GetService("TrailerService")
 
@@ -389,6 +430,7 @@ function TrailerController:Play(only: Shot?)
 				if not fired[key] and c.Start + sc.At <= now then
 					fired[key] = true
 					service.Command:Fire("Cue", c.Shot.Name, i)
+					self:_cueFired(sc.Text, c.Shot.Name)
 				end
 			end
 		end
@@ -468,14 +510,31 @@ function TrailerController:Play(only: Shot?)
 			for i = 1, #list, PRELOAD_BATCH do
 				table.insert(batches, table.move(list, i, math.min(i + PRELOAD_BATCH - 1, #list), 1, {}))
 			end
+			local started = os.clock()
+			local stalled, failed = 0, 0
 			return Promise.each(batches, function(batch: { Instance }, i: number)
+				if os.clock() - started > ART_MAX then
+					self._progress:set(STREAM_SHARE + ART_SHARE * i / #batches)
+					return nil -- out of time: skip the rest
+				end
 				return Promise.try(function()
-					game:GetService("ContentProvider"):PreloadAsync(batch)
+					game:GetService("ContentProvider"):PreloadAsync(batch, function(_, status)
+						if status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut then
+							failed += 1
+						end
+					end)
 				end)
-					:catch(function() end)
+					:timeout(BATCH_TIMEOUT)
+					:catch(function()
+						stalled += 1
+					end)
 					:finally(function()
 						self._progress:set(STREAM_SHARE + ART_SHARE * i / #batches)
 					end)
+			end):finally(function()
+				if stalled > 0 or failed > 0 or os.clock() - started > ART_MAX then
+					warn(string.format("[Trailer] art preload: %d batch(es) timed out, %d asset(s) failed, %.0fs", stalled, failed, os.clock() - started))
+				end
 			end)
 		end)
 		:finally(function()
@@ -500,6 +559,7 @@ function TrailerController:Play(only: Shot?)
 				loading = false
 				self._progress:set(-1)
 				self._status:set("")
+				self:_setState(if countdown > 0 then "Countdown" else "Playing")
 			end
 		end
 		if loading then
@@ -518,13 +578,18 @@ function TrailerController:Play(only: Shot?)
 			return
 		end
 		self._count:set("")
+		if t == 0 then
+			self:_setState("Playing")
+		end
 		if t >= total then
+			self:_setState("Ending")
 			self._black:set(1)
 			after += dt
 			if after >= Tuning.EndHold then
 				if Tuning.Loop then
 					t, after = 0, 0
 					table.clear(fired)
+					shown = 0
 					fireDue(0)
 				else
 					self:Stop()
@@ -534,12 +599,16 @@ function TrailerController:Play(only: Shot?)
 		end
 		t = math.min(t + dt * Tuning.Speed, total)
 		fireDue(t)
-		local cue = cues[#cues]
-		for _, c in cues do
+		local cue, index = cues[#cues], #cues
+		for i, c in cues do
 			if t < c.Start + c.Length then
-				cue = c
+				cue, index = c, i
 				break
 			end
+		end
+		if index ~= shown then
+			shown = index
+			self:_shotStarted(cue.Shot.Name, index)
 		end
 		local alpha = CameraPath.Ease((t - cue.Start) / cue.Length, cue.Shot.Easing)
 		camera.CFrame = cue.Path:At(alpha)

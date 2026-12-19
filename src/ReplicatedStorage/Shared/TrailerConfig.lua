@@ -29,6 +29,7 @@ return table.freeze({
 	Fov = 60,
 	FadeTime = 0.8,
 
+	LightningLinger = 3.5, -- the trailer's lightning flashes hold this many times longer than in play
 	Countdown = 3, -- seconds of black before the first shot (start your recorder)
 	EndHold = 1, -- seconds of black after the last shot
 	Speed = 1, -- playback speed (0.5 = half speed)
