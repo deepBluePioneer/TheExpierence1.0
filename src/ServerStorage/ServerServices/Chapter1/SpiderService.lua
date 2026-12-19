@@ -173,9 +173,27 @@ end
 -- mark (UpVector = the surface it stands on); it wanders off from there.
 function SpiderService:PlaceForTrailer(at: CFrame)
 	local spider = self._spiders[1]
-	if spider then
-		spider:Teleport(at)
+	if not spider then
+		return
 	end
+	-- It roams only its room (RoamRoomOnly): make the mark's room its home,
+	-- or every step out of the Lobby is refused and it turns on the spot.
+	local home: string? = nil
+	for _, zone in CollectionService:GetTagged(Tags.AmbienceZone) do
+		if zone:IsA("BasePart") then
+			local p = zone.CFrame:PointToObjectSpace(at.Position)
+			local half = zone.Size / 2 + Vector3.one * self.Tuning.ZoneMargin
+			if math.abs(p.X) <= half.X and math.abs(p.Y) <= half.Y and math.abs(p.Z) <= half.Z then
+				local room = zone:GetAttribute("Room")
+				if typeof(room) == "string" then
+					home = room
+					break
+				end
+			end
+		end
+	end
+	spider:SetRoom(home)
+	spider:Teleport(at)
 end
 
 function SpiderService:KnitStart()

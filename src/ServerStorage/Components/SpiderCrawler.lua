@@ -46,6 +46,7 @@ export type SpiderCrawler = typeof(setmetatable(
 		_turn: number,
 		_nextDecision: number,
 		_pausedUntil: number,
+		_room: string?,
 		_climbing: boolean,
 		_failed: number,
 		_clock: number,
@@ -84,6 +85,7 @@ function SpiderCrawler.new(root: BasePart, settings: Settings, seed: number, at:
 		_turn = 0,
 		_nextDecision = 0,
 		_pausedUntil = 0,
+		_room = nil,
 		_climbing = false,
 		_failed = 0,
 		_clock = 0,
@@ -102,6 +104,11 @@ function SpiderCrawler.SetIgnore(self: SpiderCrawler, list: { Instance })
 	self._params.FilterDescendantsInstances = all
 end
 
+-- The room it may roam (RoamRoomOnly), in place of SpawnRoom; nil = SpawnRoom.
+function SpiderCrawler.SetRoom(self: SpiderCrawler, room: string?)
+	self._room = room
+end
+
 function SpiderCrawler.Teleport(self: SpiderCrawler, at: CFrame)
 	self._position, self._up, self._forward = at.Position, at.UpVector, at.LookVector
 	self:_apply()
@@ -114,7 +121,7 @@ end
 -- Takes a new pose if it's inside the level; false otherwise.
 function SpiderCrawler._take(self: SpiderCrawler, position: Vector3, up: Vector3, forward: Vector3): boolean
 	local s = self._settings
-	if not insideLevel(position, s.ZoneMargin, if s.RoamRoomOnly then s.SpawnRoom else nil) then
+	if not insideLevel(position, s.ZoneMargin, if s.RoamRoomOnly then (self._room or s.SpawnRoom) else nil) then
 		return false
 	end
 	local f = flatten(forward, up)

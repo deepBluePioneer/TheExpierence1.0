@@ -24,3 +24,6 @@ assets/materials/shortlist.html
 
 # Bought sound packs: licensed to us, never committed (see assets/audio/CREDITS.md)
 assets/audio/purchased/
+
+# Trailer recordings (large videos)
+recordings/
