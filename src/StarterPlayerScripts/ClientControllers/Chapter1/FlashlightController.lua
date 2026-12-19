@@ -93,7 +93,9 @@ end
 function FlashlightController:_aim(dt: number)
 	local lamp, torso = self:_own()
 	local camera = Workspace.CurrentCamera
-	if not (lamp and torso and camera) then
+	-- The trailer camera flies far from you: no reach light chasing its aim.
+	local recording = Players.LocalPlayer:GetAttribute("TrailerRecording") == true
+	if recording or not (lamp and torso and camera) then
 		self._aimAt = nil
 		if self._reachLight then
 			self._reachLight.Enabled = false
