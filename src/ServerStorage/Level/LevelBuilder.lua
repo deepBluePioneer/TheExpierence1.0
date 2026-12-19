@@ -4241,6 +4241,7 @@ SECTIONS.Finish = function(folder)
 	spawnPart.Transparency = 1 -- the round starts in the elevator; no pad on its floor
 	spawnPart.CanCollide = false
 	spawnPart.Neutral = true
+	spawnPart.Duration = 0 -- no spawn force field (the sparkly bubble) on players
 	for _, child in spawnPart:GetChildren() do
 		if child:IsA("Decal") then
 			child:Destroy()
