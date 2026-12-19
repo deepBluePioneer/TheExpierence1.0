@@ -23,7 +23,7 @@
 	Studio only: TrailerService removes the shots on live servers.
 ]]
 return table.freeze({
-	Enabled = true, -- master switch: false turns the trailer off everywhere, Studio included
+	Enabled = false, -- master switch: false turns the trailer off everywhere, Studio included
 	StudioOnly = true, -- live servers remove the trailer folders and never run it
 
 	ShotDuration = 6,
