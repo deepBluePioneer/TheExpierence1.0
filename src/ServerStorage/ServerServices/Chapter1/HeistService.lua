@@ -12,6 +12,12 @@
 	Depart -> Departing -> Results). Gold bars from the painting nooks add
 	GoldBarValue each (AddLoot).
 
+	Stacking: a delivered piece glides (StackTime) to lie flat, face up, on one
+	of two piles in the cargo bed (front and back half), long side along the
+	truck; the lower pile takes it, front first. A piece too long for half the
+	bed lies across both. Pile heights are published on the DropZone part
+	(StackFront, StackBack) for the debug gizmo.
+
 	Values: at LevelReady every art root (Tags.Carryable) gets ArtValue from
 	its size and CarryId (Shared/ArtValue), and Masterpieces of the Large and
 	Grand pieces get Masterpiece = true and MasterpieceValue.
@@ -34,6 +40,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
@@ -84,6 +91,7 @@ function HeistService:KnitInit()
 	self._startedAt = Workspace:GetServerTimeNow()
 	self._finished = false
 	self._homeQueue = nil :: any
+	self._piles = {} :: { [BasePart]: { number } } -- drop zone -> { front height, back height }
 end
 
 ---------------------------------------------------------------------------
@@ -186,6 +194,94 @@ local function inAnyZone(zones: { [BasePart]: any }, position: Vector3): boolean
 	return false
 end
 
+-- The zone a point is in (the truck it was delivered to).
+function HeistService:_zoneAt(position: Vector3): BasePart?
+	for part, zone in self._zones do
+		if zone:findPoint(position) == true then
+			return part
+		end
+	end
+	return next(self._zones)
+end
+
+-- Lay the piece flat on the lower pile of its truck: every part of the piece
+-- (anchored) follows one tweened CFrame, keeping its offset from the root.
+function HeistService:_stack(root: BasePart, parts: { BasePart })
+	local zonePart = self:_zoneAt(root.Position)
+	if zonePart == nil then
+		return
+	end
+	-- The piece's box in the root's own axes (X width, Y height, Z depth).
+	local rootCF = root.CFrame
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, part in parts do
+		local cf = rootCF:ToObjectSpace(part.CFrame)
+		local half = part.Size / 2
+		for _, sx in { -1, 1 } do
+			for _, sy in { -1, 1 } do
+				for _, sz in { -1, 1 } do
+					local corner = cf * Vector3.new(half.X * sx, half.Y * sy, half.Z * sz)
+					lo, hi = lo:Min(corner), hi:Max(corner)
+				end
+			end
+		end
+	end
+	local center, size = (lo + hi) / 2, hi - lo
+
+	-- Face up (LookVector = the zone's up), long side along the truck (zone Z).
+	local zx, zy, zz = zonePart.CFrame.XVector, zonePart.CFrame.YVector, zonePart.CFrame.ZVector
+	local right, up = if size.X >= size.Y then zz else zx, if size.X >= size.Y then -zx else zz
+	local rotation = CFrame.fromMatrix(Vector3.zero, right, up, -zy)
+	local long = math.max(size.X, size.Y)
+
+	-- The bed: from the zone's front to just inside the rear lip, floor 0.6 up.
+	local zSize = zonePart.Size
+	local a, b = -zSize.Z / 2 + 0.2, zSize.Z / 2 - 0.8
+	local floorY = -zSize.Y / 2 + 0.6
+	local half = (b - a) / 2
+	local piles = self._piles[zonePart] or { 0, 0 }
+	self._piles[zonePart] = piles
+	local slotZ, base
+	if long <= half - 0.2 then
+		local pick = if piles[2] < piles[1] then 2 else 1
+		slotZ = if pick == 1 then a + half / 2 else b - half / 2
+		base = piles[pick]
+		piles[pick] = base + size.Z + self.Tuning.StackGap
+	else
+		slotZ = (a + b) / 2
+		base = math.max(piles[1], piles[2])
+		piles[1] = base + size.Z + self.Tuning.StackGap
+		piles[2] = piles[1]
+	end
+	zonePart:SetAttribute("StackFront", piles[1])
+	zonePart:SetAttribute("StackBack", piles[2])
+	local targetCenter = zonePart.CFrame * Vector3.new(0, floorY + base + size.Z / 2, slotZ)
+	local target = CFrame.new(targetCenter - rotation:VectorToWorldSpace(center)) * rotation
+
+	-- Glide there.
+	local offsets = {}
+	for _, part in parts do
+		offsets[part] = rootCF:ToObjectSpace(part.CFrame)
+	end
+	local driver = Instance.new("CFrameValue")
+	driver.Value = rootCF
+	local trove = self._trove:Extend()
+	trove:Add(driver)
+	trove:Connect(driver.Changed, function(cf: CFrame)
+		for part, offset in offsets do
+			part.CFrame = cf * offset
+		end
+	end)
+	local tween = trove:Add(TweenService:Create(driver, TweenInfo.new(self.Tuning.StackTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = target }), "Cancel")
+	trove:Connect(tween.Completed, function()
+		for part, offset in offsets do
+			part.CFrame = target * offset
+		end
+		trove:Destroy()
+	end)
+	tween:Play()
+end
+
 function HeistService:_deliver(root: BasePart, creditUserId: number?)
 	if root:GetAttribute("Delivered") == true then
 		return
@@ -195,17 +291,21 @@ function HeistService:_deliver(root: BasePart, creditUserId: number?)
 	local title = root:GetAttribute("Title")
 	local worth = if typeof(value) == "number" then value else 0
 	local name = if typeof(title) == "string" and title ~= "" then title else "Untitled"
-	-- Lock it in the van: anchored, no longer carryable by anyone.
+	-- Lock it in the truck: anchored, no longer carryable by anyone, then stacked.
+	local parts: { BasePart } = {}
 	for _, part in (if root.Parent then root.Parent:GetDescendants() else {}) do
 		if part:IsA("BasePart") and part:GetAttribute("CarryId") == id then
 			part.AssemblyLinearVelocity = Vector3.zero
+			part.AssemblyAngularVelocity = Vector3.zero
 			part.Anchored = true
 			part:SetAttribute("CarryId", "")
+			table.insert(parts, part)
 		end
 	end
 	root:SetAttribute("Delivered", true)
 	root:SetAttribute("CarryId", "")
 	CollectionService:RemoveTag(root, Tags.Carryable)
+	self:_stack(root, parts)
 
 	local last = root:GetAttribute("LastCarriedBy")
 	local userId = creditUserId or (if typeof(last) == "number" then last else 0)

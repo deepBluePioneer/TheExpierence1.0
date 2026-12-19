@@ -25,6 +25,8 @@ return table.freeze({
 	-- Delivery
 	DeliverDelay = 0.5, -- seconds a dropped piece must rest in the van before it counts
 	DeliverStep = 0.25, -- seconds between checks of the van
+	StackTime = 0.6, -- seconds a delivered piece takes to glide onto its stack in the truck
+	StackGap = 0.04, -- studs between stacked pieces
 
 	-- Ending
 	FadeTime = 2, -- seconds the screen takes to fade to black after "Drive away"

@@ -41,13 +41,15 @@ local Carry = require(ReplicatedStorage.Source.Simulation.Carry)
 local New, Children, OnEvent, Value, Computed, Tween = Fusion.New, Fusion.Children, Fusion.OnEvent, Fusion.Value, Fusion.Computed, Fusion.Tween
 
 local Tuning = table.clone(Config) :: { [string]: any }
-local DebugDraw = { Enabled = false, Zone = true, Values = true }
+local DebugDraw = { Enabled = false, Zone = true, Values = true, Stack = true }
 -- key, min, max, step (server keys are sent to HeistService; the rest are local)
 local TUNING = {
 	{ "QuotaBase", 0, 50000, 500, true },
 	{ "QuotaPerPlayer", 0, 20000, 250, true },
 	{ "GoldBarValue", 0, 2000, 10, true },
 	{ "DeliverDelay", 0, 5, 0.1, true },
+	{ "StackTime", 0, 3, 0.05, true },
+	{ "StackGap", 0, 1, 0.01, true },
 	{ "FadeTime", 0.2, 10, 0.1, true },
 	{ "ResultsTime", 3, 120, 1, true },
 	{ "HoverReach", 2, 30, 0.5, false },
@@ -534,6 +536,7 @@ function HeistController:_drawPanel()
 	IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")
 	IrisBind.Checkbox(DebugDraw, "Zone", "Drop zone (green)")
 	IrisBind.Checkbox(DebugDraw, "Values", "Art values within 30 studs (yellow)")
+	IrisBind.Checkbox(DebugDraw, "Stack", "Stack piles in the truck (blue)")
 end
 
 function HeistController:_drawGizmos()
@@ -545,6 +548,24 @@ function HeistController:_drawGizmos()
 		if zone then
 			Ceive.PushProperty("Color3", Color3.fromRGB(90, 230, 120))
 			Ceive.Box:Draw(zone.CFrame, zone.Size, false)
+		end
+	end
+	if DebugDraw.Stack then
+		local zone = dropZone()
+		if zone then
+			-- The two piles' tops (front and back half of the bed), as in HeistService:_stack.
+			local a, b = -zone.Size.Z / 2 + 0.2, zone.Size.Z / 2 - 0.8
+			local half = (b - a) / 2
+			local floorY = -zone.Size.Y / 2 + 0.6
+			Ceive.PushProperty("Color3", Color3.fromRGB(80, 150, 255))
+			for i, key in { "StackFront", "StackBack" } do
+				local height = zone:GetAttribute(key)
+				local h = if typeof(height) == "number" then height else 0
+				local z = if i == 1 then a + half / 2 else b - half / 2
+				local top = zone.CFrame * CFrame.new(0, floorY + h, z)
+				Ceive.Box:Draw(top, Vector3.new(zone.Size.X - 1, 0.1, half - 0.4), false)
+				Ceive.Text:Draw(top.Position + Vector3.new(0, 0.6, 0), string.format("%s %.1f", key, h), 12)
+			end
 		end
 	end
 	if DebugDraw.Values then
