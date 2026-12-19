@@ -19,9 +19,10 @@
 	to that object's tracked properties don't show until you clear its edit.
 	Deleting or adding objects is not kept.
 
-	How an object is found again: its key, the path of names from Level with
-	the built position added where siblings share a name, e.g.
-	"Rooms/Lobby/Lights/Sconce_Brass@12.0,8.0,-40.0". A Studio build stamps each
+	How an object is found again: its id, a 16-character hash of its path of
+	names from Level with the built position added where siblings share a name
+	(e.g. "Rooms/Lobby/Lights/Sconce_Brass@12.0,8.0,-40.0"); a hash because a
+	running game strips attribute strings over 50 characters. A Studio build stamps each
 	tracked object with LevelKey, LevelSig (a hash of its built properties) and
 	LevelCFrame (its built place); Capture() compares the live level against
 	those stamps (places with a small tolerance, so float noise isn't an edit).
@@ -134,11 +135,32 @@ local function propsOf(instance: Instance, level: Instance): Props
 	return props
 end
 
--- A short hash of the encoded state (FNV-1a, 32 bit).
+-- FNV-1a, 32 bit, from `basis`.
+local function fnv(text: string, basis: number): number
+	local hash = basis
+	for i = 1, #text do
+		hash = bit32.bxor(hash, string.byte(text, i))
+		hash = (hash * 16777619) % 4294967296
+	end
+	return hash
+end
+
+-- An object's id: its path hashed two ways (16 characters). Attribute strings
+-- over 50 characters are stripped in a running game, and paths are longer.
+local function idOf(path: string): string
+	return string.format("%08x%08x", fnv(path, 2166136261), fnv(string.reverse(path), 84696351))
+end
+
+-- Older stamps and saved edits used the path itself as the key.
+local function asId(key: string): string
+	return if #key == 16 and string.match(key, "^%x+$") then key else idOf(key)
+end
+
+-- A short hash of the encoded state.
 local function signature(props: Props): string
 	local names = {}
 	for name in props do
-		if name ~= "CFrame" then -- the place is compared with a tolerance (LevelCFrame), not hashed
+		if name ~= "CFrame" and string.sub(name, 1, 1) ~= "_" then -- the place is compared with a tolerance (LevelCFrame), not hashed; _ fields are notes
 			table.insert(names, name)
 		end
 	end
@@ -147,13 +169,7 @@ local function signature(props: Props): string
 	for _, name in names do
 		table.insert(parts, name .. "=" .. HttpService:JSONEncode(props[name]))
 	end
-	local text = table.concat(parts, ";")
-	local hash = 2166136261
-	for i = 1, #text do
-		hash = bit32.bxor(hash, string.byte(text, i))
-		hash = (hash * 16777619) % 4294967296
-	end
-	return string.format("%08x", hash)
+	return string.format("%08x", fnv(table.concat(parts, ";"), 2166136261))
 end
 
 local function positionTag(instance: Instance): string?
@@ -165,7 +181,9 @@ local function positionTag(instance: Instance): string?
 	return string.format("%.1f,%.1f,%.1f", round(p.X, 0.1), round(p.Y, 0.1), round(p.Z, 0.1))
 end
 
--- Every tracked object's key, computed from the level as built (before edits).
+-- Every tracked object's id (see idOf), computed from the level as built
+-- (before edits): the path of names with the built position where siblings
+-- share a name.
 function LevelEdits.Keys(level: Instance): { [Instance]: string }
 	local keys: { [Instance]: string } = {}
 	local function walk(parent: Instance, prefix: string)
@@ -187,7 +205,7 @@ function LevelEdits.Keys(level: Instance): { [Instance]: string }
 			end
 			local key = if prefix == "" then segment else prefix .. "/" .. segment
 			if tracked(child) then
-				keys[child] = key
+				keys[child] = idOf(key)
 			end
 			walk(child, key)
 		end
@@ -204,7 +222,11 @@ function LevelEdits.Load(): Edits
 		if value:IsA("StringValue") then
 			local ok, record = pcall(HttpService.JSONDecode, HttpService, value.Value)
 			if ok and type(record) == "table" and type(record.Key) == "string" and type(record.Props) == "table" then
-				edits[record.Key] = record.Props
+				local props = record.Props
+				if props._Where == nil then
+					props._Where = record.Key -- an old path key: still readable
+				end
+				edits[asId(record.Key)] = props
 			end
 		end
 	end
@@ -267,11 +289,12 @@ function LevelEdits.Capture(level: Instance): (Edits, number, number)
 		if type(key) == "string" and type(built) == "string" and tracked(instance) then
 			stamped += 1
 			local props = propsOf(instance, level)
+			props._Where = string.sub(instance:GetFullName(), 1, 200) -- for people reading the store and warnings
 			local builtAt = instance:GetAttribute("LevelCFrame")
 			local now = relativeCFrame(instance, level)
 			local wasMoved = typeof(builtAt) == "CFrame" and now ~= nil and moved(now, builtAt)
 			if wasMoved or signature(props) ~= built then
-				edits[key] = props
+				edits[asId(key)] = props
 				count += 1
 			end
 		end
@@ -300,18 +323,28 @@ function LevelEdits.Apply(level: Instance, edits: Edits, stamp: boolean): (numbe
 		if byKey[key] then
 			table.insert(order, key)
 		else
-			table.insert(missing, key)
+			local where = edits[key]._Where
+			table.insert(missing, if type(where) == "string" then where else key)
 		end
 	end
+	local function depth(instance: Instance): number
+		local n = 0
+		local parent = instance.Parent
+		while parent and parent ~= level do
+			n += 1
+			parent = parent.Parent
+		end
+		return n
+	end
 	table.sort(order, function(a, b)
-		local da, db = select(2, string.gsub(a, "/", "")), select(2, string.gsub(b, "/", ""))
+		local da, db = depth(byKey[a]), depth(byKey[b])
 		return if da == db then a < b else da < db
 	end)
 	for _, key in order do
 		local instance = byKey[key]
 		for name, value in edits[key] do
 			local decoded = decode(value)
-			if decoded == nil then
+			if decoded == nil or string.sub(name, 1, 1) == "_" then
 				continue
 			end
 			if name == "CFrame" then
