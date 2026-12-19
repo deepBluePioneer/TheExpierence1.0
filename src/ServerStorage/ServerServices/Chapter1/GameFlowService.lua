@@ -9,7 +9,8 @@
 	             StudioGatherTime after the first player loads.
 	  Ride       the elevator "moves" for RideTime (faked on clients by
 	             ElevatorController; the cab never moves).
-	  Arrive     ding, ArrivePause, then the doors slide open.
+	  Arrive     ding, ArrivePause, then the doors slide open and the
+	             LightsOnRoom lights switch on (LightSwitchService).
 	  Play       the round. The ball wakes WakeAfterExit after the first
 	             player steps out of the elevator, or WakeMax after the doors
 	             open, whichever is first.
@@ -114,6 +115,15 @@ function GameFlowService:_setDoors(open: boolean)
 	self._doorService:SetOpen(self.Tuning.DoorId, open)
 end
 
+-- The room outside the elevator is dark for the ride and switches on (the
+-- clients flicker its lamps on one by one) as the doors open.
+function GameFlowService:_setArrivalLights(on: boolean)
+	local room = self.Tuning.LightsOnRoom
+	if self._lights and type(room) == "string" and room ~= "" then
+		self._lights:SetRoom(room, on)
+	end
+end
+
 function GameFlowService:_setMonster(awake: boolean)
 	self._awake = awake
 	self._ball:SetEnabled(awake)
@@ -137,6 +147,7 @@ function GameFlowService:_enter(state: string, duration: number?)
 		self._exitedAt = nil
 		self:_setDoors(true)
 	end
+	self:_setArrivalLights(state == "Play")
 end
 
 function GameFlowService:_loadedCount(): number
@@ -275,6 +286,7 @@ function GameFlowService:KnitStart()
 	local trove = self._trove
 	self._doorService = Knit.GetService("DoorService")
 	self._ball = Knit.GetService("TentacleBallService")
+	self._lights = Knit.GetService("LightSwitchService")
 
 	-- The ball sleeps until the round starts.
 	self:_setMonster(false)

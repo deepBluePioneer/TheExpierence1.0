@@ -2456,6 +2456,10 @@ local SECURITY_CAMERA_TAG: string = (Tags :: any).SecurityCamera or "SecurityCam
 local DRONE_DOCK_TAG: string = (Tags :: any).DroneDock or "DroneDock"
 local DRONE_ARENA_TAG: string = (Tags :: any).DroneArena or "DroneArena"
 local CAMERA_HEIGHT = 17
+-- Parked for later: no cameras, docks or arenas are built, so
+-- SecurityCameraService / SecurityCameraController find no tags and stay idle.
+-- Set true to bring them back.
+local SECURITY_ENABLED = false
 
 -- { name, x, z, inward (direction into the room), dockId, phase (0-1) }
 local CAMERA_SPOTS = {
@@ -2492,6 +2496,10 @@ SECTIONS.Cameras = function(folder)
 	local old = folder:FindFirstChild("SecurityCameras")
 	if old then
 		old:Destroy()
+	end
+	if not SECURITY_ENABLED then
+		print("Cameras: security cameras and bots are parked (SECURITY_ENABLED = false)")
+		return
 	end
 	local cameras = Instance.new("Folder")
 	cameras.Name = "SecurityCameras"

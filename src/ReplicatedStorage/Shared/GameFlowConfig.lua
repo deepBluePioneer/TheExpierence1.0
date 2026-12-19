@@ -19,6 +19,7 @@ return table.freeze({
 	WakeAfterExit = 10, -- the ball wakes this long after the first player steps out...
 	WakeMax = 45, -- ...or this long after the doors open, whichever comes first
 	DoorId = "Elevator", -- DoorId of the elevator's door panels
+	LightsOnRoom = "Lobby", -- this room's lights flicker on as the elevator doors open ("" = none)
 
 	-- Client (the illusion of moving)
 	Floors = table.freeze({ "B5", "B4", "B3", "B2", "B1", "G" }), -- shown on the display, bottom to top

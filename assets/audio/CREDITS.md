@@ -79,6 +79,7 @@ Played from the ceiling speakers (`Speaker` tag, `SpeakerController`), one track
 
 Rejected by Roblox moderation (probably audio matching on well-known recordings), replaced above:
 - Ambience.Egypt: "Desert wind stereo", KasDonatov (Freesound 402710, CC0), id 90043247990887. Replaced by request (2026-12-18), not rejected.
+- Ambience.EastAsian: "Bamboo Creaking in Wind", Yoyodaman234 (Freesound 335891, CC0), id 71921007469115. Replaced by request (2026-12-18): too windy next to the storm.
 - Music.GreatHall: Goldberg Variations Aria, Kimiko Ishizaka (CC0), id 136458394200056.
 - Music.FlightJazz: "Ory's Creole Trombone", Kid Ory's Sunshine Orchestra (1922, US public domain), id 89664351846091.
 - Music.Lobby: Goldberg Variations Aria da Capo, Kimiko Ishizaka (CC0), id 80706648247932.
@@ -136,7 +137,7 @@ So that no two main rooms share a bed. All CC0 from Freesound, downloaded as Fre
 | Ambience.Assyrian | Tomb Ambience 2 (Assyrian Rooms) | ghostemission | [Freesound 683464](https://freesound.org/s/683464/) | CC0 | 116512402816188 |
 | Ambience.Flight | Industrial Hall Drone (Flight Hall) | Qvantor | [Freesound 883872](https://freesound.org/s/883872/) | CC0 | 127427852814202 |
 | Ambience.Greenhouse | Rain Storm - Inside a Greenhouse (Storm Austen) (Greenhouse) | justamudkip | [Freesound 875618](https://freesound.org/s/875618/) | CC0 | 72217070936640 |
-| Ambience.EastAsian | Bamboo Creaking in Wind (East Asian Gallery) | Yoyodaman234 | [Freesound 335891](https://freesound.org/s/335891/) | CC0 | 71921007469115 |
+| Ambience.EastAsian | Ambience: Large Empty Studio (room tone, +23.6 dB, looped) | Sheyvan | [Freesound 540222](https://freesound.org/s/540222/) | CC0 | 74240293508425 |
 
 None is AI-generated (the castle hall is built with the Horrorbox sample library; the hall drone with the Chisper synth).
 
