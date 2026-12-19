@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
+local Promise = require(ReplicatedStorage.Packages.promise)
 local ProfileService = require(ReplicatedStorage.CustomPackages.ProfileService.ProfileService) :: any
 
 local TEMPLATE = {
@@ -71,6 +72,7 @@ function DataService:RecordHeist(player: Player, haul: number)
 	data.BestHaul = math.max(data.BestHaul, math.floor(haul))
 end
 
+-- The leaderstats Cash stat now; the profile loads in a Promise (it yields).
 function DataService:_onPlayerAdded(player: Player)
 	local stats = player:FindFirstChild("leaderstats") or Instance.new("Folder")
 	stats.Name = "leaderstats"
@@ -80,7 +82,14 @@ function DataService:_onPlayerAdded(player: Player)
 	stats.Parent = player
 	self._cash[player] = cash
 
-	local profile = self._store:LoadProfileAsync("Player_" .. player.UserId)
+	self._trove:AddPromise(Promise.new(function(resolve)
+		resolve(self._store:LoadProfileAsync("Player_" .. player.UserId))
+	end):andThen(function(profile: any)
+		self:_loaded(player, profile)
+	end))
+end
+
+function DataService:_loaded(player: Player, profile: any)
 	if profile == nil then
 		player:Kick("Your data couldn't be loaded. Please rejoin.")
 		return
@@ -103,10 +112,10 @@ end
 
 function DataService:KnitStart()
 	self._trove:Connect(Players.PlayerAdded, function(player)
-		task.spawn(self._onPlayerAdded, self, player)
+		self:_onPlayerAdded(player)
 	end)
 	for _, player in Players:GetPlayers() do
-		task.spawn(self._onPlayerAdded, self, player)
+		self:_onPlayerAdded(player)
 	end
 	self._trove:Connect(Players.PlayerRemoving, function(player)
 		local profile = self._profiles[player]

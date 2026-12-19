@@ -68,11 +68,13 @@ local DebugDraw = {
 	Aim = true,
 	Hold = true,
 	Piece = true,
+	Throw = true,
 }
 local GIZMO_GROUPS = {
 	{ "Aim", "Aim ray: hit art (green) / nothing (grey)" },
 	{ "Hold", "Hold point (cyan)" },
 	{ "Piece", "Carried / targeted piece (yellow)" },
+	{ "Throw", "Throw arc while carrying (orange)" },
 }
 
 local function fireAction(name: string, state: boolean)
@@ -325,6 +327,21 @@ function CarryController:_drawGizmos(camera: Camera, carryId: string)
 		Ceive.PushProperty("Color3", Color3.fromRGB(80, 220, 255))
 		Ceive.Box:Draw(hold, Vector3.new(0.4, 0.4, 0.4), false)
 		Ceive.Ray:Draw(hold.Position, hold.Position + hold.LookVector * 1.5)
+	end
+	if DebugDraw.Throw and piece then
+		-- Where a click would send it: the same launch the sim uses, under gravity, 2 s.
+		local art = piece.Root
+		local scale = math.clamp(Carry.Setting("ThrowSizeRef") / math.max(Carry.Size(art), 0.1), Carry.Setting("ThrowMinScale"), 1)
+		local velocity = camera.CFrame.LookVector * Carry.Setting("ThrowSpeed") * scale + Vector3.yAxis * Carry.Setting("ThrowLift")
+		local gravity = Vector3.new(0, -Workspace.Gravity, 0)
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 150, 40))
+		local last = art.Position
+		for i = 1, 20 do
+			local t = i * 0.1
+			local point = art.Position + velocity * t + gravity * (t * t / 2)
+			Ceive.Ray:Draw(last, point)
+			last = point
+		end
 	end
 	if DebugDraw.Piece and root and root.Parent and root.Parent:IsA("Model") then
 		local cf, size = root.Parent:GetBoundingBox()

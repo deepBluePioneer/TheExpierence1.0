@@ -21,18 +21,19 @@
 	(table) once, for the results screen.
 
 	Results: the haul is split evenly; each player's cut goes to DataService
-	(saved Cash), then SendHome teleports everyone to the Hub (skipped in
-	Studio). Client.LeaveNow lets a player go on the results screen early.
+	(saved Cash), then SendHome sends everyone back to the Hub together through
+	a TeleportQueueService queue (one server for the crew; skipped in Studio).
+	Client.LeaveNow lets a player go on the results screen early.
 
 	Dev only (Studio / DebugConfig.AllowedUserIds): SetTuning, Command
-	("AddCash", "MeetQuota", "DeliverHeld", "Reset"), from the "Heist" section.
+	("AddCash", "MeetQuota", "DeliverHeld", "Reset", "AddSavedCash",
+	"ResetSavedCash"), from the "Heist" section.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TeleportService = game:GetService("TeleportService")
 local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
@@ -40,6 +41,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Timer = require(ReplicatedStorage.Packages.timer)
 local Promise = require(ReplicatedStorage.Packages.promise)
 local Zone = require(ReplicatedStorage.CustomPackages.ZoneRoot.Zone)
+local TeleportQueueService = require(ReplicatedStorage.CustomPackages.TeleportQueue.TeleportQueueService)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.HeistConfig)
@@ -81,6 +83,7 @@ function HeistService:KnitInit()
 	self._vanPrompts = {} :: { [Instance]: ProximityPrompt }
 	self._startedAt = Workspace:GetServerTimeNow()
 	self._finished = false
+	self._homeQueue = nil :: any
 end
 
 ---------------------------------------------------------------------------
@@ -262,6 +265,7 @@ function HeistService:_onVanAdded(van: Instance)
 	prompt.MaxActivationDistance = REACH
 	prompt.RequiresLineOfSight = false
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
 	prompt.Enabled = Workspace:GetAttribute("HeistQuotaMet") == true
 	prompt.Parent = PromptLocation.Parent(van)
 	self._vanPrompts[van] = prompt
@@ -330,7 +334,24 @@ function HeistService:OnResults()
 	})
 end
 
--- Everyone (or one player) back to the Hub.
+-- The queue that takes the crew home (made on first use).
+function HeistService:_queue(hubId: number): any
+	if self._homeQueue then
+		return self._homeQueue
+	end
+	local options = Instance.new("TeleportOptions")
+	options:SetTeleportData({ From = Places.Current(), Heist = true })
+	self._trove:Add(options)
+	self._homeQueue = self._trove:Add(TeleportQueueService.new({
+		PlaceId = hubId,
+		Id = "HeistHome",
+		MaxPlayers = 50,
+		TeleportOptions = options,
+	}), "Destroy")
+	return self._homeQueue
+end
+
+-- Everyone (or one player) back to the Hub, together.
 function HeistService:SendHome(players: { Player })
 	local hub = Places.Get(Places.Hub)
 	if #players == 0 or hub == nil then
@@ -340,17 +361,17 @@ function HeistService:SendHome(players: { Player })
 		print(string.format("[HeistService] would teleport %d player(s) to the Hub (%d); skipped in Studio", #players, hub.Id))
 		return
 	end
-	self._trove:AddPromise(Promise.new(function(resolve, reject)
-		local ok, err = pcall(function()
-			TeleportService:TeleportAsync(hub.Id, players)
-		end)
-		if ok then
-			resolve()
-		else
-			reject(err)
+	local queue = self:_queue(hub.Id)
+	for _, player in players do
+		queue:Add(player)
+	end
+	-- Flush yields (ReserveServer + teleport), so it runs in a Promise.
+	self._trove:AddPromise(Promise.new(function(resolve)
+		resolve(queue:Flush())
+	end):andThen(function(result: string, detail: any)
+		if result ~= TeleportQueueService.FlushResult.Success then
+			warn("[HeistService] teleport to the Hub failed: " .. tostring(result) .. " " .. tostring(detail))
 		end
-	end):catch(function(err)
-		warn("[HeistService] teleport to the Hub failed: " .. tostring(err))
 	end))
 end
 
@@ -378,6 +399,14 @@ function HeistService:Command(player: Player, name: string)
 				self:_deliver(root, player.UserId)
 				return
 			end
+		end
+	elseif name == "AddSavedCash" then
+		Knit.GetService("DataService"):AddCash(player, 1000)
+	elseif name == "ResetSavedCash" then
+		local data = Knit.GetService("DataService")
+		local saved = data:Get(player)
+		if saved then
+			data:AddCash(player, -saved.Cash)
 		end
 	elseif name == "Reset" then
 		self._haul = 0

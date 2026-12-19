@@ -69,7 +69,9 @@ function HeistController:KnitInit()
 		State = Value(Workspace:GetAttribute("FlowState") or "Gathering"),
 		Hover = Value(nil :: { Title: string, Artist: string, Value: number, Master: boolean }?),
 		Black = Value(1), -- 1 clear .. 0 black (BackgroundTransparency of the fade)
+		Fade = Value(TweenInfo.new(Tuning.FadeTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)),
 	}
+	self._toastCount = 0
 	self._gui = nil :: ScreenGui?
 	self._toasts = nil :: Frame?
 	self._results = nil :: Frame?
@@ -252,7 +254,7 @@ function HeistController:_buildGui()
 				Name = "Fade",
 				Size = UDim2.fromScale(1, 1),
 				BackgroundColor3 = Color3.new(0, 0, 0),
-				BackgroundTransparency = Tween(ui.Black, TweenInfo.new(Tuning.FadeTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)),
+				BackgroundTransparency = Tween(ui.Black, ui.Fade),
 				ZIndex = 10,
 			}),
 		},
@@ -266,13 +268,14 @@ function HeistController:_toast(userId: number, label: string, value: number)
 	if not toasts then
 		return
 	end
+	self._toastCount += 1
 	local player = Players:GetPlayerByUserId(userId)
 	local who = if player then player.DisplayName else ""
 	local frame = New("Frame")({
 		Size = UDim2.fromOffset(320, 30),
 		BackgroundColor3 = DIM,
 		BackgroundTransparency = 0.35,
-		LayoutOrder = -math.floor(os.clock() * 100), -- newest on top (cosmetic ordering only)
+		LayoutOrder = -self._toastCount, -- newest on top
 		Parent = toasts,
 		[Children] = {
 			New("UICorner")({ CornerRadius = UDim.new(0, 6) }),
@@ -494,20 +497,38 @@ function HeistController:_drawPanel()
 	Iris.End()
 	Iris.SeparatorText({ "Tuning" })
 	for _, e in TUNING do
-		if IrisBind.Slider(Tuning, e[1], e[1], e[2], e[3], e[4]) and e[5] then
-			service.SetTuning:Fire(e[1], Tuning[e[1]])
+		Iris.PushId(e[1])
+		if IrisBind.Slider(Tuning, e[1], e[1], e[2], e[3], e[4]) then
+			if e[5] then
+				service.SetTuning:Fire(e[1], Tuning[e[1]])
+			end
+			if e[1] == "FadeTime" then
+				ui.Fade:set(TweenInfo.new(Tuning.FadeTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut))
+			end
 		end
+		Iris.PopId()
 	end
 	IrisBind.Checkbox(Tuning, "ShowDockMarker", "Loading dock marker")
 	if Iris.Button({ "Reset to defaults" }).clicked() then
 		for k, v in Config do
 			Tuning[k] = v
 		end
+		ui.Fade:set(TweenInfo.new(Tuning.FadeTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut))
 		for _, e in TUNING do
 			if e[5] then
 				service.SetTuning:Fire(e[1], Tuning[e[1]])
 			end
 		end
+	end
+	Iris.SeparatorText({ "Saved data (DataService)" })
+	local stats = Players.LocalPlayer:FindFirstChild("leaderstats")
+	local cash = stats and stats:FindFirstChild("Cash")
+	Iris.Text({ "Saved cash: " .. (if cash and cash:IsA("IntValue") then ArtValue.Format(cash.Value) else "loading") })
+	if Iris.Button({ "Saved cash +$1,000" }).clicked() then
+		service.Command:Fire("AddSavedCash")
+	end
+	if Iris.Button({ "Reset saved cash" }).clicked() then
+		service.Command:Fire("ResetSavedCash")
 	end
 	Iris.SeparatorText({ "Gizmos" })
 	IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")
