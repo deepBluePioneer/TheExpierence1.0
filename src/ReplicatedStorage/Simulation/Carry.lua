@@ -6,14 +6,17 @@
 	binding) while looking at framed art within reach: it comes off the wall
 	and floats in front of the camera, pulled there by velocity each step so it
 	bumps into walls instead of passing through them. Click again, hide, or die
-	and it drops, falling with normal physics.
+	and it drops, falling with normal physics. Throw (ThrowAction: right mouse,
+	L2, or the touch Throw button's Scriptable binding) lets go with a push
+	along the camera's look, some lift and a tumble; smaller pieces fly faster
+	(ThrowSpeed x ThrowSizeRef / size, at least ThrowMinScale of it).
 
 	Art pieces are built by LevelBuilder: every part of one piece carries the
 	same CarryId attribute and the parts are welded; the part tagged
 	Tags.Carryable is the piece's root. CarrySize (studs) sizes the hold.
 
 	State (attributes):
-	  HumanoidRootPart  CarryId string ("" = empty hands), CarryWasHeld bool
+	  HumanoidRootPart  CarryId string ("" = empty hands), CarryWasHeld bool, ThrowWasHeld bool
 	  art root          CarriedBy number (UserId, 0 = nobody), Lifted bool (off the wall for good)
 
 	Hung art is anchored, so it isn't predicted on the client by itself:
@@ -38,6 +41,12 @@ group.Actions = {
 		Type = Enum.InputActionType.Bool,
 		Keys = { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 },
 		Scriptable = true, -- CarryController's touch button
+	},
+	{
+		Name = "ThrowAction",
+		Type = Enum.InputActionType.Bool,
+		Keys = { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 },
+		Scriptable = true, -- CarryController's touch Throw button
 	},
 }
 
@@ -135,6 +144,26 @@ local function release(root: BasePart, id: string)
 	art.AssemblyAngularVelocity *= group.Setting("DropKeep")
 end
 
+-- Let go with a push along the camera's look (deterministic: no random spin).
+local function throw(player: Player, root: BasePart, id: string)
+	local piece = pieces[id]
+	release(root, id)
+	if piece == nil or not predicted(piece.Root) then
+		return
+	end
+	local ok, state = pcall(function()
+		return player:GetCameraState()
+	end)
+	local camera = if ok and state then (state :: any).CFrame else nil
+	if typeof(camera) ~= "CFrame" then
+		return
+	end
+	local art = piece.Root
+	local scale = math.clamp(group.Setting("ThrowSizeRef") / math.max(group.Size(art), 0.1), group.Setting("ThrowMinScale"), 1)
+	art.AssemblyLinearVelocity = camera.LookVector * group.Setting("ThrowSpeed") * scale + Vector3.yAxis * group.Setting("ThrowLift")
+	art.AssemblyAngularVelocity = camera.RightVector * group.Setting("ThrowSpin")
+end
+
 local function take(player: Player, root: BasePart, id: string)
 	local art = pieces[id].Root
 	-- Every part of the piece (they may stream in after the root on a client).
@@ -183,6 +212,13 @@ function group.SimulatePlayer(player: Player, humanoid: Humanoid, root: BasePart
 		root:SetAttribute("CarryWasHeld", pressed)
 	end
 
+	local throwAction = context:FindFirstChild("ThrowAction")
+	local throwHeld = throwAction ~= nil and throwAction:IsA("InputAction") and throwAction:GetState() == true
+	local throwNow = throwHeld and root:GetAttribute("ThrowWasHeld") ~= true
+	if root:GetAttribute("ThrowWasHeld") ~= throwHeld then
+		root:SetAttribute("ThrowWasHeld", throwHeld)
+	end
+
 	local current = root:GetAttribute("CarryId")
 	local id = if typeof(current) == "string" then current else ""
 	local hiding = root:GetAttribute("HideSpotId")
@@ -190,7 +226,9 @@ function group.SimulatePlayer(player: Player, humanoid: Humanoid, root: BasePart
 
 	if id ~= "" then
 		local piece = pieces[id]
-		if piece == nil or piece.Root.Parent == nil or pressedNow or hidden or humanoid.Health <= 0 then
+		if piece ~= nil and piece.Root.Parent ~= nil and throwNow and not hidden and humanoid.Health > 0 then
+			throw(player, root, id)
+		elseif piece == nil or piece.Root.Parent == nil or pressedNow or hidden or humanoid.Health <= 0 then
 			release(root, id)
 		elseif predicted(piece.Root) then
 			hold(player, piece.Root)

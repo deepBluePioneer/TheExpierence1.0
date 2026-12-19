@@ -29,5 +29,7 @@ return table.freeze({
 	HeadLamp = "HeadLamp", -- the Attachment on a character's Head holding its head lamp (FlashlightService)
 	LightFixture = "LightFixture", -- part holding a light fixture's light(s): Room, Emergency (exit/emergency: stays on); its lights have WantsShadow (the client's shadow budget picks which cast)
 	LightSwitch = "LightSwitch", -- a light switch's plate; Room (the room it switches); its Model has a PromptLocation and a Toggle part
+	DropZone = "DropZone", -- invisible box in the getaway van's cargo bed: art resting in it is delivered (HeistService)
+	GetawayVan = "GetawayVan", -- the getaway van's body part; its Model's PromptLocation holds the "Drive away" prompt
 	LimbDonor = "LimbDonor", -- folder of one character's Head/arm/leg parts (ReplicatedStorage.Assets.LimbDonors)
 })

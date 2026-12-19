@@ -120,6 +120,12 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Hide.Exit"] = { Asset = "rbxassetid://82967651715496", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },
 	["Carry.Grab"] = { Asset = "", Volume = 0.7, PitchJitter = 0.08, Min = 4, Max = 40 }, -- art lifted off the wall (no CC0 sound yet)
 	["Carry.Drop"] = { Asset = "", Volume = 0.7, PitchJitter = 0.08, Min = 4, Max = 50 }, -- let go (no CC0 sound yet)
+	-- Heist (HeistController; no CC0 sounds yet, silent until sourced)
+	["Heist.Deliver"] = { Asset = "", Bus = "Sfx", Volume = 0.6, PitchJitter = 0.06, Min = 6, Max = 60 }, -- a piece lands in the van
+	["Heist.QuotaMet"] = { Asset = "", Bus = "Sfx", Volume = 0.8, Min = 30, Max = 400 }, -- the quota is met: a stinger from the van
+	["Van.Door"] = { Asset = "", Bus = "Sfx", Volume = 0.8, Min = 10, Max = 120 }, -- the van's door slams on "Drive away"
+	["Van.Engine"] = { Asset = "", Bus = "Sfx", Volume = 0.7, Min = 10, Max = 150 }, -- the engine starts on "Drive away"
+	["Ui.Results"] = { Asset = "", Bus = "Ui", Volume = 0.6, Min = 30, Max = 400 }, -- the results screen opens
 	["Hide.Heartbeat"] = { Asset = "rbxassetid://130597023254925", Bus = "Ui", Volume = 0.8, Loop = true },
 	["Hide.Breath"] = { Asset = "rbxassetid://137181731155690", Bus = "Ui", Volume = 0.35, Loop = true },
 

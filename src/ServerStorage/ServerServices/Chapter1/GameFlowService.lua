@@ -11,12 +11,17 @@
 	             ElevatorController; the cab never moves).
 	  Arrive     ding, ArrivePause, then the doors slide open and the
 	             LightsOnRoom lights switch on (LightSwitchService).
-	  Play       the round. The ball wakes WakeAfterExit after the first
-	             player steps out of the elevator, or WakeMax after the doors
-	             open, whichever is first.
+	  Play       the round (the heist: HeistService). The ball wakes
+	             WakeAfterExit after the first player steps out of the
+	             elevator, or WakeMax after the doors open, whichever is first
+	             (it only exists while TentacleBallService spawns it).
+	  Departing  someone pressed "Drive away" at the van once the quota was
+	             met (Depart()): every screen fades to black for FadeTime.
+	  Results    the results screen for ResultsTime (HeistService hands out
+	             the cash), then everyone goes back to the Hub.
 
 	Published on Workspace (clients read these, no remotes needed):
-	  FlowState        "Gathering" | "Ride" | "Arrive" | "Play"
+	  FlowState        "Gathering" | "Ride" | "Arrive" | "Play" | "Departing" | "Results"
 	  FlowStateAt      server time (GetServerTimeNow) the step began
 	  FlowStateEnds    server time it ends (nil when open-ended)
 	  FlowRideTime     the ride's length, for the client effects
@@ -28,7 +33,7 @@
 	panels with DoorId = Config.DoorId, opened through DoorService:SetOpen.
 
 	Dev only (Studio / DebugConfig.AllowedUserIds): Command ("SkipToDoors",
-	"RestartRide", "WakeMonster") and SetTuning, from the debug window's
+	"RestartRide", "WakeMonster", "Depart") and SetTuning, from the debug window's
 	"Game flow" section.
 ]]
 
@@ -87,6 +92,7 @@ function GameFlowService:KnitInit()
 	self._zones = {} :: { [BasePart]: any }
 	self._exitedAt = nil :: number?
 	self._awake = false
+	self._sentHome = false
 end
 
 ---------------------------------------------------------------------------
@@ -146,6 +152,8 @@ function GameFlowService:_enter(state: string, duration: number?)
 	elseif state == "Play" then
 		self._exitedAt = nil
 		self:_setDoors(true)
+	elseif state == "Results" and self._heist then
+		self._heist:OnResults()
 	end
 	self:_setArrivalLights(state == "Play")
 end
@@ -209,6 +217,15 @@ function GameFlowService:_step()
 		if self._ends and time_ >= self._ends then
 			self:_enter("Play")
 		end
+	elseif state == "Departing" then
+		if self._ends and time_ >= self._ends then
+			self:_enter("Results", self._heist.Tuning.ResultsTime)
+		end
+	elseif state == "Results" then
+		if self._ends and time_ >= self._ends and not self._sentHome then
+			self._sentHome = true
+			self._heist:SendHome(Players:GetPlayers())
+		end
 	elseif state == "Play" and not self._awake then
 		if self._exitedAt == nil and self:_someoneOut() then
 			self._exitedAt = time_
@@ -263,6 +280,15 @@ function GameFlowService:_gatherEveryone()
 	end
 end
 
+-- "Drive away": only during Play (HeistService checks the quota first).
+function GameFlowService:Depart(): boolean
+	if self.State ~= "Play" then
+		return false
+	end
+	self:_enter("Departing", self._heist.Tuning.FadeTime)
+	return true
+end
+
 function GameFlowService:Command(name: string): string
 	if name == "SkipToDoors" then
 		if self.State == "Gathering" or self.State == "Ride" then
@@ -272,6 +298,11 @@ function GameFlowService:Command(name: string): string
 		self:_setMonster(false)
 		self:_gatherEveryone()
 		self:_enter("Ride", self.Tuning.RideTime)
+	elseif name == "Depart" then
+		if self.State ~= "Play" then
+			self:_enter("Play")
+		end
+		self:Depart()
 	elseif name == "WakeMonster" then
 		if not self._awake then
 			self:_setMonster(true)
@@ -286,6 +317,7 @@ function GameFlowService:KnitStart()
 	local trove = self._trove
 	self._doorService = Knit.GetService("DoorService")
 	self._ball = Knit.GetService("TentacleBallService")
+	self._heist = Knit.GetService("HeistService")
 	self._lights = Knit.GetService("LightSwitchService")
 
 	-- The ball sleeps until the round starts.

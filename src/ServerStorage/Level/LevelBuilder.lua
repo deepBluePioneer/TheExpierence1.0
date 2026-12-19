@@ -16,7 +16,7 @@
 		B.Build("All") -- Prepare, then every section below in order
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
 		B.Build("Core") ; B.Build("Hall") ; B.Build("Warehouse") ; B.Build("Offices")
-		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Plaques") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Materials") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Organize") ; B.Build("Finish")
+		B.Build("Loops") ; B.Build("Atrium") ; B.Build("Bridge") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("Museum") ; B.Build("Landmarks") ; B.Build("Exhibits") ; B.Build("Wings") ; B.Build("Plaques") ; B.Build("Alcoves") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Art") ; B.Build("Materials") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Elevator") ; B.Build("Dock") ; B.Build("Organize") ; B.Build("Finish")
 		B.Build("Check") -- read-only: reports paintings off their wall or in a doorway (e.g. a room dragged in Studio)
 		B.Build("PropCheck") -- read-only: plaques facing walls or in doorways, props clipping/floating/facing walls, exhibits without plaques
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
@@ -791,6 +791,7 @@ local function hangPainting(parent: Instance, index: number, face: Vector3, norm
 	local shown = Titles.Unique(known[1], string.match(credit, "^(.-),") or credit, string.match(credit, ",%s*(.+)$") or "")
 	local creditLine = shown.Artist .. (if shown.Date ~= "" then ", " .. shown.Date else "")
 	frame:SetAttribute("Title", string.sub(shown.Title, 1, 48))
+	frame:SetAttribute("Artist", string.sub(shown.Artist, 1, 48))
 	if hides then
 		frame:SetAttribute("HidesNook", true)
 		frame:SetAttribute("NookId", string.format("Nook%02d", index))
@@ -2618,8 +2619,10 @@ local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal
 	piece("FrameBottom", Vector3.new(width + bar * 2, bar, 0.3), Vector3.new(0, -height / 2 - bar / 2, -0.15), style.Frame, style.Material)
 	piece("FrameLeft", Vector3.new(bar, height, 0.3), Vector3.new(-width / 2 - bar / 2, 0, -0.15), style.Frame, style.Material)
 	piece("FrameRight", Vector3.new(bar, height, 0.3), Vector3.new(width / 2 + bar / 2, 0, -0.15), style.Frame, style.Material)
+	-- Title and artist on the carried frame (heist labels and toasts).
+	frame:SetAttribute("Title", string.sub(art.Title, 1, 48))
+	frame:SetAttribute("Artist", string.sub(art.Artist, 1, 48))
 	if gold then
-		frame:SetAttribute("Title", string.sub(art.Title, 1, 48))
 		frame:SetAttribute("HidesNook", true)
 		frame:SetAttribute("NookId", gold)
 		CollectionService:AddTag(frame, PAINTING_TAG)
@@ -6295,6 +6298,221 @@ SECTIONS.Portals = function(folder)
 end
 
 ---------------------------------------------------------------------------
+-- Dock: the heist's getaway (HeistService). A box van parked inside the
+-- Warehouse under its west mezzanine, nose to a roller shutter opened in the
+-- north (outer) wall, rear doors swung open towards the room. Art dropped or
+-- thrown into its cargo bed (the DropZone box) is delivered. "LOADING DOCK"
+-- signs over the Warehouse's doors outside lead the way. Built from the
+-- Warehouse's final box (after Relayout), so it follows the room.
+---------------------------------------------------------------------------
+SECTIONS.Dock = function(folder)
+	local old = folder:FindFirstChild("Dock")
+	if old then
+		old:Destroy()
+	end
+	local warehouse: Model? = nil
+	for _, r in levelRooms(folder) do
+		if r.Name == "Warehouse" then
+			warehouse = r
+		end
+	end
+	if not warehouse then
+		return "Dock: no Warehouse"
+	end
+	local lo, hi = warehouse:GetAttribute("RoomMin") :: Vector3, warehouse:GetAttribute("RoomMax") :: Vector3
+	local dock = Instance.new("Model")
+	dock.Name = "Dock"
+
+	-- 1. The shutter opening: 14 wide, 14 tall, in the north wall at x lo + 11
+	-- (the van fits between Cabinet7 and Crawlspace6 there).
+	local ox = lo.X + 11
+	local wallZ = lo.Z - T / 2
+	local open0, open1, openTop = ox - 7, ox + 7, 14
+	local cut = 0
+	for _, p in warehouse:GetDescendants() do
+		if p:IsA("BasePart") and p.Name == "Wall" and math.abs(p.Position.Z - wallZ) < 0.6 and p.Size.Z <= T + 0.1 then
+			local x0, x1 = p.Position.X - p.Size.X / 2, p.Position.X + p.Size.X / 2
+			local y0, y1 = p.Position.Y - p.Size.Y / 2, p.Position.Y + p.Size.Y / 2
+			if x1 > open0 + 0.05 and x0 < open1 - 0.05 and y0 < openTop then
+				local function piece(a0: number, a1: number, b0: number, b1: number)
+					if a1 - a0 > 0.05 and b1 - b0 > 0.05 then
+						local c = p:Clone()
+						c.Size = Vector3.new(a1 - a0, b1 - b0, p.Size.Z)
+						c.CFrame = CFrame.new((a0 + a1) / 2, (b0 + b1) / 2, p.Position.Z)
+						c.Parent = p.Parent
+					end
+				end
+				piece(x0, math.max(x0, open0), y0, y1) -- left of the opening
+				piece(math.min(x1, open1), x1, y0, y1) -- right of it
+				piece(math.max(x0, open0), math.min(x1, open1), math.max(y0, openTop), y1) -- above it
+				p:Destroy()
+				cut += 1
+			end
+		end
+	end
+	marker(dock, Vector3.new(ox, openTop / 2, wallZ), 14, openTop, true)
+	-- Art hung on the wall that's now the opening comes down (the Art section ran first).
+	local removed = 0
+	for _, art in CollectionService:GetTagged((Tags :: any).Carryable or "Carryable") do
+		if art:IsA("BasePart") and art:IsDescendantOf(folder) then
+			local p = art.Position
+			if p.X > open0 - 1 and p.X < open1 + 1 and math.abs(p.Z - wallZ) < 3 and p.Y < openTop + 4 then
+				local holder = art.Parent
+				if holder and holder:IsA("Model") and holder ~= folder then
+					holder:Destroy()
+				else
+					art:Destroy()
+				end
+				removed += 1
+			end
+		end
+	end
+	-- The roller shutter, rolled up: a drum over the opening and its guide rails.
+	local steel = Color3.fromRGB(110, 114, 118)
+	local drum = part(dock, "ShutterDrum", Vector3.new(15, 2.2, 2.2), CFrame.new(ox, openTop + 1.4, wallZ + T / 2 + 1.1), steel, Enum.Material.Metal)
+	drum.CastShadow = true
+	for _, side in { -1, 1 } do
+		part(dock, "ShutterRail", Vector3.new(0.5, openTop, 0.6), CFrame.new(ox + 7.25 * side, openTop / 2, wallZ + T / 2 + 0.3), steel, Enum.Material.Metal)
+	end
+	-- Hazard stripes on the floor across the opening.
+	local stripes = part(dock, "DockStripes", Vector3.new(14, 0.06, 3), CFrame.new(ox, 0.03, lo.Z + 1.5), Color3.fromRGB(220, 180, 40), Enum.Material.SmoothPlastic)
+	stripes.CanCollide = false
+
+	-- 2. The van: nose at the shutter, rear 20 studs into the room.
+	local van = Instance.new("Model")
+	van.Name = "GetawayVan"
+	local body = Color3.fromRGB(46, 52, 58)
+	local trim = Color3.fromRGB(24, 26, 28)
+	local nose = lo.Z + 2.5
+	local width = 7.6
+	local function vpart(name: string, size: Vector3, at: Vector3, color: Color3, material: Enum.Material?): Part
+		local q = part(van, name, size, CFrame.new(at), color, material or Enum.Material.SmoothPlastic)
+		q.CastShadow = true
+		return q
+	end
+	local cabZ0, cabZ1 = nose, nose + 6 -- cab, front to back
+	local boxZ0, boxZ1 = cabZ1, cabZ1 + 15 -- cargo box
+	local floorY = 2.6
+	-- Wheels.
+	for _, wz in { cabZ0 + 2.2, boxZ1 - 3 } do
+		for _, side in { -1, 1 } do
+			local wheel = part(van, "Wheel", Vector3.new(1.4, 3, 3), CFrame.new(ox + side * (width / 2 - 0.5), 1.5, wz) * CFrame.Angles(0, 0, math.pi / 2), trim, Enum.Material.SmoothPlastic)
+			wheel.Shape = Enum.PartType.Cylinder
+		end
+	end
+	-- Cab.
+	vpart("Cab", Vector3.new(width, 4.4, cabZ1 - cabZ0), Vector3.new(ox, floorY + 2.2 - 0.6, (cabZ0 + cabZ1) / 2), body)
+	vpart("CabTop", Vector3.new(width, 2.4, cabZ1 - cabZ0 - 1.6), Vector3.new(ox, floorY + 4.4 + 0.6, (cabZ0 + cabZ1) / 2 + 0.8), body)
+	local glass = vpart("Windshield", Vector3.new(width - 0.6, 2.2, 0.2), Vector3.new(ox, floorY + 4.9, cabZ0 + 1.6), Color3.fromRGB(30, 40, 50), Enum.Material.Glass)
+	glass.Transparency = 0.35
+	vpart("Bumper", Vector3.new(width + 0.2, 0.8, 0.6), Vector3.new(ox, 1.4, cabZ0 - 0.1), trim)
+	for _, side in { -1, 1 } do
+		local head = vpart("Headlight", Vector3.new(1.2, 0.6, 0.2), Vector3.new(ox + side * 2.8, 2.6, cabZ0 - 0.05), Color3.fromRGB(255, 240, 200), Enum.Material.Neon)
+		head.CastShadow = false
+	end
+	-- Cargo box: floor, walls, roof; open at the back.
+	local wall = 0.3
+	local boxH = 7.4
+	vpart("CargoFloor", Vector3.new(width, 0.4, boxZ1 - boxZ0), Vector3.new(ox, floorY - 0.2, (boxZ0 + boxZ1) / 2), trim, Enum.Material.DiamondPlate)
+	vpart("CargoRoof", Vector3.new(width, wall, boxZ1 - boxZ0), Vector3.new(ox, floorY + boxH + wall / 2, (boxZ0 + boxZ1) / 2), body)
+	vpart("CargoFront", Vector3.new(width, boxH, wall), Vector3.new(ox, floorY + boxH / 2, boxZ0 + wall / 2), body)
+	for _, side in { -1, 1 } do
+		vpart("CargoSide", Vector3.new(wall, boxH, boxZ1 - boxZ0), Vector3.new(ox + side * (width / 2 - wall / 2), floorY + boxH / 2, (boxZ0 + boxZ1) / 2), body)
+		-- Rear doors swung open flat against the sides.
+		local door = vpart("RearDoor", Vector3.new(width / 2, boxH, 0.25), Vector3.zero, body)
+		door.CFrame = CFrame.new(ox + side * (width / 2 + 0.15), floorY + boxH / 2, boxZ1 + width / 4) * CFrame.Angles(0, math.pi / 2, 0)
+		local tail = vpart("TailLight", Vector3.new(0.6, 1.2, 0.2), Vector3.new(ox + side * (width / 2 - 0.5), floorY + 0.6, boxZ1 + 0.05), Color3.fromRGB(200, 20, 20), Enum.Material.Neon)
+		tail.CastShadow = false
+	end
+	-- A loading ramp from the floor up to the cargo bed.
+	local loadRamp = Instance.new("WedgePart")
+	loadRamp.Name = "LoadingRamp"
+	loadRamp.Anchored = true
+	loadRamp.Size = Vector3.new(width - 1, floorY, 5)
+	loadRamp.CFrame = CFrame.new(ox, floorY / 2, boxZ1 + 2.5) * CFrame.Angles(0, math.pi, 0)
+	loadRamp.Color = Color3.fromRGB(90, 92, 90)
+	loadRamp.Material = Enum.Material.DiamondPlate
+	loadRamp.Parent = van
+	-- The drop zone: the cargo bed's inside, from just under its floor (a piece lying
+	-- flat has its centre below the floor's top) out to the rear lip.
+	local zoneZ0, zoneZ1 = boxZ0 + wall, boxZ1 + 0.6
+	local zone = part(van, "DropZone", Vector3.new(width - 2 * wall - 0.2, boxH + 0.6, zoneZ1 - zoneZ0), CFrame.new(ox, floorY - 0.6 + (boxH + 0.6) / 2, (zoneZ0 + zoneZ1) / 2), Color3.fromRGB(80, 220, 120))
+	zone.Transparency = 1
+	zone.CanCollide = false
+	zone.CanQuery = false
+	zone.CanTouch = false
+	zone.CastShadow = false
+	CollectionService:AddTag(zone, (Tags :: any).DropZone or "DropZone")
+	-- The van's prompt: by the driver's door.
+	local cab = van:FindFirstChild("Cab") :: BasePart
+	CollectionService:AddTag(cab, (Tags :: any).GetawayVan or "GetawayVan")
+	local prompt = part(van, "PromptLocation", Vector3.new(0.5, 0.5, 0.5), CFrame.new(ox - width / 2 - 0.6, 4, (cabZ0 + cabZ1) / 2), Color3.new(1, 1, 1))
+	prompt.Transparency = 1
+	prompt.CanCollide = false
+	prompt.CanQuery = false
+	prompt.CanTouch = false
+	prompt:SetAttribute("ActionText", "Drive away")
+	prompt:SetAttribute("ObjectText", "Getaway van")
+	van.PrimaryPart = cab
+	van.Parent = dock
+
+	-- 3. A cold work lamp over the van (an emergency fixture: always on).
+	local lamp = part(dock, "DockLamp", Vector3.new(2, 0.6, 2), CFrame.new(ox, 20, (boxZ0 + boxZ1) / 2), Color3.fromRGB(200, 220, 255), Enum.Material.Neon)
+	lamp.CastShadow = false
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 100
+	light.Brightness = 3
+	light.Range = 30
+	light.Color = Color3.fromRGB(190, 215, 255)
+	light.Shadows = true
+	light:SetAttribute("WantsShadow", true)
+	light.Parent = lamp
+	lamp:SetAttribute("Room", "Warehouse")
+	lamp:SetAttribute("Emergency", true)
+	CollectionService:AddTag(lamp, (Tags :: any).LightFixture or "LightFixture")
+
+	-- 4. "LOADING DOCK" signs over the Warehouse's doors, on the corridor side.
+	local signs = 0
+	for _, m in CollectionService:GetTagged(DOORWAY_TAG) do
+		if m:IsA("BasePart") and m:IsDescendantOf(folder) and not m:IsDescendantOf(dock) then
+			local p = m.Position
+			if p.X >= lo.X - 3 and p.X <= hi.X + 3 and p.Z >= lo.Z - 3 and p.Z <= hi.Z + 3 and p.Y < 14 then
+				for _, dir in { m.CFrame.LookVector, -m.CFrame.LookVector } do
+					local probe = p + dir * 4
+					local outside = probe.X < lo.X or probe.X > hi.X or probe.Z < lo.Z or probe.Z > hi.Z
+					if outside then
+						local at = Vector3.new(p.X, m.Size.Y + 1.4, p.Z) + dir * (T / 2 + 0.15)
+						local sign = part(dock, "DockSign", Vector3.new(7, 1.4, 0.2), CFrame.lookAt(at, at + dir), Color3.fromRGB(30, 60, 40), Enum.Material.SmoothPlastic)
+						sign.CanCollide = false
+						local gui = Instance.new("SurfaceGui")
+						gui.Face = Enum.NormalId.Front
+						gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+						gui.PixelsPerStud = 40
+						gui.LightInfluence = 0.2
+						gui.Brightness = 1.5
+						local label = Instance.new("TextLabel")
+						label.Size = UDim2.fromScale(1, 1)
+						label.BackgroundTransparency = 1
+						label.Font = Enum.Font.GothamBold
+						label.TextScaled = true
+						label.TextColor3 = Color3.fromRGB(235, 245, 225)
+						label.Text = "LOADING DOCK"
+						label.Parent = gui
+						gui.Parent = sign
+						signs += 1
+					end
+				end
+			end
+		end
+	end
+
+	dock.Parent = folder
+	print(string.format("Dock: shutter at x %.0f (%d wall pieces cut, %d art pieces taken down), van and drop zone, %d signs", ox, cut, removed, signs))
+	return string.format("Dock: shutter at x %.0f, %d signs", ox, signs)
+end
+
+---------------------------------------------------------------------------
 -- Organize (last but Finish): every light fixture and every prop goes into
 -- Level.Rooms.<Room>.Lights / .Assets, by the smallest room box (walls
 -- included) its pivot is in; anything outside every room goes to
@@ -6327,6 +6545,7 @@ SECTIONS.Organize = function(folder)
 		{ "Exhibits", "Assets", false },
 		{ "Museum", "Assets", true }, -- GreatHallGallery, LobbyPieces, OfficePieces: groups of loose props
 		{ "Plan/CourtPieces", "Assets", false }, -- the Great Court's statues (Plan's own group, not a room)
+		{ "Dock", "Assets", false }, -- the getaway van, shutter and signs
 	}
 
 	local function pivotOf(instance: Instance): Vector3?
@@ -6445,7 +6664,7 @@ local BUILD_ORDER = {
 	-- into the British Museum plan; everything after it works on the new plan.
 	"Core", "Hall", "Warehouse", "Offices", "Doors", "Paintings", "Museum",
 	"Landmarks", "Exhibits", "Wings", "HidingSpots", "Cameras", "Elevator", "Relayout",
-	"Windows", "Grounds", "Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Organize", "Finish",
+	"Windows", "Grounds", "Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Dock", "Organize", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.

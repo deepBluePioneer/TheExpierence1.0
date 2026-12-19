@@ -10,7 +10,8 @@
 
 	Gold bars in the nook (Tags.GoldBar, attribute NookId = the painting's
 	NookId) each have a "Take" prompt that stays disabled until that painting
-	has dropped. Taking one gives gold (GoldService) and removes the bar.
+	has dropped. Taking one adds HeistConfig.GoldBarValue to the team's haul
+	(HeistService:AddLoot) and removes the bar.
 	Each nook can be looted once per server.
 
 	Server checks: prompt range, the painting really dropped, each bar given
@@ -226,9 +227,9 @@ function PaintingService:_onBarAdded(instance: Instance)
 			return
 		end
 		record.Taken = true
-		local value = instance:GetAttribute("Value")
-		local amount = if typeof(value) == "number" then value else self.Tuning.GoldPerBar
-		Knit.GetService("GoldService"):AddGold(player, amount)
+		local heist = Knit.GetService("HeistService")
+		local amount = heist.Tuning.GoldBarValue
+		heist:AddLoot(player, amount, "Gold bar")
 		self.Client.Collected:Fire(player, amount, instance.Position)
 		instance:Destroy()
 	end)
@@ -323,11 +324,8 @@ function PaintingService:KnitStart()
 		if not canTune(player) or typeof(amount) ~= "number" or amount ~= amount then
 			return
 		end
-		local gold = Knit.GetService("GoldService")
-		if amount < 0 then
-			gold:SetGold(player, 0)
-		else
-			gold:AddGold(player, math.min(amount, 1e6))
+		if amount > 0 then
+			Knit.GetService("HeistService"):AddLoot(player, math.min(amount, 1e6), "Dev gold")
 		end
 	end)
 end

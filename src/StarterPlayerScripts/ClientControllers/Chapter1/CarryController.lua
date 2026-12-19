@@ -55,6 +55,11 @@ local TUNING = {
 	{ "TurnGain", 1, 40, 0.5 },
 	{ "MaxTurn", 1, 40, 0.5 },
 	{ "DropKeep", 0, 1, 0.05 },
+	{ "ThrowSpeed", 0, 150, 1 },
+	{ "ThrowSizeRef", 1, 20, 0.5 },
+	{ "ThrowMinScale", 0, 1, 0.05 },
+	{ "ThrowLift", 0, 40, 0.5 },
+	{ "ThrowSpin", 0, 20, 0.5 },
 	{ "MaxCarrySize", 2, 30, 0.5 },
 }
 local DebugDraw = {
@@ -69,9 +74,9 @@ local GIZMO_GROUPS = {
 	{ "Piece", "Carried / targeted piece (yellow)" },
 }
 
-local function fireCarry(state: boolean)
+local function fireAction(name: string, state: boolean)
 	local context = Players.LocalPlayer:FindFirstChild("GameplayContext")
-	local action = context and context:FindFirstChild("CarryAction")
+	local action = context and context:FindFirstChild(name)
 	local binding = action and action:FindFirstChild("Scriptable")
 	if binding and binding:IsA("InputBinding") then
 		binding:Fire(state)
@@ -132,14 +137,15 @@ function CarryController:_predict(wanted: { BasePart })
 	end
 end
 
-function CarryController:_pressTouch()
+function CarryController:_pressTouch(actionName: string?)
 	if self._pressing then
 		return
 	end
+	local name = actionName or "CarryAction"
 	self._pressing = true
-	fireCarry(true)
+	fireAction(name, true)
 	self._trove:AddPromise(Promise.delay(PRESS_TIME):finally(function()
-		fireCarry(false)
+		fireAction(name, false)
 		self._pressing = false
 	end))
 end
@@ -155,8 +161,11 @@ function CarryController:_buildGui()
 		if mode == "idle" or ui.Input:get() == Enum.PreferredInput.Touch then
 			return ""
 		end
-		local verb = if mode == "carry" then "Drop" else "Carry"
-		return if ui.Input:get() == Enum.PreferredInput.Gamepad then "R2  " .. verb else "Click  " .. verb
+		local gamepad = ui.Input:get() == Enum.PreferredInput.Gamepad
+		if mode == "carry" then
+			return if gamepad then "R2  Drop    L2  Throw" else "Click  Drop    Right-click  Throw"
+		end
+		return if gamepad then "R2  Carry" else "Click  Carry"
 	end)
 	local gui = New("ScreenGui")({
 		Name = "CarryReticle",
@@ -217,6 +226,28 @@ function CarryController:_buildGui()
 				end),
 				[OnEvent("Activated")] = function()
 					self:_pressTouch()
+				end,
+				[Children] = {
+					New("UICorner")({ CornerRadius = UDim.new(1, 0) }),
+					New("UIStroke")({ Color = Color3.fromRGB(240, 236, 226), Transparency = 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+				},
+			}),
+			New("TextButton")({
+				Name = "ThrowButton",
+				AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.new(1, -260, 1, -60),
+				Size = UDim2.fromOffset(80, 80),
+				BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+				BackgroundTransparency = 0.25,
+				TextColor3 = Color3.fromRGB(240, 236, 226),
+				Font = Enum.Font.GothamBold,
+				TextSize = 18,
+				Text = "Throw",
+				Visible = Computed(function()
+					return ui.Input:get() == Enum.PreferredInput.Touch and ui.Mode:get() == "carry"
+				end),
+				[OnEvent("Activated")] = function()
+					self:_pressTouch("ThrowAction")
 				end,
 				[Children] = {
 					New("UICorner")({ CornerRadius = UDim.new(1, 0) }),
