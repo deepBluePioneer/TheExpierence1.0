@@ -154,6 +154,33 @@ function TrailerService:KnitInit()
 end
 
 -- One shot folder's points (by number) and settings.
+-- Anchor: a shot framed on an object that the live game may build somewhere
+-- else (the Studio preview and the runtime level can differ). Attributes:
+--   Anchor    "Tag:Room", e.g. "LightSwitch:GreatHall" (first tagged
+--             instance whose Room attribute matches; ":Room" optional)
+--   AnchorAt  CFrame of that object when the shot was framed
+-- Returns how far the live object moved (identity if it didn't or isn't found).
+local function anchorShift(folder: Instance): CFrame
+	local anchor, at = folder:GetAttribute("Anchor"), folder:GetAttribute("AnchorAt")
+	if typeof(anchor) ~= "string" or typeof(at) ~= "CFrame" then
+		return CFrame.identity
+	end
+	local tag, room = string.match(anchor, "^([^:]+):?(.*)$")
+	for _, instance in CollectionService:GetTagged(tag or anchor) do
+		if room == "" or room == nil or instance:GetAttribute("Room") == room then
+			local live = if instance:IsA("Model")
+				then instance:GetPivot()
+				elseif instance:IsA("BasePart") then instance.CFrame
+				else nil
+			if live then
+				return live * at:Inverse()
+			end
+		end
+	end
+	warn(string.format("[Trailer] %s: anchor %q not found", folder.Name, anchor))
+	return CFrame.identity
+end
+
 local function readShot(folder: Instance, index: number): Shot?
 	local points: { { n: number, cf: CFrame } } = {}
 	for _, child in folder:GetChildren() do
@@ -168,9 +195,10 @@ local function readShot(folder: Instance, index: number): Shot?
 	table.sort(points, function(a, b)
 		return a.n < b.n
 	end)
+	local shift = anchorShift(folder)
 	local cframes = {}
 	for _, p in points do
-		table.insert(cframes, p.cf)
+		table.insert(cframes, shift * p.cf)
 	end
 	local fovStart = math.clamp(attribute(folder, "FovStart", "number", Config.Fov), 1, 120)
 	local transition = attribute(folder, "Transition", "string", "Cut")
@@ -194,7 +222,7 @@ local function readShot(folder: Instance, index: number): Shot?
 						-- The spider goes to a mark: a non-numbered part in this shot.
 						local mark = folder:FindFirstChild(cue.Target)
 						if mark and mark:IsA("BasePart") then
-							cue.Mark = mark.CFrame
+							cue.Mark = shift * mark.CFrame
 						else
 							warn(string.format("[Trailer] %s.%s: no mark part named %q", folder.Name, name, cue.Target))
 							cue = nil
@@ -413,6 +441,10 @@ function TrailerService:KnitStart()
 			t:Destroy()
 		end
 		table.clear(self._roots)
+	end)
+	-- Anchored shots need the level: read again once it's built.
+	trove:Connect(workspace:GetAttributeChangedSignal("LevelReady"), function()
+		self:_markDirty()
 	end)
 	trove:Connect(self.Client.Command, function(player: Player, name: unknown, a: unknown, b: unknown)
 		if not canTune(player) then

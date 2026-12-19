@@ -14,6 +14,8 @@
 	  Transition  string  "Cut" or "Fade": how this shot comes in (default Cut)
 	  FadeTime    number  seconds of black for a Fade (default FadeTime)
 	  Skip        boolean leave it out of Play all
+	  Anchor      string  "Tag:Room" of an object the shot is framed on, and
+	  AnchorAt    CFrame  where it was then: the shot moves with the live object
 	  Cue1, Cue2  string  timed actions, e.g. "1.5 Door HallEast open",
 	                      "4 Lights GreatHall on", "0 Spider Spider",
 	                      "0.6 Lightning 1" (TrailerService lists them)
