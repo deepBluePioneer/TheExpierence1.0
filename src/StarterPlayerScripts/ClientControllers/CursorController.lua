@@ -3,9 +3,10 @@
 	CursorController: in Chapter places the mouse is locked to the centre of
 	the screen and hidden while you play. The Hub keeps a free cursor.
 
-	It sets UserInputService.MouseBehavior / MouseIconEnabled every frame right
-	after the camera (which also sets MouseBehavior each frame), so nothing else
-	can leave the cursor loose by accident.
+	While locked it sets UserInputService.MouseBehavior every frame right after
+	the camera (which also sets MouseBehavior each frame), so nothing else can
+	leave the cursor loose by accident. While free it leaves MouseBehavior to
+	the camera, whose right-drag orbit locks the mouse while you drag.
 
 	The cursor is freed only while something needs clicking:
 	  - the debug window is open (DebugPanelController:IsOpen());
@@ -55,12 +56,19 @@ end
 
 function CursorController:KnitStart()
 	self._debug = Knit.GetController("DebugPanelController")
+	local wasLocked = false
 	RunService:BindToRenderStep(STEP_NAME, Enum.RenderPriority.Camera.Value + 1, function()
 		local free = self:IsFree()
-		local behavior = if free then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
-		if UserInputService.MouseBehavior ~= behavior then
-			UserInputService.MouseBehavior = behavior
+		if not free then
+			if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+				UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+			end
+		elseif wasLocked then
+			-- Unlock once, then leave the mouse to the camera: forcing Default every
+			-- frame fights its right-drag orbit (it locks the mouse while you drag).
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		end
+		wasLocked = not free
 		if UserInputService.MouseIconEnabled ~= free then
 			UserInputService.MouseIconEnabled = free
 		end

@@ -1,6 +1,6 @@
 --!strict
 --[[
-	TentacleBallService (server)
+	TentacleBallService (server; Monster folder: Chapter 1 and the proving grounds)
 
 	Gives every ball tagged Tags.TentacleBall a TentacleCrawler, which crawls it
 	over surfaces toward the nearest player (see Components/TentacleCrawler).
@@ -20,9 +20,6 @@
 	(Studio / DebugConfig users) can still turn it on, for testing.
 ]]
 
--- The ball monster is held back for now (2026-12-18): set true to bring it back.
-local SPAWN_MONSTER = false
-
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -33,9 +30,16 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
+local Places = require(ReplicatedStorage.Source.Shared.Places)
+
+-- The ball monster is held back in Chapter 1 for now (2026-12-18); it always
+-- spawns in the proving grounds, the place built to test it. Set true to bring
+-- it back everywhere.
+local SPAWN_MONSTER = Places.Current() == "ProvingGrounds"
 local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 local TentacleCrawler = require(ServerStorage.Source.Components.TentacleCrawler)
+local NavCrawler = require(ServerStorage.Source.Components.NavCrawler)
 
 -- Settings the panel may change on the server.
 local SERVER_KEYS = table.freeze({
@@ -233,7 +237,9 @@ function TentacleBallService:KnitStart()
 			end)
 			return
 		end
-		self._crawlers[instance] = TentacleCrawler.new(instance, self.Tuning)
+		-- The proving grounds tries the new nav-mesh crawler (wander only); Chapter 1 keeps the full one.
+		local Crawler: any = if Places.Current() == "ProvingGrounds" then NavCrawler else TentacleCrawler
+		self._crawlers[instance] = Crawler.new(instance, self.Tuning)
 	end
 	local function onRemoved(instance: Instance)
 		local crawler = self._crawlers[instance]

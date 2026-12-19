@@ -243,6 +243,40 @@ return table.freeze({
 	ProbeSenseRadius = 6, -- a player this close to the tip (and in its sight) is found
 	-- Client
 	ProbeWiggle = 0.8, -- side-to-side slither (studs)
+	-- The proving grounds' arm out of the ball's centre (NavArm routes, which lie on surfaces):
+	ArmWiggle = 0.55, -- slither across the surface (studs)
+	ArmWiggleSpeed = 1.2, -- waves per second
+	ArmWiggleWavelength = 0.1, -- waves per stud (long, smooth S-bends)
+	ArmWiggleFade = 5, -- how fast the slither fades in and out (per second); it fades out while retracting
+	ArmSwellScale = 0.08, -- how quickly the slither's size changes along the arm (per stud)
+	ArmPhaseDrift = 2.5, -- how far bends drift out of step (radians)
+	ArmFollow = 10, -- how quickly arm pieces catch up with their spot on the route (lower = more lag; no overshoot)
+	ArmTipFollow = 14, -- the same for the head
+	ArmPulseInterval = 0.55, -- seconds between swells squeezing out along the arm while it pushes out
+	ArmPulseSpeed = 22, -- studs/s a swell travels
+	ArmPulseWidth = 1.6, -- studs: how long a swell is
+	ArmPulseSwell = 0.45, -- how much fatter a piece gets as a swell passes
+	ArmHumpHeight = 0.9, -- studs a stretch of arm arches off the surface (now and then)
+	ArmHumpSpacing = 7, -- studs between arches
+	ArmHumpSpeed = 4, -- studs/s the arches travel back toward the ball
+	ArmLookYaw = 35, -- degrees the head glances aside on the way out
+	ArmLookHold = 70, -- ... and looks about while it holds at the end
+	ArmLookAhead = 4, -- studs ahead on the route the head looks (it turns into corners first)
+	ArmLookPlayer = 25, -- studs: a player this near the head gets looked at while it holds
+	ArmLookTurn = 6, -- how fast the head turns (per second)
+	ArmRecoil = 140, -- how hard limbs round the exit point part as an arm comes out
+	ArmRecoilTime = 0.4, -- seconds they stay parted after it sets off
+	ArmThrobShare = 0.3, -- share of the arm's pieces that throb (swell and shrink on their own)
+	ArmThrob = 0.35, -- how much fatter a throbbing piece gets at its biggest
+	ArmThrobRate = 1.4, -- throbs per second (each piece a little different)
+	ArmTipEase = 6, -- how quickly the hunting arm's head eases to where the server says (per second)
+	ArmRearLength = 7, -- studs of arm behind the head that lift off the ground when it rears
+	ArmRearHeight = 4.5, -- studs the head rises
+	ArmRearRate = 3, -- how fast it rears up and settles back (per second)
+	ArmRearSway = 0.6, -- studs the raised neck sways side to side
+	ArmRearSwaySpeed = 0.5, -- sways per second
+	ArmLimbThickness = 0.85, -- girth of the avatar limb pieces it grows from (x their natural proportions)
+	ArmHeadSize = 1.8, -- studs tall: the head (with its face) that leads the arm
 	ProbeWiggleSpeed = 2.5, -- waves per second
 	ProbeWiggleWavelength = 0.35, -- waves per stud along the limb
 	ProbeFindsCabinetChance = 0.4, -- the probe's tip touching an occupied cabinet finds them this often
@@ -298,6 +332,41 @@ return table.freeze({
 	GrabIKBlend = 0.7, -- 0..1 how strongly IK steers a reaching limb
 	GrabHoldBlend = 0.35, -- 0..1 IK pull while holding (bends the limb nicely)
 	GrabReleaseStretch = 1.15, -- let go when the grip is this far beyond the limb's length
+	-- Stroke gait (NavCrawler balls: Stroking / StrokeStart / PlantAt attributes):
+	-- each stroke, this many limbs plant on the track ahead and haul the body in.
+	StrokeLimbs = 3,
+	StrokePlantSpread = 1.6, -- studs between planted hands, across the way it goes
+	StrokeReachShare = 0.9, -- hands land this far through the reach phase
+	StrokeHookTurn = 0.35, -- radians: a stroke turning more than this hooks a hand round the inside
+	StrokeHookOut = 4, -- studs out to the inside of the turn that hand plants
+	StrokeHookExtra = 1.2, -- radians: turning more than this hooks a second hand
+	-- Limp back limbs while stroking: the limbs pointing backward go slack and drag.
+	LimpFacing = 0.15, -- how far behind (dot with the facing) a limb starts going limp
+	LimpStiffness = 0.15, -- what's left of Stiffness on a fully limp limb
+	LimpDrag = 70, -- studs/s^2 pulling limp beads back, opposite the way it faces
+	LimpSag = 45, -- studs/s^2 pressing limp beads onto the surface it's on
+	LimpPullBoost = 1.6, -- limpness is this much stronger during the pull than the reach
+	-- Skin: every limb piece but the heads gets this MaterialVariant (its own
+	-- skin texture cleared), when the place's MaterialService has it.
+	LimbSkinVariant = "RawMeat",
+	LimbSkinMaterial = Enum.Material.Leather, -- the variant's base material
+	LimbSkinColor = Color3.fromRGB(255, 255, 255), -- tint over the variant's colour map
+
+	-- Spider legs (NavCrawler balls with SpiderLegs): whichever limbs face the
+	-- surface it's on (SurfaceNormal) walk like the spiders' legs (SpiderBody):
+	-- feet planted by raycast, a foot steps once it drifts StepDistance from its
+	-- spot, neighbours never step together, IK knee up. As the ball rolls or
+	-- moves onto another surface, limbs that turn away let go and new ones reach in.
+	LegCount = 8, -- legs, spread evenly round the body (fewer if there aren't enough long limbs facing the surface)
+	LegMinDown = 0.15, -- a limb must point at least this far toward the surface to become a leg (0 = sideways)
+	LegKeepDown = -0.15, -- a leg lets go once it points less toward the surface than this
+	LegStance = 0.8, -- feet rest this share of the leg's length from its root
+	LegStepDistance = 1.6, -- studs a foot drifts from its spot before it steps
+	LegStepTime = 0.17, -- seconds a step takes
+	LegStepHeight = 1.1, -- studs a foot lifts mid-step
+	LegLeadTime = 0.22, -- seconds ahead of the body a stepping foot aims
+	LegIKBlend = 0.85, -- 0..1 how strongly IK bends a leg to its foot
+	LegIKIterations = 6,
 	GrabMaxHold = 2, -- let go after this many seconds
 	GrabMinSpeed = 1, -- slower than this counts as standing still
 	GrabIdleRate = 1.5, -- idle grabs per second while still

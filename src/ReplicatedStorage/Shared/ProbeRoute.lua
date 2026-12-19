@@ -110,4 +110,22 @@ function ProbeRoute.TipDistance(timing: Timing, serverNow: number): number
 	return 0
 end
 
+-- How far along the route the point nearest `position` is (for carrying a
+-- tip from one route onto a new one without it jumping).
+function ProbeRoute.Nearest(points: { Vector3 }, cumulative: { number }, position: Vector3): number
+	local best, bestDistance = 0, math.huge
+	for i = 2, #points do
+		local a, b = points[i - 1], points[i]
+		local segment = b - a
+		local length2 = segment:Dot(segment)
+		local t = if length2 > 1e-6 then math.clamp((position - a):Dot(segment) / length2, 0, 1) else 0
+		local distance = (a + segment * t - position).Magnitude
+		if distance < bestDistance then
+			bestDistance = distance
+			best = cumulative[i - 1] + (cumulative[i] - cumulative[i - 1]) * t
+		end
+	end
+	return best
+end
+
 return ProbeRoute

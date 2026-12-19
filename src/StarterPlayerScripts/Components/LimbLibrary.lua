@@ -41,8 +41,11 @@ type LibraryData = {
 	_free: { [BasePart]: { BasePart } }, -- template -> parked clones
 	_templateOf: { [BasePart]: BasePart }, -- clone -> template
 	_meshScale: { [BasePart]: Vector3 }, -- template -> original SpecialMesh scale
+	_skin: Skin?,
 	_trove: any,
 }
+
+export type Skin = { Material: Enum.Material, Variant: string, Color: Color3 }
 
 export type LimbLibrary = typeof(setmetatable({} :: LibraryData, LimbLibrary))
 
@@ -90,6 +93,7 @@ function LimbLibrary.new(visualsFolder: Instance): LimbLibrary
 		_free = {},
 		_templateOf = {},
 		_meshScale = {},
+		_skin = nil,
 		_trove = trove,
 	}
 	local library = setmetatable(self, LimbLibrary)
@@ -111,6 +115,38 @@ function LimbLibrary.new(visualsFolder: Instance): LimbLibrary
 	return library
 end
 
+-- Every piece but the heads wears this skin (a MaterialVariant), their own
+-- textures cleared so it shows. Applies to clones made from now on and to
+-- the ones already made.
+function LimbLibrary.SetSkin(self: LimbLibrary, skin: Skin?)
+	self._skin = skin
+	for part, template in self._templateOf do
+		self:_applySkin(part, template)
+	end
+end
+
+function LimbLibrary._applySkin(self: LimbLibrary, part: BasePart, template: BasePart)
+	local skin = self._skin
+	if template.Name == "Head" then
+		return -- heads keep their faces
+	end
+	if skin then
+		part.Material = skin.Material
+		part.MaterialVariant = skin.Variant
+		part.Color = skin.Color
+		if part:IsA("MeshPart") then
+			part.TextureID = ""
+		end
+	else
+		part.Material = template.Material
+		part.MaterialVariant = template.MaterialVariant
+		part.Color = template.Color
+		if part:IsA("MeshPart") and template:IsA("MeshPart") then
+			part.TextureID = template.TextureID
+		end
+	end
+end
+
 function LimbLibrary.HasDonors(self: LimbLibrary): boolean
 	return #self.Donors > 0
 end
@@ -126,8 +162,22 @@ function LimbLibrary.Acquire(self: LimbLibrary, template: BasePart, scale: numbe
 			self._meshScale[template] = mesh.Scale
 		end
 		self._templateOf[part] = template
+		self:_applySkin(part, template)
 		part.Parent = self._folder
 	end
+	self:_scale(part, template, scale, thickness)
+	return part
+end
+
+-- Re-sizes a part from Acquire (as Acquire would with these numbers).
+function LimbLibrary.Rescale(self: LimbLibrary, part: BasePart, scale: number, thickness: number)
+	local template = self._templateOf[part]
+	if template then
+		self:_scale(part, template, scale, thickness)
+	end
+end
+
+function LimbLibrary._scale(self: LimbLibrary, part: BasePart, template: BasePart, scale: number, thickness: number)
 	local size = template.Size
 	part.Size = Vector3.new(size.X * scale * thickness, size.Y * scale, size.Z * scale * thickness)
 	local mesh = part:FindFirstChildOfClass("SpecialMesh")
@@ -136,8 +186,8 @@ function LimbLibrary.Acquire(self: LimbLibrary, template: BasePart, scale: numbe
 		-- File meshes don't follow part size; scale them by hand.
 		mesh.Scale = Vector3.new(original.X * scale * thickness, original.Y * scale, original.Z * scale * thickness)
 	end
-	return part
 end
+
 
 function LimbLibrary.Release(self: LimbLibrary, part: BasePart)
 	local template = self._templateOf[part]

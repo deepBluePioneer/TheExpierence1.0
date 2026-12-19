@@ -16,6 +16,7 @@ return table.freeze({
 	-- version at server start (the saved copy is the fallback).
 	Monsters = table.freeze({
 		Spider = 123791060626580,
+		TentacleBall = 140224098644911, -- Ball + LimbDonors; MonsterSpawnService (proving grounds) spawns it
 	}),
 	LightingFixtures = table.freeze({
 		Chandelier_Brass01 = 106446766799584,

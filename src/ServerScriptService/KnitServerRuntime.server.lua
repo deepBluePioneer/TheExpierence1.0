@@ -7,7 +7,8 @@ local Places = require(ReplicatedStorage.Source.Shared.Places)
 local ServerServices = ServerStorage.Source.ServerServices
 
 -- Top-level services load in every place; a folder named after a place key
--- (Hub, Chapter1, ...) loads only in that place. In Studio, an unknown place
+-- (Hub, Chapter1, ...) or listed in a place's Folders (Monster) loads only
+-- there. In Studio, an unknown place
 -- (a local file) loads every folder for testing.
 local current = Places.Current()
 local loadAll = current == nil and RunService:IsStudio()
@@ -27,7 +28,7 @@ local function requireServices(directory: Instance)
 				warn("[KnitServerRuntime] FAILED to load service: " .. service.Name .. " -- " .. tostring(err))
 			end
 		elseif service:IsA("Folder") then
-			if not Places.IsPlaceFolder(service.Name) or service.Name == current or loadAll then
+			if not Places.IsPlaceFolder(service.Name) or Places.LoadsFolder(service.Name) or loadAll then
 				requireServices(service)
 			end
 		end

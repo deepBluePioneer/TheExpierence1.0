@@ -34,4 +34,6 @@ return table.freeze({
 	GetawayVan = "GetawayVan", -- the getaway van's body part; its Model's PromptLocation holds the "Drive away" prompt
 	Leaderboard = "Leaderboard", -- Hub board part (its Front face shows the best-haul leaderboard; LeaderboardController draws it)
 	LimbDonor = "LimbDonor", -- folder of one character's Head/arm/leg parts (ReplicatedStorage.Assets.LimbDonors)
+	MonsterSpawn = "MonsterSpawn", -- proving grounds: a station's spawn pad; Station attribute is its name (MonsterSpawnService)
+	ClimbRoute = "ClimbRoute", -- invisible part holding a climb route: Attachments "1".."N" on walls/ceilings + a PathfindingLink (ClimbRoutes)
 })

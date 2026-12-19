@@ -590,6 +590,15 @@ function TentacleBallController:KnitStart()
 	-- Character arms, legs and heads used as worm pieces.
 	local library = LimbLibrary.new(folder)
 	trove:Add(library)
+	-- Meat skin on every limb but the heads, in places whose MaterialService has the variant.
+	local function updateSkin()
+		local variant = game:GetService("MaterialService"):FindFirstChild(Config.LimbSkinVariant, true)
+		library:SetSkin(if variant and variant:IsA("MaterialVariant")
+			then { Material = Config.LimbSkinMaterial, Variant = Config.LimbSkinVariant, Color = Config.LimbSkinColor }
+			else nil)
+	end
+	updateSkin()
+	trove:Connect(game:GetService("MaterialService").DescendantAdded, updateSkin)
 
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude

@@ -8,7 +8,8 @@ local Places = require(ReplicatedStorage.Source.Shared.Places)
 local ClientControllers = StarterPlayerScripts.Source.ClientControllers
 
 -- Top-level controllers load in every place; a folder named after a place key
--- (Hub, Chapter1, ...) loads only in that place. In Studio, an unknown place
+-- (Hub, Chapter1, ...) or listed in a place's Folders (Monster) loads only
+-- there. In Studio, an unknown place
 -- (a local file) loads every folder for testing.
 local current = Places.Current()
 local loadAll = current == nil and RunService:IsStudio()
@@ -28,7 +29,7 @@ local function requireControllers(directory: Instance)
 				warn("[KnitClientRuntime] FAILED to load controller: " .. controller.Name .. " -- " .. tostring(err))
 			end
 		elseif controller:IsA("Folder") then
-			if not Places.IsPlaceFolder(controller.Name) or controller.Name == current or loadAll then
+			if not Places.IsPlaceFolder(controller.Name) or Places.LoadsFolder(controller.Name) or loadAll then
 				requireControllers(controller)
 			end
 		end
