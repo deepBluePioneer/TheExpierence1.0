@@ -163,6 +163,13 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Storm.RainRoof"] = { Asset = "rbxassetid://104254464571247", Bus = "Weather", Volume = 0.13, Loop = true, Min = 10, Max = 70 },
 	["Storm.RainDistant"] = { Asset = "rbxassetid://101385151790976", Bus = "Weather", Volume = 0.05, Loop = true },
 
+	-- The caged ball (CageController): arms hitting the inside of the glass box
+	["Cage.GlassThud"] = { Asset = "", Volume = 0.6, PitchJitter = 0.12, Min = 4, Max = 50, MaxVoices = 4 }, -- an arm's tip sticking to the glass
+	["Lab.Alarm"] = { Asset = "", Loop = true, Volume = 0.7, Min = 10, Max = 90 }, -- the lab's alert alarm, from each siren (LabAlertController)
+	["Cage.GlassShatter"] = { Asset = "", Volume = 1, PitchJitter = 0.05, Min = 8, Max = 120 }, -- the pane breaking (CageController)
+	["Cage.GlassCrack"] = { Asset = "", Volume = 0.9, PitchJitter = 0.1, Min = 5, Max = 60, MaxVoices = 4 }, -- the glass cracking where an arm hit (CrackController)
+	["Cage.GlassSlam"] = { Asset = "", Volume = 1, PitchJitter = 0.06, Min = 6, Max = 70 }, -- a surprise head shot slamming the glass in front of a face
+
 	-- Screen UI
 	["Ui.Click"] = { Asset = "rbxassetid://115150232316011", Bus = "Ui", Volume = 0.6 },
 	["Ui.AlarmSting"] = { Asset = "rbxassetid://130254568878691", Bus = "Ui", Volume = 0.8, Cooldown = 3, Min = 30, Max = 160 },

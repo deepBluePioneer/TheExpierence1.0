@@ -33,7 +33,10 @@
 	Behaviour (Config.Behavior): "Reach" keeps it where it is and sends a
 	snaking arm out along the navigation mesh and climb links (NavArm).
 	"Grapple" keeps it where it is and fires arms at a player's hands and
-	feet, sticking the ones it catches (NavGrapple). "Wander" is below.
+	feet, sticking the ones it catches (NavGrapple). "Caged" keeps it where it
+	is and grapples the inside of its glass box (NavCage). "CageCrack" hammers
+	one pane of the box at a time, cracking it (NavCageCrack); "CageBreak"
+	does that until a pane is cracked enough, then shatters it (NavCageBreak). "Wander" is below.
 
 	Wander: rest (IdleMin..IdleMax s), then either walk to a random spot on the
 	floor or take a random climb route over a wall or ceiling, sometimes
@@ -69,18 +72,35 @@ local SPIDER = Config.Gait == "Spider"
 local ClimbRoutes = require(script.Parent.ClimbRoutes)
 local NavArm = require(script.Parent.NavArm)
 local NavGrapple = require(script.Parent.NavGrapple)
+local NavCage = require(script.Parent.NavCage)
+local NavCageCrack = require(script.Parent.NavCageCrack)
+local NavCageBreak = require(script.Parent.NavCageBreak)
+local NavCageEscape = require(script.Parent.NavCageEscape)
 
 -- Behaviours that keep the ball where it is and act from there. Each has
 -- new(ball), Step(feet, center), IsEmerging() and Destroy(). Anything else
 -- (Wander) is NavCrawler's own walking.
+-- A stay behaviour may also ask to be walked somewhere (CageEscape): its
+-- optional WalkTo() returns the points to walk through (rough positions;
+-- each is put on the floor under it) and the place to end up. NavCrawler
+-- walks it there with its Wander walking (a nav-mesh path from the last
+-- point to the goal, or straight there if there is none), then calls its
+-- optional Arrived() and keeps it in place again.
 type StayBehavior = {
 	Step: (self: any, feet: Vector3, center: Vector3) -> (),
 	IsEmerging: (self: any) -> boolean,
 	Destroy: (self: any) -> (),
+	WalkTo: ((self: any) -> ({ Vector3 }?, Vector3?))?,
+	WalkSpeed: ((self: any) -> number)?, -- optional: how much faster than Wander it walks (1 = the same)
+	Arrived: ((self: any) -> ())?,
 }
 local STAY_BEHAVIORS: { [string]: { new: (ball: BasePart) -> any } } = {
 	Reach = NavArm, -- the snaking / hunting arm
 	Grapple = NavGrapple, -- the grab attack at a player's hands and feet
+	Caged = NavCage, -- shut in the glass box, grappling the glass all round
+	CageCrack = NavCageCrack, -- shut in the glass box, hammering one pane at a time and cracking it
+	CageBreak = NavCageBreak, -- CageCrack until a pane is cracked enough, then it smashes it out
+	CageEscape = NavCageEscape, -- CageBreak, then it walks out through the hole and stops in front
 }
 local STAY = STAY_BEHAVIORS[Config.Behavior]
 
@@ -123,6 +143,8 @@ type NavCrawlerData = {
 	_bobClock: number, -- spider gait: phase of the walking bob
 	_arm: StayBehavior?, -- a behaviour that keeps it in place (STAY_BEHAVIORS)
 	_reachAt: Vector3?, -- where it holds still while reaching
+	_walking: boolean, -- a stay behaviour asked to be walked somewhere (WalkTo) and it is on its way
+	_pace: number, -- walking speed scale: 1 for Wander, the stay behaviour's WalkSpeed on its walk
 }
 export type NavCrawler = typeof(setmetatable({} :: NavCrawlerData, NavCrawler))
 
@@ -260,6 +282,8 @@ function NavCrawler.new(ball: BasePart, _tuning: any?): NavCrawler
 		_turnAngle = 0,
 		_bobClock = 0,
 		_arm = nil,
+		_walking = false,
+		_pace = 1,
 	}
 	local object = setmetatable(self, NavCrawler)
 
@@ -629,7 +653,9 @@ function NavCrawler._ride(self: NavCrawler, dt: number)
 		self:_walk(dt, track, normal, stopAt)
 		return
 	end
-	local cruise = Config.ClimbSpeed + (Config.FloorSpeed - Config.ClimbSpeed) * math.clamp((normal.Y - 0.3) / 0.6, 0, 1)
+	local cruise = (
+		Config.ClimbSpeed + (Config.FloorSpeed - Config.ClimbSpeed) * math.clamp((normal.Y - 0.3) / 0.6, 0, 1)
+	) * self._pace
 
 	-- Stroke clock: a new stroke starts when the last one ends (or on the first step).
 	local period = Config.StrokeReach + Config.StrokePull
@@ -699,12 +725,15 @@ end
 -- bob and a slow roll the way it goes (never turned upright: the client picks
 -- its legs from whichever limbs face the surface).
 function NavCrawler._walk(self: NavCrawler, dt: number, track: Track, normal: Vector3, stopAt: number)
-	local cruise = Config.SpiderClimbSpeed
+	local pace = self._pace
+	local cruise = (
+		Config.SpiderClimbSpeed
 		+ (Config.SpiderFloorSpeed - Config.SpiderClimbSpeed) * math.clamp((normal.Y - 0.3) / 0.6, 0, 1)
-	local braking = math.sqrt(2 * Config.Accel * math.max(stopAt - self._s, 0))
+	) * pace
+	local braking = math.sqrt(2 * Config.Accel * pace * math.max(stopAt - self._s, 0))
 	local target = math.min(cruise, braking)
 	if self._speed < target then
-		self._speed = math.min(self._speed + Config.SpiderAccel * dt, target)
+		self._speed = math.min(self._speed + Config.SpiderAccel * pace * dt, target)
 	else
 		self._speed = target
 	end
@@ -725,8 +754,58 @@ function NavCrawler._walk(self: NavCrawler, dt: number, track: Track, normal: Ve
 	self:_arrive(dt, track, position, stopAt)
 end
 
+-- A stay behaviour's walk (WalkTo): its points on the floor, then a path on to its goal.
+function NavCrawler._walkFor(self: NavCrawler, through: { Vector3 }, goal: Vector3, pace: number)
+	self._walking = true
+	self._pace = pace
+	self._state = "Planning"
+	self._trove:AddPromise(Promise.new(function(resolve)
+		local points: { Point } = {}
+		local last = self:_feet()
+		for _, rough in through do
+			local floor = self:_floorAt(rough + UP * 6) or rough
+			table.insert(points, { Position = floor, Normal = UP })
+			last = floor
+		end
+		local finish = self:_floorAt(goal + UP * 6) or goal
+		local waypoints = self:_path(last, finish)
+		if waypoints then
+			for _, point in self:_pointsFrom(waypoints) do
+				table.insert(points, point)
+			end
+		else
+			table.insert(points, { Position = finish, Normal = UP })
+		end
+		resolve(points)
+	end):andThen(function(points: { Point })
+		self:_startTrack(points, nil)
+	end))
+end
+
 function NavCrawler.Step(self: NavCrawler, dt: number)
 	local arm = self._arm
+	if arm and self._walking then
+		-- Walking where the stay behaviour asked (Wander walking), then back to staying.
+		if self._state == "Moving" or self._state == "Hanging" then
+			self:_ride(dt)
+		end
+		if self._state == "Idle" then
+			self._walking = false
+			self._pace = 1
+			self._reachAt = self._align.Position
+			if arm.Arrived then
+				arm:Arrived()
+			end
+		end
+		return
+	end
+	if arm and arm.WalkTo then
+		local through, goal = arm:WalkTo()
+		if through and goal then
+			self:_walkFor(through, goal, if arm.WalkSpeed then arm:WalkSpeed() else 1)
+			return
+		end
+	end
 	if arm then
 		-- Reach / Grapple: it stays put and acts from there.
 		self:_publish(Config.Behavior, UP)

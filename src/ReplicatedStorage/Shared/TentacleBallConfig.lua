@@ -222,6 +222,39 @@ return table.freeze({
 	StrikeRear = 30, -- telegraph: limbs facing the player pull back this hard
 	StrikeDropTime = 0.45, -- a limb that hit nothing goes limp and falls this long, then reels in
 	GrabFollowRate = 18, -- grab attack: how fast a caught arm's tip slides onto the hand / foot (1/s)
+	-- Lab alert (LabAlertController: the cage lab goes red with spinning sirens once the ball attacks the glass)
+	LabAlertColor = Color3.fromRGB(255, 35, 25), -- the lab's lights in alert (and the sirens' bulbs)
+	LabAlertNeon = Color3.fromRGB(120, 12, 10), -- the lab's light panels and lit strips in alert (dark, so the sirens stand out)
+	LabAlertDim = 0.22, -- the lab's lights shine at this much of their normal brightness, in red...
+	LabAlertPulse = 0.35, -- ...dipping by up to this much as they pulse...
+	LabAlertPulseRate = 0.7, -- ...this many times a second
+	LabAlertFade = 0.6, -- seconds to fade into (and out of) alert
+	SirenSpin = 0.9, -- turns a second each siren light makes
+	LabBloomIntensity = 0.7, -- while the player is inside the lab (LabZone): glow round the lab's lights, neon and siren beams
+	LabBloomSize = 28,
+	LabBloomThreshold = 0.92,
+
+	-- Cage camera shake (CageShakeController: the caged ball's arms slamming its glass)
+	CageShakeRange = 80, -- studs from the hit within which a camera shakes (fading to nothing at the edge)
+	CageShakeAmount = 1.5, -- shake per unit of a hit's force (barrages 1, 1.4, 1.8...; the smash 5)
+	CageShakeShatter = 8, -- the force the glass shattering shakes with
+	CageShakeGlassRange = 40, -- studs from the player to the nearest glass over which the shake grows as they get closer...
+	CageShakeGlassBoost = 1.6, -- ...to this much stronger right up against the glass...
+	CageShakeGlassFloor = 0.5, -- ...from this much at that distance or further
+	CageShakeMax = 10, -- no single jolt shakes harder than this
+	CageShakeTurn = 0.06, -- radians of camera turn per unit of shake (at most about a quarter of this per unit)
+	CageShakeMove = 0.4, -- studs of camera move per unit of shake (same)
+	CageShakeFrequency = 0.04, -- smaller is a faster rattle (the Shake package's Frequency)
+	CageShakeFade = 0.35, -- seconds a jolt takes to die away
+
+	-- Glass cracks (CrackController, the caged ball's CageCrack behaviour)
+	CrackColor = Color3.fromRGB(235, 245, 250), -- the crack lines
+	CrackTransparency = 0, -- solid: see-through lines behind see-through glass can vanish
+	CrackWidth = 0.12, -- studs, where a line starts (it thins toward its end)
+	CrackLines = 6, -- lines out from a new crack...
+	CrackLinesPerStud = 1.5, -- ...plus this many per stud of size
+	CrackLinesMax = 18, -- never more lines than this on one crack (big cracks get longer lines instead)
+	CrackRingFrom = 2.4, -- cracks this big also get a ring of splinters
 	MaxTrophyLimbs = 30, -- grab attack: most extra limbs it grows, one per captured head (the head is its end piece)
 
 	-- Probe (server: CrawlerProbe; client: the limb that snakes along the route).
