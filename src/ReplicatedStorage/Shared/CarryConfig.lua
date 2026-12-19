@@ -12,10 +12,10 @@ return table.freeze({
 	TurnGain = 10, -- how fast it turns to face you (1/s)
 	MaxTurn = 10, -- rad/s cap
 	DropKeep = 0.3, -- share of its velocity it keeps when you let go
-	ThrowSpeed = 55, -- studs/s a small piece leaves your hands at (Throw: right mouse / L2)
+	ThrowSpeed = 90, -- studs/s a small piece leaves your hands at (throw: click again while carrying)
 	ThrowSizeRef = 4, -- pieces up to this size get the full speed; bigger ones less (ThrowSizeRef / size)
-	ThrowMinScale = 0.35, -- the biggest pieces still get this share of ThrowSpeed
-	ThrowLift = 6, -- studs/s added upward, so it arcs
+	ThrowMinScale = 0.5, -- the biggest pieces still get this share of ThrowSpeed
+	ThrowLift = 9, -- studs/s added upward, so it arcs
 	ThrowSpin = 4, -- rad/s tumble about the camera's right axis
 	MaxCarrySize = 12, -- art bigger than this (studs) stays on the wall
 	HoldTimeout = 0, -- unused for now (0 = carry as long as you like)

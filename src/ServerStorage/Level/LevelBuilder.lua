@@ -6298,10 +6298,12 @@ SECTIONS.Portals = function(folder)
 end
 
 ---------------------------------------------------------------------------
--- Dock: the heist's getaway (HeistService). A box van parked inside the
+-- Dock: the heist's getaway (HeistService). A box truck parked inside the
 -- Warehouse under its west mezzanine, nose to a roller shutter opened in the
--- north (outer) wall, rear doors swung open towards the room. Art dropped or
--- thrown into its cargo bed (the DropZone box) is delivered. "LOADING DOCK"
+-- north (outer) wall, rear doors swung open towards the room. Its cargo box is
+-- sized from CarryConfig.MaxCarrySize, so every piece a player can carry fits
+-- through the doors. Art dropped or thrown into the bed (the DropZone box) is
+-- delivered. Props in the truck's way are moved aside (logged). "LOADING DOCK"
 -- signs over the Warehouse's doors outside lead the way. Built from the
 -- Warehouse's final box (after Relayout), so it follows the room.
 ---------------------------------------------------------------------------
@@ -6323,11 +6325,23 @@ SECTIONS.Dock = function(folder)
 	local dock = Instance.new("Model")
 	dock.Name = "Dock"
 
-	-- 1. The shutter opening: 14 wide, 14 tall, in the north wall at x lo + 11
-	-- (the van fits between Cabinet7 and Crawlspace6 there).
-	local ox = lo.X + 11
+	-- The truck's size: the cargo box takes the biggest carryable piece with room
+	-- to spare (cargoIn = MaxCarrySize + 1.5, square opening).
+	local CarryConfig = require(ReplicatedStorage.Source.Shared.CarryConfig) :: any
+	local cargoIn = CarryConfig.MaxCarrySize + 1.5
+	local wall = 0.4
+	local width = cargoIn + 2 * wall -- cargo box, outside
+	local boxH = cargoIn
+	local boxLen = cargoIn + 10
+	local floorY = 3.2 -- cargo bed top
+	local cabW, cabLen, cabH = 9, 7, 6.5
+	local rampLen = 8
+
+	-- 1. The shutter opening in the north wall, under the west mezzanine.
+	local ox = lo.X + 15
 	local wallZ = lo.Z - T / 2
-	local open0, open1, openTop = ox - 7, ox + 7, 14
+	local openW = math.max(16, width + 2)
+	local open0, open1, openTop = ox - openW / 2, ox + openW / 2, math.ceil(floorY + boxH + wall + 1)
 	local cut = 0
 	for _, p in warehouse:GetDescendants() do
 		if p:IsA("BasePart") and p.Name == "Wall" and math.abs(p.Position.Z - wallZ) < 0.6 and p.Size.Z <= T + 0.1 then
@@ -6350,7 +6364,7 @@ SECTIONS.Dock = function(folder)
 			end
 		end
 	end
-	marker(dock, Vector3.new(ox, openTop / 2, wallZ), 14, openTop, true)
+	marker(dock, Vector3.new(ox, openTop / 2, wallZ), openW, openTop, true)
 	-- Art hung on the wall that's now the opening comes down (the Art section ran first).
 	local removed = 0
 	for _, art in CollectionService:GetTagged((Tags :: any).Carryable or "Carryable") do
@@ -6369,71 +6383,78 @@ SECTIONS.Dock = function(folder)
 	end
 	-- The roller shutter, rolled up: a drum over the opening and its guide rails.
 	local steel = Color3.fromRGB(110, 114, 118)
-	local drum = part(dock, "ShutterDrum", Vector3.new(15, 2.2, 2.2), CFrame.new(ox, openTop + 1.4, wallZ + T / 2 + 1.1), steel, Enum.Material.Metal)
+	local drum = part(dock, "ShutterDrum", Vector3.new(openW + 1, 2.2, 2.2), CFrame.new(ox, openTop + 1.4, wallZ + T / 2 + 1.1), steel, Enum.Material.Metal)
 	drum.CastShadow = true
 	for _, side in { -1, 1 } do
-		part(dock, "ShutterRail", Vector3.new(0.5, openTop, 0.6), CFrame.new(ox + 7.25 * side, openTop / 2, wallZ + T / 2 + 0.3), steel, Enum.Material.Metal)
+		part(dock, "ShutterRail", Vector3.new(0.5, openTop, 0.6), CFrame.new(ox + (openW / 2 + 0.25) * side, openTop / 2, wallZ + T / 2 + 0.3), steel, Enum.Material.Metal)
 	end
 	-- Hazard stripes on the floor across the opening.
-	local stripes = part(dock, "DockStripes", Vector3.new(14, 0.06, 3), CFrame.new(ox, 0.03, lo.Z + 1.5), Color3.fromRGB(220, 180, 40), Enum.Material.SmoothPlastic)
+	local stripes = part(dock, "DockStripes", Vector3.new(openW, 0.06, 3), CFrame.new(ox, 0.03, lo.Z + 1.5), Color3.fromRGB(220, 180, 40), Enum.Material.SmoothPlastic)
 	stripes.CanCollide = false
 
-	-- 2. The van: nose at the shutter, rear 20 studs into the room.
+	-- 2. The truck: nose at the shutter, cargo box behind the cab, ramp at the back.
 	local van = Instance.new("Model")
 	van.Name = "GetawayVan"
 	local body = Color3.fromRGB(46, 52, 58)
 	local trim = Color3.fromRGB(24, 26, 28)
-	local nose = lo.Z + 2.5
-	local width = 7.6
+	local nose = lo.Z + 1.5
 	local function vpart(name: string, size: Vector3, at: Vector3, color: Color3, material: Enum.Material?): Part
 		local q = part(van, name, size, CFrame.new(at), color, material or Enum.Material.SmoothPlastic)
 		q.CastShadow = true
 		return q
 	end
-	local cabZ0, cabZ1 = nose, nose + 6 -- cab, front to back
-	local boxZ0, boxZ1 = cabZ1, cabZ1 + 15 -- cargo box
-	local floorY = 2.6
-	-- Wheels.
-	for _, wz in { cabZ0 + 2.2, boxZ1 - 3 } do
+	local cabZ0, cabZ1 = nose, nose + cabLen
+	local boxZ0, boxZ1 = cabZ1 + 0.5, cabZ1 + 0.5 + boxLen
+	-- Chassis rails under the box and cab, and three axles.
+	vpart("Chassis", Vector3.new(width - 2, 1, boxZ1 - cabZ0), Vector3.new(ox, floorY - 0.9, (cabZ0 + boxZ1) / 2), trim)
+	for _, axle in { { cabZ0 + 2.6, cabW }, { boxZ1 - 7, width }, { boxZ1 - 3.4, width } } do
 		for _, side in { -1, 1 } do
-			local wheel = part(van, "Wheel", Vector3.new(1.4, 3, 3), CFrame.new(ox + side * (width / 2 - 0.5), 1.5, wz) * CFrame.Angles(0, 0, math.pi / 2), trim, Enum.Material.SmoothPlastic)
+			local wheel = part(van, "Wheel", Vector3.new(1.6, 3.6, 3.6), CFrame.new(ox + side * (axle[2] / 2 - 0.6), 1.8, axle[1]) * CFrame.Angles(0, 0, math.pi / 2), trim, Enum.Material.SmoothPlastic)
 			wheel.Shape = Enum.PartType.Cylinder
 		end
 	end
 	-- Cab.
-	vpart("Cab", Vector3.new(width, 4.4, cabZ1 - cabZ0), Vector3.new(ox, floorY + 2.2 - 0.6, (cabZ0 + cabZ1) / 2), body)
-	vpart("CabTop", Vector3.new(width, 2.4, cabZ1 - cabZ0 - 1.6), Vector3.new(ox, floorY + 4.4 + 0.6, (cabZ0 + cabZ1) / 2 + 0.8), body)
-	local glass = vpart("Windshield", Vector3.new(width - 0.6, 2.2, 0.2), Vector3.new(ox, floorY + 4.9, cabZ0 + 1.6), Color3.fromRGB(30, 40, 50), Enum.Material.Glass)
+	vpart("Cab", Vector3.new(cabW, cabH, cabLen), Vector3.new(ox, 0.9 + cabH / 2, (cabZ0 + cabZ1) / 2), body)
+	local glass = vpart("Windshield", Vector3.new(cabW - 1, 2.6, 0.2), Vector3.new(ox, 0.9 + cabH - 1.8, cabZ0 - 0.1), Color3.fromRGB(30, 40, 50), Enum.Material.Glass)
 	glass.Transparency = 0.35
-	vpart("Bumper", Vector3.new(width + 0.2, 0.8, 0.6), Vector3.new(ox, 1.4, cabZ0 - 0.1), trim)
+	vpart("Bumper", Vector3.new(cabW + 0.4, 0.9, 0.6), Vector3.new(ox, 1.5, cabZ0 - 0.2), trim)
 	for _, side in { -1, 1 } do
-		local head = vpart("Headlight", Vector3.new(1.2, 0.6, 0.2), Vector3.new(ox + side * 2.8, 2.6, cabZ0 - 0.05), Color3.fromRGB(255, 240, 200), Enum.Material.Neon)
+		local head = vpart("Headlight", Vector3.new(1.4, 0.7, 0.2), Vector3.new(ox + side * (cabW / 2 - 1.1), 2.9, cabZ0 - 0.1), Color3.fromRGB(255, 240, 200), Enum.Material.Neon)
 		head.CastShadow = false
 	end
 	-- Cargo box: floor, walls, roof; open at the back.
-	local wall = 0.3
-	local boxH = 7.4
-	vpart("CargoFloor", Vector3.new(width, 0.4, boxZ1 - boxZ0), Vector3.new(ox, floorY - 0.2, (boxZ0 + boxZ1) / 2), trim, Enum.Material.DiamondPlate)
-	vpart("CargoRoof", Vector3.new(width, wall, boxZ1 - boxZ0), Vector3.new(ox, floorY + boxH + wall / 2, (boxZ0 + boxZ1) / 2), body)
+	vpart("CargoFloor", Vector3.new(width, 0.4, boxLen), Vector3.new(ox, floorY - 0.2, (boxZ0 + boxZ1) / 2), trim, Enum.Material.DiamondPlate)
+	vpart("CargoRoof", Vector3.new(width, wall, boxLen), Vector3.new(ox, floorY + boxH + wall / 2, (boxZ0 + boxZ1) / 2), body)
 	vpart("CargoFront", Vector3.new(width, boxH, wall), Vector3.new(ox, floorY + boxH / 2, boxZ0 + wall / 2), body)
 	for _, side in { -1, 1 } do
-		vpart("CargoSide", Vector3.new(wall, boxH, boxZ1 - boxZ0), Vector3.new(ox + side * (width / 2 - wall / 2), floorY + boxH / 2, (boxZ0 + boxZ1) / 2), body)
+		vpart("CargoSide", Vector3.new(wall, boxH, boxLen), Vector3.new(ox + side * (width / 2 - wall / 2), floorY + boxH / 2, (boxZ0 + boxZ1) / 2), body)
 		-- Rear doors swung open flat against the sides.
 		local door = vpart("RearDoor", Vector3.new(width / 2, boxH, 0.25), Vector3.zero, body)
-		door.CFrame = CFrame.new(ox + side * (width / 2 + 0.15), floorY + boxH / 2, boxZ1 + width / 4) * CFrame.Angles(0, math.pi / 2, 0)
-		local tail = vpart("TailLight", Vector3.new(0.6, 1.2, 0.2), Vector3.new(ox + side * (width / 2 - 0.5), floorY + 0.6, boxZ1 + 0.05), Color3.fromRGB(200, 20, 20), Enum.Material.Neon)
+		door.CFrame = CFrame.new(ox + side * (width / 2 + 0.15), floorY + boxH / 2, boxZ1 - width / 4) * CFrame.Angles(0, math.pi / 2, 0)
+		local tail = vpart("TailLight", Vector3.new(0.8, 1.4, 0.2), Vector3.new(ox + side * (width / 2 - 0.7), floorY - 0.4, boxZ1 + 0.1), Color3.fromRGB(200, 20, 20), Enum.Material.Neon)
 		tail.CastShadow = false
 	end
-	-- A loading ramp from the floor up to the cargo bed.
+	-- A dim strip light in the cargo roof, so the open bay reads from across the room.
+	local cargoLight = vpart("CargoLight", Vector3.new(1.2, 0.2, boxLen - 4), Vector3.new(ox, floorY + boxH - 0.1, (boxZ0 + boxZ1) / 2), Color3.fromRGB(255, 226, 170), Enum.Material.Neon)
+	cargoLight.CastShadow = false
+	local glow = Instance.new("PointLight")
+	glow.Brightness = 1.2
+	glow.Range = 18
+	glow.Color = Color3.fromRGB(255, 214, 150)
+	glow.Parent = cargoLight
+	cargoLight:SetAttribute("Room", "Warehouse")
+	cargoLight:SetAttribute("Emergency", true)
+	CollectionService:AddTag(cargoLight, (Tags :: any).LightFixture or "LightFixture")
+	-- A wide loading ramp from the floor up to the cargo bed.
 	local loadRamp = Instance.new("WedgePart")
 	loadRamp.Name = "LoadingRamp"
 	loadRamp.Anchored = true
-	loadRamp.Size = Vector3.new(width - 1, floorY, 5)
-	loadRamp.CFrame = CFrame.new(ox, floorY / 2, boxZ1 + 2.5) * CFrame.Angles(0, math.pi, 0)
+	loadRamp.Size = Vector3.new(cargoIn - 0.5, floorY, rampLen)
+	loadRamp.CFrame = CFrame.new(ox, floorY / 2, boxZ1 + rampLen / 2) * CFrame.Angles(0, math.pi, 0)
 	loadRamp.Color = Color3.fromRGB(90, 92, 90)
 	loadRamp.Material = Enum.Material.DiamondPlate
 	loadRamp.Parent = van
-	-- The drop zone: the cargo bed's inside, from just under its floor (a piece lying
+	-- The drop zone: the cargo bed's cargoIn, from just under its floor (a piece lying
 	-- flat has its centre below the floor's top) out to the rear lip.
 	local zoneZ0, zoneZ1 = boxZ0 + wall, boxZ1 + 0.6
 	local zone = part(van, "DropZone", Vector3.new(width - 2 * wall - 0.2, boxH + 0.6, zoneZ1 - zoneZ0), CFrame.new(ox, floorY - 0.6 + (boxH + 0.6) / 2, (zoneZ0 + zoneZ1) / 2), Color3.fromRGB(80, 220, 120))
@@ -6446,7 +6467,7 @@ SECTIONS.Dock = function(folder)
 	-- The van's prompt: by the driver's door.
 	local cab = van:FindFirstChild("Cab") :: BasePart
 	CollectionService:AddTag(cab, (Tags :: any).GetawayVan or "GetawayVan")
-	local prompt = part(van, "PromptLocation", Vector3.new(0.5, 0.5, 0.5), CFrame.new(ox - width / 2 - 0.6, 4, (cabZ0 + cabZ1) / 2), Color3.new(1, 1, 1))
+	local prompt = part(van, "PromptLocation", Vector3.new(0.5, 0.5, 0.5), CFrame.new(ox - cabW / 2 - 0.6, 4, (cabZ0 + cabZ1) / 2), Color3.new(1, 1, 1))
 	prompt.Transparency = 1
 	prompt.CanCollide = false
 	prompt.CanQuery = false
@@ -6457,13 +6478,13 @@ SECTIONS.Dock = function(folder)
 	van.Parent = dock
 
 	-- 3. A cold work lamp over the van (an emergency fixture: always on).
-	local lamp = part(dock, "DockLamp", Vector3.new(2, 0.6, 2), CFrame.new(ox, 20, (boxZ0 + boxZ1) / 2), Color3.fromRGB(200, 220, 255), Enum.Material.Neon)
+	local lamp = part(dock, "DockLamp", Vector3.new(2, 0.6, 2), CFrame.new(ox, floorY + boxH + wall + 1.6, boxZ1 + 3), Color3.fromRGB(200, 220, 255), Enum.Material.Neon)
 	lamp.CastShadow = false
 	local light = Instance.new("SpotLight")
 	light.Face = Enum.NormalId.Bottom
 	light.Angle = 100
 	light.Brightness = 3
-	light.Range = 30
+	light.Range = 34
 	light.Color = Color3.fromRGB(190, 215, 255)
 	light.Shadows = true
 	light:SetAttribute("WantsShadow", true)
@@ -6508,8 +6529,108 @@ SECTIONS.Dock = function(folder)
 	end
 
 	dock.Parent = folder
-	print(string.format("Dock: shutter at x %.0f (%d wall pieces cut, %d art pieces taken down), van and drop zone, %d signs", ox, cut, removed, signs))
-	return string.format("Dock: shutter at x %.0f, %d signs", ox, signs)
+
+	-- 5. Props in the truck's way (crawlspaces, crates...) move aside along X to the
+	-- nearest free floor spot in the Warehouse; CFrame attributes (hiding spots'
+	-- Exit / Eye) move with them. A prop is removed only if there's no room at all
+	-- (hiding spots never are).
+	local margin = 2
+	local fx0, fx1 = ox - math.max(width, cabW) / 2 - margin, ox + math.max(width, cabW) / 2 + margin
+	local fz0, fz1 = cabZ0 - margin, boxZ1 + rampLen + margin
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { folder }
+	local function topOf(p: Instance): Instance?
+		local top = p
+		while top.Parent and top.Parent ~= folder and not top.Parent:IsA("Folder") do
+			top = top.Parent :: Instance
+		end
+		if top == warehouse or top == dock or top:IsDescendantOf(dock) or top:GetAttribute("RoomMin") ~= nil then
+			return nil
+		end
+		if top:IsA("BasePart") and (ART_STRUCTURE[top.Name] or top.Name == "Ramp" or top.Name == "RampRail") then
+			return nil
+		end
+		return top
+	end
+	local function boxOf(x: Instance): (CFrame, Vector3)
+		if x:IsA("Model") then
+			return x:GetBoundingBox()
+		end
+		return (x :: BasePart).CFrame, (x :: BasePart).Size
+	end
+	local function blocked(cf: CFrame, size: Vector3, ignore: Instance): boolean
+		local probe = CFrame.new(cf.Position + Vector3.new(0, 0.3, 0))
+		for _, p in Workspace:GetPartBoundsInBox(probe, Vector3.new(size.X, math.max(size.Y - 0.6, 0.2), size.Z), params) do
+			if p.CanCollide and not p:IsDescendantOf(ignore) and p.Name ~= "Floor" and p.Name ~= "Runner" then
+				return true
+			end
+		end
+		return false
+	end
+	local movers: { [Instance]: boolean } = {}
+	local footprint = CFrame.new((fx0 + fx1) / 2, (floorY + boxH) / 2 + 0.5, (fz0 + fz1) / 2)
+	for _, p in Workspace:GetPartBoundsInBox(footprint, Vector3.new(fx1 - fx0, floorY + boxH, fz1 - fz0), params) do
+		local top = topOf(p)
+		if top then
+			movers[top] = true
+		end
+	end
+	local moved, dropped = {}, {}
+	for top in movers do
+		local cf, size = boxOf(top)
+		local found: Vector3? = nil
+		for step = 1, 40 do
+			for _, dir in { 1, -1 } do
+				if not found then
+					local offset = Vector3.new(dir * step * 1.5, 0, 0)
+					local x, half = cf.Position.X + offset.X, size.X / 2
+					local clearOfTruck = x - half > fx1 or x + half < fx0
+					local inRoom = x - half > lo.X + 0.5 and x + half < hi.X - 0.5
+					if clearOfTruck and inRoom and not blocked(cf + offset, size, top) then
+						found = offset
+					end
+				end
+			end
+			if found then
+				break
+			end
+		end
+		local isHiding = CollectionService:HasTag(top, (Tags :: any).HidingSpot or "HidingSpot")
+		for _, d in top:GetDescendants() do
+			if CollectionService:HasTag(d, (Tags :: any).HidingSpot or "HidingSpot") then
+				isHiding = true
+			end
+		end
+		if found then
+			if top:IsA("Model") then
+				top:PivotTo(top:GetPivot() + found)
+			elseif top:IsA("BasePart") then
+				top.CFrame += found
+			end
+			for _, d in top:GetDescendants() do
+				for key, value in d:GetAttributes() do
+					if typeof(value) == "CFrame" then
+						d:SetAttribute(key, value + found)
+					end
+				end
+			end
+			table.insert(moved, string.format("%s %+.0f", top.Name, found.X))
+		elseif isHiding then
+			table.insert(moved, top.Name .. " (no room, left in place)")
+		else
+			table.insert(dropped, top.Name)
+			top:Destroy()
+		end
+	end
+
+	local fits = cargoIn >= CarryConfig.MaxCarrySize and openW >= width and openTop >= floorY + boxH
+	print(string.format(
+		"Dock: truck %.1f wide x %.1f tall x %.1f long, doors %.1f square (max carry %d: %s); shutter %.0f x %.0f at x %.0f (%d wall pieces cut, %d art taken down); moved [%s]; removed [%s]; %d signs",
+		width, floorY + boxH + wall, boxZ1 - cabZ0, cargoIn, CarryConfig.MaxCarrySize, if fits then "fits" else "DOES NOT FIT",
+		openW, openTop, ox, cut, removed, table.concat(moved, ", "), table.concat(dropped, ", "), signs
+	))
+	return string.format("Dock: truck doors %.1f square (max carry %d %s), %d moved, %d removed", cargoIn, CarryConfig.MaxCarrySize, if fits then "fits" else "DOES NOT FIT", #moved, #dropped)
 end
 
 ---------------------------------------------------------------------------

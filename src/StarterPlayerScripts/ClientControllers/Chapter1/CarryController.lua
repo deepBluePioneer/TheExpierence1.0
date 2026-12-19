@@ -4,9 +4,10 @@
 
 	The Carry simulation group does the carrying; this controller:
 	  - draws the reticle (Fusion): a small dot that opens into a ring with a
-	    "Carry" / "Drop" hint when you look at art in reach or hold a piece
-	  - on touch, shows a Carry / Drop button that fires CarryAction's
-	    Scriptable binding (mouse and R2 are bound directly)
+	    "Carry" / "Throw" hint when you look at art in reach or hold a piece
+	  - on touch, shows a Carry / Throw button that fires CarryAction's
+	    Scriptable binding (mouse and R2 are bound directly), and a Drop button
+	    (DropAction) while carrying
 	  - forces prediction on for the piece under the reticle and the one you
 	    carry (hung art is anchored, so the engine wouldn't predict it)
 	  - plays Carry.Grab / Carry.Drop
@@ -163,7 +164,7 @@ function CarryController:_buildGui()
 		end
 		local gamepad = ui.Input:get() == Enum.PreferredInput.Gamepad
 		if mode == "carry" then
-			return if gamepad then "R2  Drop    L2  Throw" else "Click  Drop    Right-click  Throw"
+			return if gamepad then "R2  Throw    L2  Drop" else "Click  Throw    Right-click  Drop"
 		end
 		return if gamepad then "R2  Carry" else "Click  Carry"
 	end)
@@ -219,7 +220,7 @@ function CarryController:_buildGui()
 				Font = Enum.Font.GothamBold,
 				TextSize = 20,
 				Text = Computed(function()
-					return if ui.Mode:get() == "carry" then "Drop" else "Carry"
+					return if ui.Mode:get() == "carry" then "Throw" else "Carry"
 				end),
 				Visible = Computed(function()
 					return ui.Input:get() == Enum.PreferredInput.Touch and ui.Mode:get() ~= "idle"
@@ -233,7 +234,7 @@ function CarryController:_buildGui()
 				},
 			}),
 			New("TextButton")({
-				Name = "ThrowButton",
+				Name = "DropButton",
 				AnchorPoint = Vector2.new(1, 1),
 				Position = UDim2.new(1, -260, 1, -60),
 				Size = UDim2.fromOffset(80, 80),
@@ -242,12 +243,12 @@ function CarryController:_buildGui()
 				TextColor3 = Color3.fromRGB(240, 236, 226),
 				Font = Enum.Font.GothamBold,
 				TextSize = 18,
-				Text = "Throw",
+				Text = "Drop",
 				Visible = Computed(function()
 					return ui.Input:get() == Enum.PreferredInput.Touch and ui.Mode:get() == "carry"
 				end),
 				[OnEvent("Activated")] = function()
-					self:_pressTouch("ThrowAction")
+					self:_pressTouch("DropAction")
 				end,
 				[Children] = {
 					New("UICorner")({ CornerRadius = UDim.new(1, 0) }),

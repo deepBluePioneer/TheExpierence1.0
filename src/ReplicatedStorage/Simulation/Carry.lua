@@ -5,18 +5,19 @@
 	Click (CarryAction: left mouse, R2, or the touch button's Scriptable
 	binding) while looking at framed art within reach: it comes off the wall
 	and floats in front of the camera, pulled there by velocity each step so it
-	bumps into walls instead of passing through them. Click again, hide, or die
-	and it drops, falling with normal physics. Throw (ThrowAction: right mouse,
-	L2, or the touch Throw button's Scriptable binding) lets go with a push
-	along the camera's look, some lift and a tumble; smaller pieces fly faster
-	(ThrowSpeed x ThrowSizeRef / size, at least ThrowMinScale of it).
+	bumps into walls instead of passing through them. Click again to throw it:
+	it lets go with a push along the camera's look, some lift and a tumble;
+	smaller pieces fly faster (ThrowSpeed x ThrowSizeRef / size, at least
+	ThrowMinScale of it). Drop (DropAction: right mouse, L2, or the touch Drop
+	button's Scriptable binding), hiding or dying just lets go, and it falls
+	with normal physics.
 
 	Art pieces are built by LevelBuilder: every part of one piece carries the
 	same CarryId attribute and the parts are welded; the part tagged
 	Tags.Carryable is the piece's root. CarrySize (studs) sizes the hold.
 
 	State (attributes):
-	  HumanoidRootPart  CarryId string ("" = empty hands), CarryWasHeld bool, ThrowWasHeld bool
+	  HumanoidRootPart  CarryId string ("" = empty hands), CarryWasHeld bool, DropWasHeld bool
 	  art root          CarriedBy number (UserId, 0 = nobody), Lifted bool (off the wall for good)
 
 	Hung art is anchored, so it isn't predicted on the client by itself:
@@ -43,10 +44,10 @@ group.Actions = {
 		Scriptable = true, -- CarryController's touch button
 	},
 	{
-		Name = "ThrowAction",
+		Name = "DropAction",
 		Type = Enum.InputActionType.Bool,
 		Keys = { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 },
-		Scriptable = true, -- CarryController's touch Throw button
+		Scriptable = true, -- CarryController's touch Drop button
 	},
 }
 
@@ -212,11 +213,11 @@ function group.SimulatePlayer(player: Player, humanoid: Humanoid, root: BasePart
 		root:SetAttribute("CarryWasHeld", pressed)
 	end
 
-	local throwAction = context:FindFirstChild("ThrowAction")
-	local throwHeld = throwAction ~= nil and throwAction:IsA("InputAction") and throwAction:GetState() == true
-	local throwNow = throwHeld and root:GetAttribute("ThrowWasHeld") ~= true
-	if root:GetAttribute("ThrowWasHeld") ~= throwHeld then
-		root:SetAttribute("ThrowWasHeld", throwHeld)
+	local dropAction = context:FindFirstChild("DropAction")
+	local dropHeld = dropAction ~= nil and dropAction:IsA("InputAction") and dropAction:GetState() == true
+	local dropNow = dropHeld and root:GetAttribute("DropWasHeld") ~= true
+	if root:GetAttribute("DropWasHeld") ~= dropHeld then
+		root:SetAttribute("DropWasHeld", dropHeld)
 	end
 
 	local current = root:GetAttribute("CarryId")
@@ -226,9 +227,9 @@ function group.SimulatePlayer(player: Player, humanoid: Humanoid, root: BasePart
 
 	if id ~= "" then
 		local piece = pieces[id]
-		if piece ~= nil and piece.Root.Parent ~= nil and throwNow and not hidden and humanoid.Health > 0 then
+		if piece ~= nil and piece.Root.Parent ~= nil and pressedNow and not hidden and humanoid.Health > 0 then
 			throw(player, root, id)
-		elseif piece == nil or piece.Root.Parent == nil or pressedNow or hidden or humanoid.Health <= 0 then
+		elseif piece == nil or piece.Root.Parent == nil or dropNow or hidden or humanoid.Health <= 0 then
 			release(root, id)
 		elseif predicted(piece.Root) then
 			hold(player, piece.Root)
