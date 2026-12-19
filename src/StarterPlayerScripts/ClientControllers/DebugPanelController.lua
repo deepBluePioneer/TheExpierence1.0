@@ -99,7 +99,8 @@ function DebugPanelController:_start()
 
 	local visible = Iris.State(DebugConfig.StartOpen)
 	self._visible = visible
-	local gizmosOn = Iris.State(Ceive.Enabled ~= false)
+	Ceive.Enabled = DebugConfig.StartGizmos
+	local gizmosOn = Iris.State(DebugConfig.StartGizmos)
 
 	local keyboard = self._trove:Construct(Input.Keyboard)
 	self._trove:Connect(keyboard.KeyDown, function(key: Enum.KeyCode)
@@ -112,7 +113,7 @@ function DebugPanelController:_start()
 		if not visible:get() then
 			return
 		end
-		local window = Iris.Window({ "Debug  (F4 to hide)" }, { isOpened = visible })
+		local window = Iris.Window({ "Debug  (" .. DebugConfig.ToggleKey.Name .. " to hide)" }, { isOpened = visible })
 		do
 			local master = Iris.Checkbox({ "Gizmos (all)" }, { isChecked = gizmosOn })
 			if master.checked() or master.unchecked() then

@@ -4,5 +4,6 @@
 return table.freeze({
 	AllowedUserIds = table.freeze({} :: { number }),
 	ToggleKey = Enum.KeyCode.F4,
-	StartOpen = true, -- open the window as soon as it's available
+	StartOpen = false, -- hidden until you press ToggleKey
+	StartGizmos = false, -- the "Gizmos (all)" master switch starts off
 })
