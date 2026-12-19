@@ -26,6 +26,12 @@
 	  - the "Sign" above the doors has a Status label kept live by
 	    HubQueueController, and a roped lane on the floor in front.
 
+	The best-haul leaderboard hangs on the east wall north of the coat check:
+	a dark panel (Tags.Leaderboard; LeaderboardController draws the names on
+	its Front face) in a brass frame under a picture light.
+	HubBuilder.Leaderboard() adds or replaces just that board in an existing
+	Workspace.Hub, without rebuilding the rest.
+
 	Furniture comes from the group packages (ids in Level/LevelAssets), loaded
 	with InsertService and placed by pivot: front desk (LobbyIsland), benches,
 	plants, the hall chandelier, ceiling lamps and sconces. Template tags are not
@@ -568,6 +574,34 @@ local function signage(folder: Instance)
 	})
 end
 
+-- The best-haul leaderboard on the east wall, north of the coat check.
+local function leaderboard(folder: Instance)
+	local old = folder:FindFirstChild("Leaderboard")
+	if old then
+		old:Destroy()
+	end
+	local model = Instance.new("Model")
+	model.Name = "Leaderboard"
+	local size = Vector3.new(16, 13, 0.4)
+	local at = Vector3.new(EAST - 0.5, 10, -24)
+	-- The brass frame behind, then the dark panel the names are drawn on.
+	part(model, "Frame", size + Vector3.new(0.8, 0.8, -0.1), facing(at + Vector3.new(0.15, 0, 0), -Vector3.xAxis), BRASS, Enum.Material.Metal)
+	local panel = part(model, "Board", size, facing(at, -Vector3.xAxis), Color3.fromRGB(22, 19, 16), Enum.Material.Wood)
+	panel:AddTag(Tags.Leaderboard)
+	-- A brass picture light over it.
+	deco(part(model, "LampArm", Vector3.new(0.3, 0.3, 1.4), CFrame.new(EAST - 0.9, at.Y + size.Y / 2 + 1.2, at.Z) * CFrame.Angles(0, math.pi / 2, 0), BRASS, Enum.Material.Metal))
+	local shade = deco(part(model, "LampShade", Vector3.new(9, 0.5, 0.8), CFrame.new(EAST - 1.6, at.Y + size.Y / 2 + 1, at.Z) * CFrame.Angles(0, math.pi / 2, 0), BRASS, Enum.Material.Metal))
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Bottom
+	light.Angle = 80
+	light.Brightness = 1.6
+	light.Range = 16
+	light.Color = Color3.fromRGB(255, 220, 170)
+	light.Shadows = false
+	light.Parent = shade
+	model.Parent = folder
+end
+
 local function furnish(folder: Instance)
 	local props = Instance.new("Model")
 	props.Name = "Props"
@@ -970,6 +1004,7 @@ function HubBuilder.Build(): string
 	end
 	reception(folder)
 	signage(folder)
+	leaderboard(folder)
 	furnish(folder)
 	outside(folder)
 	storm(folder)
@@ -992,6 +1027,16 @@ function HubBuilder.Build(): string
 	folder.Parent = Workspace
 	table.clear(cache)
 	return string.format("Hub: %d instances, %d elevators", #folder:GetDescendants(), #ELEVATORS)
+end
+
+-- Add (or replace) just the leaderboard in an existing Workspace.Hub.
+function HubBuilder.Leaderboard(): string
+	local folder = Workspace:FindFirstChild("Hub")
+	if folder == nil then
+		return "No Workspace.Hub: run Build() first"
+	end
+	leaderboard(folder)
+	return "Hub: leaderboard placed on the east wall"
 end
 
 return HubBuilder

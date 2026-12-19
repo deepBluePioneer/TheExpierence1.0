@@ -3,25 +3,33 @@
 	DataService (server, every place): each player's saved data, through
 	ProfileService (store "PlayerData_v1").
 
-	Profile: { Cash, Heists, BestHaul }. Cash shows as a "Cash" stat on the
-	player list (leaderstats) in the Hub and the Chapters.
+	Profile: { Cash, Heists, BestHaul }. Cash and BestHaul show as "Cash" and
+	"Best Haul" stats on the player list (leaderstats) in the Hub and the
+	Chapters.
+
+	BestHaul is also kept in an OrderedDataStore (LeaderboardConfig.StoreName,
+	key "User_<UserId>") for the Hub's leaderboard: written for every player
+	when their profile loads (so everyone has an entry) and after each heist.
 
 	In Studio without API access ProfileService falls back to a mock store by
 	itself (it warns once), so nothing is saved there.
 
 	API (server):
 	  AddCash(player, amount)   adds (negative takes away, never below 0)
-	  RecordHeist(player, haul) one more heist; BestHaul keeps the largest
+	  RecordHeist(player, haul) one more heist; BestHaul keeps the largest.
+	                            Returns true when haul beat the old best.
 	  Get(player)               the profile's data table, or nil while loading
 ]]
 
 local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Promise = require(ReplicatedStorage.Packages.promise)
 local ProfileService = require(ReplicatedStorage.CustomPackages.ProfileService.ProfileService) :: any
+local LeaderboardConfig = require(ReplicatedStorage.Source.Shared.LeaderboardConfig)
 
 local TEMPLATE = {
 	Cash = 0,
@@ -39,6 +47,49 @@ function DataService:KnitInit()
 	self._store = ProfileService.GetProfileStore("PlayerData_v1", TEMPLATE)
 	self._profiles = {} :: { [Player]: any }
 	self._cash = {} :: { [Player]: IntValue }
+	self._best = {} :: { [Player]: IntValue }
+	self._ranked = nil :: OrderedDataStore?
+	self._warned = false
+end
+
+-- The leaderboard's store (nil when data stores aren't available).
+function DataService:_rankedStore(): OrderedDataStore?
+	if self._ranked == nil then
+		local ok, store = pcall(function()
+			return DataStoreService:GetOrderedDataStore(LeaderboardConfig.StoreName)
+		end)
+		if ok then
+			self._ranked = store
+		end
+	end
+	return self._ranked
+end
+
+-- Keep the leaderboard's entry at the player's best haul (never lowers it).
+function DataService:_postBest(player: Player, best: number)
+	local store = self:_rankedStore()
+	if store == nil then
+		return
+	end
+	local key = LeaderboardConfig.KeyPrefix .. player.UserId
+	local value = math.max(0, math.floor(best))
+	self._trove:AddPromise(Promise.new(function(resolve, reject)
+		local ok, err = pcall(function()
+			store:UpdateAsync(key, function(old: number?)
+				return math.max(old or 0, value)
+			end)
+		end)
+		if ok then
+			resolve()
+		else
+			reject(err)
+		end
+	end):catch(function(err)
+		if not self._warned then
+			self._warned = true
+			warn("[DataService] leaderboard write failed (data stores off in Studio?): " .. tostring(err))
+		end
+	end))
 end
 
 function DataService:Get(player: Player): { [string]: any }?
@@ -52,6 +103,10 @@ function DataService:_show(player: Player)
 	if data and cash then
 		cash.Value = data.Cash
 	end
+	local best = self._best[player]
+	if data and best then
+		best.Value = data.BestHaul
+	end
 end
 
 function DataService:AddCash(player: Player, amount: number)
@@ -63,13 +118,17 @@ function DataService:AddCash(player: Player, amount: number)
 	self:_show(player)
 end
 
-function DataService:RecordHeist(player: Player, haul: number)
+function DataService:RecordHeist(player: Player, haul: number): boolean
 	local data = self:Get(player)
 	if not data then
-		return
+		return false
 	end
 	data.Heists += 1
+	local newBest = math.floor(haul) > data.BestHaul
 	data.BestHaul = math.max(data.BestHaul, math.floor(haul))
+	self:_show(player)
+	self:_postBest(player, data.BestHaul)
+	return newBest
 end
 
 -- The leaderstats Cash stat now; the profile loads in a Promise (it yields).
@@ -79,8 +138,12 @@ function DataService:_onPlayerAdded(player: Player)
 	local cash = Instance.new("IntValue")
 	cash.Name = "Cash"
 	cash.Parent = stats
+	local best = Instance.new("IntValue")
+	best.Name = "Best Haul"
+	best.Parent = stats
 	stats.Parent = player
 	self._cash[player] = cash
+	self._best[player] = best
 
 	self._trove:AddPromise(Promise.new(function(resolve)
 		resolve(self._store:LoadProfileAsync("Player_" .. player.UserId))
@@ -108,6 +171,8 @@ function DataService:_loaded(player: Player, profile: any)
 	end
 	self._profiles[player] = profile
 	self:_show(player)
+	-- Everyone gets a leaderboard entry (0 until their first heist).
+	self:_postBest(player, profile.Data.BestHaul)
 end
 
 function DataService:KnitStart()
@@ -121,6 +186,7 @@ function DataService:KnitStart()
 		local profile = self._profiles[player]
 		self._profiles[player] = nil
 		self._cash[player] = nil
+		self._best[player] = nil
 		if profile then
 			profile:Release()
 		end

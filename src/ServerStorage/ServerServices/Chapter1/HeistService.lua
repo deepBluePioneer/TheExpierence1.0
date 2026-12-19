@@ -5,12 +5,13 @@
 	Players carry paintings (Simulation/Carry) to the getaway van at the
 	Warehouse loading dock. A piece that is dropped or thrown into the van's
 	cargo bed (Tags.DropZone, a ZoneRoot zone) and rests there for
-	DeliverDelay is delivered: it is anchored where it lies, can't be carried
-	again, and its value goes into the team's haul. When the haul reaches the
-	night's quota the van's "Drive away" prompt (Tags.GetawayVan, on its
-	PromptLocation) turns on; pressing it ends the round (GameFlowService:
-	Depart -> Departing -> Results). Gold bars from the painting nooks add
-	GoldBarValue each (AddLoot).
+	DeliverDelay is delivered: it can't be carried again, and its value goes
+	into the team's haul. There's no quota: the crew takes as much as they
+	dare, and the truck's "Drive away" prompt (Tags.GetawayVan, on its
+	PromptLocation) works any time during Play; pressing it ends the round
+	(GameFlowService: Depart -> Departing -> Results). Gold bars from the
+	painting nooks add GoldBarValue each (AddLoot). Each player's best haul is
+	saved (DataService) and ranked on the Hub's leaderboard.
 
 	Stacking: a delivered piece glides (StackTime) to lie flat, face up, on one
 	of two piles in the cargo bed (front and back half), long side along the
@@ -22,8 +23,7 @@
 	its size and CarryId (Shared/ArtValue), and Masterpieces of the Large and
 	Grand pieces get Masterpiece = true and MasterpieceValue.
 
-	Published on Workspace: HeistQuota, HeistHaul, HeistQuotaMet (numbers,
-	bool). Client.Delivered (userId, title, value) for toasts; Client.Results
+	Published on Workspace: HeistHaul (dollars), HeistPieces (works delivered). Client.Delivered (userId, title, value) for toasts; Client.Results
 	(table) once, for the results screen.
 
 	Results: the haul is split evenly; each player's cut goes to DataService
@@ -32,7 +32,7 @@
 	Client.LeaveNow lets a player go on the results screen early.
 
 	Dev only (Studio / DebugConfig.AllowedUserIds): SetTuning, Command
-	("AddCash", "MeetQuota", "DeliverHeld", "Reset", "AddSavedCash",
+	("AddCash", "DeliverHeld", "Reset", "AddSavedCash",
 	"ResetSavedCash"), from the "Heist" section.
 ]]
 
@@ -81,7 +81,7 @@ function HeistService:KnitInit()
 	self.Tuning = table.clone(Config) :: { [string]: any }
 	self._trove = Trove.new()
 	self._haul = 0
-	self._quota = 0
+	self._pieces = 0
 	self._tallies = {} :: { [number]: Tally }
 	self._names = {} :: { [number]: string }
 	self._zones = {} :: { [BasePart]: any }
@@ -95,20 +95,18 @@ function HeistService:KnitInit()
 end
 
 ---------------------------------------------------------------------------
--- Quota and haul
+-- The haul
 ---------------------------------------------------------------------------
-function HeistService:_computeQuota(): number
-	local players = math.max(#Players:GetPlayers(), 1)
-	return self.Tuning.QuotaBase + self.Tuning.QuotaPerPlayer * (players - 1)
+-- The truck can leave any time during Play.
+local function canDepart(): boolean
+	return Workspace:GetAttribute("FlowState") == "Play"
 end
 
 function HeistService:_publish()
-	Workspace:SetAttribute("HeistQuota", self._quota)
 	Workspace:SetAttribute("HeistHaul", self._haul)
-	local met = self._quota > 0 and self._haul >= self._quota
-	Workspace:SetAttribute("HeistQuotaMet", met)
+	Workspace:SetAttribute("HeistPieces", self._pieces)
 	for _, prompt in self._vanPrompts do
-		prompt.Enabled = met
+		prompt.Enabled = canDepart() and not self._finished
 	end
 end
 
@@ -318,6 +316,7 @@ function HeistService:_deliver(root: BasePart, creditUserId: number?)
 		end
 	end
 	self._haul += worth
+	self._pieces += 1
 	self:_publish()
 	self.Client.Delivered:FireAll(userId, name, worth)
 end
@@ -360,18 +359,18 @@ function HeistService:_onVanAdded(van: Instance)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "DriveAwayPrompt"
 	prompt.ActionText = "Drive away"
-	prompt.ObjectText = "Getaway van"
+	prompt.ObjectText = "Getaway truck"
 	prompt.HoldDuration = 1
 	prompt.MaxActivationDistance = REACH
 	prompt.RequiresLineOfSight = false
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
-	prompt.Enabled = Workspace:GetAttribute("HeistQuotaMet") == true
+	prompt.Enabled = canDepart() and not self._finished
 	prompt.Parent = PromptLocation.Parent(van)
 	self._vanPrompts[van] = prompt
 	self._trove:Add(prompt)
 	self._trove:Connect(prompt.Triggered, function(player: Player)
-		if self._haul < self._quota or self._quota <= 0 then
+		if not canDepart() or self._finished then
 			return
 		end
 		local character = player.Character
@@ -406,7 +405,7 @@ function HeistService:OnResults()
 	local best: { Title: string, Value: number, Name: string }? = nil
 	for _, player in players do
 		data:AddCash(player, cut)
-		data:RecordHeist(player, self._haul)
+		local newBest = data:RecordHeist(player, self._haul)
 		local tally = self:_tally(player.UserId)
 		table.insert(rows, {
 			UserId = player.UserId,
@@ -415,6 +414,7 @@ function HeistService:OnResults()
 			Value = tally.Value,
 			Gold = tally.Gold,
 			Cut = cut,
+			NewBest = newBest,
 		})
 	end
 	for userId, tally in self._tallies do
@@ -427,7 +427,7 @@ function HeistService:OnResults()
 	end)
 	self.Client.Results:FireAll({
 		Haul = self._haul,
-		Quota = self._quota,
+		Pieces = self._pieces,
 		Seconds = math.floor(Workspace:GetServerTimeNow() - self._startedAt),
 		Players = rows,
 		Best = best,
@@ -481,10 +481,6 @@ end
 function HeistService:Command(player: Player, name: string)
 	if name == "AddCash" then
 		self:AddLoot(player, 1000, "Dev cash")
-	elseif name == "MeetQuota" then
-		if self._haul < self._quota then
-			self:AddLoot(player, self._quota - self._haul, "Dev: quota")
-		end
 	elseif name == "DeliverHeld" then
 		local character = player.Character
 		local hrp = character and character:FindFirstChild("HumanoidRootPart")
@@ -510,9 +506,9 @@ function HeistService:Command(player: Player, name: string)
 		end
 	elseif name == "Reset" then
 		self._haul = 0
+		self._pieces = 0
 		self._tallies = {}
 		self._finished = false
-		self._quota = self:_computeQuota()
 		self:_publish()
 	end
 end
@@ -550,7 +546,7 @@ function HeistService:KnitStart()
 		self:_onVanAdded(van)
 	end
 
-	-- Values once the level is built; the quota once the round starts (party known).
+	-- Values once the level is built; the clock and the truck's prompt follow the flow.
 	local function onLevelReady()
 		if Workspace:GetAttribute("LevelReady") == true then
 			self:_stampValues()
@@ -558,14 +554,12 @@ function HeistService:KnitStart()
 	end
 	trove:Connect(Workspace:GetAttributeChangedSignal("LevelReady"), onLevelReady)
 	onLevelReady()
-	self._quota = self:_computeQuota()
 	self:_publish()
 	trove:Connect(Workspace:GetAttributeChangedSignal("FlowState"), function()
 		if Workspace:GetAttribute("FlowState") == "Play" and not self._finished then
-			self._quota = self:_computeQuota()
 			self._startedAt = Workspace:GetServerTimeNow()
-			self:_publish()
 		end
+		self:_publish()
 	end)
 
 	local timer = trove:Add(Timer.new(self.Tuning.DeliverStep))
@@ -592,10 +586,6 @@ function HeistService:KnitStart()
 			return
 		end
 		self.Tuning[key] = value
-		if key == "QuotaBase" or key == "QuotaPerPlayer" then
-			self._quota = self:_computeQuota()
-			self:_publish()
-		end
 	end)
 end
 

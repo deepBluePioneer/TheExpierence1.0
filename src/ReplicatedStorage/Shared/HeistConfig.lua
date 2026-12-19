@@ -3,14 +3,11 @@
 	Heist defaults (frozen). HeistService (server) and HeistController
 	(client) each keep a live copy the debug window (F4, "Heist") changes.
 
-	The round: carry paintings to the getaway van at the Warehouse loading
-	dock until the team's haul reaches the night's quota, then drive away.
+	The round: carry as many paintings as you dare to the getaway truck at the
+	Warehouse loading dock, then drive away. Best hauls go on the Hub's
+	leaderboard.
 ]]
 return table.freeze({
-	-- Quota
-	QuotaBase = 8000, -- dollars for one player
-	QuotaPerPlayer = 3000, -- added for each player after the first
-
 	-- Value tiers by the piece's CarrySize (studs): { below this size, min $, max $ }
 	Tiers = table.freeze({
 		table.freeze({ Name = "Small", Below = 3, Min = 150, Max = 300 }),

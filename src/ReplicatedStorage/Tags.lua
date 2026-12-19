@@ -31,5 +31,6 @@ return table.freeze({
 	LightSwitch = "LightSwitch", -- a light switch's plate; Room (the room it switches); its Model has a PromptLocation and a Toggle part
 	DropZone = "DropZone", -- invisible box in the getaway van's cargo bed: art resting in it is delivered (HeistService)
 	GetawayVan = "GetawayVan", -- the getaway van's body part; its Model's PromptLocation holds the "Drive away" prompt
+	Leaderboard = "Leaderboard", -- Hub board part (its Front face shows the best-haul leaderboard; LeaderboardController draws it)
 	LimbDonor = "LimbDonor", -- folder of one character's Head/arm/leg parts (ReplicatedStorage.Assets.LimbDonors)
 })

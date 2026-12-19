@@ -3,19 +3,19 @@
 	HeistController (client): the heist's screen and sounds (HeistService runs
 	the rules).
 
-	  - objective line and quota bar (Workspace HeistHaul / HeistQuota /
-	    HeistQuotaMet), shown from the moment the elevator doors open
+	  - the haul meter (Workspace HeistHaul / HeistPieces) and objective line,
+	    shown from the moment the elevator doors open; no quota: the crew
+	    drives away whenever they dare
 	  - art label: the title, artist and value of the piece you look at (or
 	    carry); masterpieces in gold
 	  - toasts for each delivery and gold bar (HeistService.Delivered)
 	  - "Drive away": every screen fades to black (FlowState Departing), then
 	    the results screen opens over it (HeistService.Results) with a "Back
 	    to Hub" button
-	  - a "Loading dock" marker on the van, seen through walls (ShowDockMarker)
-	  - sounds from the van: Heist.Deliver, Heist.QuotaMet, Van.Door,
-	    Van.Engine, Ui.Results
+	  - a "Getaway truck" marker on the truck, seen through walls (ShowDockMarker)
+	  - sounds from the truck: Heist.Deliver, Van.Door, Van.Engine, Ui.Results
 
-	Debug window (F4) section "Heist": haul and quota, live tuning sent to
+	Debug window (F4) section "Heist": the haul, live tuning sent to
 	HeistService, dev buttons, gizmos of the drop zone and art values.
 ]]
 
@@ -36,6 +36,7 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.HeistConfig)
 local ArtValue = require(ReplicatedStorage.Source.Shared.ArtValue)
 local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
+local GiltStyle = require(ReplicatedStorage.Source.Shared.GiltStyle)
 local Carry = require(ReplicatedStorage.Source.Simulation.Carry)
 
 local New, Children, OnEvent, Value, Computed, Tween = Fusion.New, Fusion.Children, Fusion.OnEvent, Fusion.Value, Fusion.Computed, Fusion.Tween
@@ -44,8 +45,6 @@ local Tuning = table.clone(Config) :: { [string]: any }
 local DebugDraw = { Enabled = false, Zone = true, Values = true, Stack = true }
 -- key, min, max, step (server keys are sent to HeistService; the rest are local)
 local TUNING = {
-	{ "QuotaBase", 0, 50000, 500, true },
-	{ "QuotaPerPlayer", 0, 20000, 250, true },
 	{ "GoldBarValue", 0, 2000, 10, true },
 	{ "DeliverDelay", 0, 5, 0.1, true },
 	{ "StackTime", 0, 3, 0.05, true },
@@ -60,57 +59,14 @@ local CREAM = Color3.fromRGB(240, 236, 226)
 local GOLD = Color3.fromRGB(240, 196, 80)
 local DIM = Color3.fromRGB(20, 20, 24)
 
--- Museum gilt: the meter and results read like the museum's own wall labels.
-local GILT = Color3.fromRGB(214, 178, 98)
-local PARCHMENT = Color3.fromRGB(236, 228, 210)
-local FADED = Color3.fromRGB(168, 158, 138)
-local INK = Color3.fromRGB(14, 12, 10)
-local TITLE_FONT = Font.fromEnum(Enum.Font.Bodoni)
-local BODY_FONT = Font.fromEnum(Enum.Font.Garamond)
-local ITALIC_FONT = Font.new(BODY_FONT.Family, Enum.FontWeight.Regular, Enum.FontStyle.Italic)
-
--- A thin gilt rule with a small diamond in the middle.
-local function giltRule(order: number, width: number): Frame
-	return New("Frame")({
-		LayoutOrder = order,
-		Size = UDim2.fromOffset(width, 9),
-		BackgroundTransparency = 1,
-		[Children] = {
-			New("Frame")({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.new(1, 0, 0, 1),
-				BackgroundColor3 = GILT,
-				BackgroundTransparency = 0.35,
-				BorderSizePixel = 0,
-			}),
-			New("Frame")({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(6, 6),
-				Rotation = 45,
-				BackgroundColor3 = GILT,
-				BorderSizePixel = 0,
-			}),
-		},
-	}) :: Frame
-end
-
--- A transparent text label in the gilt style (props override the defaults).
-local function giltLabel(props: { [any]: any }): TextLabel
-	local base: { [any]: any } = {
-		BackgroundTransparency = 1,
-		TextColor3 = PARCHMENT,
-		FontFace = BODY_FONT,
-		TextSize = 18,
-		TextStrokeColor3 = INK,
-		TextStrokeTransparency = 0.45,
-	}
-	for k, v in props do
-		base[k] = v
-	end
-	return New("TextLabel")(base) :: TextLabel
-end
+-- Museum gilt (Shared/GiltStyle): the meter and results read like the museum's own wall labels.
+local GILT = GiltStyle.Colors.Gilt
+local FADED = GiltStyle.Colors.Faded
+local INK = GiltStyle.Colors.Ink
+local TITLE_FONT = GiltStyle.Fonts.Title
+local ITALIC_FONT = GiltStyle.Fonts.Italic
+local giltLabel = GiltStyle.Label
+local giltRule = GiltStyle.Rule
 
 local HeistController = Knit.CreateController({ Name = "HeistController" })
 
@@ -118,8 +74,7 @@ function HeistController:KnitInit()
 	self._trove = Trove.new()
 	self._ui = {
 		Haul = Value(Workspace:GetAttribute("HeistHaul") or 0),
-		Quota = Value(Workspace:GetAttribute("HeistQuota") or 0),
-		Met = Value(Workspace:GetAttribute("HeistQuotaMet") == true),
+		Pieces = Value(Workspace:GetAttribute("HeistPieces") or 0),
 		State = Value(Workspace:GetAttribute("FlowState") or "Gathering"),
 		Hover = Value(nil :: { Title: string, Artist: string, Value: number, Master: boolean }?),
 		Black = Value(1), -- 1 clear .. 0 black (BackgroundTransparency of the fade)
@@ -158,10 +113,6 @@ function HeistController:_buildGui()
 	local playing = Computed(function()
 		local state = ui.State:get()
 		return state == "Play" or state == "Arrive"
-	end)
-	local share = Computed(function()
-		local quota = ui.Quota:get()
-		return if quota > 0 then math.clamp(ui.Haul:get() / quota, 0, 1) else 0
 	end)
 
 	local toasts = New("Frame")({
@@ -204,7 +155,6 @@ function HeistController:_buildGui()
 						Position = UDim2.new(0.5, 0, 0, -10),
 						Size = UDim2.new(1, 80, 1, 14),
 						BackgroundColor3 = INK,
-						BackgroundTransparency = 0,
 						BorderSizePixel = 0,
 						ZIndex = 0,
 						[Children] = {
@@ -224,56 +174,47 @@ function HeistController:_buildGui()
 						FontFace = TITLE_FONT,
 						TextSize = 14,
 						TextColor3 = GILT,
-						Text = Computed(function()
-							return if ui.Met:get() then "\u{2014}   THE HAUL  \u{00B7}  SPOKEN FOR   \u{2014}" else "\u{2014}   THE HAUL   \u{2014}"
-						end),
+						Text = "\u{2014}   THE HAUL   \u{2014}",
 					}),
 					giltLabel({
 						Name = "Figures",
 						Position = UDim2.fromOffset(0, 18),
 						Size = UDim2.new(1, 0, 0, 30),
 						FontFace = TITLE_FONT,
-						TextSize = 28,
+						TextSize = 30,
 						RichText = true,
 						Text = Computed(function()
+							local pieces = ui.Pieces:get()
 							return string.format(
-								'%s<font size="18" color="#a89e8a"><i>   of   </i></font>%s',
+								'%s<font size="18" color="#a89e8a"><i>   in %d %s</i></font>',
 								ArtValue.Format(ui.Haul:get()),
-								ArtValue.Format(ui.Quota:get())
+								pieces,
+								if pieces == 1 then "work" else "works"
 							)
 						end),
 					}),
-					-- The gilt rule fills as the haul grows; a diamond rides its end.
+					-- A plain gilt rule under the figures (no target to fill towards).
 					New("Frame")({
-						Name = "Bar",
+						Name = "Rule",
 						AnchorPoint = Vector2.new(0.5, 0),
-						Position = UDim2.new(0.5, 0, 0, 54),
-						Size = UDim2.new(0, 400, 0, 3),
-						BackgroundColor3 = GILT,
-						BackgroundTransparency = 0.8,
-						BorderSizePixel = 0,
+						Position = UDim2.new(0.5, 0, 0, 52),
+						Size = UDim2.fromOffset(300, 9),
+						BackgroundTransparency = 1,
 						[Children] = {
 							New("Frame")({
-								Name = "Fill",
-								Size = Computed(function()
-									return UDim2.fromScale(share:get(), 1)
-								end),
-								BackgroundColor3 = Computed(function()
-									return if ui.Met:get() then GOLD else GILT
-								end),
+								AnchorPoint = Vector2.new(0.5, 0.5),
+								Position = UDim2.fromScale(0.5, 0.5),
+								Size = UDim2.new(1, 0, 0, 1),
+								BackgroundColor3 = GILT,
+								BackgroundTransparency = 0.35,
 								BorderSizePixel = 0,
 							}),
 							New("Frame")({
-								Name = "Marker",
 								AnchorPoint = Vector2.new(0.5, 0.5),
-								Position = Computed(function()
-									return UDim2.fromScale(share:get(), 0.5)
-								end),
-								Size = UDim2.fromOffset(9, 9),
+								Position = UDim2.fromScale(0.5, 0.5),
+								Size = UDim2.fromOffset(7, 7),
 								Rotation = 45,
-								BackgroundColor3 = Computed(function()
-									return if ui.Met:get() then GOLD else GILT
-								end),
+								BackgroundColor3 = GILT,
 								BorderSizePixel = 0,
 							}),
 						},
@@ -284,14 +225,8 @@ function HeistController:_buildGui()
 						Size = UDim2.new(1, 0, 0, 20),
 						FontFace = ITALIC_FONT,
 						TextSize = 17,
-						TextColor3 = Computed(function()
-							return if ui.Met:get() then GOLD else FADED
-						end),
-						Text = Computed(function()
-							return if ui.Met:get()
-								then "The buyer is satisfied. Drive away, or linger for one more."
-								else "A private buyer awaits " .. ArtValue.Format(ui.Quota:get()) .. " in fine art. Load the truck at the loading dock."
-						end),
+						TextColor3 = FADED,
+						Text = "Take all you can carry to the truck at the loading dock. Drive away when you dare.",
 					}),
 				},
 			}),
@@ -423,6 +358,9 @@ function HeistController:_showResults(results: any)
 			table.insert(parts, ArtValue.Format(row.Gold) .. " in gold")
 		end
 		local works = if #parts > 0 then table.concat(parts, " and ") else "empty-handed"
+		if row.NewBest then
+			works ..= '  <font color="#f0c450">\u{2726} new personal best</font>'
+		end
 		table.insert(rows, New("Frame")({
 			LayoutOrder = i,
 			Size = UDim2.new(1, 0, 0, 26),
@@ -485,7 +423,7 @@ function HeistController:_showResults(results: any)
 						Size = UDim2.new(1, 0, 0, 26),
 						TextSize = 19,
 						RichText = true,
-						Text = string.format('Hauled <b>%s</b> against an asking price of %s  <font color="#a89e8a">\u{00B7}  %d:%02d inside</font>', ArtValue.Format(haul), ArtValue.Format(results.Quota or 0), minutes, seconds),
+						Text = string.format('Hauled <b>%s</b> in %d %s  <font color="#a89e8a">\u{00B7}  %d:%02d inside</font>', ArtValue.Format(haul), results.Pieces or 0, if results.Pieces == 1 then "work" else "works", minutes, seconds),
 					}),
 					giltLabel({ LayoutOrder = 6, Size = UDim2.new(1, 0, 0, 18), FontFace = TITLE_FONT, TextSize = 13, TextColor3 = GILT, Visible = best ~= nil, Text = "F I N E S T   P I E C E" }),
 					giltLabel({
@@ -592,13 +530,9 @@ function HeistController:_marker(van: Instance)
 				BackgroundTransparency = 1,
 				Font = Enum.Font.GothamBold,
 				TextSize = 14,
-				TextColor3 = Computed(function()
-					return if ui.Met:get() then GOLD else CREAM
-				end),
+				TextColor3 = GOLD,
 				TextStrokeTransparency = 0.4,
-				Text = Computed(function()
-					return if ui.Met:get() then "GETAWAY VAN\nDrive away" else "LOADING DOCK"
-				end),
+				Text = "GETAWAY TRUCK\nLoad it, then drive away",
 			}),
 		},
 	})
@@ -610,15 +544,11 @@ end
 ---------------------------------------------------------------------------
 function HeistController:_drawPanel()
 	local ui = self._ui
-	Iris.Text({ string.format("Haul %s / %s  (met: %s)  state: %s", ArtValue.Format(ui.Haul:get()), ArtValue.Format(ui.Quota:get()), tostring(ui.Met:get()), tostring(ui.State:get())) })
+	Iris.Text({ string.format("Haul %s in %d works  state: %s", ArtValue.Format(ui.Haul:get()), ui.Pieces:get(), tostring(ui.State:get())) })
 	local service = Knit.GetService("HeistService")
 	local flow = Knit.GetService("GameFlowService")
 	if Iris.Button({ "Add $1,000" }).clicked() then
 		service.Command:Fire("AddCash")
-	end
-	Iris.SameLine()
-	if Iris.Button({ "Meet quota" }).clicked() then
-		service.Command:Fire("MeetQuota")
 	end
 	if Iris.Button({ "Deliver held piece" }).clicked() then
 		service.Command:Fire("DeliverHeld")
@@ -726,17 +656,9 @@ function HeistController:KnitStart()
 
 	local function sync()
 		ui.Haul:set(Workspace:GetAttribute("HeistHaul") or 0)
-		ui.Quota:set(Workspace:GetAttribute("HeistQuota") or 0)
-		local met = Workspace:GetAttribute("HeistQuotaMet") == true
-		if met and not ui.Met:get() and Workspace:GetAttribute("FlowState") == "Play" then
-			local van = vanPart()
-			if van then
-				audio:Play("Heist.QuotaMet", van)
-			end
-		end
-		ui.Met:set(met)
+		ui.Pieces:set(Workspace:GetAttribute("HeistPieces") or 0)
 	end
-	for _, key in { "HeistHaul", "HeistQuota", "HeistQuotaMet" } do
+	for _, key in { "HeistHaul", "HeistPieces" } do
 		trove:Connect(Workspace:GetAttributeChangedSignal(key), sync)
 	end
 	sync()

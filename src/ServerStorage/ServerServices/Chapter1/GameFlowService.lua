@@ -15,8 +15,8 @@
 	             WakeAfterExit after the first player steps out of the
 	             elevator, or WakeMax after the doors open, whichever is first
 	             (it only exists while TentacleBallService spawns it).
-	  Departing  someone pressed "Drive away" at the van once the quota was
-	             met (Depart()): every screen fades to black for FadeTime.
+	  Departing  someone pressed "Drive away" at the getaway truck (Depart(),
+	             any time during Play): every screen fades to black for FadeTime.
 	  Results    the results screen for ResultsTime (HeistService hands out
 	             the cash), then everyone goes back to the Hub.
 
@@ -280,7 +280,7 @@ function GameFlowService:_gatherEveryone()
 	end
 end
 
--- "Drive away": only during Play (HeistService checks the quota first).
+-- "Drive away": only during Play.
 function GameFlowService:Depart(): boolean
 	if self.State ~= "Play" then
 		return false
