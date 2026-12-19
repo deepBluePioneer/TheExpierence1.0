@@ -15,7 +15,8 @@
 	  FadeTime    number  seconds of black for a Fade (default FadeTime)
 	  Skip        boolean leave it out of Play all
 	  Cue1, Cue2  string  timed actions, e.g. "1.5 Door HallEast open",
-	                      "4 Lights GreatHall on" (TrailerService lists them)
+	                      "4 Lights GreatHall on", "0 Spider Spider",
+	                      "0.6 Lightning 1" (TrailerService lists them)
 
 	Studio only: TrailerService removes the shots on live servers.
 ]]

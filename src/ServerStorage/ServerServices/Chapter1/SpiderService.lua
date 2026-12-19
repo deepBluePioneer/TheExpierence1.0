@@ -169,6 +169,15 @@ function SpiderService:_spawnAll()
 	print(string.format("[SpiderService] %d spider(s) wandering in %s", #self._spiders, tostring(self.Tuning.SpawnRoom)))
 end
 
+-- Trailer only (TrailerService's Spider cue): the full-size spider onto a
+-- mark (UpVector = the surface it stands on); it wanders off from there.
+function SpiderService:PlaceForTrailer(at: CFrame)
+	local spider = self._spiders[1]
+	if spider then
+		spider:Teleport(at)
+	end
+end
+
 function SpiderService:KnitStart()
 	local trove = self._trove
 

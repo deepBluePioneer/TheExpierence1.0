@@ -23,6 +23,10 @@
 	                               the switch lever, click and fixtures too
 	  "0 AllLights off"            every room with a switch
 	  "0 AllDoors close"           every door id
+	  "0 Spider Spider"            the big spider onto the shot's mark part
+	                               named Spider (its UpVector = the surface)
+	  "0.6 Lightning 1"            a lightning strike now (power 0..1, optional)
+	Marks: non-numbered parts in a shot folder (hidden like the points).
 	Cues at 0 set the scene: they run while the screen is still black.
 
 	Streaming: while it plays, the server holds replication focus on every
@@ -62,9 +66,17 @@ export type Shot = {
 	Skip: boolean,
 	Cues: { Cue },
 }
-export type Cue = { At: number, Action: string, Target: string, On: boolean, Text: string }
+export type Cue = {
+	At: number,
+	Action: string,
+	Target: string,
+	On: boolean,
+	Text: string,
+	Power: number?, -- Lightning
+	Mark: CFrame?, -- Spider: the mark part's CFrame
+}
 
-local ACTIONS = { Door = true, Lights = true, AllLights = true, AllDoors = true }
+local ACTIONS = { Door = true, Lights = true, AllLights = true, AllDoors = true, Spider = true, Lightning = true }
 local MAX_FOCUS = 32
 
 local TrailerService = Knit.CreateService({
@@ -98,10 +110,16 @@ local function parseCue(text: string): Cue?
 		return nil
 	end
 	local target, state
-	if action == "Door" or action == "Lights" then
+	local power: number? = nil
+	if action == "Door" or action == "Lights" or action == "Spider" then
 		target, state = list[3], list[4]
 		if not target then
 			return nil
+		end
+	elseif action == "Lightning" then
+		power = if list[3] then tonumber(list[3]) else nil
+		if power then
+			power = math.clamp(power, 0, 1)
 		end
 	else
 		state = list[3]
@@ -113,6 +131,7 @@ local function parseCue(text: string): Cue?
 		Target = target or "",
 		On = state == "on" or state == "open",
 		Text = text,
+		Power = power,
 	}
 end
 
@@ -165,6 +184,16 @@ local function readShot(folder: Instance, index: number): Shot?
 			for name, value in folder:GetAttributes() do
 				if string.sub(name, 1, 3) == "Cue" and typeof(value) == "string" then
 					local cue = parseCue(value)
+					if cue and cue.Action == "Spider" then
+						-- The spider goes to a mark: a non-numbered part in this shot.
+						local mark = folder:FindFirstChild(cue.Target)
+						if mark and mark:IsA("BasePart") then
+							cue.Mark = mark.CFrame
+						else
+							warn(string.format("[Trailer] %s.%s: no mark part named %q", folder.Name, name, cue.Target))
+							cue = nil
+						end
+					end
 					if cue then
 						table.insert(cues, cue)
 					else
@@ -272,10 +301,16 @@ function TrailerService:_offRoot(root: Instance)
 	end
 end
 
--- Run one cue (Door / Lights / AllLights / AllDoors).
+-- Run one cue (Door / Lights / AllLights / AllDoors / Spider / Lightning).
 function TrailerService:RunCue(cue: Cue)
 	local ok, err = pcall(function()
-		if cue.Action == "Door" or cue.Action == "AllDoors" then
+		if cue.Action == "Spider" then
+			if cue.Mark then
+				Knit.GetService("SpiderService"):PlaceForTrailer(cue.Mark)
+			end
+		elseif cue.Action == "Lightning" then
+			Knit.GetService("StormService"):Strike(cue.Power)
+		elseif cue.Action == "Door" or cue.Action == "AllDoors" then
 			local doors = Knit.GetService("DoorService")
 			if cue.Action == "Door" then
 				doors:SetOpen(cue.Target, cue.On)
