@@ -965,7 +965,8 @@ local function placeProp(parent: Instance, name: string, top: Vector3, height: n
 	return hi - lo
 end
 
-local function plinth(parent: Instance, x: number, z: number, height: number, prop: string, propHeight: number, facing: Vector3)
+-- Returns the plinth's half-width at its base (it grows to fit the prop).
+local function plinth(parent: Instance, x: number, z: number, height: number, prop: string, propHeight: number, facing: Vector3): number
 	local group = Instance.new("Model")
 	group.Name = "Plinth_" .. prop
 	group.Parent = parent
@@ -991,6 +992,7 @@ local function plinth(parent: Instance, x: number, z: number, height: number, pr
 			light.Parent = lamp
 		end
 	end
+	return w / 2 + 0.3
 end
 
 local function displayCase(parent: Instance, x: number, z: number, prop: string, propHeight: number, facing: Vector3)
@@ -1582,8 +1584,9 @@ local function placeExhibits(parent: Instance, exhibits: { Exhibit }, kicker: st
 			displayCase(parent, e.x, e.z, e.prop, e.h, e.facing)
 			reach = 1.7
 		else
-			plinth(parent, e.x, e.z, e.base or 3, e.prop, e.h, e.facing)
-			reach = 1.6
+			-- The plinth's square base reaches further along a diagonal facing.
+			local half = plinth(parent, e.x, e.z, e.base or 3, e.prop, e.h, e.facing)
+			reach = math.max(1.6, half * (math.abs(e.facing.X) + math.abs(e.facing.Z)) + 0.1)
 		end
 		plaque(parent, e.prop, Vector3.new(e.x, 0, e.z) + e.facing * (reach + 2.2), e.facing, kicker)
 	end
@@ -3755,6 +3758,9 @@ end
 function Fixtures.switch(parent: Instance, roomName: string, cf: CFrame)
 	local model = Instance.new("Model")
 	model.Name = "LightSwitch"
+	-- Streams in and out whole, so the plate never arrives without its
+	-- Indicator and lever (LightSwitchController finds them when it does).
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	local iron = Color3.fromRGB(46, 44, 42)
 	local plate = part(model, "Plate", Vector3.new(1.5, 2.8, 0.2), cf * CFrame.new(0, 0, -0.1), iron, Enum.Material.DiamondPlate)
 	local hub = plate.CFrame * CFrame.new(0, 0, -0.25)
