@@ -15,8 +15,9 @@
 	             ceiling covers the round room inside it).
 	  - Paintings (when asked): every inside wall face's grid cells shared out
 	             into rectangles, one painting each. Only cells the face fully
-	             covers count (no doorways; the lintel over one does), between
-	             the bottom and top margins. Each painting picks a random size
+	             covers count (no doorways; the lintel over one does), in the
+	             band from Bottom to TopEdge studs above the floor (the same in
+	             every room, cut off by a lower ceiling). Each painting picks a random size
 	             up to MaxWide x MaxHigh cells and shrinks to the biggest that
 	             fits, so every cell is used. Seeded per face, so it's stable.
 
@@ -55,8 +56,8 @@ export type Surfaces = { Floor: { Vector3 }, Walls: { Vector3 }, Ceiling: { Vect
 
 -- How wall faces are shared out into paintings (GridConfig Painting*).
 export type Paint = {
-	Bottom: number, -- studs of bare wall above the floor
-	Top: number, -- studs of bare wall below the ceiling
+	Bottom: number, -- studs above the floor: the band's lowest edge
+	TopEdge: number, -- studs above the floor: the band's highest edge (never above the ceiling)
 	MaxWide: number, -- cells
 	MaxHigh: number, -- cells
 	Gap: number, -- studs each painting is drawn in from its cells' edges
@@ -260,9 +261,9 @@ local function paintFace(
 )
 	local T = ix.T
 	local n = #along - 1 -- stretches along
-	-- Rows of cells: [r * T, (r + 1) * T], between the margins.
+	-- Rows of cells: [r * T, (r + 1) * T], inside the band and under the ceiling.
 	local r0 = math.ceil(paint.Bottom / T - 1e-6)
-	local r1 = math.floor((top - paint.Top) / T + 1e-6) - 1
+	local r1 = math.floor(math.min(paint.TopEdge, top) / T + 1e-6) - 1
 	if r1 < r0 then
 		return
 	end

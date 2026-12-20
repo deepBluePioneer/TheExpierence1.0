@@ -55,8 +55,8 @@ local DebugDraw = {
 }
 -- Painting slots (applied live: the near rooms are worked out again). key, min, max, step
 local PAINT_RANGES = {
-	{ "PaintingBottom", 0, 16, 4 },
-	{ "PaintingTop", 0, 16, 4 },
+	{ "PaintingBottom", 0, 24, 4 },
+	{ "PaintingTopEdge", 4, 48, 4 },
 	{ "PaintingMaxWide", 1, 8, 1 },
 	{ "PaintingMaxHigh", 1, 6, 1 },
 	{ "PaintingGap", 0, 1, 0.05 },
@@ -98,14 +98,21 @@ end
 local function paintSettings(): (GridSurfaces.Paint, string)
 	local paint: GridSurfaces.Paint = {
 		Bottom = Tuning.PaintingBottom,
-		Top = Tuning.PaintingTop,
+		TopEdge = Tuning.PaintingTopEdge,
 		MaxWide = math.round(Tuning.PaintingMaxWide),
 		MaxHigh = math.round(Tuning.PaintingMaxHigh),
 		Gap = Tuning.PaintingGap,
 		Seed = Tuning.PaintingSeed,
 	}
-	local key =
-		string.format("%g/%g/%d/%d/%g/%d", paint.Bottom, paint.Top, paint.MaxWide, paint.MaxHigh, paint.Gap, paint.Seed)
+	local key = string.format(
+		"%g/%g/%d/%d/%g/%d",
+		paint.Bottom,
+		paint.TopEdge,
+		paint.MaxWide,
+		paint.MaxHigh,
+		paint.Gap,
+		paint.Seed
+	)
 	return paint, key
 end
 

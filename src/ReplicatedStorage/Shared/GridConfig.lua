@@ -26,8 +26,8 @@ return table.freeze({
 	ShowGridOnStart = true,
 	-- Painting slots on the wall grid (debug gizmos, GridSurfaces): each wall
 	-- face's cells shared out into random-sized paintings that use every cell.
-	PaintingBottom = 4, -- studs of bare wall above the floor
-	PaintingTop = 0, -- studs of bare wall below the ceiling
+	PaintingBottom = 4, -- studs above the floor: the band's lowest edge (1 cell up)
+	PaintingTopEdge = 16, -- studs above the floor: the band's highest edge (4 cells up; never above the ceiling)
 	PaintingMaxWide = 4, -- cells (4 studs each)
 	PaintingMaxHigh = 3, -- cells
 	PaintingGap = 0.25, -- studs each painting is drawn in from its cells' edges
