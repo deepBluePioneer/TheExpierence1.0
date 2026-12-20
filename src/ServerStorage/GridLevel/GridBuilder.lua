@@ -1,17 +1,22 @@
 --!strict
 --[[
 	GridBuilder: builds a GridMap as plain parts, one piece per grid cell, so
-	each can later be swapped for a modular asset of the same size.
+	each can later be swapped for a modular asset of the same size. Pieces
+	meet face to face and never overlap, so no two faces z-fight: walls are
+	panels between posts, ceilings stop at the walls' faces.
 
 	Per space, a Model named after it (tagged GridRoom; RoomMin / RoomMax its
 	box from floor to ceiling, Kind, Round) holding:
 	  - Floor:   one Tile x FloorThickness x Tile part per tile, top at y = 0
-	  - Ceiling: one per tile at the space's height (a round room's container
-	             roofs its tiles too, at its own height)
-	  - Wall:    one Tile-long part per wall edge, WallThickness thick, centred on
-	             the grid line, from the floor to the ceiling's top
-	  - Lintel:  the wall over a doorway, from the door's top up
-	  - Post:    a WallThickness-square pillar where walls meet
+	  - Ceiling: one per tile at the space's height, short of any wall it
+	             meets by half its thickness (a round room's container roofs
+	             its tiles too, at its own height)
+	  - Wall:    one panel per wall edge, WallThickness thick, centred on the
+	             grid line, Tile - WallThickness long (between two posts),
+	             from the floor to the ceiling's top
+	  - Lintel:  the panel over a doorway, from the door's top up
+	  - Post:    a WallThickness-square pillar on every grid point a wall
+	             reaches, in that wall's colour
 	  - DoorwayMarker: one invisible part per doorway (tagged Doorway; From, To),
 	             the size of the opening, LookVector through it
 	Walls between two spaces are built once, by the owner GridMap picks.
@@ -37,7 +42,6 @@ export type Settings = {
 	FloorColor: Color3,
 	CeilingColor: Color3,
 	CorridorColor: Color3,
-	PostColor: Color3,
 	[string]: any,
 }
 
@@ -67,7 +71,7 @@ local function wallColor(map: GridMap.Map, owner: string, settings: Settings): C
 	return space.color or settings.CorridorColor
 end
 
--- A wall piece on an edge, from y0 to y1 (studs).
+-- A wall panel on an edge, from y0 to y1 (studs): between the posts at its ends.
 local function edgePiece(
 	parent: Instance,
 	name: string,
@@ -83,9 +87,9 @@ local function edgePiece(
 	local T, W = settings.Tile, settings.WallThickness
 	local y = (y0 + y1) / 2
 	if e.axis == "x" then
-		return box(parent, name, Vector3.new(T, y1 - y0, W), CFrame.new((e.i + 0.5) * T, y, e.j * T), color)
+		return box(parent, name, Vector3.new(T - W, y1 - y0, W), CFrame.new((e.i + 0.5) * T, y, e.j * T), color)
 	end
-	return box(parent, name, Vector3.new(W, y1 - y0, T), CFrame.new(e.i * T, y, (e.j + 0.5) * T), color)
+	return box(parent, name, Vector3.new(W, y1 - y0, T - W), CFrame.new(e.i * T, y, (e.j + 0.5) * T), color)
 end
 
 local function marker(parent: Instance, o: GridMap.Opening, settings: Settings): Part
@@ -133,32 +137,79 @@ function GridBuilder.Build(parent: Instance, map: GridMap.Map, settings: Setting
 		models[name] = model
 	end
 
+	-- Where a wall or lintel stands, its top: ceilings below it stop at its face.
+	local W = settings.WallThickness
+	local pieceTop: { [string]: number } = {}
+	for _, e in map.edges do
+		local top = e.height + ceilingTop
+		if e.opening == nil or e.opening.height < top then
+			pieceTop[string.format("%s:%d:%d", e.axis, e.i, e.j)] = top
+		end
+	end
+	local function inset(axis: string, i: number, j: number, y: number): number
+		local top = pieceTop[string.format("%s:%d:%d", axis, i, j)]
+		return if top and top > y then W / 2 else 0
+	end
+	-- Posts reaching up into a ceiling layer at y (a corner it must go round).
+	local postSpan: { [string]: { number } } = {}
+	for _, post in map.posts do
+		postSpan[post.i .. ":" .. post.j] = { post.bottom, post.height + ceilingTop }
+	end
+	local function postAt(i: number, j: number, y: number): boolean
+		local span = postSpan[i .. ":" .. j]
+		return span ~= nil and span[1] < y + ceilingTop and span[2] > y
+	end
+	local function slab(model: Model, x0: number, x1: number, z0: number, z1: number, y: number)
+		if x1 > x0 and z1 > z0 then
+			box(
+				model,
+				"Ceiling",
+				Vector3.new(x1 - x0, ceilingTop, z1 - z0),
+				CFrame.new((x0 + x1) / 2, y + ceilingTop / 2, (z0 + z1) / 2),
+				settings.CeilingColor
+			)
+			parts += 1
+		end
+	end
+	-- One tile's ceiling: short of the walls on its sides, and round a post on
+	-- a corner neither side keeps it from (inside a stepped circle's steps):
+	-- then it's split into bands so it never overlaps the post.
+	local function ceiling(model: Model, i: number, j: number, y: number)
+		local north, south = inset("x", i, j, y), inset("x", i, j + 1, y)
+		local west, east = inset("z", i, j, y), inset("z", i + 1, j, y)
+		local x0, x1 = i * T + west, (i + 1) * T - east
+		local z0, z1 = j * T + north, (j + 1) * T - south
+		local a = W / 2
+		local nw = north == 0 and west == 0 and postAt(i, j, y)
+		local ne = north == 0 and east == 0 and postAt(i + 1, j, y)
+		local sw = south == 0 and west == 0 and postAt(i, j + 1, y)
+		local se = south == 0 and east == 0 and postAt(i + 1, j + 1, y)
+		if not (nw or ne or sw or se) then
+			slab(model, x0, x1, z0, z1, y)
+			return
+		end
+		local top, bottom = if nw or ne then z0 + a else z0, if sw or se then z1 - a else z1
+		if top > z0 then
+			slab(model, x0 + (if nw then a else 0), x1 - (if ne then a else 0), z0, top, y)
+		end
+		slab(model, x0, x1, top, bottom, y)
+		if bottom < z1 then
+			slab(model, x0 + (if sw then a else 0), x1 - (if se then a else 0), bottom, z1, y)
+		end
+	end
+
 	-- Floors and ceilings, one per tile.
 	local floorSize = Vector3.new(T, settings.FloorThickness, T)
-	local ceilingSize = Vector3.new(T, settings.CeilingThickness, T)
 	for i, column in map.tiles do
 		for j, name in column do
 			local space = map.spaces[name]
 			local x, z = (i + 0.5) * T, (j + 0.5) * T
 			box(models[name], "Floor", floorSize, CFrame.new(x, -settings.FloorThickness / 2, z), settings.FloorColor)
-			box(
-				models[name],
-				"Ceiling",
-				ceilingSize,
-				CFrame.new(x, space.height + ceilingTop / 2, z),
-				settings.CeilingColor
-			)
-			parts += 2
+			ceiling(models[name], i, j, space.height)
+			parts += 1
 			local container = space.inside and map.spaces[space.inside]
 			if container then
-				box(
-					models[container.name],
-					"Ceiling",
-					ceilingSize,
-					CFrame.new(x, container.height + ceilingTop / 2, z),
-					settings.CeilingColor
-				)
-				parts += 1
+				ceiling(models[container.name], i, j, container.height)
 			end
 		end
 	end
@@ -176,18 +227,19 @@ function GridBuilder.Build(parent: Instance, map: GridMap.Map, settings: Setting
 		end
 	end
 
-	-- Posts where walls meet.
-	local W = settings.WallThickness
+	-- Posts on every grid point a wall reaches.
 	for _, post in map.posts do
 		local top = post.height + ceilingTop
-		box(
-			models[post.owner],
-			"Post",
-			Vector3.new(W, top, W),
-			CFrame.new(post.i * T, top / 2, post.j * T),
-			settings.PostColor
-		)
-		parts += 1
+		if top > post.bottom then
+			box(
+				models[post.owner],
+				"Post",
+				Vector3.new(W, top - post.bottom, W),
+				CFrame.new(post.i * T, (post.bottom + top) / 2, post.j * T),
+				wallColor(map, post.owner, settings)
+			)
+			parts += 1
+		end
 	end
 
 	for _, o in map.openings do

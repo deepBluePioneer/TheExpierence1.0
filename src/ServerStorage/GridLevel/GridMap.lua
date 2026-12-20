@@ -17,8 +17,10 @@
 
 	Doorways: a link opens edges of the wall its two spaces share (see
 	GridLayout for the rules: corridor ends open whole, doors centred on the
-	room's wall). Posts: grid points where walls meet anything but a straight
-	run of two (corners, T's, ends), to close the corners.
+	room's wall). Posts: every grid point a wall or lintel reaches. Pieces
+	stop at the posts' faces (panels between pillars), so nothing overlaps
+	and no two faces z-fight. A post between two lintels (inside a wide
+	doorway) starts at the doors' top, so it doesn't block the way.
 
 	GridMap.Build(layout, settings) -> Map
 	  map.problems: the layout is broken (overlaps, links with no shared wall,
@@ -59,7 +61,13 @@ export type Edge = {
 	opening: Opening?,
 }
 
-export type Post = { i: number, j: number, height: number, owner: string }
+export type Post = {
+	i: number,
+	j: number,
+	bottom: number, -- studs: 0, or the lowest door top when only lintels meet here
+	height: number, -- studs: the tallest wall here (below its ceiling's top)
+	owner: string,
+}
 
 export type Map = {
 	tiles: { [number]: { [number]: string } },
@@ -394,17 +402,18 @@ local function checkReachable(map: Map, start: string)
 end
 
 local function addPosts(map: Map)
-	local byPoint: { [string]: { i: number, j: number, axes: { string }, height: number, owner: string } } = {}
+	local byPoint: { [string]: Post } = {}
 	local function touch(i: number, j: number, e: Edge)
 		local key = i .. ":" .. j
-		local point = byPoint[key]
-		if point == nil then
-			point = { i = i, j = j, axes = {}, height = 0, owner = e.owner }
-			byPoint[key] = point
+		local post = byPoint[key]
+		if post == nil then
+			post = { i = i, j = j, bottom = math.huge, height = 0, owner = e.owner }
+			byPoint[key] = post
 		end
-		table.insert(point.axes, e.axis)
-		if e.height > point.height then
-			point.height, point.owner = e.height, e.owner
+		local bottom = if e.opening then e.opening.height else 0
+		post.bottom = math.min(post.bottom, bottom)
+		if e.height > post.height then
+			post.height, post.owner = e.height, e.owner
 		end
 	end
 	for _, e in map.edges do
@@ -415,11 +424,8 @@ local function addPosts(map: Map)
 			touch(e.i, e.j + 1, e)
 		end
 	end
-	for _, point in byPoint do
-		local straight = #point.axes == 2 and point.axes[1] == point.axes[2]
-		if not straight then
-			table.insert(map.posts, { i = point.i, j = point.j, height = point.height, owner = point.owner })
-		end
+	for _, post in byPoint do
+		table.insert(map.posts, post)
 	end
 end
 

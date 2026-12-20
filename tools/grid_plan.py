@@ -150,14 +150,14 @@ for n in info:
     if n not in seen:
         problems.append(f"{n} can't be reached from the Lobby")
 
-# Posts: grid points where wall edges meet anything but a straight run of two.
+# Posts: every grid point a wall or lintel reaches.
 vert = {}
 for e in edges:
     a, i, j = e
     ends = ((i, j), (i + 1, j)) if a == "x" else ((i, j), (i, j + 1))
     for v in ends:
         vert.setdefault(v, []).append(a)
-posts = [v for v, axes in vert.items() if not (len(axes) == 2 and axes[0] == axes[1])]
+posts = list(vert)  # a post on every grid point a wall reaches (walls are panels between them)
 
 walls = [e for e in edges if e not in doors]
 print(f"{len(tiles)} floor tiles, {len(walls)} wall edges, {len(doors)} door edges, {len(posts)} posts, {len(info)} spaces")
@@ -214,7 +214,7 @@ for e in doors:
     x1, y1, x2, y2 = seg(e)
     out.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#2e8b57" stroke-width="3" stroke-dasharray="2 2"/>')
 for (i, j) in posts:
-    out.append(f'<rect x="{px(i) - 2.5}" y="{pz(j) - 2.5}" width="5" height="5" fill="#2f2d2a"/>')
+    out.append(f'<rect x="{px(i) - 2}" y="{pz(j) - 2}" width="4" height="4" fill="#2f2d2a"/>')
 # labels
 LABEL = {"Atrium": "Great Court", "Lobby": "Front Hall", "FrontHallWestCorridor": "West hall", "FrontHallEastCorridor": "East hall",
          "EastAsianGallery": "Asia Gallery", "FlightHall": "Flight &amp; Space", "HallOfFossils": "Hall of Fossils", "ArmsArmour": "Arms &amp; Armour",
@@ -241,9 +241,9 @@ for name in info:
         out.append(f'<text x="{cx}" y="{cy + 15}" font-size="11" fill="#5b5850" text-anchor="middle">{(i1 - i0)} x {(j1 - j0)} tiles · {size}</text>')
 # legend
 ly = H - 40
-items = [("#2f2d2a", "Wall (one part per tile edge, 1 stud thick, on the grid line)", "line"),
+items = [("#2f2d2a", "Wall (one panel per tile edge, 1 stud thick, on the grid line)", "line"),
          ("#2e8b57", "Doorway (tile edges left open; 16 high)", "dash"),
-         ("#2f2d2a", "Post (corner / T / wall end)", "post"),
+         ("#2f2d2a", "Post (every grid point on a wall; walls are 3-stud panels between them)", "post"),
          ("#b5452f", "Current plan's room boxes", "old")]
 x = M
 for color, text, kind in items:

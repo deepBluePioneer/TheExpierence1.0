@@ -6,7 +6,8 @@
 	tiles (GridLayout); heights are whole studs on the same 4-stud step. Every
 	tile gets one floor part and one ceiling part; every tile edge between two
 	spaces (or a space and outside) gets one wall part, centred on the grid
-	line. Posts fill the corners where walls meet.
+	line, as a panel between two posts (a post on every grid point a wall
+	reaches), so pieces meet face to face and never overlap.
 
 	Shared so the client's debug gizmos draw the same grid the server built.
 	Server tunables apply on Rebuild (debug panel "Grid level").
@@ -22,6 +23,5 @@ return table.freeze({
 	OpenEnd = 4, -- tiles: a corridor meeting a room along this many tiles or fewer is open its full width
 	FloorColor = Color3.fromRGB(110, 106, 100),
 	CeilingColor = Color3.fromRGB(60, 60, 64),
-	CorridorColor = Color3.fromRGB(80, 85, 90),
-	PostColor = Color3.fromRGB(46, 46, 50),
+	CorridorColor = Color3.fromRGB(80, 85, 90), -- corridor walls and posts (rooms use their own colour)
 })
