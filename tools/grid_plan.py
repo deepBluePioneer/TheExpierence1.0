@@ -1,4 +1,4 @@
-"""Draws the grid level (src/ServerStorage/GridLevel/GridLayout.lua) on its 4-stud grid.
+"""Draws the grid level (src/ReplicatedStorage/Shared/GridLevel/GridLayout.lua) on its 4-stud grid.
 
 A Python twin of GridMap.lua's rules (tile map, shared walls, centred doors,
 posts) so the plan can be checked and drawn without Studio:
@@ -16,7 +16,7 @@ TILE = 4
 OUT = sys.argv[1] if len(sys.argv) > 1 else ROOT + "/docs/GridPlan.svg"
 
 # The layout, read from the Lua module the game builds from.
-LUA = open(ROOT + "/src/ServerStorage/GridLevel/GridLayout.lua").read()
+LUA = open(ROOT + "/src/ReplicatedStorage/Shared/GridLevel/GridLayout.lua").read()
 ROOMS = []
 for kind, name, x0, x1, z0, z1, h in re.findall(r'\b(room|corridor)\("(\w+)", (-?\d+), (-?\d+), (-?\d+), (-?\d+)(?:, (\d+))?', LUA):
     ROOMS.append((name, int(x0), int(x1), int(z0), int(z1), int(h or 24), "Room" if kind == "room" else "Corridor"))

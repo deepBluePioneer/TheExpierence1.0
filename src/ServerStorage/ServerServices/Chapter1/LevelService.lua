@@ -71,6 +71,9 @@ local LevelService = Knit.CreateService({
 		Report = Knit.CreateProperty({ Ready = false, Seconds = 0, Latest = 0, Fallback = {} }),
 		-- The grid build's report text (LevelConfig.Builder = "Grid"), "" otherwise.
 		GridReport = Knit.CreateProperty(""),
+		-- The settings the grid level was built with (its GRID_TUNABLES), so clients
+		-- can work out the same map for the debug grid gizmos.
+		GridSettings = Knit.CreateProperty({}),
 	},
 })
 
@@ -194,6 +197,7 @@ function LevelService:_build()
 	if Config.Builder == "Grid" then
 		ok, err = pcall(function()
 			self.Client.GridReport:Set(GridLevel.Build(self._gridSettings))
+			self:_shareGridSettings()
 		end)
 	else
 		ok, err = pcall(LevelBuilder.BuildRuntime)
@@ -222,6 +226,14 @@ function LevelService:_build()
 	)
 end
 
+function LevelService:_shareGridSettings()
+	local shared = {}
+	for key in GRID_TUNABLES do
+		shared[key] = self._gridSettings[key]
+	end
+	self.Client.GridSettings:Set(shared)
+end
+
 -- Studio only: rebuild the grid level with new settings (the debug panel).
 -- Only GRID_TUNABLES numbers inside their ranges are taken; the rest stay.
 function LevelService.Client:RebuildGrid(_player: Player, tuning: any): string
@@ -245,6 +257,7 @@ function LevelService.Client:RebuildGrid(_player: Player, tuning: any): string
 		end
 	end
 	self.Server._gridSettings = settings
+	self.Server:_shareGridSettings()
 	local ok, result = pcall(GridLevel.Build, settings)
 	local report = if ok then result else "Rebuild failed: " .. tostring(result)
 	self.Server.Client.GridReport:Set(report)

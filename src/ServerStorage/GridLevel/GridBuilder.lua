@@ -28,7 +28,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Tags = require(ReplicatedStorage.Source.Tags)
-local GridMap = require(script.Parent.GridMap)
+local GridMap = require(ReplicatedStorage.Source.Shared.GridLevel.GridMap)
 
 -- With fallbacks: Studio's command bar keeps an older Tags loaded (as Kit does).
 local GRID_ROOM_TAG: string = (Tags :: any).GridRoom or "GridRoom"

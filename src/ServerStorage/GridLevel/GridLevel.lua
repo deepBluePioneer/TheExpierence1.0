@@ -4,8 +4,9 @@
 	Level/LevelBuilder (LevelConfig.Builder = "Grid"). Rooms and how they
 	connect only: no assets, lights, doors or art yet.
 
-	  GridLayout  the spaces and links, in tiles
-	  GridMap     layout -> tile map, walls, doorways, posts (and its checks)
+	  GridLayout  the spaces and links, in tiles            (Shared/GridLevel)
+	  GridMap     layout -> tile map, walls, doorways, posts (Shared/GridLevel;
+	              clients run it too, for the debug grid gizmos)
 	  GridBuilder map -> parts, one per tile / tile edge
 
 	GridLevel.Build(settings?, backup?) -> report
@@ -24,8 +25,8 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local GridConfig = require(ReplicatedStorage.Source.Shared.GridConfig)
-local GridLayout = require(script.Parent.GridLayout)
-local GridMap = require(script.Parent.GridMap)
+local GridLayout = require(ReplicatedStorage.Source.Shared.GridLevel.GridLayout)
+local GridMap = require(ReplicatedStorage.Source.Shared.GridLevel.GridMap)
 local GridBuilder = require(script.Parent.GridBuilder)
 
 local GridLevel = {}
