@@ -9,8 +9,11 @@
 	  - Gizmos: the tile grid projected onto the rooms near you (GridSurfaces):
 	    floors (stopping at the inside face of the walls standing on them),
 	    walls and ceilings; each space's box and name (GridRoom models); each
-	    doorway (Doorway markers). Workspace attribute GridLevelDebug = true
-	    turns them all on without the panel.
+	    doorway (Doorway markers). They start on (GridConfig.ShowGridOnStart,
+	    which also turns on the Debug window's "Gizmos (all)" master switch,
+	    for Studio and debug users only). Workspace attribute GridLevelDebug =
+	    true turns them all on without the panel. The local player's
+	    GridGizmoLines attribute is how many lines drew last frame.
 	  - Tuning: wall / floor / ceiling thickness, door height and width, how
 	    wide a corridor end opens whole. They apply on Rebuild (Studio only:
 	    LevelService:RebuildGrid rebuilds Workspace.Level on the server).
@@ -167,6 +170,9 @@ function GridLevelController:_drawSurfaces(all: boolean)
 end
 
 function GridLevelController:_drawGizmos()
+	if Players.LocalPlayer:GetAttribute("GridGizmoLines") ~= self._lines then
+		Players.LocalPlayer:SetAttribute("GridGizmoLines", self._lines) -- last frame's (tests read it)
+	end
 	self._lines = 0
 	local forced = workspace:GetAttribute("GridLevelDebug") == true
 	if not (DebugDraw.Enabled or forced) then
@@ -270,7 +276,12 @@ function GridLevelController:KnitStart()
 	trove:Connect(RunService.RenderStepped, function()
 		self:_drawGizmos()
 	end)
-	trove:Add(Knit.GetController("DebugPanelController"):Register("Grid level", function()
+	local panel = Knit.GetController("DebugPanelController")
+	if GridConfig.ShowGridOnStart then
+		DebugDraw.Enabled = true
+		panel:SetGizmos(true) -- imgizmo draws nothing while the master switch is off
+	end
+	trove:Add(panel:Register("Grid level", function()
 		self:_drawPanel(LevelService)
 	end))
 end

@@ -21,6 +21,9 @@ return table.freeze({
 	DoorHeight = 16, -- studs, default opening height
 	DoorWidth = 3, -- tiles, default opening width between two rooms
 	OpenEnd = 4, -- tiles: a corridor meeting a room along this many tiles or fewer is open its full width
+	-- Studio / debug users only: the floor, wall and ceiling grid gizmos start
+	-- on, with the Debug window's "Gizmos (all)" master switch (GridLevelController).
+	ShowGridOnStart = true,
 	FloorColor = Color3.fromRGB(110, 106, 100),
 	CeilingColor = Color3.fromRGB(60, 60, 64),
 	CorridorColor = Color3.fromRGB(80, 85, 90), -- corridor walls and posts (rooms use their own colour)
