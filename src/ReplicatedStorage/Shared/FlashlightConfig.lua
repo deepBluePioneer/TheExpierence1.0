@@ -1,10 +1,10 @@
 --!strict
--- Chest lamp defaults (FlashlightService builds it, FlashlightController aims
--- and tunes it). Every player has one from spawn; it is always on.
+-- Flashlight defaults (FlashlightService builds the tool, FlashlightController
+-- aims and tunes it). Every player spawns holding one, switched on; click to
+-- turn it off and on. It's put away while you carry or wipe a painting, and
+-- comes back to your hand afterwards if you had it out.
 --
--- The lamp clips to the upper right of the chest, below and beside the eyes,
--- so the shadows it casts are visible as you sweep it (a lamp at the eyes hides
--- every shadow behind the thing casting it). Three lights:
+-- The lights sit at the lens of the torch in your hand. Three of them:
 --   Beam   a narrow, bright hot spot (SpotLight)
 --   Halo   a wide, dim ring around it (SpotLight)
 --   Spill  a faint glow at the lens, lighting what's right next to you
@@ -33,11 +33,23 @@ return table.freeze({
 	SpillBrightness = 0.8, -- at the lens
 	SpillRange = 9,
 
-	-- Where it sits on the torso (studs from the torso's centre: right, up, out
-	-- past the chest's front face).
-	MountRight = 0.45,
-	MountUp = 0.45,
-	MountForward = 0.35, -- clear of layered clothing (puffy jackets wrap past the torso)
+	-- The tool (model: LevelObjects package Flashlight_Vintage).
+	Template = "Flashlight_Vintage",
+	ToolName = "Flashlight",
+	StartOn = true, -- switched on when you spawn
+	StartEquipped = true, -- in your hand when you spawn
+	Grip = CFrame.new(0, 0, 0.25), -- Tool.Grip: where the hand holds it (the lens is the -Z end)
+	LensAhead = 0.05, -- studs past the lens the lights sit
+
+	-- Glare: your own beam and halo dim when what they land on is close, and
+	-- dim more on artwork (any part with a CarryId: paintings and their frames),
+	-- so a painting in your face isn't blown out. Other players' lamps aren't
+	-- aimed on your screen, so this is your own lamp only.
+	DimClose = 3, -- studs: at or nearer than this the beam is at DimNear
+	DimNear = 0.3, -- share of full brightness up close
+	DimFull = 20, -- studs: full brightness from here out
+	ArtDim = 0.6, -- times that again while the beam is on artwork
+	DimSpeed = 8, -- how fast the dimming follows (per second)
 
 	AimSpeed = 16, -- how fast your own beam follows where you look (per second; higher is snappier)
 	AimMinDistance = 6, -- aim at the point under the screen centre, but never nearer than this

@@ -26,13 +26,12 @@
 	flicker, sway and light switches are unaffected.
 
 	Debug window (F4) section "Lights": tuning sliders, on/off switches and
-	gizmos (lamp state, chandelier pivots, ball range, shadow casters), and a
-	local Ambient preview with a print button for the level grade.
+	gizmos (lamp state, chandelier pivots, ball range, shadow casters). Each
+	room's Ambient is in the "Room grade" section (GradeController).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
@@ -118,7 +117,6 @@ function LightingController:KnitInit()
 	self._fixtures = {} :: { [BasePart]: { Light } } -- LightFixture part -> its WantsShadow lights
 	self._casting = {} :: { [Light]: boolean }
 	self._fixtureLights = 0
-	self._grade = { Ambient = 0 } -- local Ambient preview (0..255 grey)
 end
 
 ---------------------------------------------------------------------------
@@ -501,25 +499,6 @@ function LightingController:_drawPanel()
 		for key, value in LightingConfig do
 			Tuning[key] = value
 		end
-	end
-
-	-- A local preview of the grade's Ambient (the server sets the real one
-	-- from LevelBuilder GRADE on every start).
-	Iris.SeparatorText({ "Grade preview (local)" })
-	Iris.PushId("Ambient")
-	if self._grade.Ambient == 0 then
-		self._grade.Ambient = math.floor(Lighting.Ambient.R * 255 + 0.5)
-	end
-	local state = IrisBind.State(self._grade, "Ambient")
-	if Iris.SliderNum({ "Ambient grey", 1, 0, 160 }, { number = state }).numberChanged() then
-		self._grade.Ambient = state:get()
-		local g = self._grade.Ambient
-		Lighting.Ambient = Color3.fromRGB(g, g, math.min(255, g + 4))
-	end
-	Iris.PopId()
-	if Iris.Button({ "Print grade Ambient" }).clicked() then
-		local c = Lighting.Ambient
-		print(string.format("Ambient = Color3.fromRGB(%d, %d, %d),", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)))
 	end
 end
 

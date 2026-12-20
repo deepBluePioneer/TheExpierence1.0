@@ -6,10 +6,10 @@
 	A player lifts one off the wall (Simulation/Carry), throws or drops it at an
 	easel (Tags.Easel), wipes the web off, and throws it back at its place. Only a
 	clean painting on its own spot counts. The goal is every painting in the
-	museum; nothing carries over to the next night. The crew leaves with the
-	"Leave for the night" prompt in the elevator whenever it likes
-	(GameFlowService: Depart -> Departing -> Results), or by itself
-	AllDonePause after the last painting goes up.
+	museum; nothing carries over to the next night. The crew leaves by pulling
+	the elevator's lever once everyone is aboard (GameFlowService: Depart ->
+	Departing -> Results), or by itself AllDonePause after the last painting
+	goes up.
 
 	Cleaning: Client.Wipe sends short polylines of (u, v) points; the server
 	checks them (is this player at that easel, how fast was it), wipes its own
@@ -30,7 +30,9 @@
 	State (attributes):
 	  painting root     Web "Webbed" | "Clean" | "Restored", WebMask (text, see
 	                    WebMask), HomeCFrame (root's place on the wall),
-	                    HomeRoom, Fee, EaselId ("" = not on one), Cleaning
+	                    HomeRoom, Fee, EaselId ("" = not on one), Cleaning,
+	                    HidesKey (KeyService: a key is in the wall behind it, so
+	                    it won't hang until that's taken)
 	  Easel part        ArtId (the CarryId on it, "" = empty)
 	  HumanoidRootPart  Restoring = the EaselId this player is cleaning at ("" = none)
 	  Workspace         RestoredCount, RestoreTotal, RestoreFees
@@ -101,7 +103,6 @@ local RestorationService = Knit.CreateService({
 		StepBack = Knit.CreateSignal(), -- client -> server: stop cleaning
 		Restored = Knit.CreateSignal(), -- (userId, title, fee, place on the wall)
 		Results = Knit.CreateSignal(), -- (results table)
-		LeaveNow = Knit.CreateSignal(), -- client -> server: back to the Hub from the results screen
 		SetTuning = Knit.CreateSignal(), -- dev: (key, value)
 		Command = Knit.CreateSignal(), -- dev: (name)
 	},
@@ -136,8 +137,11 @@ function RestorationService:KnitInit()
 	self._fees = 0
 	self._startedAt = Workspace:GetServerTimeNow()
 	self._finished = false
+	self._indexed = Promise.new(function(resolve)
+		self._resolveIndexed = resolve
+	end)
 	self._homeQueue = nil :: any
-	self._leavePrompt = nil :: ProximityPrompt?
+	self._sendingHome = false -- a teleport is being tried
 	local rooms = Instance.new("Folder")
 	rooms.Name = "RestorationRooms"
 	rooms.Parent = ReplicatedStorage
@@ -157,9 +161,6 @@ function RestorationService:_publish()
 	Workspace:SetAttribute("RestoredCount", self._restored)
 	Workspace:SetAttribute("RestoreTotal", self._total)
 	Workspace:SetAttribute("RestoreFees", self._fees)
-	if self._leavePrompt then
-		self._leavePrompt.Enabled = playing() and not self._finished
-	end
 end
 
 ---------------------------------------------------------------------------
@@ -261,6 +262,22 @@ function RestorationService:_add(root: Instance)
 			self:_letLoose(painting, lastCarrier)
 		end
 	end)
+end
+
+-- A Promise that resolves once every painting in the level is known.
+function RestorationService:OnIndexed(): any
+	return self._indexed
+end
+
+-- The paintings that hang in a room: { Root, Canvas, Title, ... } each.
+function RestorationService:PaintingsIn(room: string?): { Painting }
+	local list = {}
+	for _, painting in self._paintings do
+		if painting.Room == room then
+			table.insert(list, painting)
+		end
+	end
+	return list
 end
 
 -- Put every part of the painting where it belongs round `rootCFrame`, fixed there.
@@ -564,7 +581,11 @@ function RestorationService:_watchHome()
 				<= self.Tuning.WallCatch + math.max(painting.Canvas.Size.X, painting.Canvas.Size.Y) / 4
 			and (from - place.Position):Dot(place.LookVector) > -0.5
 		then
-			self:_hang(painting, Players:GetPlayerByUserId(loose.UserId))
+			if root:GetAttribute("HidesKey") == true then
+				self:_settle(painting) -- it falls: the key behind it comes first
+			else
+				self:_hang(painting, Players:GetPlayerByUserId(loose.UserId))
+			end
 		end
 	end
 end
@@ -712,47 +733,6 @@ end
 ---------------------------------------------------------------------------
 -- The end of the night
 ---------------------------------------------------------------------------
--- The "Leave for the night" prompt at the back of the elevator's cab.
-function RestorationService:_addElevator(cab: Instance)
-	if not cab:IsA("BasePart") or self._leavePrompt then
-		return
-	end
-	local location = Instance.new("Part")
-	location.Name = PromptLocation.Name
-	location.Anchored = true
-	location.CanCollide = false
-	location.CanTouch = false
-	location.CanQuery = false
-	location.Transparency = 1
-	location.Size = Vector3.one * 0.5
-	-- At the cab's far end from the doors: the side away from the museum's middle.
-	local outward = cab.Position * Vector3.new(1, 0, 1)
-	outward = if math.abs(outward.X) > math.abs(outward.Z)
-		then Vector3.new(math.sign(outward.X), 0, 0)
-		else Vector3.new(0, 0, math.sign(outward.Z))
-	local depth = math.abs(cab.CFrame:VectorToObjectSpace(outward):Dot(cab.Size))
-	location.CFrame = CFrame.new(cab.Position + outward * (depth / 2 - 1.5) - Vector3.new(0, cab.Size.Y / 2 - 4, 0))
-	location.Parent = cab.Parent
-	self._trove:Add(location)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "LeavePrompt"
-	prompt.ActionText = "Leave for the night"
-	prompt.ObjectText = "Elevator"
-	prompt.HoldDuration = 2
-	prompt.MaxActivationDistance = 7
-	prompt.RequiresLineOfSight = false
-	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
-	prompt.Parent = location
-	self._leavePrompt = prompt
-	self._trove:Connect(prompt.Triggered, function(player: Player)
-		local root = rootOf(player)
-		if root and playing() and not self._finished and (root.Position - location.Position).Magnitude < 12 then
-			Knit.GetService("GameFlowService"):Depart()
-		end
-	end)
-	self:_publish()
-end
-
 -- GameFlowService calls this as Results starts: pay everyone and send the results.
 function RestorationService:OnResults()
 	if self._finished then
@@ -812,11 +792,11 @@ function RestorationService:_queue(hubId: number): any
 	return self._homeQueue
 end
 
--- Everyone (or one player) back to the Hub, together.
-function RestorationService:SendHome(players: { Player })
+-- Everyone back to the Hub, together. False when there's no use trying again.
+function RestorationService:SendHome(players: { Player }): boolean
 	local hub = Places.Get(Places.Hub)
 	if #players == 0 or hub == nil then
-		return
+		return hub ~= nil
 	end
 	if RunService:IsStudio() then
 		print(
@@ -826,8 +806,12 @@ function RestorationService:SendHome(players: { Player })
 				hub.Id
 			)
 		)
-		return
+		return false
 	end
+	if self._sendingHome then
+		return true -- the last try is still going
+	end
+	self._sendingHome = true
 	local queue = self:_queue(hub.Id)
 	for _, player in players do
 		queue:Add(player)
@@ -839,7 +823,10 @@ function RestorationService:SendHome(players: { Player })
 		if result ~= TeleportQueueService.FlushResult.Success then
 			warn("[RestorationService] teleport to the Hub failed: " .. tostring(result) .. " " .. tostring(detail))
 		end
+	end):finally(function()
+		self._sendingHome = false
 	end))
+	return true
 end
 
 ---------------------------------------------------------------------------
@@ -886,10 +873,8 @@ function RestorationService:KnitStart()
 		for _, easel in CollectionService:GetTagged(Tags.Easel) do
 			self:_addEasel(easel)
 		end
-		for _, cab in CollectionService:GetTagged(Tags.Elevator) do
-			self:_addElevator(cab)
-		end
 		self:_publish()
+		self._resolveIndexed()
 		print(string.format("[RestorationService] %d webbed paintings", self._total))
 
 		local timer = trove:Add(Timer.new(STEP))
@@ -920,11 +905,6 @@ function RestorationService:KnitStart()
 	end)
 	trove:Connect(self.Client.StepBack, function(player: Player)
 		self:_stopCleaning(player)
-	end)
-	trove:Connect(self.Client.LeaveNow, function(player: Player)
-		if Workspace:GetAttribute("FlowState") == "Results" then
-			self:SendHome({ player })
-		end
 	end)
 	trove:Connect(self.Client.Command, function(player: Player, name: unknown)
 		if canTune(player) and typeof(name) == "string" then

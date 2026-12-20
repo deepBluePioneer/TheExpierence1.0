@@ -172,15 +172,15 @@ local function build(dock: CFrame, trove: any): (BasePart, LinearVelocity, Align
 	light.Brightness = 3
 	light.Face = Enum.NormalId.Front
 	light.Parent = nose
-	piece(root, "TailBoom", Vector3.new(0.35, 0.35, 2.6), CFrame.new(0, 0.25, 2.4), BODY_COLOR, Enum.Material.Metal)
+	piece(root, "TailBoom", Vector3.new(0.35, 0.35, 2.6), CFrame.new(0, 0.25, 2.4), BODY_COLOR, Enum.Material.Plastic)
 	piece(root, "TailFin", Vector3.new(0.12, 0.9, 0.6), CFrame.new(0, 0.6, 3.5), TRIM_COLOR, Enum.Material.SmoothPlastic)
-	piece(root, "TailHub", Vector3.new(0.3, 0.3, 0.3), CFrame.new(0.25, 0.5, 3.55), BODY_COLOR, Enum.Material.Metal, Enum.PartType.Ball)
+	piece(root, "TailHub", Vector3.new(0.3, 0.3, 0.3), CFrame.new(0.25, 0.5, 3.55), BODY_COLOR, Enum.Material.Plastic, Enum.PartType.Ball)
 	for _, side in { -1, 1 } do
-		piece(root, "Skid", Vector3.new(0.15, 0.15, 2.6), CFrame.new(side * 0.75, -1.05, 0), TRIM_COLOR, Enum.Material.Metal)
-		piece(root, "Strut", Vector3.new(0.12, 0.5, 0.12), CFrame.new(side * 0.65, -0.8, -0.6), BODY_COLOR, Enum.Material.Metal)
-		piece(root, "Strut", Vector3.new(0.12, 0.5, 0.12), CFrame.new(side * 0.65, -0.8, 0.6), BODY_COLOR, Enum.Material.Metal)
+		piece(root, "Skid", Vector3.new(0.15, 0.15, 2.6), CFrame.new(side * 0.75, -1.05, 0), TRIM_COLOR, Enum.Material.Plastic)
+		piece(root, "Strut", Vector3.new(0.12, 0.5, 0.12), CFrame.new(side * 0.65, -0.8, -0.6), BODY_COLOR, Enum.Material.Plastic)
+		piece(root, "Strut", Vector3.new(0.12, 0.5, 0.12), CFrame.new(side * 0.65, -0.8, 0.6), BODY_COLOR, Enum.Material.Plastic)
 	end
-	piece(root, "Mast", Vector3.new(0.25, 0.45, 0.25), CFrame.new(0, 0.95, 0), BODY_COLOR, Enum.Material.Metal)
+	piece(root, "Mast", Vector3.new(0.25, 0.45, 0.25), CFrame.new(0, 0.95, 0), BODY_COLOR, Enum.Material.Plastic)
 
 	local attachment = Instance.new("Attachment")
 	attachment.Parent = root

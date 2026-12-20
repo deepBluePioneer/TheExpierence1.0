@@ -19,5 +19,15 @@ return table.freeze({
 	ClosedColor = Color3.fromRGB(230, 60, 50),
 	LockedColor = Color3.fromRGB(240, 170, 40),
 
+	LockedDim = 0.8, -- how dark a button is while a lock holds it shut (0 = its key's full color, 1 = black)
+
+	-- The lock on a button a key opens (client, ButtonLock)
+	LockTurnTime = 0.25, -- seconds: the keyhole turns
+	LockPopTime = 0.12, -- ... the shackle pops up
+	LockDropTime = 0.5, -- ... the padlock falls away
+	LatchTime = 0.35, -- ... the far side's latch swings up
+	RattleTime = 0.45, -- ... it rattles when you press without the key
+	RattleAngle = 9, -- degrees
+
 	-- Sounds (client); leave "" for none
 })

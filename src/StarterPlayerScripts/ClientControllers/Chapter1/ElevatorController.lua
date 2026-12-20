@@ -13,11 +13,13 @@
 	  - hums (Elevator.Hum, pitch and volume follow the speed), clunks at the
 	    start and stop (Elevator.Jolt), dings on arrival (Elevator.Ding)
 	  - stutters the cab light once (Tags.ElevatorLight) at FlickerAt
-	The doors are ordinary doors (DoorController plays their sound).
+	The doors are ordinary doors (DoorController plays their sound). The lever
+	that ends the night (Tags.LeaveLever) is a LeaveLever component: its sign,
+	lamp and swing, and Elevator.Lever as it's pulled.
 
 	Debug window (F4) section "Game flow": the step and time left, Skip to
 	doors open / Restart ride / Wake monster now, server and client tuning,
-	gizmos of the cab zone and the shaft-light loop.
+	gizmos of the cab zone, the shaft-light loop and the lever's reach.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -37,11 +39,13 @@ local Zone = require(ReplicatedStorage.CustomPackages.ZoneRoot.Zone)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.GameFlowConfig)
+local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
+local LeaveLever = require(script.Parent.Parent.Parent.Components.LeaveLever)
 
 local New, Children, Value = Fusion.New, Fusion.Children, Fusion.Value
 
 local Tuning = table.clone(Config) :: { [string]: any }
-local DebugDraw = { Zone = false, Shaft = false }
+local DebugDraw = { Zone = false, Shaft = false, Lever = false }
 
 local FLICKER_TIME = 0.6 -- seconds the cab light stutters
 local FLICKER_STEP = 0.07
@@ -56,6 +60,7 @@ function ElevatorController:KnitInit()
 	self._shaft = {} :: { [BasePart]: ShaftPart }
 	self._lamps = {} :: { [BasePart]: Lamp }
 	self._cabs = {} :: { [BasePart]: any } -- Elevator box -> zone
+	self._levers = {} :: { [BasePart]: any } -- housing -> LeaveLever
 	self._displays = {} :: { [BasePart]: any } -- display part -> trove
 	self._state = nil :: string?
 	self._travel = 0 -- studs the shaft lights have moved this ride
@@ -357,6 +362,8 @@ local SERVER_SLIDERS = {
 	{ "DoorOpenTime", 0.2, 8, 0.1 },
 	{ "WakeAfterExit", 0, 120, 1 },
 	{ "WakeMax", 0, 300, 1 },
+	{ "LeaveHold", 0, 5, 0.1 },
+	{ "LeaveRange", 3, 20, 0.5 },
 }
 local CLIENT_SLIDERS = {
 	{ "ShaftSpeed", 0, 150, 1 },
@@ -365,6 +372,8 @@ local CLIENT_SLIDERS = {
 	{ "AccelPart", 0.01, 0.5, 0.01 },
 	{ "DecelPart", 0.01, 0.5, 0.01 },
 	{ "FlickerAt", 0, 1, 0.01 },
+	{ "LeverSwing", 0, 100, 1 },
+	{ "LeverTime", 0.05, 3, 0.05 },
 }
 
 function ElevatorController:_slider(target: { [string]: any }, e: { any }, onChange: ((string, number) -> ())?)
@@ -386,6 +395,7 @@ function ElevatorController:_drawPanel()
 	local ends = flowNumber("FlowStateEnds")
 	Iris.Text({ string.format("Step: %s%s", tostring(state), if ends then string.format("  (%.1fs left)", math.max(ends - now, 0)) else "") })
 	Iris.Text({ string.format("Party: %d loaded of %d expected (0 = unknown)", flowNumber("FlowLoaded") or 0, flowNumber("FlowExpected") or 0) })
+	Iris.Text({ string.format("Aboard: %d of %d (the lever needs everyone)", flowNumber("FlowAboard") or 0, flowNumber("FlowCrew") or 0) })
 	local wakeAt = flowNumber("FlowWakeAt")
 	local awake = Workspace:GetAttribute("FlowMonsterAwake") == true
 	Iris.Text({ if awake then "Monster: awake" elseif wakeAt and state == "Play" then string.format("Monster: wakes in %.1fs", math.max(wakeAt - now, 0)) else "Monster: asleep" })
@@ -425,6 +435,7 @@ function ElevatorController:_drawPanel()
 	Iris.SeparatorText({ "Gizmos" })
 	checkbox(DebugDraw, "Zone", "Elevator zone (yellow)")
 	checkbox(DebugDraw, "Shaft", "Shaft-light loop (cyan)")
+	checkbox(DebugDraw, "Lever", "Leave lever's reach (green)")
 end
 
 function ElevatorController:_drawGizmos()
@@ -436,6 +447,12 @@ function ElevatorController:_drawGizmos()
 		for part in self._cabs do
 			Ceive.Box:Draw(part.CFrame, part.Size, false)
 			Ceive.Text:Draw(part.Position + Vector3.new(0, part.Size.Y / 2 - 1, 0), "Elevator · " .. tostring(Workspace:GetAttribute("FlowState")), 13)
+		end
+	end
+	if DebugDraw.Lever then
+		Ceive.PushProperty("Color3", Color3.fromRGB(90, 230, 120))
+		for housing in self._levers do
+			Ceive.Sphere:Draw(CFrame.new(PromptLocation.Position(housing)), self._serverTuning.LeaveRange, 20, 360)
 		end
 	end
 	if DebugDraw.Shaft then
@@ -491,6 +508,19 @@ function ElevatorController:KnitStart()
 			zone:destroy()
 		end
 	end)
+	self:_watchTag(Tags.LeaveLever, function(part)
+		if self._levers[part] == nil then
+			self._levers[part] = LeaveLever.new(part, Tuning :: any, function(housing)
+				self._audio:Play("Elevator.Lever", housing)
+			end)
+		end
+	end, function(part)
+		local lever = self._levers[part]
+		if lever then
+			self._levers[part] = nil
+			lever:Destroy()
+		end
+	end)
 	self:_watchTag(Tags.ElevatorDisplay, function(part)
 		self:_addDisplay(part)
 	end, function(part)
@@ -499,6 +529,9 @@ function ElevatorController:KnitStart()
 	trove:Add(function()
 		for part in self._displays do
 			self:_removeDisplay(part)
+		end
+		for _, lever in self._levers do
+			lever:Destroy()
 		end
 		for _, zone in self._cabs do
 			zone:destroy()
@@ -538,6 +571,9 @@ function ElevatorController:KnitStart()
 
 	trove:Connect(RunService.RenderStepped, function(dt: number)
 		self:_render(dt)
+		for _, lever in self._levers do
+			lever:Step(dt)
+		end
 		self:_drawGizmos()
 	end)
 	trove:Add(Knit.GetController("DebugPanelController"):Register("Game flow", function()

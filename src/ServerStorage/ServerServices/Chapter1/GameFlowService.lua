@@ -15,11 +15,13 @@
 	             WakeAfterExit after the first player steps out of the
 	             elevator, or WakeMax after the doors open, whichever is first
 	             (it only exists while TentacleBallService spawns it).
-	  Departing  someone pressed "Leave for the night" in the elevator (or every
-	             painting is restored): Depart(), any time during Play. The
-	             doors shut and every screen fades to black for FadeTime.
-	  Results    the results screen for ResultsTime (RestorationService
-	             pays the crew), then everyone goes back to the Hub.
+	  Departing  someone pulled the elevator's lever, which only works with
+	             everyone aboard (or every painting is restored): Depart(), any
+	             time during Play. The doors shut and every screen fades to
+	             black for FadeTime.
+	  Results    the results screen counts ResultsTime down (RestorationService
+	             pays the crew), then everyone goes back to the Hub. Anyone
+	             still here ReturnRetry later is sent again.
 
 	Published on Workspace (clients read these, no remotes needed):
 	  FlowState        "Gathering" | "Ride" | "Arrive" | "Play" | "Departing" | "Results"
@@ -28,10 +30,12 @@
 	  FlowRideTime     the ride's length, for the client effects
 	  FlowExpected     party size (0 = unknown), FlowLoaded = players loaded
 	  FlowMonsterAwake true once the ball is on
+	  FlowAboard, FlowCrew   players standing in the elevator, out of how many
 
 	The elevator: parts tagged Tags.Elevator (an invisible box inside the cab)
 	become ZoneRoot zones (Zone.fromRegion); its doors are ordinary Tags.Door
-	panels with DoorId = Config.DoorId, opened through DoorService:SetOpen.
+	panels with DoorId = Config.DoorId, opened through DoorService:SetOpen. Its
+	lever (Tags.LeaveLever) gets its prompt here, and Pulled when it's used.
 
 	Dev only (Studio / DebugConfig.AllowedUserIds): Command ("SkipToDoors",
 	"RestartRide", "WakeMonster", "Depart") and SetTuning, from the debug window's
@@ -52,8 +56,12 @@ local Zone = require(ReplicatedStorage.CustomPackages.ZoneRoot.Zone)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.GameFlowConfig)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 
 local STEP = 0.1 -- seconds between state checks
+local RANGE_SLACK = 4 -- studs past LeaveRange the server still accepts (lag)
+
+type Lever = { Prompt: ProximityPrompt, Trove: any }
 
 local TUNABLE = table.freeze({
 	GatherTimeout = true,
@@ -63,6 +71,8 @@ local TUNABLE = table.freeze({
 	DoorOpenTime = true,
 	WakeAfterExit = true,
 	WakeMax = true,
+	LeaveHold = true,
+	LeaveRange = true,
 })
 
 local GameFlowService = Knit.CreateService({
@@ -91,9 +101,10 @@ function GameFlowService:KnitInit()
 	self._loaded = {} :: { [Player]: boolean }
 	self._firstLoadedAt = nil :: number?
 	self._zones = {} :: { [BasePart]: any }
+	self._levers = {} :: { [BasePart]: Lever }
 	self._exitedAt = nil :: number?
 	self._awake = false
-	self._sentHome = false
+	self._sendHomeAt = nil :: number? -- Results: when to send the crew home (nil = done)
 end
 
 ---------------------------------------------------------------------------
@@ -146,6 +157,12 @@ function GameFlowService:_enter(state: string, duration: number?)
 	Workspace:SetAttribute("FlowStateAt", self._stateAt)
 	Workspace:SetAttribute("FlowState", state) -- last: clients react to this one
 
+	if state ~= "Departing" and state ~= "Results" then
+		for housing in self._levers do
+			housing:SetAttribute("Pulled", false) -- up again for a new round
+		end
+	end
+	self:_refreshLevers()
 	if state == "Gathering" or state == "Ride" then
 		if self:_doorsOpen() then
 			self:_setDoors(false)
@@ -156,6 +173,7 @@ function GameFlowService:_enter(state: string, duration: number?)
 	elseif state == "Departing" then
 		self:_setDoors(false)
 	elseif state == "Results" and self._crew then
+		self._sendHomeAt = self._ends
 		self._crew:OnResults()
 	end
 	self:_setArrivalLights(state == "Play")
@@ -171,31 +189,111 @@ function GameFlowService:_loadedCount(): number
 	return count
 end
 
--- Anyone standing outside every elevator zone?
-function GameFlowService:_someoneOut(): boolean
-	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then
-			local inside = false
-			for _, zone in self._zones do
-				if zone:findPoint(root.Position) == true then
-					inside = true
-					break
-				end
-			end
-			if not inside then
-				return true
-			end
+-- Is this player standing in the elevator? nil without a character.
+function GameFlowService:_isAboard(player: Player): boolean?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) then
+		return nil
+	end
+	for _, zone in self._zones do
+		if zone:findPoint(root.Position) == true then
+			return true
 		end
 	end
 	return false
+end
+
+-- Anyone standing outside every elevator zone?
+function GameFlowService:_someoneOut(): boolean
+	for _, player in Players:GetPlayers() do
+		if self:_isAboard(player) == false then
+			return true
+		end
+	end
+	return false
+end
+
+-- How many of the crew are in the elevator. Someone still joining doesn't count
+-- yet; someone waiting to respawn counts as not aboard.
+function GameFlowService:_countAboard(): (number, number)
+	local aboard, crew = 0, 0
+	for _, player in Players:GetPlayers() do
+		if self._loaded[player] then
+			crew += 1
+			if self:_isAboard(player) then
+				aboard += 1
+			end
+		end
+	end
+	return aboard, crew
+end
+
+---------------------------------------------------------------------------
+-- The leave lever
+---------------------------------------------------------------------------
+-- Its prompt is there only while it can be pulled: in Play, everyone aboard.
+function GameFlowService:_refreshLevers(): boolean
+	local aboard, crew = self:_countAboard()
+	Workspace:SetAttribute("FlowAboard", aboard)
+	Workspace:SetAttribute("FlowCrew", crew)
+	local ready = self.State == "Play" and crew > 0 and aboard >= crew
+	for _, lever in self._levers do
+		lever.Prompt.Enabled = ready
+		lever.Prompt.HoldDuration = self.Tuning.LeaveHold
+		lever.Prompt.MaxActivationDistance = self.Tuning.LeaveRange
+	end
+	return ready
+end
+
+function GameFlowService:_pull(player: Player, housing: BasePart)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) then
+		return
+	end
+	local distance = (root.Position - PromptLocation.Position(housing)).Magnitude
+	if distance > self.Tuning.LeaveRange + RANGE_SLACK or not self:_refreshLevers() then
+		return -- too far, or someone stepped out while it was being pulled
+	end
+	housing:SetAttribute("Pulled", true)
+	self:Depart()
+end
+
+function GameFlowService:_addLever(housing: Instance)
+	if not housing:IsA("BasePart") or self._levers[housing] then
+		return
+	end
+	local trove = Trove.new()
+	local where = PromptLocation.Parent(housing)
+	local prompt = trove:Add(Instance.new("ProximityPrompt"))
+	prompt.Name = "LeavePrompt"
+	prompt.ActionText = where:GetAttribute("ActionText") or "Pull"
+	prompt.ObjectText = where:GetAttribute("ObjectText") or "Leave for the night"
+	prompt.RequiresLineOfSight = false
+	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
+	prompt.Enabled = false
+	prompt.Parent = where
+	trove:Connect(prompt.Triggered, function(player: Player)
+		self:_pull(player, housing)
+	end)
+	self._levers[housing] = { Prompt = prompt, Trove = trove }
+	self:_refreshLevers()
+end
+
+function GameFlowService:_removeLever(housing: Instance)
+	local lever = self._levers[housing :: BasePart]
+	if lever then
+		self._levers[housing :: BasePart] = nil
+		lever.Trove:Destroy()
+	end
 end
 
 function GameFlowService:_step()
 	local t = self.Tuning
 	local time_ = now()
 	local state = self.State
+	self:_refreshLevers()
 
 	if state == "Gathering" then
 		local loaded = self:_loadedCount()
@@ -225,9 +323,9 @@ function GameFlowService:_step()
 			self:_enter("Results", self._crew.Tuning.ResultsTime)
 		end
 	elseif state == "Results" then
-		if self._ends and time_ >= self._ends and not self._sentHome then
-			self._sentHome = true
-			self._crew:SendHome(Players:GetPlayers())
+		if self._sendHomeAt and time_ >= self._sendHomeAt then
+			local again = self._crew:SendHome(Players:GetPlayers())
+			self._sendHomeAt = if again then time_ + self._crew.Tuning.ReturnRetry else nil
 		end
 	elseif state == "Play" and not self._awake then
 		if self._exitedAt == nil and self:_someoneOut() then
@@ -354,9 +452,21 @@ function GameFlowService:KnitStart()
 		for _, instance in CollectionService:GetTagged(Tags.Elevator) do
 			onZoneAdded(instance)
 		end
+		trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.LeaveLever), function(instance)
+			self:_addLever(instance)
+		end)
+		trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.LeaveLever), function(instance)
+			self:_removeLever(instance)
+		end)
+		for _, instance in CollectionService:GetTagged(Tags.LeaveLever) do
+			self:_addLever(instance)
+		end
 		trove:Add(function()
 			for part in self._zones do
 				onZoneRemoved(part)
+			end
+			for housing in self._levers do
+				self:_removeLever(housing)
 			end
 		end)
 

@@ -29,7 +29,7 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local AREAS: { { any } } = {
 	{ "Ambience", { "Ambience" } },
 	{ "Music", { "Music" } },
-	{ "Lights and doors", { "Light", "Lights", "Door" } },
+	{ "Lights and doors", { "Light", "Lights", "Door", "Key" } },
 	{ "Elevator", { "Elevator" } },
 	{ "Hiding", { "Hide" } },
 	{ "Carrying and restoring", { "Carry", "Restore" } },

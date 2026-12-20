@@ -2,11 +2,14 @@
 --[[
 	FlashlightController (client)
 
-	Aims your own chest lamp (FlashlightService's "Lamp" attachment on your
-	torso, tagged HeadLamp) at whatever is under the middle of your screen,
-	smoothed by AimSpeed, so the hot spot lands where you look even though the
-	lamp sits below and beside your eyes. Other players' lamps point the way
-	their chest faces (the aim is local and isn't sent anywhere).
+	Aims your own flashlight (FlashlightService's Flashlight Tool: the "Lamp"
+	attachment in its Handle, tagged HeadLamp) at whatever is under the middle
+	of your screen, smoothed by AimSpeed, so the hot spot lands where you look
+	even though the torch is in your hand below your eyes. Other players' lamps
+	point where their torch points (the aim is local and isn't sent anywhere).
+	The server owns on/off (the tool's On attribute; click to toggle) and puts
+	it away while you carry or wipe a painting (Busy). Every lamp clicks
+	(Flashlight.Click, from its torch) when it's switched.
 
 	Roblox lights stop at 60 studs, so your own lamp also has a Reach light
 	(client only, in Workspace.Terrain): a SpotLight held ReachBack studs short
@@ -18,7 +21,8 @@
 	screen it casts no shadows while you hold it (CastShadow off, put back when
 	you let go). Everyone else still sees its shadow.
 
-	Debug window section "Flashlight": light sliders (local preview: they change
+	Debug window section "Flashlight": your torch's state and a Toggle button,
+	light sliders (local preview: they change
 	your own lamp only; copy good values into FlashlightConfig) and gizmos for
 	every lamp's aim.
 ]]
@@ -30,6 +34,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
+local Input = require(ReplicatedStorage.Packages.Input)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Iris = require(ReplicatedStorage.Packages.iris)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
@@ -54,48 +59,73 @@ local TUNING = {
 	{ "ReachBack", 4, 40, 1 },
 	{ "ReachFrom", 10, 60, 1 },
 	{ "ReachFull", 10, 80, 1 },
+	{ "DimClose", 0, 20, 0.5 },
+	{ "DimNear", 0, 1, 0.01 },
+	{ "DimFull", 1, 60, 1 },
+	{ "ArtDim", 0, 1, 0.01 },
+	{ "DimSpeed", 0.5, 30, 0.5 },
 	{ "AimSpeed", 1, 60, 1 },
 	{ "AimMinDistance", 1, 20, 0.5 },
 }
-local DebugDraw = { Enabled = false, Aim = true, Reach = true }
+local DebugDraw = { Enabled = false, Aim = true, Reach = true, Art = true }
 
 local FlashlightController = Knit.CreateController({ Name = "FlashlightController" })
 
 function FlashlightController:KnitInit()
 	self._trove = Trove.new()
-	self._lamps = {} :: { [Attachment]: boolean }
+	self._lamps = {} :: { [Attachment]: any } -- lamp -> its Trove (the click sound)
 	self._held = {} :: { [BasePart]: boolean } -- carried parts with their shadows off
 	self._aimAt = nil :: Vector3?
 	self._hitDistance = 0
+	self._dim = 1 -- current share of full beam brightness (glare dimming)
+	self._onArt = nil :: Vector3? -- where the beam lands on artwork, or nil
 	self._reach = nil :: Attachment?
 	self._reachLight = nil :: SpotLight?
 	self._ray = RaycastParams.new()
 	self._ray.FilterType = Enum.RaycastFilterType.Exclude
 end
 
+-- Your own lamp and the torch's Handle, while the torch is in your hand.
 function FlashlightController:_own(): (Attachment?, BasePart?)
 	local character = Players.LocalPlayer.Character
 	for lamp in self._lamps do
-		local torso = lamp.Parent
-		if torso and torso:IsA("BasePart") and character and torso.Parent == character then
-			return lamp, torso
+		local handle = lamp.Parent
+		if handle and handle:IsA("BasePart") and character and lamp:IsDescendantOf(character) then
+			return lamp, handle
 		end
 	end
 	return nil, nil
 end
 
--- The lamp's resting place on the torso (FlashlightService's mount, past the lens).
-local function rest(torso: BasePart): CFrame
-	local c = FlashlightConfig
-	return CFrame.new(c.MountRight, c.MountUp, -torso.Size.Z / 2 - c.MountForward - 0.3)
+-- Your torch, wherever it is (hand or backpack).
+function FlashlightController:_tool(): Tool?
+	local player = Players.LocalPlayer
+	for _, where in { player.Character, player:FindFirstChildOfClass("Backpack") } do
+		local tool = where and where:FindFirstChild(FlashlightConfig.ToolName)
+		if tool and tool:IsA("Tool") then
+			return tool
+		end
+	end
+	return nil
+end
+
+-- The lamp's resting place in the Handle (just past the lens, set by FlashlightService).
+local function rest(lamp: Attachment): CFrame
+	local value = lamp:GetAttribute("Rest")
+	return if typeof(value) == "CFrame" then value else CFrame.identity
+end
+
+local function isOn(lamp: Attachment): boolean
+	local tool = lamp:FindFirstAncestorOfClass("Tool")
+	return tool ~= nil and tool:GetAttribute("On") == true
 end
 
 function FlashlightController:_aim(dt: number)
-	local lamp, torso = self:_own()
+	local lamp, handle = self:_own()
 	local camera = Workspace.CurrentCamera
 	-- The trailer camera flies far from you: no reach light chasing its aim.
 	local recording = Players.LocalPlayer:GetAttribute("TrailerRecording") == true
-	if recording or not (lamp and torso and camera) then
+	if recording or not (lamp and handle and camera and isOn(lamp)) then
 		self._aimAt = nil
 		if self._reachLight then
 			self._reachLight.Enabled = false
@@ -103,7 +133,7 @@ function FlashlightController:_aim(dt: number)
 		return
 	end
 	-- The point under the middle of the screen (past you and what you carry).
-	local ignore: { Instance } = { torso.Parent :: Instance }
+	local ignore: { Instance } = { Players.LocalPlayer.Character :: Instance }
 	for part in self._held do
 		table.insert(ignore, part)
 	end
@@ -118,11 +148,42 @@ function FlashlightController:_aim(dt: number)
 	self._aimAt = from + look * landed
 	self._hitDistance = if hit then hit.Distance else 0
 
-	local origin = (torso.CFrame * rest(torso)).Position
-	local want = torso.CFrame:ToObjectSpace(CFrame.lookAt(origin, target))
+	local origin = (handle.CFrame * rest(lamp)).Position
+	local want = handle.CFrame:ToObjectSpace(CFrame.lookAt(origin, target))
 	local alpha = 1 - math.exp(-Tuning.AimSpeed * dt)
 	lamp.CFrame = lamp.CFrame:Lerp(want, alpha)
 	self:_placeReach(origin, hit, alpha)
+	self:_dimBeam(lamp, origin, hit, dt)
+end
+
+-- How bright the beam should be for what it lands on: dimmer up close, and
+-- dimmer again on artwork (parts with a CarryId), so paintings aren't blown out.
+local function wantedDim(distance: number?, onArt: boolean): number
+	if distance == nil then
+		return 1
+	end
+	local span = math.max(Tuning.DimFull - Tuning.DimClose, 0.01)
+	local t = math.clamp((distance - Tuning.DimClose) / span, 0, 1)
+	t = t * t * (3 - 2 * t) -- smoothstep
+	local dim = Tuning.DimNear + (1 - Tuning.DimNear) * t
+	return if onArt then dim * Tuning.ArtDim else dim
+end
+
+-- Eases your beam and halo toward wantedDim (local: only your screen).
+function FlashlightController:_dimBeam(lamp: Attachment, origin: Vector3, hit: RaycastResult?, dt: number)
+	local onArt = hit ~= nil and hit.Instance:GetAttribute("CarryId") ~= nil
+	self._onArt = if onArt and hit then hit.Position else nil
+	local distance = if hit then (hit.Position - origin).Magnitude else nil
+	local target = wantedDim(distance, onArt)
+	self._dim += (target - self._dim) * (1 - math.exp(-Tuning.DimSpeed * dt))
+	local beam = lamp:FindFirstChild("Beam")
+	local halo = lamp:FindFirstChild("Halo")
+	if beam and beam:IsA("Light") then
+		beam.Brightness = Tuning.Brightness * self._dim
+	end
+	if halo and halo:IsA("Light") then
+		halo.Brightness = Tuning.HaloBrightness * self._dim
+	end
 end
 
 -- The far light: just short of where the beam lands, aimed along it.
@@ -181,6 +242,51 @@ function FlashlightController:_applyTuning()
 	set("Spill", "Spill")
 end
 
+-- A click switches the torch in your hand, but never while you carry or wipe
+-- a painting, and never for a click that picks one up, throws it or starts a
+-- clean (the same button: CarryController:ClickTaken). The server checks again.
+function FlashlightController:_click()
+	local character = Players.LocalPlayer.Character
+	local tool = self:_tool()
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (tool and root and tool.Parent == character) or tool:GetAttribute("Busy") then
+		return
+	end
+	if (root:GetAttribute("CarryId") or "") ~= "" or (root:GetAttribute("Restoring") or "") ~= "" then
+		return
+	end
+	if self._carry:ClickTaken() then
+		return
+	end
+	tool:Activate()
+end
+
+-- A lamp streamed in or taken out: click from its torch whenever it's switched.
+function FlashlightController:_addLamp(instance: Instance)
+	if not instance:IsA("Attachment") or self._lamps[instance] then
+		return
+	end
+	local lampTrove = Trove.new()
+	self._lamps[instance] = lampTrove
+	local tool = instance:FindFirstAncestorOfClass("Tool")
+	if tool then
+		lampTrove:Connect(tool:GetAttributeChangedSignal("On"), function()
+			local handle = instance.Parent
+			if handle and handle:IsA("BasePart") and instance:IsDescendantOf(Workspace) then
+				self._audio:Play("Flashlight.Click", handle)
+			end
+		end)
+	end
+end
+
+function FlashlightController:_removeLamp(instance: Instance)
+	local lampTrove = self._lamps[instance :: Attachment]
+	if lampTrove then
+		self._lamps[instance :: Attachment] = nil
+		lampTrove:Destroy()
+	end
+end
+
 -- Shadows off on the piece you carry; back on when you let go.
 function FlashlightController:_watchCarry(root: Instance)
 	if not root:IsA("BasePart") then
@@ -233,6 +339,11 @@ function FlashlightController:_drawGizmos()
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 120, 60))
 		Ceive.Sphere:Draw(CFrame.new(self._aimAt), 0.35, 8, 360)
 	end
+	if DebugDraw.Art and self._onArt then
+		Ceive.PushProperty("Color3", Color3.fromRGB(255, 80, 200))
+		Ceive.Circle:Draw(CFrame.new(self._onArt), 0.8, 16, 360)
+		Ceive.Text:Draw(self._onArt + Vector3.new(0, 1.2, 0), string.format("art: beam x%.2f", self._dim), 12)
+	end
 	local reach = self._reach
 	if DebugDraw.Reach and reach and self._reachLight and self._reachLight.Enabled then
 		Ceive.PushProperty("Color3", Color3.fromRGB(120, 220, 255))
@@ -251,11 +362,34 @@ function FlashlightController:_drawPanel()
 		held += 1
 	end
 	Iris.Text({ string.format("%d lamps; yours %s; %d carried parts without shadows", count, if self:_own() then "fitted" else "missing", held) })
+	local tool = self:_tool()
+	local character = Players.LocalPlayer.Character
+	Iris.Text({
+		if tool
+			then string.format(
+				"your torch: %s, %s%s",
+				if tool:GetAttribute("On") then "on" else "off",
+				if character and tool.Parent == character then "in hand" else "in backpack",
+				if tool:GetAttribute("Busy") then " (put away: carrying or wiping)" else ""
+			)
+			else "your torch: none",
+	})
+	if tool and character and tool.Parent == character and Iris.Button({ "Toggle (like a click)" }).clicked() then
+		tool:Activate()
+	end
 	Iris.SeparatorText({ "Gizmos" })
 	IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")
 	IrisBind.Checkbox(DebugDraw, "Aim", "Lamp aim (yellow), aim point (orange)")
 	IrisBind.Checkbox(DebugDraw, "Reach", "Reach light (cyan)")
+	IrisBind.Checkbox(DebugDraw, "Art", "Beam on artwork (pink)")
 	Iris.Text({ string.format("beam lands %.0f studs away; reach light %s", self._hitDistance, if self._reachLight and self._reachLight.Enabled then string.format("%.1f", self._reachLight.Brightness) else "off") })
+	Iris.Text({
+		string.format(
+			"glare dimming: beam at %d%%%s",
+			math.round(self._dim * 100),
+			if self._onArt then " (on artwork)" else ""
+		),
+	})
 	Iris.SeparatorText({ "Your lamp (local preview)" })
 	local changed = false
 	for _, e in TUNING do
@@ -276,19 +410,39 @@ end
 
 function FlashlightController:KnitStart()
 	local trove = self._trove
-	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.HeadLamp), function(instance)
-		if instance:IsA("Attachment") then
-			self._lamps[instance] = true
+	self._audio = Knit.GetController("AudioController")
+	self._carry = Knit.GetController("CarryController")
+	-- Clicks switch the torch, unless the art takes them (see _click).
+	local mouse = trove:Construct(Input.Mouse)
+	trove:Connect(mouse.LeftDown, function()
+		self:_click()
+	end)
+	local gamepad = trove:Construct(Input.Gamepad)
+	trove:Connect(gamepad.ButtonDown, function(button: Enum.KeyCode, processed: boolean)
+		if button == Enum.KeyCode.ButtonR2 and not processed then
+			self:_click()
 		end
+	end)
+	local touch = trove:Construct(Input.Touch)
+	trove:Connect(touch.TouchTapInWorld, function(_, processed: boolean)
+		if not processed then
+			self:_click()
+		end
+	end)
+	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.HeadLamp), function(instance)
+		self:_addLamp(instance)
 	end)
 	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.HeadLamp), function(instance)
-		self._lamps[instance :: Attachment] = nil
+		self:_removeLamp(instance)
 	end)
 	for _, instance in CollectionService:GetTagged(Tags.HeadLamp) do
-		if instance:IsA("Attachment") then
-			self._lamps[instance] = true
-		end
+		self:_addLamp(instance)
 	end
+	trove:Add(function()
+		for lamp in self._lamps do
+			self:_removeLamp(lamp)
+		end
+	end)
 
 	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Carryable), function(root)
 		self:_watchCarry(root)

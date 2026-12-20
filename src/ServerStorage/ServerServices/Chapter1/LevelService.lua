@@ -18,6 +18,9 @@
 	things, e.g. Dock and Organize). Characters don't load until it's built; players already
 	in when it finishes are (re)spawned.
 
+	Template(set, name) gives other services a package's newest model (the
+	flashlight tool), or its saved copy.
+
 	Workspace attribute LevelReady is true once built. The debug panel reads
 	the Report property: { Ready, Seconds, Latest, Fallback = { "Set.Name" },
 	Error? } (attribute strings are capped at 50 characters, so the names and
@@ -117,6 +120,7 @@ local function loadTemplates(): (Templates, { string })
 end
 
 function LevelService:KnitInit()
+	self._templates = nil :: Templates? -- the newest packages, once loaded
 	Players.CharacterAutoLoads = false
 	Workspace:SetAttribute("LevelReady", false)
 	-- Resolves once the level is built (made here, so every service's KnitStart can wait on it).
@@ -131,6 +135,20 @@ function LevelService:OnReady(): any
 		return Promise.resolve()
 	end
 	return self._ready
+end
+
+-- A template other services build from (e.g. the flashlight tool): the newest
+-- version loaded for this server, else the copy saved in ReplicatedStorage.Assets.
+-- Only after OnReady(). Clone it; never parent the template itself.
+function LevelService:Template(set: string, name: string): Model?
+	local loaded = self._templates and self._templates[set] and self._templates[set][name]
+	if loaded then
+		return loaded
+	end
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild(set)
+	local saved = folder and folder:FindFirstChild(name)
+	return if saved and saved:IsA("Model") then saved else nil
 end
 
 -- Builds the level (yields: package loads and the build itself).
@@ -148,6 +166,7 @@ function LevelService:_build()
 		end
 		LevelBuilder.UseTemplates(templates)
 		shareWithClients(templates)
+		self._templates = templates
 	end
 
 	local ok, err = pcall(LevelBuilder.BuildRuntime)

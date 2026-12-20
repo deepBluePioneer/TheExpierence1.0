@@ -7,8 +7,8 @@
 	  - the easel view (WipeView) while HumanoidRootPart.Restoring names an
 	    easel: strokes are drawn at once and sent in batches (Wipe)
 	  - a click on a webbed painting standing on an easel asks to clean it
-	  - markers on the nearest free easel and on a clean painting's place, and a
-	    glow where it hangs
+	  - markers on the nearest free easel and on a clean painting's place, which
+	    also shows a highlighted ghost of it (HangSpot)
 	  - the screen (RestorationHud): counter, label, toasts, results
 	  - a shine on a painting the moment it's wiped clean (CleanShine)
 	  - sounds: Restore.* from the painting, Ui.Results from the elevator
@@ -44,6 +44,7 @@ local WebImages = require(Components.WebImages)
 local WebCover = require(Components.WebCover)
 local WipeView = require(Components.WipeView)
 local CleanShine = require(Components.CleanShine)
+local HangSpot = require(Components.HangSpot)
 local RestorationHud = require(Components.RestorationHud)
 
 local New, Children, Value, Computed = Fusion.New, Fusion.Children, Fusion.Value, Fusion.Computed
@@ -67,8 +68,11 @@ local TUNING = {
 	{ "StepAway", 1, 12, 0.5, true },
 	{ "FadeTime", 0.2, 10, 0.1, true },
 	{ "ResultsTime", 3, 120, 1, true },
+	{ "ReturnRetry", 5, 60, 1, true },
 	{ "AllDonePause", 0, 30, 0.5, true },
 	{ "ToastTime", 0.5, 10, 0.25, false },
+	{ "PlacePulse", 0.2, 5, 0.1, false },
+	{ "PlaceFill", 0, 1, 0.05, false },
 	{ "ViewMargin", 1, 2, 0.05, false },
 	{ "ViewTime", 0, 2, 0.05, false },
 	{ "StickSpeed", 0.2, 4, 0.1, false },
@@ -87,8 +91,13 @@ function RestorationController:KnitInit()
 	self._carrying = false -- hands full, last frame
 	self._pending = {} :: { number } -- points waiting to be sent
 	self._wipeLoop = nil :: any
-	self._marker = { Text = Value(""), Attachment = nil :: Attachment? }
-	self._glow = nil :: BoxHandleAdornment?
+	self._marker = {
+		Title = Value(""), -- "" = hidden
+		Detail = Value(""),
+		Color = Value(GiltStyle.Colors.Gilt),
+		Attachment = nil :: Attachment?,
+	}
+	self._hang = nil :: any -- HangSpot: where the painting in hand goes
 end
 
 local function localRoot(): BasePart?
@@ -306,8 +315,8 @@ function RestorationController:_onFrame()
 			end
 		end
 	end
-	if self._glow and self._glow.Adornee then
-		self._glow.Transparency = 0.62 + 0.18 * math.sin(time() * 3)
+	if self._hang then
+		self._hang:Step(time())
 	end
 	self:_drawGizmos()
 end
@@ -325,13 +334,23 @@ local function placeOf(root: BasePart): CFrame?
 	return home * root.CFrame:ToObjectSpace(canvas.CFrame)
 end
 
+-- The results screen's countdown, from the server's clock.
+function RestorationController:_countDown()
+	local ends = Workspace:GetAttribute("FlowStateEnds")
+	if Workspace:GetAttribute("FlowState") == "Results" and typeof(ends) == "number" then
+		self._hud.ReturnIn:set(math.max(math.ceil(ends - Workspace:GetServerTimeNow()), 0))
+	end
+end
+
 function RestorationController:_refresh()
+	self:_countDown()
 	local hrp = localRoot()
 	local play = Workspace:GetAttribute("FlowState") == "Play"
 	local cleaning = self._session ~= nil
 	local art = carried()
 	local webbed = art ~= nil and art:GetAttribute("Web") == "Webbed"
-	local clean = art ~= nil and art:GetAttribute("Web") == "Clean"
+	-- (a painting with a key waiting behind it can't go back yet: no marker for its place)
+	local clean = art ~= nil and art:GetAttribute("Web") == "Clean" and art:GetAttribute("HidesKey") ~= true
 	local here = if hrp then hrp.Position else Vector3.zero
 
 	-- The nearest empty easel is where a webbed painting goes.
@@ -355,33 +374,41 @@ function RestorationController:_refresh()
 			place = spot
 		end
 	end
-	if self._glow then
-		self._glow.Adornee = place
-		if place then
-			self._glow.Size = place.Size + Vector3.new(0.3, 0.3, 0.1)
+	if (if self._hang then self._hang.Spot else nil) ~= place then
+		if self._hang then
+			self._hang:Destroy()
+			self._hang = nil
+		end
+		if place and art then
+			self._hang = HangSpot.new(place, art, Tuning :: any)
 		end
 	end
 
 	-- The marker: where to take what you're carrying.
 	local target: Vector3? = nil
-	local label = ""
+	local title, detail, color = "", "", GiltStyle.Colors.Gilt
 	if play and Tuning.ShowMarkers and not cleaning and art then
 		if clean then
 			local at = placeOf(art)
 			if at then
-				target, label = at.Position, "HANG IT BACK\n" .. RoomName(text(art, "HomeRoom", "Museum"))
+				local top = if place then place.Size.Y / 2 else 0
+				target = at.Position + Vector3.new(0, top + 0.6, 0) -- over the place, not across it
+				title, detail, color = "HANG IT HERE", RoomName(text(art, "HomeRoom", "Museum")), Tuning.PlaceColor
 			end
 		elseif nearest then
-			target, label = nearest.Position + Vector3.new(0, 7, 0), "EASEL"
+			target, title = nearest.Position + Vector3.new(0, 7, 0), "EASEL"
 		end
 	end
 	local attachment = self._marker.Attachment
 	if attachment and target then
 		attachment.WorldPosition = target
-		label ..= string.format("  \u{00B7}  %d studs", math.round((target - here).Magnitude))
+		local distance = string.format("%d studs", math.round((target - here).Magnitude))
+		detail = if detail == "" then distance else detail .. "  \u{00B7}  " .. distance
 	end
-	if self._marker.Text:get() ~= label then
-		self._marker.Text:set(label)
+	for key, value in { Title = title, Detail = detail, Color = color } :: { [string]: any } do
+		if self._marker[key]:get() ~= value then
+			self._marker[key]:set(value)
+		end
 	end
 
 	local session = self._session
@@ -418,34 +445,39 @@ function RestorationController:_buildMarkers()
 	attachment.Name = "RestorationMarker"
 	attachment.Parent = Workspace.Terrain
 	self._marker.Attachment = attachment
-	local shown = self._marker.Text
+	local marker = self._marker
 	self._trove:Add(New("BillboardGui")({
 		Name = "RestorationMarker",
 		Adornee = attachment,
 		AlwaysOnTop = true,
-		Size = UDim2.fromOffset(220, 44),
+		Size = UDim2.fromOffset(320, 64),
+		SizeOffset = Vector2.new(0, 0.5), -- stands on its point
 		LightInfluence = 0,
 		ResetOnSpawn = false,
 		Enabled = Computed(function()
-			return shown:get() ~= ""
+			return marker.Title:get() ~= ""
 		end),
 		Parent = self._hud.Gui,
 		[Children] = {
 			GiltStyle.Label({
-				Size = UDim2.fromScale(1, 1),
+				Name = "Title",
+				Size = UDim2.fromScale(1, 0.6),
 				FontFace = GiltStyle.Fonts.Title,
-				TextSize = 16,
-				TextColor3 = GiltStyle.Colors.Gilt,
-				Text = shown,
+				TextSize = 30,
+				TextColor3 = marker.Color,
+				TextStrokeTransparency = 0,
+				Text = marker.Title,
+			}),
+			GiltStyle.Label({
+				Name = "Detail",
+				Position = UDim2.fromScale(0, 0.6),
+				Size = UDim2.fromScale(1, 0.4),
+				TextSize = 20,
+				TextStrokeTransparency = 0.1,
+				Text = marker.Detail,
 			}),
 		},
 	}))
-	local glow = self._trove:Add(Instance.new("BoxHandleAdornment"))
-	glow.Name = "PlaceGlow"
-	glow.Color3 = GiltStyle.Colors.Gilt
-	glow.AlwaysOnTop = false
-	glow.Parent = self._hud.Gui
-	self._glow = glow
 end
 
 ---------------------------------------------------------------------------
@@ -500,6 +532,9 @@ function RestorationController:_drawPanel()
 		Iris.PopId()
 	end
 	IrisBind.Checkbox(Tuning, "ShowMarkers", "Markers on easels and places")
+	IrisBind.Push("PlaceColor")
+	Iris.InputColor3({ "PlaceColor" }, { color = IrisBind.State(Tuning, "PlaceColor") })
+	IrisBind.Pop()
 	if Iris.Button({ "Reset to defaults" }).clicked() then
 		for k, v in Config :: any do
 			Tuning[k] = v
@@ -624,10 +659,8 @@ function RestorationController:KnitStart()
 		self._audio:Play("Restore.Hang", at)
 	end))
 	trove:Add(self._service.Results:Connect(function(results)
-		self._hud:ShowResults(results, function()
-			self._service.LeaveNow:Fire()
-		end)
-		trove:Add(self._cursor:Free("Results")) -- its button needs the mouse
+		self:_countDown()
+		self._hud:ShowResults(results)
 		local cab = CollectionService:GetTagged(Tags.Elevator)[1]
 		if cab then
 			self._audio:Play("Ui.Results", cab)
@@ -648,6 +681,9 @@ function RestorationController:KnitStart()
 end
 
 function RestorationController:Destroy()
+	if self._hang then
+		self._hang:Destroy()
+	end
 	self._trove:Destroy()
 end
 

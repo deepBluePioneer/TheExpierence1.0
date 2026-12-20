@@ -6,9 +6,9 @@
 	fixture (parts tagged LightFixture with that Room) has its lights disabled
 	and its glowing parts (FixtureGlow: bulbs, globes, shades, lenses) unlit,
 	except exit signs
-	(Emergency), which stay lit. Each switch is a big wall lever: it swings
-	up for on and down for off, and its indicator lamp glows green or red so
-	it can be found in the dark. The click (Lights.Switch) plays from the
+	(Emergency), which stay lit. Each switch has a big toggle that swings
+	up for on and down for off, and a little bulb that is bright when on and
+	dim amber when off, so it can be found in the dark. The click (Lights.Switch) plays from the
 	switch whenever its room changes.
 
 	Warm-up (LightWarmupConfig): when a room's lever goes on, each of its
@@ -39,6 +39,7 @@ local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local FixtureGlow = require(ReplicatedStorage.Source.Shared.FixtureGlow)
 local LightWarmupConfig = require(ReplicatedStorage.Source.Shared.LightWarmupConfig)
+local SwitchShape = require(ReplicatedStorage.Source.Shared.SwitchShape)
 
 local Tuning = table.clone(LightWarmupConfig) :: { [string]: any }
 local TUNING = { -- key, min, max, step
@@ -54,13 +55,9 @@ local TUNING = { -- key, min, max, step
 	{ "FlickerSoundChance", 0, 1, 0.05 },
 }
 
--- Lever geometry, matching LevelBuilder's Fixtures.switch.
-local LEVER_ON = math.rad(-30)
-local LEVER_OFF = math.rad(-150)
 local LEVER_SPEED = 14 -- easing rate per second
-local HUB_OFFSET = CFrame.new(0, 0, -0.25)
-local LAMP_ON = Color3.fromRGB(60, 255, 90)
-local LAMP_OFF = Color3.fromRGB(255, 40, 30)
+local LAMP_ON, GLOW_ON = Color3.fromRGB(255, 226, 160), 1.4 -- the bulb's color, its light's brightness
+local LAMP_OFF, GLOW_OFF = Color3.fromRGB(150, 122, 78), 0.5
 
 type Lever = { Plate: BasePart, Lever: BasePart?, Grip: BasePart?, Lamp: BasePart?, Angle: number, Target: number }
 local DebugDraw = { Enabled = false, Switches = true, Warming = true }
@@ -168,12 +165,11 @@ local function child(model: Instance?, name: string): BasePart?
 end
 
 function LightSwitchController:_poseLever(lever: Lever)
-	local hub = lever.Plate.CFrame * HUB_OFFSET * CFrame.Angles(lever.Angle, 0, 0)
 	if lever.Lever then
-		lever.Lever.CFrame = hub * CFrame.new(0, 0.65, 0)
+		lever.Lever.CFrame = SwitchShape.Pose(lever.Plate.CFrame, lever.Angle, SwitchShape.Arm)
 	end
 	if lever.Grip then
-		lever.Grip.CFrame = hub * CFrame.new(0, 1.35, 0)
+		lever.Grip.CFrame = SwitchShape.Pose(lever.Plate.CFrame, lever.Angle, SwitchShape.Ball)
 	end
 end
 
@@ -183,12 +179,12 @@ function LightSwitchController:_setLever(plate: BasePart, on: boolean, instant: 
 	if not lever then
 		return
 	end
-	lever.Target = if on then LEVER_ON else LEVER_OFF
+	lever.Target = if on then SwitchShape.On else SwitchShape.Off
 	if lever.Lamp then
 		lever.Lamp.Color = if on then LAMP_ON else LAMP_OFF
 		local glow = lever.Lamp:FindFirstChildWhichIsA("Light")
 		if glow then
-			glow.Color = lever.Lamp.Color
+			glow.Brightness = if on then GLOW_ON else GLOW_OFF
 		end
 	end
 	if instant then
@@ -226,8 +222,8 @@ function LightSwitchController:_addSwitch(instance: Instance)
 		Lever = child(model, "Lever"),
 		Grip = child(model, "Grip"),
 		Lamp = child(model, "Indicator"),
-		Angle = LEVER_OFF,
-		Target = LEVER_OFF,
+		Angle = SwitchShape.Off,
+		Target = SwitchShape.Off,
 	}
 	self:_setLever(instance, not self._off[room], true)
 end

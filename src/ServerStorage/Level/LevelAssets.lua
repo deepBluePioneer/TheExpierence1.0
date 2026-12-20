@@ -194,6 +194,7 @@ return table.freeze({
 		Door_Slide = 118096808691597,
 		DroneDock = 127006702723312,
 		Elevator = 104110891996448,
+		Flashlight_Vintage = 102845876580908, -- the hand-held flashlight tool (FlashlightService)
 		GalleryBench = 111224062212535,
 		HidingSpot_Cabinet = 110274967673135,
 		HidingSpot_Crawlspace = 113954545971916,

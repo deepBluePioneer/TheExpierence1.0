@@ -3,10 +3,13 @@
 return table.freeze({
 	Speaker = "Speaker", -- ceiling speaker playing its room's music (attributes Room, SoundKey)
 	TentacleBall = "TentacleBall", -- enemy ball part; client adds Verlet limbs to it
-	Door = "Door", -- door panel part, placed closed; attributes DoorId, Style ("Slide" | "Lift"), SlideSign, Locked
-	DoorButton = "DoorButton", -- wall button part; attribute DoorId opens/closes every Door with that id
+	Door = "Door", -- door panel part, placed closed; attributes DoorId, Style ("Slide" | "Lift"), SlideSign, Locked, KeyId (the KeyConfig key that unlocks it)
+	DoorButton = "DoorButton", -- wall button part; attribute DoorId opens/closes every Door with that id; KeyId, Bolt (true = unlocks its door without the key)
+	Key = "Key", -- a key waiting to be taken (KeyService); KeyId, Revealed (it can be taken now)
+	Wall = "Wall", -- a wall part of the museum's shell (LevelBuilder section Finish); an alcove can be cut into it (Components/Alcove)
+	KeyNote = "KeyNote", -- the note that shows where a key is (its Photo child shows the painting); KeyId, server sets Image, Aspect, Title
 	Painting = "Painting", -- the frame part of a painting hung by a room module (LevelBuilder section Paintings); carried like every other (Carryable)
-	Carryable = "Carryable", -- root part of a framed artwork you can lift and carry (Simulation/Carry); CarryId on every part, CarrySize; sim sets CarriedBy, Lifted
+	Carryable = "Carryable", -- root part of a framed artwork you can lift and carry (Simulation/Carry); CarryId on every part, CarrySize, CarryCenter; sim sets CarriedBy, Lifted
 	Easel = "Easel", -- the hidden "Rest" part of an easel: a painting's bottom edge sits on it; EaselId, Room; server sets ArtId (the CarryId standing on it, "" = empty)
 	PaintingSpot = "PaintingSpot", -- invisible part at a taken-down painting's place on the wall (RestorationService); ArtId
 	FlickerLight = "FlickerLight", -- ceiling lamp part with a PointLight; FlickerStyle ("Buzz" | "Stutter" | "Dying"), FlickerSeed
@@ -21,6 +24,7 @@ return table.freeze({
 	DroneArena = "DroneArena", -- invisible box a dock's drones stay inside (their room); DockId
 	SecurityDrone = "SecurityDrone", -- a flying drone part the server spawns on an alarm; DroneState, TargetUserId, Goal
 	Elevator = "Elevator", -- invisible box inside the start elevator's cab (GameFlowService makes a zone of it)
+	LeaveLever = "LeaveLever", -- the housing of the elevator lever that ends the night (Components/LeverModel); Hinge, server sets Pulled
 	ElevatorDisplay = "ElevatorDisplay", -- floor display part above the elevator doors (client builds its SurfaceGui; Face attribute)
 	ElevatorLight = "ElevatorLight", -- the cab's ceiling light (neon part with a PointLight); flickers during the ride
 	ShaftLight = "ShaftLight", -- a light bar in the fake shaft behind the cab window; Span (studs it loops over)

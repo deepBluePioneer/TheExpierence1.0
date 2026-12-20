@@ -19,6 +19,8 @@ return table.freeze({
 	WakeAfterExit = 10, -- the ball wakes this long after the first player steps out...
 	WakeMax = 45, -- ...or this long after the doors open, whichever comes first
 	DoorId = "Elevator", -- DoorId of the elevator's door panels
+	LeaveHold = 1, -- seconds to hold the prompt that pulls the leave lever
+	LeaveRange = 8, -- studs: how near the lever you must be
 	LightsOnRoom = "Lobby", -- this room's lights flicker on as the elevator doors open ("" = none)
 
 	-- Client (the illusion of moving)
@@ -29,4 +31,6 @@ return table.freeze({
 	Rumble = 0.05, -- camera rumble at full speed
 	Jolt = 0.35, -- camera bump when the ride starts and stops
 	FlickerAt = 0.55, -- the cab light stutters once at this share of the ride
+	LeverSwing = 70, -- degrees the leave lever comes down when it's pulled
+	LeverTime = 0.6, -- seconds that takes
 })

@@ -10,10 +10,15 @@
 	Simulation's Doors group moves the panels from it, predicted on clients.
 
 	Safety:
-	  - prompt range and a per-button cooldown are checked on the server
+	  - prompt range, side of the door (DoorSide) and a per-button cooldown are
+	    checked on the server
 	  - a door won't close on a player or the tentacle ball: if the doorway is
 	    occupied it refuses, and a closing door that becomes blocked reopens
 	  - Locked doors ignore their buttons
+
+	Locked doors with a KeyId: a press fires LockedPressed(player, doorId, keyId,
+	button position) (KeyService decides, and calls UnlockKey), except on a button with Bolt = true,
+	on the far side of the door, which unlocks it without the key.
 
 	The doorway marker in each opening (Tags.Doorway) gets DoorClosed = true
 	while the door blocks it, so the tentacle ball doesn't try to go through.
@@ -31,12 +36,15 @@ local Workspace = game:GetService("Workspace")
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Timer = require(ReplicatedStorage.Packages.timer)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local DoorConfig = require(ReplicatedStorage.Source.Shared.DoorConfig)
+local KeyConfig = require(ReplicatedStorage.Source.Shared.KeyConfig)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 local Doors = require(ReplicatedStorage.Source.Simulation.Doors)
 local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
+local DoorSide = require(ReplicatedStorage.Source.Shared.DoorSide)
 
 local MARKER_SEARCH_RADIUS = 3
 local WATCH_INTERVAL = 1 / 30 -- seconds between door safety checks
@@ -66,6 +74,7 @@ local DoorService = Knit.CreateService({
 function DoorService:KnitInit()
 	self.Tuning = table.clone(DoorConfig)
 	self._trove = Trove.new()
+	self.LockedPressed = self._trove:Add(Signal.new()) -- (player, doorId, keyId, the button's position)
 	self._doors = {} :: { [BasePart]: DoorRecord }
 	self._buttons = {} :: { [BasePart]: ButtonRecord }
 	self._overlap = OverlapParams.new()
@@ -221,8 +230,13 @@ function DoorService:_refreshButtons(id: string)
 		if doorId(part) == id then
 			part:SetAttribute("DoorOpen", open)
 			part:SetAttribute("DoorLocked", locked)
-			button.Prompt.ActionText = if locked then "Locked" elseif open then "Close" else "Open"
-			button.Prompt.Enabled = not locked
+			local key = KeyConfig.Keys[part:GetAttribute("KeyId") :: string]
+			local bolt = part:GetAttribute("Bolt") == true
+			button.Prompt.ActionText = if locked then (if bolt then "Unlatch" else "Unlock") elseif open then "Close" else "Open"
+			button.Prompt.ObjectText = if locked and key and not bolt
+				then "Needs the " .. key.Name
+				else (part:GetAttribute("Label") :: string?) or "Door"
+			button.Prompt.Enabled = not locked or key ~= nil
 		end
 	end
 end
@@ -278,6 +292,62 @@ function DoorService:SetOpen(id: string, open: boolean): string
 	return if open then "opened" else "closed"
 end
 
+-- A press on a locked door's button.
+function DoorService:_pressLocked(player: Player, button: BasePart, id: string)
+	local keyId = button:GetAttribute("KeyId")
+	if button:GetAttribute("Bolt") == true then
+		self:_setLocked(id, false)
+		self:SetOpen(id, true)
+	elseif typeof(keyId) == "string" then
+		self.LockedPressed:Fire(player, id, keyId, button.Position)
+	end
+end
+
+function DoorService:_isLocked(id: string): boolean
+	for _, door in self:_doorsWithId(id) do
+		if door:GetAttribute("Locked") == true then
+			return true
+		end
+	end
+	return false
+end
+
+function DoorService:_setLocked(id: string, locked: boolean)
+	for _, door in self:_doorsWithId(id) do
+		door:SetAttribute("Locked", locked)
+	end
+	self:_refreshButtons(id)
+end
+
+function DoorService:_idsWithKey(keyId: string): { [string]: boolean }
+	local ids = {}
+	for part in self._doors do
+		local id = doorId(part)
+		if id and part:GetAttribute("KeyId") == keyId then
+			ids[id] = true
+		end
+	end
+	return ids
+end
+
+-- Unlock every door with this key, and open the one it was used at (nil = all of them).
+function DoorService:UnlockKey(keyId: string, openId: string?)
+	for id in self:_idsWithKey(keyId) do
+		self:_setLocked(id, false)
+		if openId == nil or openId == id then
+			self:SetOpen(id, true)
+		end
+	end
+end
+
+-- Shut and lock them again (dev).
+function DoorService:LockKey(keyId: string)
+	for id in self:_idsWithKey(keyId) do
+		self:SetOpen(id, false)
+		self:_setLocked(id, true)
+	end
+end
+
 function DoorService:_onButtonAdded(instance: Instance)
 	if not instance:IsA("BasePart") or self._buttons[instance] then
 		return
@@ -311,11 +381,19 @@ function DoorService:_onButtonAdded(instance: Instance)
 		if now < record.ReadyAt then
 			return
 		end
-		record.ReadyAt = now + self.Tuning.ButtonCooldown
 		local id = doorId(instance)
+		local door = if id then self:_doorsWithId(id)[1] else nil
+		if door and not DoorSide.Same(door, root.Position, PromptLocation.Position(instance)) then
+			return -- the button on the other side of the wall
+		end
+		record.ReadyAt = now + self.Tuning.ButtonCooldown
 		if id then
 			instance:SetAttribute("PressedAt", now) -- client plays the press
-			self:Toggle(id)
+			if self:_isLocked(id) then
+				self:_pressLocked(player, instance, id)
+			else
+				self:Toggle(id)
+			end
 		end
 	end)
 

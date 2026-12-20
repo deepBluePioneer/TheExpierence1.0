@@ -14,7 +14,8 @@
 
 	Art pieces are built by LevelBuilder: every part of one piece carries the
 	same CarryId attribute and the parts are welded; the part tagged
-	Tags.Carryable is the piece's root. CarrySize (studs) sizes the hold.
+	Tags.Carryable is the piece's root. CarrySize (studs) sizes the hold;
+	CarryCenter is the middle of its canvas, in the root's space.
 
 	RestorationService (server) reads and changes the same state from outside the
 	simulation when a piece goes on an easel, comes off it, or is hung back. While
@@ -91,7 +92,14 @@ function group.Size(root: BasePart): number
 	return if typeof(size) == "number" then size else 4
 end
 
--- Where a carried piece wants to be: in front of the camera, canvas towards the player.
+-- The middle of a piece: its canvas. (The root is only one bar of the frame,
+-- so holding a piece by its root would leave the picture hanging below.)
+function group.Center(root: BasePart): Vector3
+	local offset = root:GetAttribute("CarryCenter")
+	return if typeof(offset) == "Vector3" then root.CFrame * offset else root.Position
+end
+
+-- Where the middle of a carried piece wants to be: in front of the camera, canvas towards the player.
 function group.HoldCFrame(camera: CFrame, root: BasePart): CFrame
 	local flat = Vector3.new(camera.LookVector.X, 0, camera.LookVector.Z)
 	if flat.Magnitude < 1e-3 then
@@ -189,7 +197,7 @@ local function take(player: Player, root: BasePart, id: string)
 	root:SetAttribute("CarryId", id)
 end
 
-local function hold(player: Player, art: BasePart)
+local function hold(player: Player, root: BasePart, art: BasePart)
 	local ok, state = pcall(function()
 		return player:GetCameraState()
 	end)
@@ -198,12 +206,13 @@ local function hold(player: Player, art: BasePart)
 	end
 	local target = group.HoldCFrame((state :: any).CFrame, art)
 	local current = art.CFrame
-	local pull = (target.Position - current.Position) * group.Setting("FollowGain")
+	local pull = (target.Position - group.Center(art)) * group.Setting("FollowGain")
 	local maxSpeed = group.Setting("MaxSpeed")
 	if pull.Magnitude > maxSpeed then
 		pull = pull.Unit * maxSpeed
 	end
-	art.AssemblyLinearVelocity = pull
+	-- Moves along with the player, so walking or falling doesn't leave it behind.
+	art.AssemblyLinearVelocity = root.AssemblyLinearVelocity + pull
 	local axis, angle = (target.Rotation * current.Rotation:Inverse()):ToAxisAngle()
 	if angle > math.pi then
 		angle -= 2 * math.pi
@@ -243,7 +252,7 @@ function group.SimulatePlayer(player: Player, humanoid: Humanoid, root: BasePart
 		elseif piece == nil or piece.Root.Parent == nil or dropNow or hidden or humanoid.Health <= 0 then
 			release(root, id)
 		elseif predicted(piece.Root) then
-			hold(player, piece.Root)
+			hold(player, root, piece.Root)
 		end
 		return
 	end

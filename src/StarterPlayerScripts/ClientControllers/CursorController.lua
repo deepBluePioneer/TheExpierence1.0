@@ -5,20 +5,24 @@
 
 	While locked it sets UserInputService.MouseBehavior every frame right after
 	the camera (which also sets MouseBehavior each frame), so nothing else can
-	leave the cursor loose by accident. While free it leaves MouseBehavior to
-	the camera, whose right-drag orbit locks the mouse while you drag.
+	leave the cursor loose by accident. While free in third person it leaves
+	MouseBehavior to the camera, whose right-drag orbit locks the mouse while
+	you drag; while free in first person (where the camera pins the mouse to
+	the centre every frame) it keeps setting Default.
 
 	The cursor is freed only while something needs clicking:
 	  - the debug window is open (DebugPanelController:IsOpen());
-	  - a feature asks for it: local release = CursorController:Free("Results")
+	  - a feature asks for it: local release = CursorController:Free("Restoring")
 	    and calls release() when its buttons go away.
 
 	Iris section "Cursor": a switch to turn the lock off, and who is freeing it.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Iris = require(ReplicatedStorage.Packages.iris)
@@ -31,6 +35,17 @@ local place = Places.Current()
 local Tuning = { Lock = place ~= nil and string.sub(place, 1, 7) == "Chapter" }
 
 local CursorController = Knit.CreateController({ Name = "CursorController" })
+
+-- True when the camera is in first person (Chapter 1 locks players into it,
+-- CarryService), where the camera itself pins the mouse to the centre.
+local function firstPerson(): boolean
+	local player = Players.LocalPlayer
+	if player and player.CameraMode == Enum.CameraMode.LockFirstPerson then
+		return true
+	end
+	local camera = Workspace.CurrentCamera
+	return camera ~= nil and (camera.Focus.Position - camera.CFrame.Position).Magnitude < 1
+end
 
 function CursorController:KnitInit()
 	self._free = {} :: { [string]: number } -- reason -> how many holders
@@ -63,9 +78,10 @@ function CursorController:KnitStart()
 			if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
 				UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 			end
-		elseif wasLocked then
-			-- Unlock once, then leave the mouse to the camera: forcing Default every
-			-- frame fights its right-drag orbit (it locks the mouse while you drag).
+		elseif wasLocked or (firstPerson() and UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default) then
+			-- Third person: unlock once, then leave the mouse to the camera (forcing
+			-- Default every frame fights its right-drag orbit). First person: the
+			-- camera locks the mouse to the centre every frame, so keep undoing it.
 			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		end
 		wasLocked = not free

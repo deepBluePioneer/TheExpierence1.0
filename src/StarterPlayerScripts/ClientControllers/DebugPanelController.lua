@@ -8,6 +8,7 @@
 
 	Available in Studio, or in live games for DebugConfig.AllowedUserIds.
 	Includes a master "Gizmos (all)" checkbox that switches imgizmo on/off.
+	For everyone else in a live game imgizmo is off from KnitInit on.
 ]]
 
 local Players = game:GetService("Players")
@@ -45,6 +46,9 @@ function DebugPanelController:KnitInit()
 	self._startOpen = DebugConfig.StartOpen
 	self._gizmos = DebugConfig.StartGizmos
 	self.Enabled = isAllowed()
+	-- imgizmo starts switched on. Set it here, before any controller's KnitStart
+	-- can draw: players in live games never reach _start, so for them it stays off.
+	Ceive.Enabled = self.Enabled and self._gizmos
 end
 
 -- Adds a separate tool window, opened from a checkbox at the top of the Debug

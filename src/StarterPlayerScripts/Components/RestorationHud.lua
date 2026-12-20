@@ -10,6 +10,7 @@
 	  Cleaning  at an easel: "Wiping", then "Clean" once the web is gone; else nil
 	  Pointer, Radius   the cloth ring on screen (nil = hidden)
 	  Black     1 clear .. 0 black
+	  ReturnIn  whole seconds until the results screen ends (0 = leaving now)
 ]]
 
 local Players = game:GetService("Players")
@@ -21,8 +22,8 @@ local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
 local ArtFee = require(ReplicatedStorage.Source.Shared.ArtFee)
 local GiltStyle = require(ReplicatedStorage.Source.Shared.GiltStyle)
 
-local New, Children, OnEvent, Value, Computed, Tween =
-	Fusion.New, Fusion.Children, Fusion.OnEvent, Fusion.Value, Fusion.Computed, Fusion.Tween
+local New, Children, Value, Computed, Tween =
+	Fusion.New, Fusion.Children, Fusion.Value, Fusion.Computed, Fusion.Tween
 
 local CREAM = Color3.fromRGB(240, 236, 226)
 local DIM = Color3.fromRGB(20, 20, 24)
@@ -53,6 +54,7 @@ function RestorationHud.new(fadeTime: number)
 		Pointer = Value(nil :: Vector2?),
 		Radius = Value(20),
 		Black = Value(1),
+		ReturnIn = Value(0),
 		_fade = Value(fadeInfo(fadeTime)),
 		_trove = Trove.new(),
 		_toastCount = 0,
@@ -276,7 +278,7 @@ function RestorationHud:Toast(userId: number, label: string, value: number, seco
 	end))
 end
 
-function RestorationHud:ShowResults(results: any, onLeave: () -> ())
+function RestorationHud:ShowResults(results: any)
 	if self._results or not self.Gui then
 		return
 	end
@@ -412,26 +414,20 @@ function RestorationHud:ShowResults(results: any, onLeave: () -> ())
 							rows,
 						},
 					}),
-					New("TextButton")({
+					-- No button: everyone goes back together when this runs out.
+					giltLabel({
+						Name = "ReturnIn",
 						LayoutOrder = 10,
-						Size = UDim2.fromOffset(220, 40),
-						BackgroundColor3 = INK,
-						BackgroundTransparency = 0.2,
-						AutoButtonColor = true,
+						Size = UDim2.new(1, 0, 0, 40),
 						FontFace = TITLE_FONT,
-						TextSize = 19,
+						TextSize = 22,
 						TextColor3 = GILT,
-						Text = "Return to the Hub",
-						[OnEvent("Activated")] = function()
-							onLeave()
-						end,
-						[Children] = {
-							New("UIStroke")({
-								Color = GILT,
-								Thickness = 1,
-								ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-							}),
-						},
+						Text = Computed(function()
+							local left = self.ReturnIn:get()
+							return if left > 0
+								then string.format("Returning to the Hub in %d", left)
+								else "Returning to the Hub\u{2026}"
+						end),
 					}),
 				},
 			}),

@@ -2,14 +2,30 @@
 --[[
 	FlashlightService (server)
 
-	Every character gets a chest lamp when it spawns: a small torch clipped to
-	the upper right of the chest on a strap (a Model "ChestLamp", welded to the
-	torso, non-colliding and massless) and an Attachment "Lamp" (tagged
-	Tags.HeadLamp) at its lens holding three lights from FlashlightConfig: the
-	Beam hot spot, the wide Halo and the Spill glow. Always on, no battery.
+	Every character gets a Flashlight Tool when it spawns, built from the
+	LevelObjects package Flashlight_Vintage (LevelService:Template): its Handle
+	and Lens meshes welded together, and an Attachment "Lamp" (tagged
+	Tags.HeadLamp) just past the lens holding three lights from
+	FlashlightConfig: the Beam hot spot, the wide Halo and the Spill glow.
 
-	Built on the server so every player sees everyone's lamp. Others' beams
-	point the way their chest faces; FlashlightController aims your own at the
+	  Click (Tool.Activated)  toggles the tool's On attribute; the lights'
+	                          Enabled follows it, so everyone sees it. The tool
+	                          is ManualActivationOnly: FlashlightController
+	                          activates it only for clicks the art doesn't take,
+	                          and the server ignores it while carrying or wiping.
+	  Carrying or wiping      while the character's HumanoidRootPart has a
+	                          CarryId (carrying art, Simulation/Carry) or a
+	                          Restoring easel (wiping, RestorationService), the
+	                          tool is put away in the backpack and can't be
+	                          taken out; afterwards it goes back to the hand if
+	                          it was out before.
+
+	Tool attributes: On (bool), Busy (bool: put away for carrying/wiping).
+	Lamp attribute: Rest (CFrame, the lamp's place in the Handle), which
+	FlashlightController aims your own lamp from.
+
+	Built on the server so every player sees everyone's light. Others' beams
+	point where their torch points; FlashlightController aims your own at the
 	middle of your screen.
 ]]
 
@@ -23,30 +39,11 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local FlashlightConfig = require(ReplicatedStorage.Source.Shared.FlashlightConfig)
 
-local BODY = Color3.fromRGB(150, 116, 58) -- brass, readable on dark or light clothes
-local TRIM = Color3.fromRGB(34, 32, 30)
-local STRAP = Color3.fromRGB(46, 38, 30)
-
 local FlashlightService = Knit.CreateService({ Name = "FlashlightService", Client = {} })
 
 function FlashlightService:KnitInit()
 	self._trove = Trove.new()
-end
-
-local function trim(part: BasePart)
-	part.Anchored = false
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false -- never shadows its own beam
-	part.Massless = true
-end
-
-local function weld(part: BasePart, to: BasePart)
-	local w = Instance.new("WeldConstraint")
-	w.Part0 = to
-	w.Part1 = part
-	w.Parent = part
+	self._fitted = setmetatable({}, { __mode = "k" }) :: { [Model]: boolean } -- characters given a flashlight
 end
 
 -- The lamp's three lights, in an Attachment at the lens.
@@ -81,110 +78,172 @@ local function lights(lamp: Attachment)
 	spill.Parent = lamp
 end
 
-local function fit(character: Model, torso: BasePart)
-	if character:FindFirstChild("ChestLamp") then
-		return
+local function setLights(tool: Tool, on: boolean)
+	for _, d in tool:GetDescendants() do
+		if d:IsA("Light") then
+			d.Enabled = on
+		end
 	end
-	local c = FlashlightConfig
-	local front = torso.Size.Z / 2
-	-- Mount point on the chest (torso space), facing forward (-Z).
-	local mount = CFrame.new(c.MountRight, c.MountUp, -front - c.MountForward)
-	local model = Instance.new("Model")
-	model.Name = "ChestLamp"
-
-	-- The torch: a short cylinder along the look direction, a bezel and a lens.
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Shape = Enum.PartType.Cylinder
-	body.Size = Vector3.new(0.6, 0.4, 0.4) -- a cylinder's length runs along X
-	body.CFrame = torso.CFrame * mount * CFrame.new(0, 0, 0.1) * CFrame.Angles(0, math.rad(90), 0)
-	body.Color = BODY
-	body.Material = Enum.Material.Metal
-	trim(body)
-	body.Parent = model
-
-	local bezel = Instance.new("Part")
-	bezel.Name = "Bezel"
-	bezel.Shape = Enum.PartType.Cylinder
-	bezel.Size = Vector3.new(0.12, 0.5, 0.5)
-	bezel.CFrame = torso.CFrame * mount * CFrame.new(0, 0, -0.2) * CFrame.Angles(0, math.rad(90), 0)
-	bezel.Color = TRIM
-	bezel.Material = Enum.Material.DiamondPlate
-	trim(bezel)
-	bezel.Parent = model
-
-	local lens = Instance.new("Part")
-	lens.Name = "Lens"
-	lens.Shape = Enum.PartType.Cylinder
-	lens.Size = Vector3.new(0.04, 0.4, 0.4)
-	lens.CFrame = torso.CFrame * mount * CFrame.new(0, 0, -0.27) * CFrame.Angles(0, math.rad(90), 0)
-	lens.Color = c.Color
-	lens.Material = Enum.Material.Neon
-	trim(lens)
-	lens.Parent = model
-
-	-- A strap over the right shoulder holding it on.
-	local strap = Instance.new("Part")
-	strap.Name = "Strap"
-	strap.Size = Vector3.new(0.22, torso.Size.Y * 0.75, torso.Size.Z + 0.06)
-	strap.CFrame = torso.CFrame * CFrame.new(c.MountRight, torso.Size.Y * 0.12, 0)
-	strap.Color = STRAP
-	strap.Material = Enum.Material.Fabric
-	trim(strap)
-	strap.Parent = model
-
-	for _, part in model:GetChildren() do
-		weld(part :: BasePart, torso)
-	end
-	model.Parent = character
-
-	-- The lights sit just past the lens, on the torso (FlashlightController turns your own).
-	local lamp = Instance.new("Attachment")
-	lamp.Name = "Lamp"
-	lamp.CFrame = mount * CFrame.new(0, 0, -0.3)
-	lights(lamp)
-	lamp.Parent = torso
-	CollectionService:AddTag(lamp, Tags.HeadLamp)
 end
 
-function FlashlightService:_onCharacter(character: Model)
-	local function try(): boolean
-		local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
-		if torso and torso:IsA("BasePart") then
-			fit(character, torso)
-			return true
-		end
-		return false
+-- A Flashlight Tool from the package's Handle and Lens (nil if the template is missing).
+function FlashlightService:_makeTool(): Tool?
+	local template = self._level:Template("LevelObjects", FlashlightConfig.Template)
+	if template == nil then
+		warn("[FlashlightService] no LevelObjects." .. FlashlightConfig.Template .. " template: no flashlight")
+		return nil
 	end
-	if try() then
+	local model = template:Clone()
+	local handle = model:FindFirstChild("Handle", true)
+	local lens = model:FindFirstChild("Lens", true)
+	if not (handle and handle:IsA("BasePart")) then
+		model:Destroy()
+		warn("[FlashlightService] the flashlight template has no Handle part")
+		return nil
+	end
+	local tool = Instance.new("Tool")
+	tool.Name = FlashlightConfig.ToolName
+	tool.ToolTip = "Click to switch it on or off"
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	-- Clicks go to the art first: FlashlightController calls Activate only
+	-- when a click isn't picking up, throwing or cleaning a painting.
+	tool.ManualActivationOnly = true
+	tool.Grip = FlashlightConfig.Grip
+	for _, part in { handle, lens } do
+		if part and part:IsA("BasePart") then
+			part.Anchored = false
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false -- never shadows its own beam
+			part.Massless = true
+			part.Parent = tool
+		end
+	end
+	if lens and lens:IsA("BasePart") then
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = handle
+		weld.Part1 = lens
+		weld.Parent = handle
+	end
+	model:Destroy() -- Root and the package link stay behind
+
+	-- The lights just past the lens front (the -Z end of the torch).
+	local tip = if lens and lens:IsA("BasePart")
+		then lens.Position
+		else handle.CFrame:PointToWorldSpace(Vector3.new(0, 0, -handle.Size.Z / 2))
+	local front = handle.CFrame:PointToObjectSpace(tip) + Vector3.new(0, 0, -FlashlightConfig.LensAhead)
+	local lamp = Instance.new("Attachment")
+	lamp.Name = "Lamp"
+	lamp.CFrame = CFrame.new(front)
+	lamp:SetAttribute("Rest", lamp.CFrame)
+	lights(lamp)
+	lamp.Parent = handle
+	CollectionService:AddTag(lamp, Tags.HeadLamp)
+
+	tool:SetAttribute("On", FlashlightConfig.StartOn)
+	tool:SetAttribute("Busy", false)
+	setLights(tool, FlashlightConfig.StartOn)
+	return tool
+end
+
+-- Hands the character its flashlight and keeps it put away while carrying or wiping.
+function FlashlightService:_onCharacter(player: Player, character: Model)
+	if self._fitted[character] then
 		return
 	end
-	-- The torso arrives with the rest of the rig: fit it when it does.
-	local connection: RBXScriptConnection
-	connection = character.ChildAdded:Connect(function()
-		if try() then
-			connection:Disconnect()
+	self._fitted[character] = true
+	local trove = Trove.new()
+	self._trove:Add(trove)
+	trove:Connect(character.AncestryChanged, function()
+		if not character:IsDescendantOf(game) then
+			trove:Destroy()
 		end
 	end)
-	self._trove:Add(connection)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not (humanoid and humanoid:IsA("Humanoid") and root and root:IsA("BasePart") and backpack) then
+		return
+	end
+	local tool = self:_makeTool()
+	if tool == nil then
+		return
+	end
+	trove:Add(tool)
+	trove:Connect(tool.Activated, function()
+		if tool:GetAttribute("Busy") then
+			return
+		end
+		local on = not tool:GetAttribute("On")
+		tool:SetAttribute("On", on)
+		setLights(tool, on)
+	end)
+	tool.Parent = backpack
+	if FlashlightConfig.StartEquipped then
+		humanoid:EquipTool(tool)
+	end
+
+	local wasOut = false
+	local function busy(): boolean
+		local carrying = root:GetAttribute("CarryId")
+		local restoring = root:GetAttribute("Restoring")
+		return (typeof(carrying) == "string" and carrying ~= "") or (typeof(restoring) == "string" and restoring ~= "")
+	end
+	local function update()
+		local now = busy()
+		local was = tool:GetAttribute("Busy") == true
+		if now and not was then
+			wasOut = tool.Parent == character
+			tool:SetAttribute("Busy", true)
+			if wasOut then
+				humanoid:UnequipTools()
+			end
+		elseif not now and was then
+			tool:SetAttribute("Busy", false)
+			if wasOut and tool.Parent == backpack and humanoid.Health > 0 then
+				humanoid:EquipTool(tool)
+			end
+			wasOut = false
+		end
+	end
+	trove:Connect(root:GetAttributeChangedSignal("CarryId"), update)
+	trove:Connect(root:GetAttributeChangedSignal("Restoring"), update)
+	-- Taken out while busy: straight back into the backpack (deferred: the
+	-- equip is still being handled when Parent changes).
+	trove:Connect(tool.AncestryChanged, function()
+		if tool:GetAttribute("Busy") and tool.Parent == character then
+			task.defer(function()
+				if tool:GetAttribute("Busy") and tool.Parent == character then
+					humanoid:UnequipTools()
+				end
+			end)
+		end
+	end)
+	update()
 end
 
 function FlashlightService:_onPlayer(player: Player)
 	self._trove:Connect(player.CharacterAdded, function(character)
-		self:_onCharacter(character)
+		self:_onCharacter(player, character)
 	end)
 	if player.Character then
-		self:_onCharacter(player.Character)
+		task.spawn(self._onCharacter, self, player, player.Character)
 	end
 end
 
 function FlashlightService:KnitStart()
-	self._trove:Connect(Players.PlayerAdded, function(player)
-		self:_onPlayer(player)
+	self._level = Knit.GetService("LevelService")
+	-- Characters only spawn once the level (and its packages) is ready.
+	self._level:OnReady():andThen(function()
+		self._trove:Connect(Players.PlayerAdded, function(player)
+			self:_onPlayer(player)
+		end)
+		for _, player in Players:GetPlayers() do
+			self:_onPlayer(player)
+		end
 	end)
-	for _, player in Players:GetPlayers() do
-		self:_onPlayer(player)
-	end
 end
 
 return FlashlightService

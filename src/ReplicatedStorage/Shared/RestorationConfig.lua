@@ -34,11 +34,15 @@ return table.freeze({
 
 	-- Ending
 	FadeTime = 2, -- seconds the screen takes to fade to black when the crew leaves
-	ResultsTime = 20, -- seconds on the results screen before everyone goes back to the Hub
+	ResultsTime = 20, -- seconds on the results screen (it counts down) before everyone goes back to the Hub
+	ReturnRetry = 15, -- seconds after that before anyone still here is sent again (the teleport failed)
 	AllDonePause = 6, -- seconds between the last painting going up and the night ending by itself
 
 	-- Client
 	ShowMarkers = true, -- markers on the nearest easel and on a clean painting's place
+	PlaceColor = Color3.fromRGB(45, 235, 205), -- where a clean painting goes back: its highlight and label (easels stay gilt)
+	PlacePulse = 1.3, -- seconds per pulse of that highlight
+	PlaceFill = 0.45, -- 0..1: how strongly the highlight fills the place at the top of a pulse
 	ToastTime = 3.5, -- seconds a "restored" toast stays up
 	ViewMargin = 1.15, -- the easel view fits the painting with this much room round it
 	ViewTime = 0.35, -- seconds the camera takes to move in

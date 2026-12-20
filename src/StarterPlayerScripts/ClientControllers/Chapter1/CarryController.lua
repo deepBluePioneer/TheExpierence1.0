@@ -11,6 +11,7 @@
 	  - forces prediction on for the piece under the reticle and the one you
 	    carry (hung art is anchored, so the engine wouldn't predict it)
 	  - plays Carry.Grab / Carry.Drop
+	  - makes the piece you carry see-through, for you only (SeeThrough)
 	  - draws the "Carry" debug section (F4): live tuning sent to CarryService,
 	    and gizmos for the aim ray, hold point and carried piece
 
@@ -43,6 +44,7 @@ local Carry = require(ReplicatedStorage.Source.Simulation.Carry)
 
 local New, Children, OnEvent, Value, Computed = Fusion.New, Fusion.Children, Fusion.OnEvent, Fusion.Value, Fusion.Computed
 
+local SEE_THROUGH_RATE = 12 -- how fast a piece turns see-through and solid again (1/s)
 local PRESS_TIME = 0.15 -- a touch press is held this long so a 30 Hz step sees it
 
 -- Panel: key, min, max, step (values live on Workspace "Carry<Key>", set by CarryService).
@@ -55,6 +57,7 @@ local TUNING = {
 	{ "MaxSpeed", 5, 120, 1 },
 	{ "TurnGain", 1, 40, 0.5 },
 	{ "MaxTurn", 1, 40, 0.5 },
+	{ "SeeThrough", 0, 1, 0.05 },
 	{ "DropKeep", 0, 1, 0.05 },
 	{ "ThrowSpeed", 0, 150, 1 },
 	{ "ThrowSizeRef", 1, 20, 0.5 },
@@ -99,6 +102,7 @@ function CarryController:KnitInit()
 	self._pressing = false
 	self._forced = {} :: { [BasePart]: boolean } -- parts we set to PredictionMode.On
 	self._lastCarry = ""
+	self._seeThrough = {} :: { [BasePart]: number } -- parts that aren't solid now, and by how much
 	self._aim = nil :: { Origin: Vector3, Hit: Vector3?, Root: BasePart? }?
 	self._ui = {
 		Mode = Value("idle"), -- "idle" | "target" | "clean" | "busy" | "carry" | "hidden"
@@ -137,6 +141,39 @@ function CarryController:_predict(wanted: { BasePart })
 				RunService:SetPredictionMode(p, Enum.PredictionMode.Automatic)
 			end
 		end
+	end
+end
+
+-- The piece you carry is see-through on your screen only, so you can see where
+-- you're going. LocalTransparencyModifier leaves the real transparency alone.
+function CarryController:_updateSeeThrough(dt: number)
+	local root = localRoot()
+	local carryId = root and root:GetAttribute("CarryId")
+	local piece = if typeof(carryId) == "string" and carryId ~= "" then Carry.Piece(carryId) else nil
+	local held: { [BasePart]: boolean } = {}
+	if piece then
+		for _, part in partsOf(piece.Root) do
+			held[part] = true
+			self._seeThrough[part] = self._seeThrough[part] or 0
+		end
+	end
+	local blend = 1 - math.exp(-SEE_THROUGH_RATE * dt)
+	for part, amount in self._seeThrough do
+		local goal = if held[part] then math.clamp(Carry.Setting("SeeThrough"), 0, 1) else 0
+		amount += (goal - amount) * blend
+		if math.abs(goal - amount) < 0.01 then
+			amount = goal
+		end
+		local picture = false
+		for _, child in part:GetChildren() do
+			if child:IsA("Decal") then -- the artwork, and the web over it
+				picture = true
+				child.LocalTransparencyModifier = amount
+			end
+		end
+		-- The board behind a picture would show through it as a solid sheet: hide it.
+		part.LocalTransparencyModifier = if picture and amount > 0 then 1 else amount
+		self._seeThrough[part] = if amount == 0 and not held[part] then nil else amount
 	end
 end
 
@@ -326,6 +363,13 @@ function CarryController:_onFrame()
 	end
 end
 
+-- True when a click right now goes to the art: picking up or throwing a piece,
+-- cleaning one on an easel, wiping, or a piece someone else is cleaning. The
+-- flashlight ignores those clicks (FlashlightController).
+function CarryController:ClickTaken(): boolean
+	return self._ui.Mode:get() ~= "idle"
+end
+
 function CarryController:_drawGizmos(camera: Camera, carryId: string)
 	local aim = self._aim
 	if DebugDraw.Aim and aim then
@@ -348,10 +392,11 @@ function CarryController:_drawGizmos(camera: Camera, carryId: string)
 		local velocity = camera.CFrame.LookVector * Carry.Setting("ThrowSpeed") * scale + Vector3.yAxis * Carry.Setting("ThrowLift")
 		local gravity = Vector3.new(0, -Workspace.Gravity, 0)
 		Ceive.PushProperty("Color3", Color3.fromRGB(255, 150, 40))
-		local last = art.Position
+		local start = Carry.Center(art)
+		local last = start
 		for i = 1, 20 do
 			local t = i * 0.1
-			local point = art.Position + velocity * t + gravity * (t * t / 2)
+			local point = start + velocity * t + gravity * (t * t / 2)
 			Ceive.Ray:Draw(last, point)
 			last = point
 		end
@@ -413,8 +458,9 @@ function CarryController:KnitStart()
 	self._trove:Connect(UserInputService:GetPropertyChangedSignal("PreferredInput"), function()
 		self._ui.Input:set(UserInputService.PreferredInput)
 	end)
-	self._trove:Connect(RunService.RenderStepped, function()
+	self._trove:Connect(RunService.RenderStepped, function(dt: number)
 		self:_onFrame()
+		self:_updateSeeThrough(dt)
 	end)
 	-- The cursor lock lives in CursorController (every place).
 	local debugPanel = Knit.GetController("DebugPanelController")

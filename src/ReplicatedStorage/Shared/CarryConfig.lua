@@ -6,11 +6,12 @@ return table.freeze({
 	Reach = 11, -- studs from the camera to the art you click
 	HoldDistance = 3, -- studs in front of the camera, plus HoldSizeFactor x the art's size
 	HoldSizeFactor = 0.45,
-	HoldHeight = -0.8, -- studs below eye level
-	FollowGain = 14, -- how hard it is pulled to the hold point (1/s)
+	HoldHeight = 0, -- studs above (+) or below (-) the middle of your view the painting's centre is held
+	FollowGain = 22, -- how hard it is pulled to the hold point (1/s), on top of moving along with you
 	MaxSpeed = 45, -- studs/s cap on that pull
-	TurnGain = 10, -- how fast it turns to face you (1/s)
-	MaxTurn = 10, -- rad/s cap
+	TurnGain = 18, -- how fast it turns to face you (1/s)
+	MaxTurn = 18, -- rad/s cap
+	SeeThrough = 0.4, -- how see-through the painting you carry is, for you only (0 = solid, 1 = invisible)
 	DropKeep = 0.3, -- share of its velocity it keeps when you let go
 	ThrowSpeed = 90, -- studs/s a small piece leaves your hands at (throw: click again while carrying)
 	ThrowSizeRef = 4, -- pieces up to this size get the full speed; bigger ones less (ThrowSizeRef / size)

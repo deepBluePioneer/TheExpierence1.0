@@ -338,7 +338,8 @@ local wallFaceAt: (r: RoomEntry, side: string, along: number, y: number) -> (Vec
 -- A door panel sitting closed in an opening, plus a wall button on each side.
 -- `along` is the wall's direction (panel X axis). The panel and buttons are
 -- templates (LevelObjects Door_Slide: 10 wide, Door_Lift: 14 wide, both 14
--- tall; DoorButton); the style picks the panel.
+-- tall; DoorButton); the style picks the panel. A door with a key gets a lock on
+-- each button (Components/LockModel): a padlock, or a latch on its bolt side.
 type DoorSpec = {
 	id: string,
 	label: string,
@@ -346,8 +347,17 @@ type DoorSpec = {
 	along: Vector3,
 	style: string,
 	slideSign: number?,
-	buttons: { { position: Vector3, facing: Vector3 } }, -- position: on the wall face, facing: out of the wall
+	key: string?, -- locked until this KeyConfig key is used
+	buttons: { { position: Vector3, facing: Vector3, bolt: boolean? } }, -- position: on the wall face, facing: out of the wall
 }
+
+-- (Cloned, so a change to it shows in Edit without reopening the place.)
+local function lockFor(key: string, bolt: boolean?): Model?
+	local LockModel = require((ServerStorage:FindFirstChild("Source") :: any).Components.LockModel:Clone()) :: any
+	local KeyConfig = require(ReplicatedStorage.Source.Shared.KeyConfig) :: any
+	local def = KeyConfig.Keys[key]
+	return if bolt then LockModel.Latch() elseif def then LockModel.Padlock(def) else nil
+end
 
 local function installDoor(parent: Instance, spec: DoorSpec)
 	local model = Instance.new("Model")
@@ -359,6 +369,10 @@ local function installDoor(parent: Instance, spec: DoorSpec)
 		panel:SetAttribute("DoorId", spec.id)
 		panel:SetAttribute("Style", spec.style)
 		panel:SetAttribute("SlideSign", spec.slideSign or 1)
+		if spec.key then
+			panel:SetAttribute("KeyId", spec.key)
+			panel:SetAttribute("Locked", true)
+		end
 	end
 	for i, button in spec.buttons do
 		-- The button template's pivot is its back plate's wall side, 0.2 behind the face point.
@@ -369,6 +383,15 @@ local function installDoor(parent: Instance, spec: DoorSpec)
 			copy.Name = "Button" .. i
 			knob:SetAttribute("DoorId", spec.id)
 			knob:SetAttribute("Label", spec.label)
+			knob:SetAttribute("KeyId", spec.key)
+			knob:SetAttribute("Bolt", button.bolt)
+			local lock = if spec.key then lockFor(spec.key, button.bolt) else nil
+			if lock then
+				copy.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- the button never arrives without its lock
+				lock:PivotTo(copy:GetPivot())
+				knob.Color = Color3.fromRGB(30, 30, 34) -- dark behind its lock (DoorController colors it in the game)
+				lock.Parent = copy
+			end
 		end
 	end
 	model.Parent = parent
@@ -377,8 +400,11 @@ end
 -- Doors come from the room modules: one in a plan doorway ({ side, at? } finds
 -- it) or in a wall of the room's own ({ x, z, along, width }). Buttons go on both
 -- faces of the wall beside the door, on the side away from where the panel
--- slides (or `buttonSide`); where there is no wall beside it (a corridor as wide
--- as the door), on the corridor's side wall just past the opening.
+-- slides (or `buttonSide`); where there is no room beside it (a corridor as wide
+-- as the door, so its side wall starts right at the opening), on the corridor's
+-- side wall just past the opening. Where the room behind has a wall of its own
+-- back to back with this one, on that wall's face.
+-- `key` locks the door (KeyService); `bolt` lets its far side open it without.
 SECTIONS.Doors = function(folder)
 	local old = folder:FindFirstChild("Doors")
 	if old then
@@ -393,6 +419,14 @@ SECTIONS.Doors = function(folder)
 	rays.FilterDescendantsInstances = { folder:FindFirstChild("Plan") or folder }
 	local function wallBehind(face: Vector3, out: Vector3): boolean
 		return Workspace:Raycast(face + out * 0.5, -out * 1, rays) ~= nil
+	end
+	local within = OverlapParams.new()
+	within.FilterType = Enum.RaycastFilterType.Include
+	within.FilterDescendantsInstances = rays.FilterDescendantsInstances
+	-- Is there a wall where the button's plate would stick out of `face`?
+	local function buried(face: Vector3, out: Vector3): boolean
+		local at = CFrame.lookAt(face + out * 0.3, face + out)
+		return #Workspace:GetPartBoundsInBox(at, Vector3.new(1.4, 1.8, 0.4), within) > 0
 	end
 	local made, report = 0, {}
 	for _, r in roomDefs(folder) do
@@ -431,13 +465,21 @@ SECTIONS.Doors = function(folder)
 			local s = d.buttonSide or -(d.slideSign or 1)
 			local buttons = {}
 			for _, n in { normal, -normal } do
-				local face = center + n * (T / 2 + 0.05) + along * s * (width / 2 + 2) + Vector3.new(0, BUTTON_Y, 0)
-				if wallBehind(face, n) then
-					table.insert(buttons, { position = face, facing = n })
+				local beside = center + along * s * (width / 2 + 2) + Vector3.new(0, BUTTON_Y, 0)
+				local face = beside + n * (T / 2 + 0.05)
+				local beyond = face + n * T
+				if buried(face, n) and wallBehind(beyond, n) and not buried(beyond, n) then
+					face = beyond
+				end
+				local bolt = if d.bolt and n:Dot((r.lo + r.hi) / 2 - center) < 0 then true else nil
+				if wallBehind(face, n) and not buried(face, n) then
+					table.insert(buttons, { position = face, facing = n, bolt = bolt })
 				else
-					local side = center + n * (T / 2 + 2) + along * s * (width / 2 - 0.05) + Vector3.new(0, BUTTON_Y, 0)
-					if wallBehind(side, -along * s) then
-						table.insert(buttons, { position = side, facing = -along * s })
+					local middle = center + n * (T / 2 + 2) + Vector3.new(0, BUTTON_Y, 0)
+					local hit = Workspace:Raycast(middle, along * s * (width / 2 + 3), rays)
+					local side = hit and hit.Position - along * s * 0.05
+					if side and not buried(side, -along * s) then
+						table.insert(buttons, { position = side, facing = -along * s, bolt = bolt })
 					else
 						table.insert(report, string.format("%s: no wall for a button on one side", d.id))
 					end
@@ -450,6 +492,7 @@ SECTIONS.Doors = function(folder)
 				along = along,
 				style = d.style,
 				slideSign = d.slideSign,
+				key = d.key,
 				buttons = buttons,
 			})
 			made += 1
@@ -501,14 +544,77 @@ local function makeCarryable(holder: Instance, root: BasePart, id: string, size:
 		end
 	end
 	root:SetAttribute("CarrySize", math.floor(size * 10 + 0.5) / 10)
+	local canvas = holder:FindFirstChild("Canvas", true)
+	if canvas and canvas:IsA("BasePart") then
+		root:SetAttribute("CarryCenter", root.CFrame:PointToObjectSpace(canvas.Position)) -- held by the picture's middle
+	end
 	root:SetAttribute("CarriedBy", 0)
 	root:SetAttribute("Lifted", false)
 	CollectionService:AddTag(root, (Tags :: any).Carryable or "Carryable")
 end
 
+-- The title plate under every painting: a matte cream card, so no light glares
+-- off it (its face is a SurfaceGui, which has no shine at all). It stays on the
+-- wall when the painting is taken down. PLATE.Gap below the frame.
+local PLATE = {
+	Height = 1.2,
+	MinWidth = 3.2,
+	MaxWidth = 5, -- studs; between these it's as wide as the painting
+	Depth = 0.06,
+	Gap = 0.15,
+	Card = Color3.fromRGB(232, 224, 204),
+	Ink = Color3.fromRGB(24, 19, 13),
+	Font = "rbxasset://fonts/families/Balthazar.json",
+}
+local function plateWidth(paintingWidth: number): number
+	return math.clamp(paintingWidth, PLATE.MinWidth, PLATE.MaxWidth)
+end
+-- `under`: on the wall face, at the middle of the frame's bottom edge, looking into the room.
+local function titlePlate(parent: Instance, under: CFrame, paintingWidth: number, title: string, credit: string): BasePart
+	local at = under * CFrame.new(0, -PLATE.Gap - PLATE.Height / 2, -PLATE.Depth / 2)
+	local plate = part(parent, "TitlePlate", Vector3.new(plateWidth(paintingWidth), PLATE.Height, PLATE.Depth), at, PLATE.Card, Enum.Material.Plaster)
+	plate.Reflectance = 0
+	plate.CanCollide = false
+	plate.CanTouch = false
+	plate.CastShadow = false
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 100
+	gui.LightInfluence = 1 -- lit like the wall it's on: a lighter card would glow in the dark
+	gui.Parent = plate
+	local card = Instance.new("Frame")
+	card.Name = "Card"
+	card.BackgroundColor3 = PLATE.Card
+	card.BorderSizePixel = 0
+	card.Size = UDim2.fromScale(1, 1)
+	card.Parent = gui
+	-- name, text, top, height, lines' biggest size (px), weight
+	for _, line in {
+		{ "Title", title, 0.06, 0.6, 56, Enum.FontWeight.Bold },
+		{ "Credit", credit, 0.68, 0.26, 30, Enum.FontWeight.Regular },
+	} :: { { any } } do
+		local label = Instance.new("TextLabel")
+		label.Name = line[1]
+		label.BackgroundTransparency = 1
+		label.Position = UDim2.fromScale(0.04, line[3])
+		label.Size = UDim2.fromScale(0.92, line[4])
+		label.TextScaled = true -- a long title takes two lines rather than shrinking to one
+		label.TextWrapped = true
+		label.TextColor3 = PLATE.Ink
+		label.FontFace = Font.new(PLATE.Font, line[6])
+		label.Text = line[2]
+		local cap = Instance.new("UITextSizeConstraint")
+		cap.MaxTextSize = line[5]
+		cap.Parent = label
+		label.Parent = card
+	end
+	return plate
+end
+
 -- A framed painting (LevelObjects Painting_Portrait / Painting_Landscape:
 -- frame and canvas in an inner "Painting" model, which is what a player carries,
--- plus the brass plaque and picture light), hung on the wall at `face`.
+-- plus a picture light; its brass plaque makes way for a titlePlate), hung on the wall at `face`.
 local function hangPainting(parent: Instance, index: number, face: Vector3, normal: Vector3, decal: Decal, scale: number)
 	local landscape = string.sub(decal.Name, 1, 10) == "Landscape_"
 	local model = template("LevelObjects", if landscape then "Painting_Landscape" else "Painting_Portrait", CFrame.lookAt(face, face + normal), nil)
@@ -545,16 +651,12 @@ local function hangPainting(parent: Instance, index: number, face: Vector3, norm
 		end
 		makeCarryable(frame.Parent, frame, string.format("Painting%02d", index), math.max(frame.Size.X, frame.Size.Y))
 	end
-	local title = { shown.Title, creditLine }
-	local plaque = model:FindFirstChild("Plaque")
-	local gui = plaque and plaque:FindFirstChildWhichIsA("SurfaceGui")
-	if gui then
-		for i, labelName in { "Title", "Credit" } do
-			local label = gui:FindFirstChild(labelName)
-			if label and label:IsA("TextLabel") then
-				label.Text = title[i] or ""
-			end
-		end
+	local plaque = model:FindFirstChild("Plaque") -- the template's small brass one
+	if plaque then
+		plaque:Destroy()
+	end
+	if frame:IsA("BasePart") then
+		titlePlate(model, CFrame.lookAt(face, face + normal) * CFrame.new(0, -frame.Size.Y / 2, 0), frame.Size.X, shown.Title, creditLine)
 	end
 	model.Parent = parent
 end
@@ -1731,6 +1833,11 @@ local ART_SKIP = { Elevator = true, BridgeA = true, BridgeB = true, Greenhouse =
 -- Parts an art frame may overlap: the room's own shell.
 local ART_STRUCTURE = { Wall = true, Lintel = true, Sill = true, Ceiling = true, Floor = true, Runner = true, Baseplate = true }
 
+-- How thick a painting's frame is.
+local function frameBar(width: number): number
+	return math.clamp(width * 0.05, 0.15, 0.55)
+end
+
 -- A framed artwork on the wall face at `center` (canvas centre), looking along `normal`.
 local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal: Vector3, width: number, height: number, style: ArtStyle): Model
 	local model = Instance.new("Model")
@@ -1754,7 +1861,7 @@ local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal
 	decal.Face = Enum.NormalId.Front
 	decal.Texture = "rbxassetid://" .. tostring(art.Id)
 	decal.Parent = canvas
-	local bar = math.clamp(width * 0.05, 0.15, 0.55)
+	local bar = frameBar(width)
 	local frame = piece("Frame", Vector3.new(width + bar * 2, bar, 0.3), Vector3.new(0, height / 2 + bar / 2, -0.15), style.Frame, style.Material)
 	piece("FrameBottom", Vector3.new(width + bar * 2, bar, 0.3), Vector3.new(0, -height / 2 - bar / 2, -0.15), style.Frame, style.Material)
 	piece("FrameLeft", Vector3.new(bar, height, 0.3), Vector3.new(-width / 2 - bar / 2, 0, -0.15), style.Frame, style.Material)
@@ -1763,32 +1870,7 @@ local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal
 	frame:SetAttribute("Title", string.sub(art.Title, 1, 48))
 	frame:SetAttribute("Artist", string.sub(art.Artist, 1, 48))
 	makeCarryable(holder, frame, string.format("Art%d_%d_%d", math.round(center.X), math.round(center.Y * 10), math.round(center.Z)), math.max(width, height) + bar * 2)
-	-- Title plate under every frame (stays on the wall when the frame is taken down).
-	do
-		local plateCF = look * CFrame.new(0, -height / 2 - bar - 0.45, -0.08)
-		local plate = part(model, "TitlePlate", Vector3.new(math.min(width, 3.2), 0.5, 0.06), plateCF, BRASS, Enum.Material.Metal)
-		plate.CanCollide = false
-		plate.CanTouch = false
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = Enum.NormalId.Front
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		gui.PixelsPerStud = 80
-		gui.LightInfluence = 0.6
-		gui.Parent = plate
-		for i, line in { art.Title, art.Artist .. (if art.Date ~= "" then ", " .. art.Date else "") } do
-			local label = Instance.new("TextLabel")
-			label.Name = if i == 1 then "Title" else "Credit"
-			label.BackgroundTransparency = 1
-			label.Position = UDim2.fromScale(0.04, if i == 1 then 0.04 else 0.55)
-			label.Size = UDim2.fromScale(0.92, if i == 1 then 0.5 else 0.38)
-			label.TextScaled = true
-			label.TextTruncate = Enum.TextTruncate.AtEnd
-			label.TextColor3 = Color3.fromRGB(30, 24, 16)
-			label.FontFace = Font.new("rbxasset://fonts/families/Balthazar.json", if i == 1 then Enum.FontWeight.Bold else Enum.FontWeight.Regular)
-			label.Text = line
-			label.Parent = gui
-		end
-	end
+	titlePlate(model, look * CFrame.new(0, -height / 2 - bar, 0), width, art.Title, art.Artist .. (if art.Date ~= "" then ", " .. art.Date else ""))
 	-- Frames from L up and murals get a picture light washing down over them (the
 	-- Art section's wall washers light the rest).
 	if width >= 7 then
@@ -2005,7 +2087,12 @@ SECTIONS.Art = function(folder)
 
 		local function hang(face: WallFace, art: ArtPiece, along: number, centerY: number, width: number, height: number, sizeName: string): boolean
 			local center = face.Origin + face.Along * along + Vector3.new(0, centerY - face.Bottom, 0)
-			if not artFits(face, center, width + 0.8, height + 1.2, folder) then
+			-- The room it needs: up to its picture light, down past its title plate
+			-- (artFits keeps another half stud clear all round).
+			local above = height / 2 + 0.6
+			local below = height / 2 + frameBar(width) + PLATE.Gap + PLATE.Height - 0.3
+			local middle = center + Vector3.new(0, (above - below) / 2, 0)
+			if not artFits(face, middle, math.max(width + 0.8, plateWidth(width)), above + below, folder) then
 				return false
 			end
 			local shown = Titles.Unique(art.Title, art.Artist, art.Date)
@@ -2036,13 +2123,14 @@ SECTIONS.Art = function(folder)
 					height = maxHeight
 					width = height * art.Aspect
 				end
-				if cursor + width > limit then
+				local slot = math.max(width, plateWidth(width)) -- a narrow painting's plate is wider than it
+				if cursor + slot > limit then
 					return
 				end
-				local along = -face.Length / 2 + cursor + width / 2
+				local along = -face.Length / 2 + cursor + slot / 2
 				if hang(face, art, along, centerY, width, height, sizeName) then
 					nextArt.take()
-					cursor += width + rng:NextNumber(gap[1], gap[2])
+					cursor += slot + rng:NextNumber(gap[1], gap[2])
 				else
 					cursor += 2 -- blocked: step past it and try the next piece here
 					misses += 1
@@ -2062,7 +2150,8 @@ SECTIONS.Art = function(folder)
 						end
 					elseif salon then
 						row(face, base + 7.5, 6.5, { { "M", 0.5 }, { "L", 0.35 }, { "S", 0.15 } }, ART_GAP)
-						row(face, base + 14.5, 5, { { "S", 0.45 }, { "M", 0.55 } }, ART_GAP)
+						-- (high enough for its title plates to clear the row below)
+						row(face, base + 15.7, 5, { { "S", 0.45 }, { "M", 0.55 } }, ART_GAP)
 					else
 						local muralTop = math.min(face.Top - 1.9, base + 21.5) -- under the cornice (Portals trim)
 						if face.Length >= 40 and muralTop - (base + 13.5) >= 5 then
@@ -2511,7 +2600,7 @@ local MATERIALS: { [string]: MaterialSpec } = {
 	SB_Sandstone = { base = Enum.Material.Sandstone, color = 116333470625044, normal = 121129789382636, roughness = 110936026641862, tile = 12 },
 	SB_Parquet = { base = Enum.Material.WoodPlanks, color = 134914757740040, normal = 122696555242016, roughness = 76129438009274, tile = 8 },
 	SB_Concrete = { base = Enum.Material.Concrete, color = 93830991900784, normal = 123600306895984, roughness = 127947209203672, tile = 14 },
-	SB_SteelPlate = { base = Enum.Material.Metal, color = 71737045006735, normal = 102006546756017, roughness = 112399137358023, metalness = 127672029875188, tile = 10 },
+	SB_SteelPlate = { base = Enum.Material.Metal, color = 71737045006735, normal = 102006546756017, roughness = 112399137358023, tile = 10 }, -- no metalness map: matte (MatteFinish)
 	SB_Plaster = { base = Enum.Material.Plaster, color = 128983908203965, normal = 109749162801478, roughness = 131295319516983, tile = 12 },
 	SB_DarkWood = { base = Enum.Material.Wood, color = 115699309875400, normal = 71367213820942, roughness = 135321716464165, tile = 8 },
 }
@@ -2861,42 +2950,47 @@ end
 ---------------------------------------------------------------------------
 -- Light switches: one per lit room and corridor (anything with a recipe),
 -- on the room side of a doorway, just past its jamb at hand height.
--- A brass plate (tagged LightSwitch, Room) with a toggle and a
+-- A plate (tagged LightSwitch, Room) with a toggle, a bulb and a
 -- PromptLocation; LightSwitchService adds the prompt and keeps each room's
 -- state, LightSwitchController turns that room's fixtures on and off.
 ---------------------------------------------------------------------------
--- A big wall lever: an iron backplate, a brass hub, a lever arm with a
--- crossbar grip that swings up (on) or down (off) through the front, and an
--- indicator lamp (red off, green on) so the switch can be found in the dark.
--- Built in the off pose; LightSwitchController swings it and colours the lamp.
--- The lever's pose is Fixtures.leverPose, shared with the client by geometry:
--- hub = Plate.CFrame * (0, 0, -0.25), arm turned about the plate's X axis.
-Fixtures.LeverOff = math.rad(-150)
-function Fixtures.leverPose(hub: CFrame, angle: number, along: number): CFrame
-	return hub * CFrame.Angles(angle, 0, 0) * CFrame.new(0, along, 0)
-end
-
+-- A light switch that can't be taken for a door button: a cream plate on a dark
+-- wood board, a big brass toggle in a slot (up = on, down = off) and a little
+-- light bulb on top, dim amber when off so it can be found in the dark.
+-- Built off; LightSwitchController swings the toggle and lights the bulb
+-- (Shared/SwitchShape has the toggle's pose).
 function Fixtures.switch(parent: Instance, roomName: string, cf: CFrame)
+	local SwitchShape = require(ReplicatedStorage.Source.Shared.SwitchShape) :: any
 	local model = Instance.new("Model")
 	model.Name = "LightSwitch"
 	-- Streams in and out whole, so the plate never arrives without its
-	-- Indicator and lever (LightSwitchController finds them when it does).
+	-- Indicator and toggle (LightSwitchController finds them when it does).
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-	local iron = Color3.fromRGB(46, 44, 42)
-	local plate = part(model, "Plate", Vector3.new(1.5, 2.8, 0.2), cf * CFrame.new(0, 0, -0.1), iron, Enum.Material.DiamondPlate)
-	local hub = plate.CFrame * CFrame.new(0, 0, -0.25)
-	local hubPart = part(model, "Hub", Vector3.new(0.5, 0.55, 0.55), hub, BRASS, Enum.Material.Metal)
-	hubPart.Shape = Enum.PartType.Cylinder
-	part(model, "Lever", Vector3.new(0.22, 1.3, 0.22), Fixtures.leverPose(hub, Fixtures.LeverOff, 0.65), Color3.fromRGB(70, 66, 62), Enum.Material.Metal)
-	local grip = part(model, "Grip", Vector3.new(0.95, 0.32, 0.32), Fixtures.leverPose(hub, Fixtures.LeverOff, 1.35), Color3.fromRGB(150, 32, 28), Enum.Material.SmoothPlastic)
-	grip.Shape = Enum.PartType.Cylinder
-	local lamp = part(model, "Indicator", Vector3.one * 0.28, plate.CFrame * CFrame.new(0.55, 0.6, -0.2), Color3.fromRGB(255, 40, 30), Enum.Material.Neon)
-	lamp.Shape = Enum.PartType.Ball
+	local wood, cream, dark = Color3.fromRGB(58, 36, 24), Color3.fromRGB(226, 214, 188), Color3.fromRGB(26, 22, 18)
+	part(model, "Board", Vector3.new(1.5, 2.7, 0.14), cf * CFrame.new(0, 0, -0.07), wood, Enum.Material.Wood)
+	local plate = part(model, "Plate", Vector3.new(1.16, 2.36, 0.08), cf * CFrame.new(0, 0, -0.18), cream, Enum.Material.SmoothPlastic)
+	local function on(name: string, size: Vector3, x: number, y: number, z: number, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
+		local turn = if shape == Enum.PartType.Cylinder then CFrame.Angles(0, math.pi / 2, 0) else CFrame.identity
+		local p = part(model, name, size, plate.CFrame * CFrame.new(x, y, z) * turn, color, material)
+		p.Shape = shape or Enum.PartType.Block
+		return p
+	end
+	for _, y in { -1.04, 1.04 } do
+		on("Screw", Vector3.new(0.04, 0.12, 0.12), 0, y, -0.05, BRASS, Enum.Material.Metal, Enum.PartType.Cylinder)
+	end
+	on("SlotRim", Vector3.new(0.52, 1.2, 0.04), 0, SwitchShape.Hub.Y, -0.05, BRASS, Enum.Material.Metal)
+	on("Slot", Vector3.new(0.36, 1.04, 0.04), 0, SwitchShape.Hub.Y, -0.06, dark, Enum.Material.SmoothPlastic)
+	part(model, "Lever", Vector3.new(0.2, 0.8, 0.2), SwitchShape.Pose(plate.CFrame, SwitchShape.Off, SwitchShape.Arm), BRASS, Enum.Material.Metal)
+	local grip = part(model, "Grip", Vector3.one * 0.4, SwitchShape.Pose(plate.CFrame, SwitchShape.Off, SwitchShape.Ball), BRASS, Enum.Material.Metal)
+	grip.Shape = Enum.PartType.Ball
+	-- The bulb: a brass cap with the glass standing out of it.
+	on("BulbCap", Vector3.new(0.14, 0.42, 0.42), 0, 0.66, -0.09, BRASS, Enum.Material.Metal, Enum.PartType.Cylinder)
+	local lamp = on("Indicator", Vector3.one * 0.46, 0, 0.66, -0.3, Color3.fromRGB(150, 122, 78), Enum.Material.Neon, Enum.PartType.Ball)
 	local glow = Instance.new("PointLight")
 	glow.Name = "Glow"
-	glow.Color = lamp.Color
-	glow.Brightness = 0.8
-	glow.Range = 5
+	glow.Color = Color3.fromRGB(255, 180, 90)
+	glow.Brightness = 0.5
+	glow.Range = 4
 	glow.Shadows = false
 	glow.Parent = lamp
 	local prompt = part(model, "PromptLocation", Vector3.one * 0.5, cf * CFrame.new(0, 0, -1), BRASS)
@@ -2919,6 +3013,16 @@ end
 function Fixtures.placeSwitches(parent: Instance, rooms: { Model }, doorways: { BasePart }, tied: { [string]: string }): { string }
 	local placed = {}
 	local overlap = OverlapParams.new()
+	-- Always the same doorway: tagged instances come in no set order, which moved
+	-- switches from build to build. South first, so the Lobby's is by the elevator.
+	doorways = table.clone(doorways)
+	table.sort(doorways, function(a, b)
+		local p, q = a.Position, b.Position
+		if math.abs(p.Z - q.Z) > 0.1 then
+			return p.Z > q.Z
+		end
+		return p.X < q.X
+	end)
 	for _, roomModel in rooms do
 		if not recipeFor(roomModel.Name) or tied[roomModel.Name] then
 			continue
@@ -3331,13 +3435,15 @@ end
 -- a small dark fake shaft whose light bars (Tags.ShaftLight) the client
 -- scrolls past during the ride. The cab never moves. Its two door panels are
 -- ordinary Tags.Door panels (DoorId "Elevator", Locked: no buttons), opened by
--- GameFlowService. Runs after Shell: the doorway is the plan's.
+-- GameFlowService. Runs after Shell: the doorway is the plan's. The lever that
+-- ends the night (Components/LeverModel) stands at the back of the cab.
 ---------------------------------------------------------------------------
 local ELEVATOR = {
 	Room = "Lobby", -- the room it opens into, and the side of that room
 	Side = "S",
 	Back = 17, -- the LevelObjects Elevator template's pivot, behind the doorway's middle
 	Spawn = 12, -- where players start, behind the doorway's middle
+	Lever = CFrame.new(0, 0.1, 3), -- the leave lever from the template's pivot: the back of the cab, before the window
 }
 
 -- The lift doorway's middle (floor level) and the way out of the room into the cab.
@@ -3375,6 +3481,10 @@ SECTIONS.Elevator = function(folder)
 		return
 	end
 	model.Name = "Elevator"
+	-- (Cloned, so a change to it shows in Edit without reopening the place.)
+	local lever = (require((ServerStorage:FindFirstChild("Source") :: any).Components.LeverModel:Clone()) :: any).new() :: Model
+	lever:PivotTo(model:GetPivot() * ELEVATOR.Lever)
+	lever.Parent = model
 	print(string.format("Elevator: behind the %s's %s doorway at (%.0f, %.0f)", ELEVATOR.Room, ELEVATOR.Side, door.X, door.Z))
 end
 
@@ -3402,6 +3512,17 @@ SECTIONS.Finish = function(folder)
 		end
 	end
 	spawnPart.Parent = folder
+	-- The shell's walls, as they ended up: alcoves can be cut into them (KeyService).
+	local plan = folder:FindFirstChild("Plan")
+	for _, d in if plan then plan:GetDescendants() else {} do
+		if d:IsA("Part") and d.Name == "Wall" then
+			CollectionService:AddTag(d, (Tags :: any).Wall or "Wall")
+		end
+	end
+	-- No shiny metal anywhere: lamps glared on the art and exhibits (MatteFinish).
+	local MatteFinish = require((ServerStorage:FindFirstChild("Source") :: any).Level.MatteFinish:Clone()) :: any
+	local matte, unreflected = MatteFinish.Apply(folder)
+	print(string.format("Finish: %d shiny parts made matte, reflectance cleared on %d", matte, unreflected))
 	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
 		if ball:IsA("BasePart") and ball:IsDescendantOf(Workspace) then
 			ball.CFrame = CFrame.new(-282, 4, 0) -- the Parthenon gallery (Great Hall)
@@ -3741,6 +3862,126 @@ local function easelAudit(folder: Instance): string
 	return string.format("%d paintings, %d that can't be carried (biggest %.1f); rooms with big paintings but no easel: %s", pieces, stuck, biggest, if #missing > 0 then table.concat(missing, ", ") else "none")
 end
 
+-- Visible parts in (or within `clear` studs in front of) plates on the walls.
+-- By bounds: trim and fixtures have CanQuery off, so queries would miss them.
+type WallPlate = { Part: BasePart, Own: Instance, Out: Vector3, Name: string }
+local function inTheWay(folder: Instance, plates: { WallPlate }, clear: number): { string }
+	local SKIN = 0.04 -- studs of the plate itself that count: its face, not its back (which may sit in the wall)
+	local problems = {}
+	local boxes = {}
+	for _, b in plates do
+		local size, at = b.Part.Size, b.Part.Position
+		local front = at + b.Out * (size.Z / 2 + (clear - SKIN) / 2)
+		table.insert(boxes, { Own = b.Own, Name = b.Name, At = at, Box = CFrame.lookAt(front, front + b.Out), Half = Vector3.new(size.X, size.Y, clear + SKIN) / 2 })
+	end
+	for _, part in folder:GetDescendants() do
+		if not part:IsA("BasePart") or part.Transparency >= 1 then
+			continue
+		end
+		local at, size = part.Position, part.Size
+		local near = size.Magnitude / 2 + clear + 4
+		for _, b in boxes do
+			if (at - b.At).Magnitude > near or part == b.Own or part:IsDescendantOf(b.Own) then
+				continue
+			end
+			local it = b.Box:ToObjectSpace(part.CFrame)
+			local half = (it.RightVector * size.X / 2):Abs() + (it.UpVector * size.Y / 2):Abs() + (it.LookVector * size.Z / 2):Abs()
+			local gap = it.Position:Abs() - half - b.Half
+			if math.max(gap.X, gap.Y, gap.Z) < -0.02 then
+				table.insert(problems, string.format("%s at (%.0f, %.1f, %.0f): %s in the way", b.Name, b.At.X, b.At.Y, b.At.Z, part:GetFullName()))
+			end
+		end
+	end
+	return problems
+end
+
+-- Every painting has a title plate, flat on a wall and not touching its frame,
+-- another painting or plate, a lamp, the trim or anything else.
+local function titlePlateAudit(folder: Instance): string
+	local plates: { WallPlate } = {}
+	local problems: { string } = {}
+	local rays = RaycastParams.new()
+	rays.FilterType = Enum.RaycastFilterType.Include
+	rays.FilterDescendantsInstances = { folder:FindFirstChild("Plan") or folder }
+	local paintings = 0
+	for _, d in folder:GetDescendants() do
+		if d:IsA("BasePart") and d.Name == "Canvas" and d:GetAttribute("CarryId") then
+			paintings += 1
+		elseif d:IsA("BasePart") and d.Name == "TitlePlate" then
+			local out = d.CFrame.LookVector
+			table.insert(plates, { Part = d, Own = d, Out = out, Name = "plate of " .. (d.Parent :: Instance).Name })
+			for _, corner in { Vector2.new(-1, -1), Vector2.new(1, -1), Vector2.new(-1, 1), Vector2.new(1, 1) } do
+				local at = d.CFrame * Vector3.new(corner.X * d.Size.X * 0.48, corner.Y * d.Size.Y * 0.48, 0)
+				if not Workspace:Raycast(at + out * 0.2, -out * 0.6, rays) then
+					table.insert(problems, string.format("plate of %s at (%.0f, %.0f): no wall behind a corner", (d.Parent :: Instance).Name, at.X, at.Z))
+					break
+				end
+			end
+		end
+	end
+	for _, line in inTheWay(folder, plates, 0.3) do
+		table.insert(problems, line)
+	end
+	if #problems == 0 then
+		return string.format("%d title plates for %d paintings, none touching anything", #plates, paintings)
+	end
+	return string.format("%d title plates for %d paintings, %d problem(s)\n  %s", #plates, paintings, #problems, table.concat(problems, "\n  "))
+end
+
+-- Every door has a button on each side, flat on a wall, at hand height, with
+-- nothing in front of it (or through it).
+local function buttonAudit(folder: Instance): string
+	local CLEAR = 1.5 -- studs in front of the plate that must be empty
+	local problems: { string } = {}
+	local count: { [string]: number } = {}
+	local plates: { { Plate: BasePart, Model: Instance, Name: string } } = {}
+	local doors = folder:FindFirstChild("Doors") -- not the elevator's, which opens by itself
+	for _, door in CollectionService:GetTagged(DOOR_TAG) do
+		if doors and door:IsDescendantOf(doors) then
+			count[tostring(door:GetAttribute("DoorId"))] = 0
+		end
+	end
+	for _, knob in CollectionService:GetTagged(DOOR_BUTTON_TAG) do
+		local model = knob.Parent
+		local plate = model and model:FindFirstChild("ButtonPlate")
+		if knob:IsDescendantOf(folder) and model and plate and plate:IsA("BasePart") then
+			local id = tostring(knob:GetAttribute("DoorId"))
+			count[id] = (count[id] or 0) + 1
+			table.insert(plates, { Plate = plate, Model = model, Name = id .. " " .. model.Name })
+		end
+	end
+	local rays = RaycastParams.new()
+	rays.FilterType = Enum.RaycastFilterType.Include
+	rays.FilterDescendantsInstances = { folder:FindFirstChild("Plan") or folder }
+	for _, b in plates do
+		local out = (b.Model :: Model):GetPivot().LookVector
+		for _, corner in { Vector2.new(-1, -1), Vector2.new(1, -1), Vector2.new(-1, 1), Vector2.new(1, 1) } do
+			local at = b.Plate.CFrame * Vector3.new(corner.X * b.Plate.Size.X * 0.45, corner.Y * b.Plate.Size.Y * 0.45, 0)
+			local hit = Workspace:Raycast(at + out * 0.2, -out * 0.6, rays)
+			if not hit then
+				table.insert(problems, b.Name .. ": a corner of its plate has no wall behind it")
+				break
+			end
+		end
+	end
+	local boxes = {}
+	for _, b in plates do
+		table.insert(boxes, { Part = b.Plate, Own = b.Model, Out = (b.Model :: Model):GetPivot().LookVector, Name = b.Name })
+	end
+	for _, line in inTheWay(folder, boxes, CLEAR) do
+		table.insert(problems, line)
+	end
+	for id, n in count do
+		if n ~= 2 then
+			table.insert(problems, string.format("%s has %d buttons", id, n))
+		end
+	end
+	if #problems == 0 then
+		return string.format("%d door buttons, every one on a wall with nothing in front", #plates)
+	end
+	return string.format("%d door buttons, %d problem(s)\n  %s", #plates, #problems, table.concat(problems, "\n  "))
+end
+
 -- Read-only audit. A room model dragged in Studio leaves the paintings, plaques
 -- and props that were built for it hanging in mid-air or in its doorways.
 local function check(folder: Folder): string
@@ -3813,6 +4054,8 @@ local function check(folder: Folder): string
 	local laneList = doorLaneAudit(folder)
 	plaqueLine ..= "\nCheck: " .. table.concat(laneList, "\n  ")
 	plaqueLine ..= "\nCheck: " .. easelAudit(folder)
+	plaqueLine ..= "\nCheck: " .. buttonAudit(folder)
+	plaqueLine ..= "\nCheck: " .. titlePlateAudit(folder)
 	local fixtures = fixturesOnDoorFrames(folder)
 	local fixtureLine = if #fixtures == 0
 		then "Check: no light fixture runs into a door frame"
@@ -6063,7 +6306,10 @@ function LevelBuilder.ApplyEdits(folder: Instance, stamp: boolean): string
 	if #missing > 0 then
 		warn(string.format("[LevelBuilder] %d saved edits found nothing to apply to:\n  %s", #missing, table.concat(missing, "\n  ")))
 	end
-	return string.format("Edits: %d applied, %d not found", applied, #missing)
+	-- Saved edits can put a shiny material back: matte again after them (MatteFinish).
+	local MatteFinish = require((ServerStorage:FindFirstChild("Source") :: any).Level.MatteFinish:Clone()) :: any
+	local matte = MatteFinish.Apply(folder)
+	return string.format("Edits: %d applied, %d not found; %d made matte after them", applied, #missing, matte)
 end
 
 function LevelBuilder.BuildRuntime(): string

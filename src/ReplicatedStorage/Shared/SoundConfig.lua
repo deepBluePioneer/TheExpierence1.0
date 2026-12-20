@@ -110,6 +110,8 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Elevator.Hum"] = { Asset = "", Volume = 0.6, Loop = true, Min = 6, Max = 40 },
 	["Elevator.Jolt"] = { Asset = "", Volume = 0.9, Min = 6, Max = 40 },
 	["Elevator.Ding"] = { Asset = "", Volume = 0.8, Min = 6, Max = 60 },
+	["Elevator.Lever"] = { Asset = "rbxassetid://97504055101735", Volume = 0.9, Pitch = 0.45, Min = 4, Max = 50 }, -- the leave lever pulled, from the lever (the light switch click, pitched down)
+	["Flashlight.Click"] = { Asset = "rbxassetid://97504055101735", Bus = "Sfx", Volume = 0.45, Pitch = 1.6, PitchJitter = 0.05, Min = 1, Max = 14 }, -- a flashlight switched on or off, from the torch (the light switch click, pitched up)
 
 
 	-- Hiding
@@ -117,6 +119,9 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Hide.Exit"] = { Asset = "rbxassetid://82967651715496", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },
 	["Carry.Grab"] = { Asset = "", Volume = 0.7, PitchJitter = 0.08, Min = 4, Max = 40 }, -- art lifted off the wall (no CC0 sound yet)
 	["Carry.Drop"] = { Asset = "", Volume = 0.7, PitchJitter = 0.08, Min = 4, Max = 50 }, -- let go (no CC0 sound yet)
+	-- Keys (KeyController; silent until sounds are picked)
+	["Key.Take"] = { Asset = "", Bus = "Sfx", Volume = 0.8, PitchJitter = 0.04, Min = 4, Max = 40 }, -- a key taken from its alcove
+	["Key.Unlock"] = { Asset = "", Bus = "Sfx", Volume = 0.9, Min = 6, Max = 60 }, -- a locked door's bolts drawing back (from the button it was used at)
 	-- Restoration (RestorationController; silent until sounds are picked)
 	["Restore.Wipe"] = { Asset = "", Bus = "Sfx", Volume = 0.5, Loop = true, Min = 4, Max = 30 }, -- cloth dragging through web, from the canvas
 	["Restore.Clean"] = { Asset = "", Bus = "Sfx", Volume = 0.7, Min = 5, Max = 50 }, -- the last wisps fall off a painting
