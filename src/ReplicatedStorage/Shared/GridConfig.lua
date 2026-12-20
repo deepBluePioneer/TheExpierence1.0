@@ -32,6 +32,7 @@ return table.freeze({
 	PaintingMaxHigh = 3, -- cells
 	PaintingGap = 0.25, -- studs each painting is drawn in from its cells' edges
 	PaintingSeed = 1, -- change for a different layout
+	PaintingMinCorridor = 32, -- studs: corridors shorter than this (the short links between rooms) get none
 	FloorColor = Color3.fromRGB(110, 106, 100),
 	CeilingColor = Color3.fromRGB(60, 60, 64),
 	CorridorColor = Color3.fromRGB(80, 85, 90), -- corridor walls and posts (rooms use their own colour)

@@ -17,7 +17,8 @@
 	             into rectangles, one painting each. Only cells the face fully
 	             covers count (no doorways; the lintel over one does), in the
 	             band from Bottom to TopEdge studs above the floor (the same in
-	             every room, cut off by a lower ceiling). Each painting picks a random size
+	             every room, cut off by a lower ceiling). Corridors shorter than
+	             MinCorridor studs (the short links between rooms) get none. Each painting picks a random size
 	             up to MaxWide x MaxHigh cells and shrinks to the biggest that
 	             fits, so every cell is used. Seeded per face, so it's stable.
 
@@ -62,6 +63,7 @@ export type Paint = {
 	MaxHigh: number, -- cells
 	Gap: number, -- studs each painting is drawn in from its cells' edges
 	Seed: number,
+	MinCorridor: number, -- studs: shorter corridors get no paintings
 }
 
 local EPS = 0.01 -- how far either side of a line to test
@@ -497,7 +499,9 @@ function GridSurfaces.Build(ix: Index, room: string, paint: Paint?): Surfaces
 	end
 	level(ix, space, EPS, OFFSET, false, surfaces.Floor)
 	level(ix, space, space.height - EPS, space.height - OFFSET, true, surfaces.Ceiling)
-	walls(ix, space, surfaces.Walls, paint, surfaces.Paintings)
+	local long = math.max(space.x1 - space.x0, space.z1 - space.z0) * ix.T
+	local hung = if paint and space.kind == "Corridor" and long < paint.MinCorridor then nil else paint
+	walls(ix, space, surfaces.Walls, hung, surfaces.Paintings)
 	return surfaces
 end
 

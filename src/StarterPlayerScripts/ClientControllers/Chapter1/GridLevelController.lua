@@ -60,6 +60,7 @@ local PAINT_RANGES = {
 	{ "PaintingMaxWide", 1, 8, 1 },
 	{ "PaintingMaxHigh", 1, 6, 1 },
 	{ "PaintingGap", 0, 1, 0.05 },
+	{ "PaintingMinCorridor", 0, 200, 4 },
 }
 -- key, min, max, step (the server takes the same ranges: LevelService GRID_TUNABLES)
 local TUNING_RANGES = {
@@ -103,15 +104,17 @@ local function paintSettings(): (GridSurfaces.Paint, string)
 		MaxHigh = math.round(Tuning.PaintingMaxHigh),
 		Gap = Tuning.PaintingGap,
 		Seed = Tuning.PaintingSeed,
+		MinCorridor = Tuning.PaintingMinCorridor,
 	}
 	local key = string.format(
-		"%g/%g/%d/%d/%g/%d",
+		"%g/%g/%d/%d/%g/%d/%g",
 		paint.Bottom,
 		paint.TopEdge,
 		paint.MaxWide,
 		paint.MaxHigh,
 		paint.Gap,
-		paint.Seed
+		paint.Seed,
+		paint.MinCorridor
 	)
 	return paint, key
 end
