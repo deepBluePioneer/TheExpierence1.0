@@ -8,7 +8,8 @@
 	    doors off the middle of their wall.
 	  - Gizmos: the tile grid projected onto the rooms near you (GridSurfaces):
 	    floors (stopping at the inside face of the walls standing on them),
-	    walls and ceilings; each space's box and name (GridRoom models); each
+	    walls and ceilings; painting slots filling every wall face's grid
+	    (random sizes and colours); each space's box and name (GridRoom models); each
 	    doorway (Doorway markers). They start on (GridConfig.ShowGridOnStart,
 	    which also turns on the Debug window's "Gizmos (all)" master switch,
 	    for Studio and debug users only). Workspace attribute GridLevelDebug =
@@ -47,9 +48,18 @@ local DebugDraw = {
 	Floor = true,
 	Walls = true,
 	Ceiling = true,
+	Paintings = true,
 	Rooms = false,
 	Doorways = false,
 	Range = 60, -- studs: rooms whose box is this close to you get their grids drawn
+}
+-- Painting slots (applied live: the near rooms are worked out again). key, min, max, step
+local PAINT_RANGES = {
+	{ "PaintingBottom", 0, 16, 4 },
+	{ "PaintingTop", 0, 16, 4 },
+	{ "PaintingMaxWide", 1, 8, 1 },
+	{ "PaintingMaxHigh", 1, 6, 1 },
+	{ "PaintingGap", 0, 1, 0.05 },
 }
 -- key, min, max, step (the server takes the same ranges: LevelService GRID_TUNABLES)
 local TUNING_RANGES = {
@@ -64,6 +74,7 @@ local TUNING_RANGES = {
 local FLOOR_COLOR = Color3.fromRGB(90, 220, 120)
 local WALL_COLOR = Color3.fromRGB(240, 210, 70)
 local CEILING_COLOR = Color3.fromRGB(80, 210, 230)
+local PAINTING_TRANSPARENCY = 0.15
 local ROOM_COLOR = Color3.fromRGB(80, 150, 255)
 local CORRIDOR_COLOR = Color3.fromRGB(170, 170, 190)
 local DOOR_COLOR = Color3.fromRGB(255, 160, 40)
@@ -79,6 +90,23 @@ function GridLevelController:KnitInit()
 	self._index = nil :: GridSurfaces.Index?
 	self._surfaces = {} :: { [string]: GridSurfaces.Surfaces }
 	self._lines = 0 -- segments drawn last frame
+	self._boxes = 0 -- painting slots drawn last frame
+	self._paintKey = "" -- the painting settings the cached surfaces were worked out with
+end
+
+-- The painting settings from Tuning, and a key that changes when they do.
+local function paintSettings(): (GridSurfaces.Paint, string)
+	local paint: GridSurfaces.Paint = {
+		Bottom = Tuning.PaintingBottom,
+		Top = Tuning.PaintingTop,
+		MaxWide = math.round(Tuning.PaintingMaxWide),
+		MaxHigh = math.round(Tuning.PaintingMaxHigh),
+		Gap = Tuning.PaintingGap,
+		Seed = Tuning.PaintingSeed,
+	}
+	local key =
+		string.format("%g/%g/%d/%d/%g/%d", paint.Bottom, paint.Top, paint.MaxWide, paint.MaxHigh, paint.Gap, paint.Seed)
+	return paint, key
 end
 
 -- The server's grid settings changed (a build or a Studio rebuild): work the map out again.
@@ -140,6 +168,11 @@ function GridLevelController:_drawSurfaces(all: boolean)
 		return
 	end
 	local T, at, range = ix.T, focus(), DebugDraw.Range
+	local paint, paintKey = paintSettings()
+	if paintKey ~= self._paintKey then
+		self._paintKey = paintKey
+		self._surfaces = {} -- painting settings changed: work the rooms out again
+	end
 	Ceive.PushProperty("AlwaysOnTop", false) -- hidden behind walls, so you see the room you're in
 	for _, name in ix.map.order do
 		local space = ix.map.spaces[name]
@@ -150,7 +183,7 @@ function GridLevelController:_drawSurfaces(all: boolean)
 		end
 		local surfaces = self._surfaces[name]
 		if surfaces == nil then
-			surfaces = GridSurfaces.Build(ix, name)
+			surfaces = GridSurfaces.Build(ix, name, paint)
 			self._surfaces[name] = surfaces
 		end
 		if all or DebugDraw.Floor then
@@ -165,15 +198,28 @@ function GridLevelController:_drawSurfaces(all: boolean)
 			Ceive.PushProperty("Color3", CEILING_COLOR)
 			self._lines += drawList(surfaces.Ceiling)
 		end
+		if all or DebugDraw.Paintings then
+			Ceive.PushProperty("Transparency", PAINTING_TRANSPARENCY)
+			for _, painting in surfaces.Paintings do
+				Ceive.PushProperty("Color3", painting.Color)
+				Ceive.VolumeBox:Draw(painting.CFrame, painting.Size)
+			end
+			Ceive.PushProperty("Transparency", 0)
+			self._boxes += #surfaces.Paintings
+		end
 	end
 	Ceive.PushProperty("AlwaysOnTop", true)
 end
 
 function GridLevelController:_drawGizmos()
-	if Players.LocalPlayer:GetAttribute("GridGizmoLines") ~= self._lines then
-		Players.LocalPlayer:SetAttribute("GridGizmoLines", self._lines) -- last frame's (tests read it)
+	local player = Players.LocalPlayer
+	if player:GetAttribute("GridGizmoLines") ~= self._lines then
+		player:SetAttribute("GridGizmoLines", self._lines) -- last frame's (tests read these)
 	end
-	self._lines = 0
+	if player:GetAttribute("GridGizmoPaintings") ~= self._boxes then
+		player:SetAttribute("GridGizmoPaintings", self._boxes)
+	end
+	self._lines, self._boxes = 0, 0
 	local forced = workspace:GetAttribute("GridLevelDebug") == true
 	if not (DebugDraw.Enabled or forced) then
 		return
@@ -235,7 +281,14 @@ function GridLevelController:_drawPanel(service: any)
 		worked += 1
 	end
 	Iris.Text({ string.format("Streamed in: %d spaces, %d doorways", rooms, doorways) })
-	Iris.Text({ string.format("Surface grids: %d rooms worked out, %d lines drawn", worked, self._lines) })
+	Iris.Text({
+		string.format(
+			"Surface grids: %d rooms worked out, %d lines and %d paintings drawn",
+			worked,
+			self._lines,
+			self._boxes
+		),
+	})
 
 	Iris.SeparatorText({ "Gizmos" })
 	IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")
@@ -243,8 +296,17 @@ function GridLevelController:_drawPanel(service: any)
 	IrisBind.Checkbox(DebugDraw, "Walls", "Wall grid (yellow)")
 	IrisBind.Checkbox(DebugDraw, "Ceiling", "Ceiling grid (cyan)")
 	IrisBind.Slider(DebugDraw, "Range", "Rooms within (studs)", 0, 300, 10)
+	IrisBind.Checkbox(DebugDraw, "Paintings", "Painting slots on the wall grid (random colours)")
 	IrisBind.Checkbox(DebugDraw, "Rooms", "Space boxes and names (blue; corridors grey)")
 	IrisBind.Checkbox(DebugDraw, "Doorways", "Doorways (orange)")
+
+	Iris.SeparatorText({ "Paintings (apply live)" })
+	for _, e in PAINT_RANGES do
+		IrisBind.Slider(Tuning, e[1], e[1], e[2], e[3], e[4])
+	end
+	if Iris.Button({ "Reshuffle paintings" }).clicked() then
+		Tuning.PaintingSeed += 1
+	end
 
 	Iris.SeparatorText({ "Tuning (applies on Rebuild)" })
 	for _, e in TUNING_RANGES do

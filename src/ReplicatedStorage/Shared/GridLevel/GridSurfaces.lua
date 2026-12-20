@@ -13,14 +13,22 @@
 	             the faces' ends (corners, door jambs, lintel edges).
 	  - Ceiling: as the floor, on the ceiling's underside (a container's
 	             ceiling covers the round room inside it).
+	  - Paintings (when asked): every inside wall face's grid cells shared out
+	             into rectangles, one painting each. Only cells the face fully
+	             covers count (no doorways; the lintel over one does), between
+	             the bottom and top margins. Each painting picks a random size
+	             up to MaxWide x MaxHigh cells and shrinks to the biggest that
+	             fits, so every cell is used. Seeded per face, so it's stable.
 
 	Every end is exact: along any line the geometry only changes at k * Tile
 	and k * Tile +- WallThickness / 2, so each stretch between those is
 	tested once at its middle.
 
 	local index = GridSurfaces.Index(map, settings)   -- once per build
-	GridSurfaces.Build(index, roomName) -> { Floor, Walls, Ceiling }
-	  each a flat list of points: segment k runs from list[2k-1] to list[2k].
+	GridSurfaces.Build(index, roomName, paint?) -> { Floor, Walls, Ceiling, Paintings }
+	  Floor, Walls, Ceiling: flat lists of points, segment k runs from
+	  list[2k-1] to list[2k]. Paintings: { { CFrame, Size, Color } }, thin
+	  boxes just off the wall (empty unless `paint` is given).
 ]]
 
 local GridMap = require(script.Parent.GridMap)
@@ -42,7 +50,18 @@ export type Index = {
 	heights: { number }, -- every height a piece starts or stops at
 }
 
-export type Surfaces = { Floor: { Vector3 }, Walls: { Vector3 }, Ceiling: { Vector3 } }
+export type Painting = { CFrame: CFrame, Size: Vector3, Color: Color3, Cells: Vector2 }
+export type Surfaces = { Floor: { Vector3 }, Walls: { Vector3 }, Ceiling: { Vector3 }, Paintings: { Painting } }
+
+-- How wall faces are shared out into paintings (GridConfig Painting*).
+export type Paint = {
+	Bottom: number, -- studs of bare wall above the floor
+	Top: number, -- studs of bare wall below the ceiling
+	MaxWide: number, -- cells
+	MaxHigh: number, -- cells
+	Gap: number, -- studs each painting is drawn in from its cells' edges
+	Seed: number,
+}
 
 local EPS = 0.01 -- how far either side of a line to test
 local OFFSET = 0.05 -- lines are drawn this far off their surface, into the room
@@ -216,7 +235,160 @@ local function faceSide(ix: Index, room: string, alongX: boolean, m: number, c: 
 	return 0
 end
 
-local function walls(ix: Index, space: any, out: { Vector3 })
+-- A stable number for a face, to seed its paintings.
+local function faceSeed(room: string, alongX: boolean, c: number, side: number, seed: number): number
+	local h = seed * 7919 + (if alongX then 1 else 2) * 131 + side * 17 + math.floor(c * 2) * 101
+	for k = 1, #room do
+		h = (h * 31 + string.byte(room, k)) % 2147483647
+	end
+	return h
+end
+
+-- Shares one wall face (the room's side `side` of face line `c`) out into paintings.
+local function paintFace(
+	ix: Index,
+	room: string,
+	alongX: boolean,
+	c: number,
+	side: number,
+	along: { number },
+	ys: { number },
+	sides: { { number } },
+	top: number,
+	paint: Paint,
+	out: { Painting }
+)
+	local T = ix.T
+	local n = #along - 1 -- stretches along
+	-- Rows of cells: [r * T, (r + 1) * T], between the margins.
+	local r0 = math.ceil(paint.Bottom / T - 1e-6)
+	local r1 = math.floor((top - paint.Top) / T + 1e-6) - 1
+	if r1 < r0 then
+		return
+	end
+	-- Columns: the grid columns along, each with its middle stretch.
+	local k0, k1 = math.floor(along[1] / T + 1e-6), math.ceil(along[#along] / T - 1e-6) - 1
+	local mid: { [number]: number } = {}
+	for i = 1, n do
+		local m = (along[i] + along[i + 1]) / 2
+		local k = math.floor(m / T)
+		local centre = (k + 0.5) * T
+		if mid[k] == nil or math.abs(m - centre) < math.abs((along[mid[k]] + along[mid[k] + 1]) / 2 - centre) then
+			mid[k] = i
+		end
+	end
+	-- face[r][i]: stretch i is this face over the whole of row r.
+	local face: { [number]: { boolean } } = {}
+	for r = r0, r1 do
+		local y0, y1 = r * T, (r + 1) * T
+		local row = table.create(n, true)
+		for b = 1, #ys - 1 do
+			if ys[b] < y1 - 1e-6 and ys[b + 1] > y0 + 1e-6 then
+				local band = sides[b]
+				for i = 1, n do
+					if band[i] ~= side then
+						row[i] = false
+					end
+				end
+			end
+		end
+		face[r] = row
+	end
+	local function cell(r: number, k: number): boolean
+		local i = mid[k]
+		return i ~= nil and face[r][i]
+	end
+	-- Cells k and k + 1 join along row r when the face runs unbroken between their middles.
+	local function joins(r: number, k: number): boolean
+		local a, b = mid[k], mid[k + 1]
+		if a == nil or b == nil then
+			return false
+		end
+		for i = a, b do
+			if not face[r][i] then
+				return false
+			end
+		end
+		return true
+	end
+	-- Where a run of cells starts and ends along: out from the middles while the face goes on.
+	local function reach(r: number, k: number, dir: number): number
+		local i = mid[k]
+		while
+			i + dir >= 1
+			and i + dir <= n
+			and face[r][i + dir]
+			and math.floor(((along[i + dir] + along[i + dir + 1]) / 2) / T) == k
+		do
+			i += dir
+		end
+		return if dir < 0 then along[i] else along[i + 1]
+	end
+
+	local rng = Random.new(faceSeed(room, alongX, c, side, paint.Seed))
+	local used: { [number]: { [number]: boolean } } = {}
+	for r = r0, r1 do
+		used[r] = {}
+	end
+	local function fits(r: number, k: number, w: number, h: number): boolean
+		if r + h - 1 > r1 then
+			return false
+		end
+		for rr = r, r + h - 1 do
+			for kk = k, k + w - 1 do
+				if not cell(rr, kk) or used[rr][kk] then
+					return false
+				end
+				if kk < k + w - 1 and not joins(rr, kk) then
+					return false
+				end
+			end
+		end
+		return true
+	end
+	for r = r0, r1 do
+		for k = k0, k1 do
+			if not cell(r, k) or used[r][k] then
+				continue
+			end
+			-- A random size, shrunk to the biggest that fits (1 x 1 always does).
+			local wantW, wantH = rng:NextInteger(1, paint.MaxWide), rng:NextInteger(1, paint.MaxHigh)
+			local bestW, bestH = 1, 1
+			for h = wantH, 1, -1 do
+				for w = wantW, 1, -1 do
+					if w * h > bestW * bestH and fits(r, k, w, h) then
+						bestW, bestH = w, h
+					end
+				end
+			end
+			local a0, a1 = -math.huge, math.huge
+			for rr = r, r + bestH - 1 do
+				for kk = k, k + bestW - 1 do
+					used[rr][kk] = true
+				end
+				a0 = math.max(a0, reach(rr, k, -1))
+				a1 = math.min(a1, reach(rr, k + bestW - 1, 1))
+			end
+			local gap = paint.Gap
+			local y0, y1 = r * T + gap, (r + bestH) * T - gap
+			a0, a1 = a0 + gap, a1 - gap
+			if a1 <= a0 or y1 <= y0 then
+				continue
+			end
+			local m, y = (a0 + a1) / 2, (y0 + y1) / 2
+			local depth = c + side * (OFFSET + 0.02)
+			local thin = 0.04
+			table.insert(out, {
+				CFrame = if alongX then CFrame.new(m, y, depth) else CFrame.new(depth, y, m),
+				Size = if alongX then Vector3.new(a1 - a0, y1 - y0, thin) else Vector3.new(thin, y1 - y0, a1 - a0),
+				Color = Color3.fromHSV(rng:NextNumber(), 0.55, 0.9),
+				Cells = Vector2.new(bestW, bestH),
+			})
+		end
+	end
+end
+
+local function walls(ix: Index, space: any, out: { Vector3 }, paint: Paint?, paintings: { Painting })
 	local room, T, top = space.name, ix.T, space.height
 	-- Height bands: between every height a piece starts or stops at, up to the ceiling.
 	local ys = {}
@@ -256,6 +428,11 @@ local function walls(ix: Index, space: any, out: { Vector3 })
 			end
 			if not any then
 				continue
+			end
+			if paint then
+				for _, side in { -1, 1 } do
+					paintFace(ix, room, alongX, c, side, along, ys, sides, top, paint, paintings)
+				end
 			end
 			-- Horizontal lines every T studs up (the floor and ceiling outlines are drawn with those).
 			for y = T, top - 1e-6, T do
@@ -311,15 +488,15 @@ local function walls(ix: Index, space: any, out: { Vector3 })
 	end
 end
 
-function GridSurfaces.Build(ix: Index, room: string): Surfaces
+function GridSurfaces.Build(ix: Index, room: string, paint: Paint?): Surfaces
 	local space = ix.map.spaces[room]
-	local surfaces: Surfaces = { Floor = {}, Walls = {}, Ceiling = {} }
+	local surfaces: Surfaces = { Floor = {}, Walls = {}, Ceiling = {}, Paintings = {} }
 	if space == nil then
 		return surfaces
 	end
 	level(ix, space, EPS, OFFSET, false, surfaces.Floor)
 	level(ix, space, space.height - EPS, space.height - OFFSET, true, surfaces.Ceiling)
-	walls(ix, space, surfaces.Walls)
+	walls(ix, space, surfaces.Walls, paint, surfaces.Paintings)
 	return surfaces
 end
 

@@ -24,6 +24,14 @@ return table.freeze({
 	-- Studio / debug users only: the floor, wall and ceiling grid gizmos start
 	-- on, with the Debug window's "Gizmos (all)" master switch (GridLevelController).
 	ShowGridOnStart = true,
+	-- Painting slots on the wall grid (debug gizmos, GridSurfaces): each wall
+	-- face's cells shared out into random-sized paintings that use every cell.
+	PaintingBottom = 4, -- studs of bare wall above the floor
+	PaintingTop = 0, -- studs of bare wall below the ceiling
+	PaintingMaxWide = 4, -- cells (4 studs each)
+	PaintingMaxHigh = 3, -- cells
+	PaintingGap = 0.25, -- studs each painting is drawn in from its cells' edges
+	PaintingSeed = 1, -- change for a different layout
 	FloorColor = Color3.fromRGB(110, 106, 100),
 	CeilingColor = Color3.fromRGB(60, 60, 64),
 	CorridorColor = Color3.fromRGB(80, 85, 90), -- corridor walls and posts (rooms use their own colour)
