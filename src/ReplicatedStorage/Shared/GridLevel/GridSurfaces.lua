@@ -53,7 +53,14 @@ export type Index = {
 	heights: { number }, -- every height a piece starts or stops at
 }
 
-export type Painting = { CFrame: CFrame, Size: Vector3, Color: Color3, Cells: Vector2 }
+export type Painting = {
+	CFrame: CFrame,
+	Size: Vector3,
+	Color: Color3,
+	Cells: Vector2,
+	Face: Vector3, -- the middle of the slot on the wall face
+	Normal: Vector3, -- out of the wall, into the room
+}
 export type Surfaces = { Floor: { Vector3 }, Walls: { Vector3 }, Ceiling: { Vector3 }, Paintings: { Painting } }
 
 -- How wall faces are shared out into paintings (GridConfig Painting*).
@@ -388,6 +395,8 @@ local function paintFace(
 				Size = if alongX then Vector3.new(a1 - a0, y1 - y0, thin) else Vector3.new(thin, y1 - y0, a1 - a0),
 				Color = Color3.fromHSV(rng:NextNumber(), 0.55, 0.9),
 				Cells = Vector2.new(bestW, bestH),
+				Face = if alongX then Vector3.new(m, y, c) else Vector3.new(c, y, m),
+				Normal = if alongX then Vector3.new(0, 0, side) else Vector3.new(side, 0, 0),
 			})
 		end
 	end

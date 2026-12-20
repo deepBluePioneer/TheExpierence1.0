@@ -2,7 +2,8 @@
 --[[
 	GridLevel: generates the Chapter 1 level on the tile grid, in place of
 	Level/LevelBuilder (LevelConfig.Builder = "Grid"). Rooms and how they
-	connect only: no assets, lights, doors or art yet.
+	connect, and the art (GridArt: every catalogue artwork once, in the wall
+	grid's painting slots). No other assets, lights or doors yet.
 
 	  GridLayout  the spaces and links, in tiles            (Shared/GridLevel)
 	  GridMap     layout -> tile map, walls, doorways, posts (Shared/GridLevel;
@@ -28,6 +29,7 @@ local GridConfig = require(ReplicatedStorage.Source.Shared.GridConfig)
 local GridLayout = require(ReplicatedStorage.Source.Shared.GridLevel.GridLayout)
 local GridMap = require(ReplicatedStorage.Source.Shared.GridLevel.GridMap)
 local GridBuilder = require(script.Parent.GridBuilder)
+local GridArt = require(script.Parent.GridArt)
 
 local GridLevel = {}
 
@@ -113,6 +115,7 @@ function GridLevel.Build(settings: { [string]: any }?, backup: boolean?): string
 	GridLevel.Map = map
 	local folder = replaceLevel(backup == true)
 	local _, parts = GridBuilder.Build(folder, map, s :: any)
+	local _, artLines = GridArt.Build(folder, map, s)
 	placeSpawn(folder, map, s)
 	folder.Parent = Workspace
 	fitBaseplate(map, s)
@@ -131,6 +134,7 @@ function GridLevel.Build(settings: { [string]: any }?, backup: boolean?): string
 		),
 	}
 	table.insert(report, string.format("%d problems, %d doors off-centre", #map.problems, #map.warnings))
+	table.move(artLines, 1, #artLines, #report + 1, report)
 	for _, p in map.problems do
 		table.insert(report, "  PROBLEM " .. p)
 	end
