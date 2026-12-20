@@ -105,6 +105,7 @@ local function paintSettings(): (GridSurfaces.Paint, string)
 		Gap = Tuning.PaintingGap,
 		Seed = Tuning.PaintingSeed,
 		MinCorridor = Tuning.PaintingMinCorridor,
+		None = Tuning.PaintingNone,
 	}
 	local key = string.format(
 		"%g/%g/%d/%d/%g/%d/%g",
