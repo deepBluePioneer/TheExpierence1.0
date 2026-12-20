@@ -47,8 +47,11 @@ return table.freeze({
 	}),
 	ArtSkip = table.freeze({ "Greenhouse", "HallOfLegends", "Elevator" }), -- spaces with no art
 	ArtMaxSize = 12, -- studs: no frame bigger than this either way
-	ArtMinSize = 2.5, -- studs: a slot that only fits a smaller picture isn't used
-	ArtSeed = 1,
+	ArtMaxCells = 3, -- a painting's block of wall cells is at most this many each way
+	ArtMinSize = 6, -- studs, long side: every painting is rescaled to at least this where a free slot allows
+	ArtSmallest = 2.5, -- studs: below this a slot is never used
+	ArtSeed = 0, -- 0: a new random layout every build (the report gives the seed); any other number repeats one
+	ArtJitter = 0.5, -- how much chance moves the choice of each painting's spot and size (0: always the best)
 	FloorColor = Color3.fromRGB(110, 106, 100),
 	CeilingColor = Color3.fromRGB(60, 60, 64),
 	CorridorColor = Color3.fromRGB(80, 85, 90), -- corridor walls and posts (rooms use their own colour)

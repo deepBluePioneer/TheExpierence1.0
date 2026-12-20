@@ -8,8 +8,9 @@
 	    doors off the middle of their wall.
 	  - Gizmos: the tile grid projected onto the rooms near you (GridSurfaces):
 	    floors (stopping at the inside face of the walls standing on them),
-	    walls and ceilings; painting slots filling every wall face's grid
-	    (random sizes and colours); each space's box and name (GridRoom models); each
+	    walls and ceilings; the painting slots, which are each artwork's block
+	    of wall cells as the server hung it (GridArt models, random colours);
+	    each space's box and name (GridRoom models); each
 	    doorway (Doorway markers). They start on (GridConfig.ShowGridOnStart,
 	    which also turns on the Debug window's "Gizmos (all)" master switch,
 	    for Studio and debug users only). Workspace attribute GridLevelDebug =
@@ -53,15 +54,6 @@ local DebugDraw = {
 	Doorways = false,
 	Range = 60, -- studs: rooms whose box is this close to you get their grids drawn
 }
--- Painting slots (applied live: the near rooms are worked out again). key, min, max, step
-local PAINT_RANGES = {
-	{ "PaintingBottom", 0, 24, 4 },
-	{ "PaintingTopEdge", 4, 48, 4 },
-	{ "PaintingMaxWide", 1, 8, 1 },
-	{ "PaintingMaxHigh", 1, 6, 1 },
-	{ "PaintingGap", 0, 1, 0.05 },
-	{ "PaintingMinCorridor", 0, 200, 4 },
-}
 -- key, min, max, step (the server takes the same ranges: LevelService GRID_TUNABLES)
 local TUNING_RANGES = {
 	{ "WallThickness", 0.2, 4, 0.1 },
@@ -91,33 +83,8 @@ function GridLevelController:KnitInit()
 	self._index = nil :: GridSurfaces.Index?
 	self._surfaces = {} :: { [string]: GridSurfaces.Surfaces }
 	self._lines = 0 -- segments drawn last frame
-	self._boxes = 0 -- painting slots drawn last frame
-	self._paintKey = "" -- the painting settings the cached surfaces were worked out with
-end
-
--- The painting settings from Tuning, and a key that changes when they do.
-local function paintSettings(): (GridSurfaces.Paint, string)
-	local paint: GridSurfaces.Paint = {
-		Bottom = Tuning.PaintingBottom,
-		TopEdge = Tuning.PaintingTopEdge,
-		MaxWide = math.round(Tuning.PaintingMaxWide),
-		MaxHigh = math.round(Tuning.PaintingMaxHigh),
-		Gap = Tuning.PaintingGap,
-		Seed = Tuning.PaintingSeed,
-		MinCorridor = Tuning.PaintingMinCorridor,
-		None = Tuning.PaintingNone,
-	}
-	local key = string.format(
-		"%g/%g/%d/%d/%g/%d/%g",
-		paint.Bottom,
-		paint.TopEdge,
-		paint.MaxWide,
-		paint.MaxHigh,
-		paint.Gap,
-		paint.Seed,
-		paint.MinCorridor
-	)
-	return paint, key
+	self._art = {} :: { [Model]: boolean } -- GridArt models (each painting's block of wall cells)
+	self._boxes = 0 -- painting blocks drawn last frame
 end
 
 -- The server's grid settings changed (a build or a Studio rebuild): work the map out again.
@@ -179,11 +146,6 @@ function GridLevelController:_drawSurfaces(all: boolean)
 		return
 	end
 	local T, at, range = ix.T, focus(), DebugDraw.Range
-	local paint, paintKey = paintSettings()
-	if paintKey ~= self._paintKey then
-		self._paintKey = paintKey
-		self._surfaces = {} -- painting settings changed: work the rooms out again
-	end
 	Ceive.PushProperty("AlwaysOnTop", false) -- hidden behind walls, so you see the room you're in
 	for _, name in ix.map.order do
 		local space = ix.map.spaces[name]
@@ -194,7 +156,7 @@ function GridLevelController:_drawSurfaces(all: boolean)
 		end
 		local surfaces = self._surfaces[name]
 		if surfaces == nil then
-			surfaces = GridSurfaces.Build(ix, name, paint)
+			surfaces = GridSurfaces.Build(ix, name)
 			self._surfaces[name] = surfaces
 		end
 		if all or DebugDraw.Floor then
@@ -209,15 +171,21 @@ function GridLevelController:_drawSurfaces(all: boolean)
 			Ceive.PushProperty("Color3", CEILING_COLOR)
 			self._lines += drawList(surfaces.Ceiling)
 		end
-		if all or DebugDraw.Paintings then
-			Ceive.PushProperty("Transparency", PAINTING_TRANSPARENCY)
-			for _, painting in surfaces.Paintings do
-				Ceive.PushProperty("Color3", painting.Color)
-				Ceive.VolumeBox:Draw(painting.CFrame, painting.Size)
+	end
+	-- Each painting's block of wall cells (the slots are where the art went, server side).
+	if all or DebugDraw.Paintings then
+		Ceive.PushProperty("Transparency", PAINTING_TRANSPARENCY)
+		for model in self._art do
+			local centre, size = model:GetAttribute("BlockCenter"), model:GetAttribute("BlockSize")
+			if typeof(centre) ~= "Vector3" or typeof(size) ~= "Vector3" or (centre - at).Magnitude > range + 40 then
+				continue
 			end
-			Ceive.PushProperty("Transparency", 0)
-			self._boxes += #surfaces.Paintings
+			local colour = model:GetAttribute("BlockColor")
+			Ceive.PushProperty("Color3", if typeof(colour) == "Color3" then colour else Color3.new(1, 1, 1))
+			Ceive.VolumeBox:Draw(CFrame.new(centre), size)
+			self._boxes += 1
 		end
+		Ceive.PushProperty("Transparency", 0)
 	end
 	Ceive.PushProperty("AlwaysOnTop", true)
 end
@@ -307,17 +275,11 @@ function GridLevelController:_drawPanel(service: any)
 	IrisBind.Checkbox(DebugDraw, "Walls", "Wall grid (yellow)")
 	IrisBind.Checkbox(DebugDraw, "Ceiling", "Ceiling grid (cyan)")
 	IrisBind.Slider(DebugDraw, "Range", "Rooms within (studs)", 0, 300, 10)
-	IrisBind.Checkbox(DebugDraw, "Paintings", "Painting slots on the wall grid (random colours)")
+	IrisBind.Checkbox(DebugDraw, "Paintings", "Painting slots: each artwork's block of wall cells (random colours)")
 	IrisBind.Checkbox(DebugDraw, "Rooms", "Space boxes and names (blue; corridors grey)")
 	IrisBind.Checkbox(DebugDraw, "Doorways", "Doorways (orange)")
 
-	Iris.SeparatorText({ "Paintings (apply live)" })
-	for _, e in PAINT_RANGES do
-		IrisBind.Slider(Tuning, e[1], e[1], e[2], e[3], e[4])
-	end
-	if Iris.Button({ "Reshuffle paintings" }).clicked() then
-		Tuning.PaintingSeed += 1
-	end
+	Iris.Text({ "Art: a new random layout every build (Rebuild below reshuffles it)" })
 
 	Iris.SeparatorText({ "Tuning (applies on Rebuild)" })
 	for _, e in TUNING_RANGES do
@@ -340,6 +302,7 @@ function GridLevelController:KnitStart()
 	local LevelService = Knit.GetService("LevelService")
 	watch(trove, Tags.GridRoom, self._rooms, "Model")
 	watch(trove, Tags.Doorway, self._doorways, "BasePart")
+	watch(trove, (Tags :: any).GridArt or "GridArt", self._art, "Model")
 	trove:Add(LevelService.GridReport:Observe(function(report: string)
 		self._report = report
 	end))

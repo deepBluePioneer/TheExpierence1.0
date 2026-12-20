@@ -63,6 +63,23 @@ export type Painting = {
 }
 export type Surfaces = { Floor: { Vector3 }, Walls: { Vector3 }, Ceiling: { Vector3 }, Paintings: { Painting } }
 
+-- One wall face's cells in the painting band: rows R0..R1 (cell r spans r*T..(r+1)*T up),
+-- columns K0..K1 along. Fits(r, k, w, h): those cells are all on the face. Rect(r, k, w,
+-- h, gap): the face area they cover, gap in from each edge (along a0, a1; up y0, y1).
+export type FaceGrid = {
+	AlongX: boolean,
+	Line: number,
+	Side: number,
+	Normal: Vector3,
+	R0: number,
+	R1: number,
+	K0: number,
+	K1: number,
+	Cell: (number, number) -> boolean,
+	Fits: (number, number, number, number) -> boolean,
+	Rect: (number, number, number, number, number) -> (number, number, number, number),
+}
+
 -- How wall faces are shared out into paintings (GridConfig Painting*).
 export type Paint = {
 	Bottom: number, -- studs above the floor: the band's lowest edge
@@ -256,10 +273,9 @@ local function faceSeed(room: string, alongX: boolean, c: number, side: number, 
 	return h
 end
 
--- Shares one wall face (the room's side `side` of face line `c`) out into paintings.
-local function paintFace(
+-- One wall face's grid cells (the room's side `side` of face line `c`), in the painting band.
+local function faceGrid(
 	ix: Index,
-	room: string,
 	alongX: boolean,
 	c: number,
 	side: number,
@@ -267,16 +283,15 @@ local function paintFace(
 	ys: { number },
 	sides: { { number } },
 	top: number,
-	paint: Paint,
-	out: { Painting }
-)
+	paint: Paint
+): FaceGrid?
 	local T = ix.T
 	local n = #along - 1 -- stretches along
 	-- Rows of cells: [r * T, (r + 1) * T], inside the band and under the ceiling.
 	local r0 = math.ceil(paint.Bottom / T - 1e-6)
 	local r1 = math.floor(math.min(paint.TopEdge, top) / T + 1e-6) - 1
 	if r1 < r0 then
-		return
+		return nil
 	end
 	-- Columns: the grid columns along, each with its middle stretch.
 	local k0, k1 = math.floor(along[1] / T + 1e-6), math.ceil(along[#along] / T - 1e-6) - 1
@@ -337,18 +352,14 @@ local function paintFace(
 		return if dir < 0 then along[i] else along[i + 1]
 	end
 
-	local rng = Random.new(faceSeed(room, alongX, c, side, paint.Seed))
-	local used: { [number]: { [number]: boolean } } = {}
-	for r = r0, r1 do
-		used[r] = {}
-	end
+	-- Whether cells k .. k + w - 1 of rows r .. r + h - 1 are all on the face, joined along.
 	local function fits(r: number, k: number, w: number, h: number): boolean
-		if r + h - 1 > r1 then
+		if r < r0 or r + h - 1 > r1 then
 			return false
 		end
 		for rr = r, r + h - 1 do
 			for kk = k, k + w - 1 do
-				if not cell(rr, kk) or used[rr][kk] then
+				if not cell(rr, kk) then
 					return false
 				end
 				if kk < k + w - 1 and not joins(rr, kk) then
@@ -358,9 +369,61 @@ local function paintFace(
 		end
 		return true
 	end
+	-- The face area those cells cover, `gap` in from every edge: along a0, a1 and height y0, y1.
+	local function rect(r: number, k: number, w: number, h: number, gap: number): (number, number, number, number)
+		local a0, a1 = -math.huge, math.huge
+		for rr = r, r + h - 1 do
+			a0 = math.max(a0, reach(rr, k, -1))
+			a1 = math.min(a1, reach(rr, k + w - 1, 1))
+		end
+		return a0 + gap, a1 - gap, r * T + gap, (r + h) * T - gap
+	end
+	return {
+		AlongX = alongX,
+		Line = c,
+		Side = side,
+		Normal = if alongX then Vector3.new(0, 0, side) else Vector3.new(side, 0, 0),
+		R0 = r0,
+		R1 = r1,
+		K0 = k0,
+		K1 = k1,
+		Cell = cell,
+		Fits = fits,
+		Rect = rect,
+	}
+end
+
+-- The middle of a face area on the wall face, and the point `out` studs into the room.
+function GridSurfaces.Point(grid: FaceGrid, along: number, y: number, out: number?): Vector3
+	local d = grid.Line + grid.Side * (out or 0)
+	return if grid.AlongX then Vector3.new(along, y, d) else Vector3.new(d, y, along)
+end
+
+-- Shares one face out into paintings of random sizes, every cell used.
+local function fillFace(grid: FaceGrid, room: string, paint: Paint, out: { Painting })
+	local alongX, c, side = grid.AlongX, grid.Line, grid.Side
+	local r0, r1, k0, k1 = grid.R0, grid.R1, grid.K0, grid.K1
+	local rng = Random.new(faceSeed(room, alongX, c, side, paint.Seed))
+	local used: { [number]: { [number]: boolean } } = {}
+	for r = r0, r1 do
+		used[r] = {}
+	end
+	local function free(r: number, k: number, w: number, h: number): boolean
+		if not grid.Fits(r, k, w, h) then
+			return false
+		end
+		for rr = r, r + h - 1 do
+			for kk = k, k + w - 1 do
+				if used[rr][kk] then
+					return false
+				end
+			end
+		end
+		return true
+	end
 	for r = r0, r1 do
 		for k = k0, k1 do
-			if not cell(r, k) or used[r][k] then
+			if not grid.Cell(r, k) or used[r][k] then
 				continue
 			end
 			-- A random size, shrunk to the biggest that fits (1 x 1 always does).
@@ -368,41 +431,43 @@ local function paintFace(
 			local bestW, bestH = 1, 1
 			for h = wantH, 1, -1 do
 				for w = wantW, 1, -1 do
-					if w * h > bestW * bestH and fits(r, k, w, h) then
+					if w * h > bestW * bestH and free(r, k, w, h) then
 						bestW, bestH = w, h
 					end
 				end
 			end
-			local a0, a1 = -math.huge, math.huge
 			for rr = r, r + bestH - 1 do
 				for kk = k, k + bestW - 1 do
 					used[rr][kk] = true
 				end
-				a0 = math.max(a0, reach(rr, k, -1))
-				a1 = math.min(a1, reach(rr, k + bestW - 1, 1))
 			end
-			local gap = paint.Gap
-			local y0, y1 = r * T + gap, (r + bestH) * T - gap
-			a0, a1 = a0 + gap, a1 - gap
+			local a0, a1, y0, y1 = grid.Rect(r, k, bestW, bestH, paint.Gap)
 			if a1 <= a0 or y1 <= y0 then
 				continue
 			end
 			local m, y = (a0 + a1) / 2, (y0 + y1) / 2
-			local depth = c + side * (OFFSET + 0.02)
 			local thin = 0.04
 			table.insert(out, {
-				CFrame = if alongX then CFrame.new(m, y, depth) else CFrame.new(depth, y, m),
+				CFrame = CFrame.new(GridSurfaces.Point(grid, m, y, OFFSET + 0.02)),
 				Size = if alongX then Vector3.new(a1 - a0, y1 - y0, thin) else Vector3.new(thin, y1 - y0, a1 - a0),
 				Color = Color3.fromHSV(rng:NextNumber(), 0.55, 0.9),
 				Cells = Vector2.new(bestW, bestH),
-				Face = if alongX then Vector3.new(m, y, c) else Vector3.new(c, y, m),
-				Normal = if alongX then Vector3.new(0, 0, side) else Vector3.new(side, 0, 0),
+				Face = GridSurfaces.Point(grid, m, y),
+				Normal = grid.Normal,
 			})
 		end
 	end
 end
 
-local function walls(ix: Index, space: any, out: { Vector3 }, paint: Paint?, paintings: { Painting })
+-- grids: collect each face's cell grid instead of filling it with paintings.
+local function walls(
+	ix: Index,
+	space: any,
+	out: { Vector3 },
+	paint: Paint?,
+	paintings: { Painting },
+	grids: { FaceGrid }?
+)
 	local room, T, top = space.name, ix.T, space.height
 	-- Height bands: between every height a piece starts or stops at, up to the ceiling.
 	local ys = {}
@@ -445,7 +510,12 @@ local function walls(ix: Index, space: any, out: { Vector3 }, paint: Paint?, pai
 			end
 			if paint then
 				for _, side in { -1, 1 } do
-					paintFace(ix, room, alongX, c, side, along, ys, sides, top, paint, paintings)
+					local grid = faceGrid(ix, alongX, c, side, along, ys, sides, top, paint)
+					if grid and grids then
+						table.insert(grids, grid)
+					elseif grid then
+						fillFace(grid, room, paint, paintings)
+					end
 				end
 			end
 			-- Horizontal lines every T studs up (the floor and ceiling outlines are drawn with those).
@@ -502,6 +572,14 @@ local function walls(ix: Index, space: any, out: { Vector3 }, paint: Paint?, pai
 	end
 end
 
+-- The painting settings for a space, or nil where it gets none (short corridors, the None list).
+local function paintFor(ix: Index, space: any, paint: Paint?): Paint?
+	local long = math.max(space.x1 - space.x0, space.z1 - space.z0) * ix.T
+	local short = space.kind == "Corridor" and long < (if paint then paint.MinCorridor else 0)
+	local listed = paint ~= nil and paint.None ~= nil and table.find(paint.None, space.name) ~= nil
+	return if short or listed then nil else paint
+end
+
 function GridSurfaces.Build(ix: Index, room: string, paint: Paint?): Surfaces
 	local space = ix.map.spaces[room]
 	local surfaces: Surfaces = { Floor = {}, Walls = {}, Ceiling = {}, Paintings = {} }
@@ -510,12 +588,19 @@ function GridSurfaces.Build(ix: Index, room: string, paint: Paint?): Surfaces
 	end
 	level(ix, space, EPS, OFFSET, false, surfaces.Floor)
 	level(ix, space, space.height - EPS, space.height - OFFSET, true, surfaces.Ceiling)
-	local long = math.max(space.x1 - space.x0, space.z1 - space.z0) * ix.T
-	local short = space.kind == "Corridor" and long < (if paint then paint.MinCorridor else 0)
-	local listed = paint ~= nil and paint.None ~= nil and table.find(paint.None, room) ~= nil
-	local hung = if short or listed then nil else paint
-	walls(ix, space, surfaces.Walls, hung, surfaces.Paintings)
+	walls(ix, space, surfaces.Walls, paintFor(ix, space, paint), surfaces.Paintings)
 	return surfaces
+end
+
+-- Every wall face's cell grid in the painting band (none where the room gets no paintings).
+function GridSurfaces.Faces(ix: Index, room: string, paint: Paint): { FaceGrid }
+	local space = ix.map.spaces[room]
+	local grids: { FaceGrid } = {}
+	local hung = space and paintFor(ix, space, paint)
+	if hung then
+		walls(ix, space, {}, hung, {}, grids)
+	end
+	return grids
 end
 
 return GridSurfaces

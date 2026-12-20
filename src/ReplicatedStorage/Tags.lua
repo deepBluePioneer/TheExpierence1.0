@@ -15,6 +15,7 @@ return table.freeze({
 	FlickerLight = "FlickerLight", -- ceiling lamp part with a PointLight; FlickerStyle ("Buzz" | "Stutter" | "Dying"), FlickerSeed
 	Chandelier = "Chandelier", -- swaying chandelier Model; its "Mount" part stays fixed, the rest swings from it
 	Doorway = "Doorway", -- optional invisible marker part in a door opening (Size.X = width, LookVector = through)
+	GridArt = "GridArt", -- an artwork hung by GridArt (a Model): BlockCenter, BlockSize, BlockColor (its block of wall cells), Room, Title
 	GridRoom = "GridRoom", -- a space of the grid-built level (GridLevel): a Model of its Floor/Ceiling/Wall/Lintel/Post parts; RoomMin, RoomMax, Kind ("Room" | "Corridor"), Round
 	HidingSpot = "HidingSpot", -- invisible anchor part of a hiding spot (its CFrame = the hidden pose); HideId, HideType ("Cabinet" | "Crawlspace"), Exit, Eye; FlushAt / PryStart set by the ball
 	TeleportQueue = "TeleportQueue", -- hub queue zone part; Place = a Places key, MaxPlayers 1-4, Exit (CFrame outside the zone); server sets QueueCount, QueueEndsAt, QueueState
