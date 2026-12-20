@@ -24,7 +24,9 @@ local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 
 type Section = { Name: string, Draw: () -> () }
-type ToolWindow = { Name: string, Draw: () -> (), Open: any? }
+-- StartOpen: the window (and the Debug window, folded up) shows as soon as the game starts.
+type WindowOptions = { StartOpen: boolean?, Size: Vector2?, Position: Vector2? }
+type ToolWindow = { Name: string, Draw: () -> (), Open: any?, Options: WindowOptions, Size: any?, Position: any? }
 
 local DebugPanelController = Knit.CreateController({ Name = "DebugPanelController" })
 
@@ -40,20 +42,37 @@ function DebugPanelController:KnitInit()
 	self._trove = Trove.new()
 	self._sections = {} :: { Section }
 	self._windows = {} :: { ToolWindow } -- separate tool windows (e.g. "Audio")
+	self._startOpen = DebugConfig.StartOpen
+	self._gizmos = DebugConfig.StartGizmos
 	self.Enabled = isAllowed()
 end
 
 -- Adds a separate tool window, opened from a checkbox at the top of the Debug
 -- window (and hidden with it on F4). `draw` fills the window's body. Returns an
 -- unregister function.
-function DebugPanelController:RegisterWindow(name: string, draw: () -> ()): () -> ()
-	local tool: ToolWindow = { Name = name, Draw = draw, Open = nil }
+function DebugPanelController:RegisterWindow(name: string, draw: () -> (), options: WindowOptions?): () -> ()
+	local tool: ToolWindow = { Name = name, Draw = draw, Open = nil, Options = options or {} }
 	table.insert(self._windows, tool)
+	if tool.Options.StartOpen then
+		self._startOpen = true
+		if self._visible then
+			self._visible:set(true)
+		end
+	end
 	return function()
 		local index = table.find(self._windows, tool)
 		if index then
 			table.remove(self._windows, index)
 		end
+	end
+end
+
+-- Turns every feature's gizmos on or off (the "Gizmos (all)" checkbox).
+function DebugPanelController:SetGizmos(on: boolean)
+	self._gizmos = on
+	if self._gizmosOn then
+		self._gizmosOn:set(on)
+		Ceive.Enabled = on
 	end
 end
 
@@ -97,10 +116,16 @@ function DebugPanelController:_start()
 		Iris.Shutdown()
 	end)
 
-	local visible = Iris.State(DebugConfig.StartOpen)
+	local visible = Iris.State(self._startOpen)
 	self._visible = visible
-	Ceive.Enabled = DebugConfig.StartGizmos
-	local gizmosOn = Iris.State(DebugConfig.StartGizmos)
+	Ceive.Enabled = self._gizmos
+	local gizmosOn = Iris.State(self._gizmos)
+	self._gizmosOn = gizmosOn
+	local states: { [string]: any } = { isOpened = visible }
+	if self._startOpen then
+		states.position = Iris.State(Vector2.new(20, 20)) -- clear of the tool window that opened it
+	end
+	states.isUncollapsed = Iris.State(not self._startOpen or DebugConfig.StartOpen)
 
 	local keyboard = self._trove:Construct(Input.Keyboard)
 	self._trove:Connect(keyboard.KeyDown, function(key: Enum.KeyCode)
@@ -113,7 +138,7 @@ function DebugPanelController:_start()
 		if not visible:get() then
 			return
 		end
-		local window = Iris.Window({ "Debug  (" .. DebugConfig.ToggleKey.Name .. " to hide)" }, { isOpened = visible })
+		local window = Iris.Window({ "Debug  (" .. DebugConfig.ToggleKey.Name .. " to hide)" }, states)
 		do
 			local master = Iris.Checkbox({ "Gizmos (all)" }, { isChecked = gizmosOn })
 			if master.checked() or master.unchecked() then
@@ -121,7 +146,7 @@ function DebugPanelController:_start()
 			end
 			for _, tool in self._windows do
 				Iris.PushId("window_" .. tool.Name)
-				tool.Open = tool.Open or Iris.State(false)
+				tool.Open = tool.Open or Iris.State(tool.Options.StartOpen == true)
 				Iris.Checkbox({ tool.Name .. " window" }, { isChecked = tool.Open })
 				Iris.PopId()
 			end
@@ -141,7 +166,16 @@ function DebugPanelController:_start()
 		for _, tool in self._windows do
 			if tool.Open and tool.Open:get() then
 				Iris.PushId("toolwindow_" .. tool.Name)
-				local toolWindow = Iris.Window({ tool.Name }, { isOpened = tool.Open })
+				local states: { [string]: any } = { isOpened = tool.Open }
+				if tool.Options.Size then
+					tool.Size = tool.Size or Iris.State(tool.Options.Size)
+					states.size = tool.Size
+				end
+				if tool.Options.Position then
+					tool.Position = tool.Position or Iris.State(tool.Options.Position)
+					states.position = tool.Position
+				end
+				local toolWindow = Iris.Window({ tool.Name }, states)
 				tool.Draw()
 				Iris.End()
 				if toolWindow.closed() then

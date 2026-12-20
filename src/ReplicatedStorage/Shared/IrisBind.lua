@@ -14,7 +14,7 @@
 	if the widget moved, the user did it (write it to the table); if the table
 	moved, code did it (a Reset; push it to the widget).
 
-	Call inside Iris.PushId(key) … Iris.PopId(), like any per-item state.
+	Call State inside IrisBind.Push(key) … IrisBind.Pop(), like any per-item state.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +22,33 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Iris = require(ReplicatedStorage.Packages.iris)
 
 local IrisBind = {}
+
+-- Nested ids. Iris keeps only one pushed id, so an inner PushId/PopId drops the
+-- outer one. Push joins an id to the ones around it and Pop brings those back.
+-- Don't mix with Iris.PushId inside a Push: use Push there too.
+local ids: { string } = {}
+
+function IrisBind.Push(id: string)
+	local outer = ids[#ids]
+	local joined = if outer then outer .. "/" .. id else id
+	table.insert(ids, joined)
+	Iris.PushId(joined)
+end
+
+function IrisBind.Pop()
+	table.remove(ids)
+	local outer = ids[#ids]
+	if outer then
+		Iris.PushId(outer)
+	else
+		Iris.PopId()
+	end
+end
+
+-- Forgets every pushed id (call before drawing, in case a draw errored halfway).
+function IrisBind.Clear()
+	table.clear(ids)
+end
 
 -- A state for target[key] that follows Resets and keeps the user's edits.
 function IrisBind.State(target: { [any]: any }, key: any): any
@@ -39,19 +66,19 @@ end
 
 -- A checkbox for a boolean in a table. True on the frame it changed.
 function IrisBind.Checkbox(target: { [any]: any }, key: string, label: string): boolean
-	Iris.PushId(key)
+	IrisBind.Push(key)
 	local state = IrisBind.State(target, key)
 	local box = Iris.Checkbox({ label }, { isChecked = state })
-	Iris.PopId()
+	IrisBind.Pop()
 	return box.checked() or box.unchecked()
 end
 
 -- A slider for a number in a table. True on the frame it changed.
 function IrisBind.Slider(target: { [any]: any }, key: string, label: string, min: number, max: number, step: number): boolean
-	Iris.PushId(key)
+	IrisBind.Push(key)
 	local state = IrisBind.State(target, key)
 	local changed = Iris.SliderNum({ label, step, min, max }, { number = state }).numberChanged()
-	Iris.PopId()
+	IrisBind.Pop()
 	return changed
 end
 

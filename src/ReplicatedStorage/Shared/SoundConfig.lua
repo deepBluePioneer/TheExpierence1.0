@@ -174,6 +174,46 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Ui.MeterTick"] = { Asset = "rbxassetid://104971505830022", Bus = "Ui", Volume = 0.4, Cooldown = 0.12, Min = 30, Max = 160 },
 }
 
+-- Other recordings to try for a key in the SoundMix place's Mixer, next to the
+-- one above. Only sounds already uploaded to Roblox and credited in
+-- assets/audio/CREDITS.md; never AI-generated audio. (Audio ids pasted into the
+-- Mixer are kept in its draft and show "licence not recorded".)
+export type Candidate = { Asset: string, Name: string, Source: string, Licence: string }
+
+local CANDIDATES: { [string]: { Candidate } } = {
+	-- The earlier picks, uploaded and credited before they were replaced.
+	["Ambience.Warehouse"] = {
+		{ Asset = "rbxassetid://75719005522624", Name = "Large Warehouse/Factory Ambience", Source = "Freesound, fimrod", Licence = "CC0" },
+	},
+	["Ambience.Offices"] = {
+		{ Asset = "rbxassetid://120208857072931", Name = "Ambient low hum (aircon)", Source = "Freesound, TimBahrij", Licence = "CC0" },
+	},
+	["Ambience.Corridor"] = {
+		{ Asset = "rbxassetid://111096487819513", Name = "Room white noise", Source = "Freesound, Littleboot", Licence = "CC0" },
+	},
+	["Ambience.Egypt"] = {
+		{ Asset = "rbxassetid://90043247990887", Name = "Desert wind stereo", Source = "Freesound, KasDonatov", Licence = "CC0" },
+	},
+	["Ambience.EastAsian"] = {
+		{ Asset = "rbxassetid://71921007469115", Name = "Bamboo Creaking in Wind", Source = "Freesound, Yoyodaman234", Licence = "CC0" },
+	},
+	["Storm.ThunderNear"] = {
+		{ Asset = "rbxassetid://140711695625209", Name = "Thunderclap", Source = "Freesound, Fission9", Licence = "CC0" },
+	},
+	["Storm.ThunderFar"] = {
+		{ Asset = "rbxassetid://140028658714160", Name = "Distant Thunder 4", Source = "Freesound, Fission9", Licence = "CC0" },
+	},
+	["Storm.ThunderMuffled"] = {
+		{ Asset = "rbxassetid://72236323810678", Name = "Thunder DRY rolling distant low rumbles", Source = "Freesound, TRP", Licence = "CC0" },
+	},
+	["Storm.RainRoof"] = {
+		{ Asset = "rbxassetid://74741798117463", Name = "Rain as heard from inside a greenhouse", Source = "Freesound, richwise", Licence = "CC0" },
+	},
+	["Storm.RainDistant"] = {
+		{ Asset = "rbxassetid://86707022698836", Name = "Heavy_Rain_Loop", Source = "Freesound, Rubaoliva", Licence = "CC0" },
+	},
+}
+
 local catalogue: { [string]: Entry } = {}
 for key, fields in SOUNDS do
 	local entry = table.clone(DEFAULTS)
@@ -185,6 +225,7 @@ end
 
 return table.freeze({
 	Sounds = table.freeze(catalogue),
+	Candidates = table.freeze(CANDIDATES),
 	Defaults = table.freeze(table.clone(DEFAULTS)), -- the fields an entry gets when it leaves one out
 	Buses = table.freeze({ "Ambience", "Sfx", "Music", "Ui", "Weather" }),
 	-- Bus volumes and effects (AudioController reads its live copy).

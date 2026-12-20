@@ -32,6 +32,18 @@
 	  SetMuffle(amount 0..1)   low-pass on Ambience + Sfx (hidden, behind doors)
 	  SetReverb(preset)         SoundConfig.Reverb preset name
 
+	Values: SoundConfig, with the published mix from SoundMixService's data store
+	laid over it once it arrives (sounds already playing are updated). Devs can
+	tick "Use draft" (always on in the SoundMix place) to hear the draft
+	instead; while it's on, every slider change is saved to the draft.
+	For the mixer (SoundMixController):
+	  Entry(key), BusMix()          the live values; change them, then Changed(key) / MixChanged()
+	  DrawKeyEditor(key)            sliders for one key (call inside an Iris window)
+	  DrawMix()                     buses, mutes, muffle, reverb, weather
+	  SetCompare(key?)              hear this key's published version until SetCompare(nil)
+	  LoadState(asset)              "Loading" | "Ready" | "Failed" | nil (never played)
+	  IsChanged(key), ConfigLine(key), Draft(), Published()
+
 	Debug window (F4) section "Audio": master and bus volumes, mutes, muffle
 	and reverb test, a Play button per key (green = has a sound), gizmo of the
 	live 3D emitters.
@@ -51,6 +63,9 @@ local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 
 local SoundConfig = require(ReplicatedStorage.Source.Shared.SoundConfig)
+local SoundMixConfig = require(ReplicatedStorage.Source.Shared.SoundMixConfig)
+local Rules = require(ReplicatedStorage.Source.Shared.SoundMixRules)
+local Places = require(ReplicatedStorage.Source.Shared.Places)
 
 -- A live, editable copy of every entry: the Audio window (F4 → "Audio window")
 -- tunes these, and "Print" writes them back out as SoundConfig lines.
@@ -76,6 +91,7 @@ export type Handle = {
 	Current: number, -- multiplier now
 	Target: number, -- multiplier it fades to
 	Rate: number, -- multiplier per second
+	Pitch: number, -- multiplier of the key's Pitch
 	Stopping: boolean,
 	Trove: any,
 	SetVolume: (self: Handle, volume: number, fade: number?) -> (),
@@ -96,7 +112,6 @@ function AudioController:KnitInit()
 	self._buses = {} :: { [string]: Bus }
 	self._handles = {} :: { [Handle]: true }
 	self._emitters = {} :: { [AudioEmitter]: EmitterInfo } -- live 3D emitters (gizmos, Audio window)
-	self._tuned = {} :: { [string]: true } -- keys changed in the Audio window
 	self._lastPlayed = {} :: { [string]: number }
 	self._voices = {} :: { [string]: number } -- one-shots of each key playing now (MaxVoices)
 	self._random = Random.new()
@@ -104,6 +119,15 @@ function AudioController:KnitInit()
 	self._reverb = "None"
 	self._master = nil :: AudioFader?
 	self._live = {} :: { [any]: true } -- one Trove per playing sound
+	self._loadState = {} :: { [string]: string } -- asset -> "Loading" | "Ready" | "Failed"
+	self._published = { Ready = false, Version = 0, Keys = {}, Mix = {} } :: any -- SoundMixService.Published
+	self._draft = { Ready = false } :: any -- SoundMixService.Draft (devs)
+	self._use = { Draft = Places.Current() == "SoundMix" }
+	self._unsentKeys = {} :: { [string]: true } -- changed here, not yet sent to the draft
+	self._unsentMix = false
+	self._editedAt = {} :: { [string]: number } -- key ("" = the buses) -> when it was last changed here
+	self._compare = nil :: string? -- key playing its published version
+	self._compareKept = nil :: any -- that key's own values, put back afterwards
 	self._trove:Add(function()
 		for live in self._live do
 			live:Destroy()
@@ -316,17 +340,31 @@ function AudioController:_player(entry: SoundConfig.Entry, at: Target, trove: an
 end
 
 -- Calls `go` once the player's asset has loaded (or drops it after READY_TIMEOUT).
-local function whenReady(player: AudioPlayer, trove: any, go: () -> ())
+function AudioController:_whenReady(player: AudioPlayer, trove: any, go: () -> ())
+	local asset = player.Asset
 	if player.IsReady then
+		self._loadState[asset] = "Ready"
 		go()
 		return
+	end
+	if self._loadState[asset] ~= "Ready" then
+		self._loadState[asset] = "Loading"
 	end
 	trove:AddPromise(Promise.fromEvent(player:GetPropertyChangedSignal("IsReady"), function()
 		return player.IsReady
 	end)
 		:timeout(READY_TIMEOUT)
-		:andThen(go)
-		:catch(function() end))
+		:andThen(function()
+			self._loadState[asset] = "Ready"
+			go()
+		end)
+		:catch(function()
+			self._loadState[asset] = "Failed"
+		end))
+end
+
+function AudioController:LoadState(asset: string): string?
+	return self._loadState[asset]
 end
 
 function AudioController:Has(key: string): boolean
@@ -335,7 +373,8 @@ function AudioController:Has(key: string): boolean
 end
 
 -- options.Range overrides the key's Min/Max distances for this one play.
-function AudioController:Play(key: string, at: Target, options: { Volume: number?, Pitch: number?, Range: Range? }?)
+-- options.Force ignores Cooldown and MaxVoices (the mixer's Play buttons).
+function AudioController:Play(key: string, at: Target, options: { Volume: number?, Pitch: number?, Range: Range?, Force: boolean? }?)
 	local entry = Sounds[key]
 	if entry == nil then
 		warn("[AudioController] unknown sound key " .. key)
@@ -348,11 +387,12 @@ function AudioController:Play(key: string, at: Target, options: { Volume: number
 		return
 	end
 	local now = time()
-	if entry.Cooldown > 0 and now - (self._lastPlayed[key] or -math.huge) < entry.Cooldown then
+	local force = options ~= nil and options.Force == true
+	if not force and entry.Cooldown > 0 and now - (self._lastPlayed[key] or -math.huge) < entry.Cooldown then
 		return
 	end
 	local voices = self._voices[key] or 0
-	if entry.MaxVoices > 0 and voices >= entry.MaxVoices then
+	if not force and entry.MaxVoices > 0 and voices >= entry.MaxVoices then
 		return
 	end
 	self._lastPlayed[key] = now
@@ -371,7 +411,7 @@ function AudioController:Play(key: string, at: Target, options: { Volume: number
 		trove:Destroy()
 	end
 	trove:Connect(player.Ended, finish)
-	whenReady(player, trove, function()
+	self:_whenReady(player, trove, function()
 		local length = player.TimeLength
 		if entry.Length > 0 and entry.Length < length then
 			if entry.RandomStart then
@@ -405,13 +445,57 @@ function Handle.SetVolume(self: Handle, volume: number, fade: number?)
 end
 
 function Handle.SetPitch(self: Handle, pitch: number)
-	local entry = Sounds[self.Key]
-	self.Player.PlaybackSpeed = math.max(entry.Pitch * pitch, 0.05)
+	self.Pitch = pitch
+	self.Player.PlaybackSpeed = math.max(Sounds[self.Key].Pitch * pitch, 0.05)
 end
 
 function Handle.Stop(self: Handle, fade: number?)
 	self:SetVolume(0, fade)
 	self.Stopping = true
+end
+
+function AudioController:_startLoop(handle: Handle)
+	local player = handle.Player
+	if player.Asset == "" then
+		return
+	end
+	self:_whenReady(player, handle.Trove, function()
+		if handle.Player ~= player then
+			return -- swapped for another sound while loading
+		end
+		-- Start loops at a random point so many of the same hum don't phase.
+		if player.TimeLength > 0 then
+			player.TimePosition = self._random:NextNumber(0, player.TimeLength)
+		end
+		player:Play()
+	end)
+end
+
+-- A loop whose key now has another sound: a fresh player takes over the old
+-- one's wires, so the emitter, its filter and the handle carry on.
+function AudioController:_swapPlayer(handle: Handle, asset: string)
+	local old = handle.Player
+	local emitter = handle.Emitter
+	local player = handle.Trove:Add(Instance.new("AudioPlayer"))
+	player.Asset = asset
+	player.Looping = true
+	player.Volume = old.Volume
+	player.PlaybackSpeed = old.PlaybackSpeed
+	player.Parent = self._folder
+	if emitter then
+		for _, child in emitter:GetChildren() do
+			if child:IsA("Wire") and child.SourceInstance == old then
+				child.SourceInstance = player
+			end
+		end
+		local info = self._emitters[emitter]
+		if info then
+			info.Player = player
+		end
+	end
+	handle.Player = player
+	handle.Trove:Remove(old) -- destroys it
+	self:_startLoop(handle)
 end
 
 function AudioController:Loop(key: string, at: Target, startVolume: number?, range: Range?): Handle?
@@ -437,6 +521,7 @@ function AudioController:Loop(key: string, at: Target, startVolume: number?, ran
 		Current = volume,
 		Target = volume,
 		Rate = math.huge,
+		Pitch = 1,
 		Stopping = false,
 		Trove = trove,
 	}, Handle) :: any
@@ -445,15 +530,7 @@ function AudioController:Loop(key: string, at: Target, startVolume: number?, ran
 	trove:Add(function()
 		self._handles[handle] = nil
 	end)
-	if entry.Asset ~= "" then
-		whenReady(player, trove, function()
-			-- Start loops at a random point so many of the same hum don't phase.
-			if player.TimeLength > 0 then
-				player.TimePosition = self._random:NextNumber(0, player.TimeLength)
-			end
-			player:Play()
-		end)
-	end
+	self:_startLoop(handle)
 	if typeof(at) == "Instance" then
 		trove:Connect(at.AncestryChanged, function()
 			if not at:IsDescendantOf(Workspace) then
@@ -505,6 +582,193 @@ function AudioController:_fade(dt: number)
 end
 
 ---------------------------------------------------------------------------
+-- Live values (published mix, draft, the mixer)
+---------------------------------------------------------------------------
+function AudioController:Entry(key: string): SoundConfig.Entry?
+	return Sounds[key]
+end
+
+function AudioController:BusMix(): { [string]: number }
+	return Mix
+end
+
+function AudioController:Published(): any
+	return self._published
+end
+
+function AudioController:Draft(): any
+	return self._draft
+end
+
+function AudioController:UsingDraft(): boolean
+	return self._use.Draft and self._draft.Ready == true
+end
+
+-- Differs from the code's values now.
+function AudioController:IsChanged(key: string): boolean
+	local entry = if self._compare == key then self._compareKept else Sounds[key]
+	for field, value in SoundConfig.Sounds[key] do
+		local now = entry[field]
+		if typeof(value) == "number" then
+			if math.abs(now - value) > 5e-4 then -- sliders leave rounding dust
+				return true
+			end
+		elseif now ~= value then
+			return true
+		end
+	end
+	return false
+end
+
+function AudioController:ChangedKeys(): { string }
+	local keys = {}
+	for key in Sounds do
+		if self:IsChanged(key) then
+			table.insert(keys, key)
+		end
+	end
+	table.sort(keys)
+	return keys
+end
+
+-- A key was changed here: play it that way now, and save it to the draft.
+function AudioController:Changed(key: string)
+	self:_applyKey(key)
+	self._editedAt[key] = time()
+	if self:UsingDraft() then
+		self._unsentKeys[key] = true
+	end
+end
+
+function AudioController:MixChanged()
+	self:_applyMix()
+	self._editedAt[""] = time()
+	if self:UsingDraft() then
+		self._unsentMix = true
+	end
+end
+
+-- The code's values with `overrides` ({ Keys, Mix }) laid over them, on
+-- everything including what's playing. Values changed here a moment ago stay
+-- (the server's copy may be older) unless `all`.
+function AudioController:ApplyMix(overrides: any, all: boolean?)
+	local now = time()
+	local function settled(id: string): boolean
+		return all == true or now - (self._editedAt[id] or -math.huge) > SoundMixConfig.Settle
+	end
+	for key, live in Sounds do
+		if not settled(key) or self._unsentKeys[key] then
+			continue
+		end
+		local fields = overrides.Keys[key] or {}
+		local target = if self._compare == key then self._compareKept else live
+		local changed = false
+		for field, value in SoundConfig.Sounds[key] do
+			local wanted = if fields[field] ~= nil then fields[field] else value
+			if target[field] ~= wanted then
+				target[field] = wanted
+				changed = true
+			end
+		end
+		if changed and target == live then
+			self:_applyKey(key)
+		end
+	end
+	if settled("") and not self._unsentMix then
+		for name, value in SoundConfig.Mix do
+			Mix[name] = overrides.Mix[name] or value
+		end
+		self:_applyMix()
+	end
+end
+
+function AudioController:_refresh(all: boolean?)
+	if self:UsingDraft() then
+		self:ApplyMix(self._draft, all)
+	elseif self._published.Ready then
+		self:ApplyMix(self._published, all)
+	end
+end
+
+-- Sends what changed since last time, as whole-key deltas.
+function AudioController:_sendEdits()
+	if next(self._unsentKeys) == nil and not self._unsentMix then
+		return
+	end
+	local keys = {}
+	for key in self._unsentKeys do
+		local entry = (if self._compare == key then self._compareKept else Sounds[key]) :: any
+		local fields = { Asset = entry.Asset, RandomStart = entry.RandomStart }
+		for _, field in Rules.FieldOrder do
+			fields[field] = entry[field]
+		end
+		keys[key] = (Rules.CleanKey(key, fields))
+	end
+	local mix = if self._unsentMix then (Rules.CleanMix(Mix)) else nil
+	table.clear(self._unsentKeys)
+	self._unsentMix = false
+	self._trove:AddPromise(self._service
+		:Edit(keys, mix)
+		:andThen(function(ok: boolean)
+			if not ok then
+				warn("[AudioController] the server refused a mix change")
+			end
+		end)
+		:catch(function(err)
+			warn("[AudioController] a mix change wasn't sent: " .. tostring(err))
+		end))
+end
+
+-- Hear a key's published version (or the code's, if none) without changing the draft.
+function AudioController:SetCompare(key: string?)
+	local before = self._compare
+	if before == key then
+		return
+	end
+	if before then
+		for field, value in self._compareKept do
+			(Sounds[before] :: any)[field] = value
+		end
+		self._compare, self._compareKept = nil, nil
+		self:_applyKey(before)
+	end
+	if key and Sounds[key] then
+		self._compareKept = table.clone(Sounds[key])
+		self._compare = key
+		local fields = self._published.Keys[key] or {}
+		for field, value in SoundConfig.Sounds[key] do
+			(Sounds[key] :: any)[field] = if fields[field] ~= nil then fields[field] else value
+		end
+		self:_applyKey(key)
+	end
+end
+
+function AudioController:Comparing(): string?
+	return self._compare
+end
+
+function AudioController:_startMix()
+	self._service = Knit.GetService("SoundMixService")
+	self._trove:Add(self._service.Published:Observe(function(value)
+		self._published = value
+		if not self:UsingDraft() then
+			self:_refresh()
+		end
+	end))
+	self._trove:Add(self._service.Draft:Observe(function(value)
+		self._draft = value
+		if self:UsingDraft() then
+			self:_refresh()
+		end
+	end))
+	local timer = self._trove:Add(Timer.new(SoundMixConfig.SendStep))
+	self._trove:Connect(timer.Tick, function()
+		self:_sendEdits()
+	end)
+	timer:Start()
+end
+
+---------------------------------------------------------------------------
 -- Debug
 ---------------------------------------------------------------------------
 local function checkbox(target: { [string]: any }, key: string, label: string): boolean
@@ -532,6 +796,23 @@ local function slider(key: string, min: number, max: number, step: number): bool
 	return changed
 end
 
+function AudioController:_drawUseDraft()
+	local draft = self._draft
+	if not draft.Ready then
+		Iris.Text({ "Mix: " .. (if self._published.Ready then "published version " .. self._published.Version else "code values") })
+		return
+	end
+	if checkbox(self._use, "Draft", "Use draft (changes are saved to it)") then
+		self:_sendEdits()
+		self:_refresh(true)
+	end
+	Iris.Text({
+		if self._use.Draft
+			then "Mix: draft · " .. draft.Status
+			else "Mix: published version " .. self._published.Version .. " (changes here aren't saved)",
+	})
+end
+
 function AudioController:_drawPanel()
 	local filled, total = 0, 0
 	for _, entry in Sounds do
@@ -546,16 +827,29 @@ function AudioController:_drawPanel()
 	end
 	Iris.Text({ string.format("%d/%d sounds have audio · %d loops live · reverb %s", filled, total, loops, self._reverb) })
 
+	self:_drawUseDraft()
+	self:DrawMix()
+
+	Iris.SeparatorText({ "Gizmos" })
+	checkbox(DebugDraw, "Emitters", "Live 3D emitters (cyan, radius = Max)")
+
+	self:_drawAudition()
+end
+
+function AudioController:DrawMix()
 	Iris.SeparatorText({ "Mix" })
 	local changed = slider("Master", 0, 2, 0.05)
+	local muted = false
 	for _, name in SoundConfig.Buses do
 		Iris.SameLine()
 		changed = slider(name, 0, 2, 0.05) or changed
-		changed = checkbox(Muted, name, "mute") or changed
+		muted = checkbox(Muted, name, "mute") or muted
 		Iris.End()
 	end
 	changed = slider("MuffleDb", -60, 0, 1) or changed
 	if changed then
+		self:MixChanged()
+	elseif muted then
 		self:_applyMix()
 	end
 	Iris.SameLine()
@@ -577,7 +871,7 @@ function AudioController:_drawPanel()
 	weather = slider("WeatherDecay", 0.1, 8, 0.1) or weather
 	weather = slider("WeatherWet", -60, 0, 1) or weather
 	if weather then
-		self:_applyMix() -- the filters follow on the next tick
+		self:MixChanged() -- the filters follow on the next tick
 	end
 	if Iris.Button({ "Reset mix" }).clicked() then
 		for k, v in SoundConfig.Mix do
@@ -586,13 +880,12 @@ function AudioController:_drawPanel()
 		for k in Muted do
 			Muted[k] = false
 		end
-		self:_applyMix()
+		self:MixChanged()
 	end
+end
 
-	Iris.SeparatorText({ "Gizmos" })
-	checkbox(DebugDraw, "Emitters", "Live 3D emitters (cyan, radius = Max)")
-
-	Iris.SeparatorText({ "Audition (plays 2D; grey = no sound yet)" })
+function AudioController:_drawAudition()
+	Iris.SeparatorText({ "Audition (plays in front of you)" })
 	local keys = {}
 	for key in Sounds do
 		table.insert(keys, key)
@@ -722,7 +1015,10 @@ function AudioController:_applyKey(key: string)
 		if handle.Key == key then
 			handle.Base = entry.Volume
 			handle.Player.Volume = entry.Volume * handle.Current
-			handle.Player.PlaybackSpeed = math.max(entry.Pitch, 0.05)
+			handle.Player.PlaybackSpeed = math.max(entry.Pitch * handle.Pitch, 0.05)
+			if handle.Player.Asset ~= entry.Asset and not handle.Stopping then
+				self:_swapPlayer(handle, entry.Asset)
+			end
 		end
 	end
 end
@@ -746,14 +1042,38 @@ local function configLine(key: string): string
 	return string.format('\t["%s"] = { %s },', key, table.concat(parts, ", "))
 end
 
-local TUNE_FIELDS = {
-	{ "Volume", 0, 3, 0.01 },
-	{ "Min", 0, 300, 1 },
-	{ "Max", 1, 600, 1 },
-	{ "Pitch", 0.25, 3, 0.01 },
-	{ "PitchJitter", 0, 0.5, 0.01 },
-	{ "Cooldown", 0, 10, 0.05 },
-}
+function AudioController:ConfigLine(key: string): string
+	return configLine(key)
+end
+
+-- Sliders for one key. True on a frame something changed.
+function AudioController:DrawKeyEditor(key: string): boolean
+	local entry = Sounds[key] :: any
+	local changed = false
+	if self._compare == key then
+		Iris.Text({ "Playing the published version. Turn compare off to change it." })
+		return false
+	end
+	IrisBind.Push("edit" .. key)
+	for _, field in Rules.FieldOrder do
+		local limits = Rules.Fields[field]
+		changed = IrisBind.Slider(entry, field, field, limits.Min, limits.Max, limits.Step) or changed
+	end
+	changed = IrisBind.Checkbox(entry, "RandomStart", "Start at a random point (with Length)") or changed
+	IrisBind.Pop()
+	if changed then
+		self:Changed(key)
+	end
+	return changed
+end
+
+-- A key back to the code's values.
+function AudioController:ResetKey(key: string)
+	for field, value in SoundConfig.Sounds[key] do
+		(Sounds[key] :: any)[field] = value
+	end
+	self:Changed(key)
+end
 
 function AudioController:_drawAudioWindow()
 	local me = listenerPosition()
@@ -826,18 +1146,8 @@ function AudioController:_drawAudioWindow()
 	if entry == nil then
 		Iris.Text({ "Click an emitter above to tune its sound." })
 	else
-		Iris.Text({ string.format("%s  [%s%s]%s", key, entry.Bus, if entry.Loop then ", loop" else "", if self._tuned[key] then "  · changed" else "") })
-		for _, f in TUNE_FIELDS do
-			local field = f[1]
-			Iris.PushId(key .. field)
-			local state = IrisBind.State((entry :: any), field)
-			if Iris.SliderNum({ field, f[4], f[2], f[3] }, { number = state }).numberChanged() then
-				(entry :: any)[field] = state:get()
-				self._tuned[key] = true
-				self:_applyKey(key)
-			end
-			Iris.PopId()
-		end
+		Iris.Text({ string.format("%s  [%s%s]%s", key, entry.Bus, if entry.Loop then ", loop" else "", if self:IsChanged(key) then "  · changed" else "") })
+		self:DrawKeyEditor(key)
 		Iris.SameLine()
 		if Iris.Button({ "Play in front of me" }).clicked() then
 			local camera = Workspace.CurrentCamera
@@ -855,11 +1165,7 @@ function AudioController:_drawAudioWindow()
 			end
 		end
 		if Iris.Button({ "Reset this key" }).clicked() then
-			for field, value in SoundConfig.Sounds[key] do
-				(entry :: any)[field] = value
-			end
-			self._tuned[key] = nil
-			self:_applyKey(key)
+			self:ResetKey(key)
 		end
 		if Iris.Button({ "Print this key" }).clicked() then
 			print("[Audio] SoundConfig line:\n" .. configLine(key))
@@ -871,10 +1177,7 @@ function AudioController:_drawAudioWindow()
 	Iris.SameLine()
 	if Iris.Button({ "Print changed keys" }).clicked() then
 		local keys = {}
-		for k in self._tuned do
-			table.insert(keys, k)
-		end
-		table.sort(keys)
+		keys = self:ChangedKeys()
 		if #keys == 0 then
 			print("[Audio] Nothing changed yet.")
 		else
@@ -896,13 +1199,9 @@ function AudioController:_drawAudioWindow()
 		print("[Audio] SoundConfig lines for the emitters shown:\n" .. table.concat(lines, "\n"))
 	end
 	if Iris.Button({ "Reset all" }).clicked() then
-		for k in self._tuned do
-			for field, value in SoundConfig.Sounds[k] do
-				(Sounds[k] :: any)[field] = value
-			end
-			self:_applyKey(k)
+		for _, k in self:ChangedKeys() do
+			self:ResetKey(k)
 		end
-		table.clear(self._tuned)
 	end
 	Iris.End()
 end
@@ -917,6 +1216,7 @@ function AudioController:KnitStart()
 		self:_drawGizmos()
 	end)
 	fadeTimer:StartNow()
+	self:_startMix()
 	self._trove:Add(Knit.GetController("DebugPanelController"):Register("Audio", function()
 		self:_drawPanel()
 	end))

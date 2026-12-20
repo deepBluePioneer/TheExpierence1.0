@@ -1,6 +1,6 @@
 --!strict
 --[[
-	DataService (server, every place): each player's saved data, through
+	DataService (server, every place but SoundMix): each player's saved data, through
 	ProfileService (store "PlayerData_v1").
 
 	Profile: { Cash, Nights, BestRestored } (older profiles also keep Heists and
@@ -30,6 +30,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Promise = require(ReplicatedStorage.Packages.promise)
 local ProfileService = require(ReplicatedStorage.CustomPackages.ProfileService.ProfileService) :: any
 local LeaderboardConfig = require(ReplicatedStorage.Source.Shared.LeaderboardConfig)
+local Places = require(ReplicatedStorage.Source.Shared.Places)
 
 local TEMPLATE = {
 	Cash = 0,
@@ -176,6 +177,9 @@ function DataService:_loaded(player: Player, profile: any)
 end
 
 function DataService:KnitStart()
+	if Places.Current() == "SoundMix" then
+		return -- a workshop: loading saves there would kick you from a Chapter open alongside it
+	end
 	self._trove:Connect(Players.PlayerAdded, function(player)
 		self:_onPlayerAdded(player)
 	end)

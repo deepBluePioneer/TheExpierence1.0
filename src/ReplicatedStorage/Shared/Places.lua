@@ -23,6 +23,8 @@ local LIST: { Place } = {
 	{ Key = "Chapter1", Id = 75348458597654, Name = "Chapter: 1", Folders = { "Monster" } },
 	-- Test place for the ball monster's navigation (no museum, just an obstacle arena).
 	{ Key = "ProvingGrounds", Id = 80216554395853, Name = "BallMonsterProovingGrounds", Folders = { "Monster" } },
+	-- Workshop place: every sound on a stand, to balance, replace and fine tune (SoundMixService).
+	{ Key = "SoundMix", Id = 101923225332989, Name = "SoundMix" },
 }
 
 local byKey: { [string]: Place } = {}

@@ -40,4 +40,6 @@ return table.freeze({
 	AlertSiren = "AlertSiren", -- proving grounds: a spinning siren light (a model with a Rotor part) that runs in alert mode (LabAlertController)
 	CageLungeZone = "CageLungeZone", -- proving grounds: invisible box round the glass box; players in it get surprise head shots (NavCage, a ZoneRoot Zone)
 	ClimbRoute = "ClimbRoute", -- invisible part holding a climb route: Attachments "1".."N" on walls/ceilings + a PathfindingLink (ClimbRoutes)
+	SoundStand = "SoundStand", -- SoundMix: one sound's stand (a model; Key attribute = its SoundConfig key; a Speaker part it plays from, a PromptLocation)
+	SoundScenePad = "SoundScenePad", -- SoundMix: the part sound scenes play around (SoundScenes positions are offsets from it)
 })
