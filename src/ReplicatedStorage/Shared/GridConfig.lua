@@ -35,26 +35,17 @@ return table.freeze({
 	PaintingMinCorridor = 32, -- studs: corridors shorter than this (the short links between rooms) get none
 	PaintingNone = table.freeze({ "Elevator" }), -- spaces that never get painting slots
 
-	-- Art (GridArt, server): every ArtCatalog artwork hangs once, in one painting
-	-- slot of a space that shows its set. Sets per room as the museum build had
-	-- them; long corridors (any space not listed) show ArtCorridorSets.
-	ArtRooms = table.freeze({
-		GreatHall = table.freeze({ "OldMasters", "Landscapes" }),
-		Lobby = table.freeze({ "OldMasters", "StillLife" }),
-		Offices = table.freeze({ "StillLife", "OldMasters" }),
-		Atrium = table.freeze({ "Landscapes", "Nature" }),
-		Warehouse = table.freeze({ "Landscapes" }),
-		HallOfFossils = table.freeze({ "Nature" }),
-		ArmsArmour = table.freeze({ "Medieval" }),
-		EastAsianGallery = table.freeze({ "EastAsian" }),
-		EgyptianHall = table.freeze({ "OldMasters" }),
-		FlightHall = table.freeze({ "Landscapes" }),
-		AssyrianRooms = table.freeze({ "OldMasters" }),
-		GreekRooms = table.freeze({ "OldMasters", "Landscapes" }),
+	-- Art (GridArt, server): every ArtCatalog set hangs whole in one room, so
+	-- each artwork (it's in one set) hangs exactly once. Set -> room.
+	ArtSets = table.freeze({
+		OldMasters = "GreatHall",
+		Landscapes = "Atrium",
+		Nature = "HallOfFossils",
+		StillLife = "Offices",
+		Medieval = "ArmsArmour",
+		EastAsian = "EastAsianGallery",
 	}),
-	ArtCorridorSets = table.freeze({ "Landscapes", "StillLife", "OldMasters" }),
 	ArtSkip = table.freeze({ "Greenhouse", "HallOfLegends", "Elevator" }), -- spaces with no art
-	ArtCorridorShare = 0.3, -- a corridor's pull on shared sets, against a room's 1
 	ArtMaxSize = 12, -- studs: no frame bigger than this either way
 	ArtMinSize = 2.5, -- studs: a slot that only fits a smaller picture isn't used
 	ArtSeed = 1,

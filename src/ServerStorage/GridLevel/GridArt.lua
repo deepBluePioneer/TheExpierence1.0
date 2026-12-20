@@ -1,23 +1,18 @@
 --!strict
 --[[
-	GridArt: hangs every ArtCatalog artwork exactly once in the grid level's
-	painting slots (GridSurfaces). No image repeats.
+	GridArt: hangs the ArtCatalog artworks in the grid level's painting slots
+	(GridSurfaces). Each set hangs whole in the one room GridConfig.ArtSets
+	gives it, so every artwork (each is in one set) hangs exactly once.
 
-	1. Spaces: each room shows the sets GridConfig.ArtRooms gives it; any other
-	   space with slots (the long corridors) shows ArtCorridorSets; ArtSkip
-	   spaces show none.
-	2. Rooms: artworks whose set only one space shows go there; the rest are
-	   shared out, each to the space that has the fewest for its wall room
-	   (sqrt of its slot count; corridors count ArtCorridorShare of a room).
-	   The sets with the fewest spaces go first.
-	3. Slots: in each space, every artwork takes the free slot that suits it
-	   best: the biggest picture its proportions allow there (frame included,
-	   at most ArtMaxSize), that fills the most of the slot, as far as it can
-	   be from the art already hung (aiming for an even spread along the walls).
+	In each room every artwork takes the free slot that suits it best: the
+	biggest picture its proportions allow there (frame included, at most
+	ArtMaxSize, clear of the inside corners), that fills the most of the
+	slot, as far as it can be from the art already hung (aiming for an even
+	spread along the walls). The hardest shapes go first.
 
 	Each one is a plain frame and canvas (the image a Decal), no collision.
 
-	GridArt.Build(parent, map, settings) -> (placed, report lines)
+	GridArt.Build(parent, map, settings) -> (placements, report lines)
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,7 +27,6 @@ type Space = {
 	name: string,
 	sets: { string },
 	slots: { GridSurfaces.Painting },
-	pull: number,
 	arts: { Art },
 }
 export type Placement = {
@@ -50,6 +44,7 @@ local FRAMES = {
 	{ Color3.fromRGB(22, 22, 24), Enum.Material.SmoothPlastic }, -- black
 }
 local DEPTH = 0.3 -- frame depth off the wall
+local SIDE_CLEAR = 0.4 -- each side, so frames on two walls meeting at a corner miss each other
 
 local GridArt = {}
 
@@ -86,73 +81,40 @@ local function spacesOf(map: GridMap.Map, settings: any): { Space }
 		MinCorridor = settings.PaintingMinCorridor,
 		None = settings.PaintingNone,
 	}
+	local setsOf: { [string]: { string } } = {}
+	for setName, room in settings.ArtSets do
+		setsOf[room] = setsOf[room] or {}
+		table.insert(setsOf[room], setName)
+	end
 	local spaces = {}
 	for _, name in map.order do
-		if table.find(settings.ArtSkip, name) then
+		local sets = setsOf[name]
+		if sets == nil or table.find(settings.ArtSkip, name) then
 			continue
 		end
-		local listed = settings.ArtRooms[name]
-		local slots = GridSurfaces.Build(ix, name, paint).Paintings
-		if #slots == 0 then
-			continue
-		end
+		table.sort(sets)
 		table.insert(spaces, {
 			name = name,
-			sets = listed or settings.ArtCorridorSets,
-			slots = slots,
-			pull = if listed then 1 else settings.ArtCorridorShare,
+			sets = sets,
+			slots = GridSurfaces.Build(ix, name, paint).Paintings,
 			arts = {},
 		})
 	end
 	return spaces
 end
 
--- Step 2: every artwork to one space.
-local function shareOut(spaces: { Space }): { Art }
-	local arts: { { art: Art, spaces: { Space } } } = {}
-	local setNames = {}
-	for setName in ArtCatalog do
-		table.insert(setNames, setName)
-	end
-	table.sort(setNames)
-	for _, setName in setNames do
-		local candidates = {}
-		for _, space in spaces do
-			if table.find(space.sets, setName) then
-				table.insert(candidates, space)
-			end
-		end
-		for _, art in ArtCatalog[setName] do
+-- Every artwork of the space's sets, each once.
+local function artsFor(space: Space)
+	for _, setName in space.sets do
+		for _, art in ArtCatalog[setName] or {} do
 			local entry = table.clone(art) :: any
 			entry.Set = setName
-			table.insert(arts, { art = entry, spaces = candidates })
+			table.insert(space.arts, entry)
 		end
 	end
-	table.sort(arts, function(a, b)
-		if #a.spaces ~= #b.spaces then
-			return #a.spaces < #b.spaces
-		end
-		return a.art.Id < b.art.Id
-	end)
-	local unplaced = {}
-	for _, entry in arts do
-		local best, bestLoad = nil, math.huge
-		for _, space in entry.spaces do
-			local load = (#space.arts + 1) / (math.sqrt(#space.slots) * space.pull)
-			if load < bestLoad then
-				best, bestLoad = space, load
-			end
-		end
-		if best then
-			table.insert(best.arts, entry.art)
-		else
-			table.insert(unplaced, entry.art)
-		end
-	end
-	return unplaced
 end
 
--- Step 3: each of a space's artworks to a slot.
+-- Each of a space's artworks to a slot.
 local function arrange(space: Space, settings: any, out: { Placement }): { Art }
 	local k = #space.arts
 	if k == 0 then
@@ -185,7 +147,7 @@ local function arrange(space: Space, settings: any, out: { Placement }): { Art }
 				continue
 			end
 			local W, H = slotSize(slot)
-			local w, h, bar = fit(art.Aspect, W, H, settings.ArtMaxSize)
+			local w, h, bar = fit(art.Aspect, W - 2 * SIDE_CLEAR, H, settings.ArtMaxSize)
 			if math.max(w, h) < settings.ArtMinSize then
 				continue
 			end
@@ -261,9 +223,10 @@ end
 
 function GridArt.Build(parent: Instance, map: GridMap.Map, settings: any): ({ Placement }, { string })
 	local spaces = spacesOf(map, settings)
-	local unplaced = shareOut(spaces)
+	local unplaced: { Art } = {}
 	local placements: { Placement } = {}
 	for _, space in spaces do
+		artsFor(space)
 		for _, art in arrange(space, settings, placements) do
 			table.insert(unplaced, art)
 		end
@@ -283,10 +246,14 @@ function GridArt.Build(parent: Instance, map: GridMap.Map, settings: any): ({ Pl
 			table.insert(per, string.format("%s %d", space.name, #space.arts))
 		end
 	end
-	table.insert(lines, string.format("Art: %d hung once each, %d not placed", #placements, #unplaced))
+	table.insert(
+		lines,
+		string.format("Art: %d hung, each once (one room per set), %d not placed", #placements, #unplaced)
+	)
 	table.insert(lines, "  " .. table.concat(per, ", "))
 	for _, art in unplaced do
 		table.insert(lines, string.format("  NOT PLACED %s (%s)", art.Title, art.Set))
+		warn("[GridArt] no slot for " .. art.Title)
 	end
 	return placements, lines
 end
