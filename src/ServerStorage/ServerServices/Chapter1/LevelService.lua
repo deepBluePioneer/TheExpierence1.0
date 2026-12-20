@@ -8,6 +8,11 @@
 	preview in Workspace.Level. A package that fails to load is built from its
 	copy saved in ReplicatedStorage.Assets instead.
 
+	LevelConfig.Builder = "Grid" builds the tile-grid level instead
+	(GridLevel: rooms and how they connect, no assets). In Studio the debug
+	panel's "Grid level" section rebuilds it with new settings
+	(Client:RebuildGrid; refused outside Studio).
+
 	The build runs in the background from KnitStart, so Knit finishes
 	starting at once (clients connect straight away instead of waiting the
 	whole build). It's event-driven: when it's done Workspace LevelReady goes
@@ -30,6 +35,7 @@
 local InsertService = game:GetService("InsertService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -39,6 +45,18 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 local Config = require(ReplicatedStorage.Source.Shared.LevelConfig)
 local LevelAssets = require(ServerStorage.Source.Level.LevelAssets)
 local LevelBuilder = require(ServerStorage.Source.Level.LevelBuilder)
+local GridConfig = require(ReplicatedStorage.Source.Shared.GridConfig)
+local GridLevel = require(ServerStorage.Source.GridLevel.GridLevel)
+
+-- Grid settings a Studio rebuild may change, and their allowed ranges (GridLevelController shows the same).
+local GRID_TUNABLES: { [string]: { number } } = {
+	WallThickness = { 0.2, 4 },
+	FloorThickness = { 0.2, 4 },
+	CeilingThickness = { 0.2, 4 },
+	DoorHeight = { 8, 32 },
+	DoorWidth = { 1, 6 },
+	OpenEnd = { 1, 8 },
+}
 
 type Templates = { [string]: { [string]: Model } }
 
@@ -51,6 +69,8 @@ local LevelService = Knit.CreateService({
 	Name = "LevelService",
 	Client = {
 		Report = Knit.CreateProperty({ Ready = false, Seconds = 0, Latest = 0, Fallback = {} }),
+		-- The grid build's report text (LevelConfig.Builder = "Grid"), "" otherwise.
+		GridReport = Knit.CreateProperty(""),
 	},
 })
 
@@ -120,6 +140,7 @@ local function loadTemplates(): (Templates, { string })
 end
 
 function LevelService:KnitInit()
+	self._gridSettings = GridConfig :: { [string]: any }
 	self._templates = nil :: Templates? -- the newest packages, once loaded
 	Players.CharacterAutoLoads = false
 	Workspace:SetAttribute("LevelReady", false)
@@ -169,7 +190,14 @@ function LevelService:_build()
 		self._templates = templates
 	end
 
-	local ok, err = pcall(LevelBuilder.BuildRuntime)
+	local ok, err
+	if Config.Builder == "Grid" then
+		ok, err = pcall(function()
+			self.Client.GridReport:Set(GridLevel.Build(self._gridSettings))
+		end)
+	else
+		ok, err = pcall(LevelBuilder.BuildRuntime)
+	end
 	LevelBuilder.UseTemplates(nil)
 	if not ok then
 		warn("[LevelService] level build failed: " .. tostring(err))
@@ -192,6 +220,35 @@ function LevelService:_build()
 			#failed
 		)
 	)
+end
+
+-- Studio only: rebuild the grid level with new settings (the debug panel).
+-- Only GRID_TUNABLES numbers inside their ranges are taken; the rest stay.
+function LevelService.Client:RebuildGrid(_player: Player, tuning: any): string
+	if not RunService:IsStudio() then
+		return "Rebuild is Studio only"
+	end
+	if Config.Builder ~= "Grid" then
+		return "LevelConfig.Builder isn't Grid"
+	end
+	local settings = table.clone(GridConfig) :: { [string]: any }
+	if typeof(tuning) == "table" then
+		for key, range in GRID_TUNABLES do
+			local v = tuning[key]
+			if typeof(v) == "number" and v == v and v >= range[1] and v <= range[2] then
+				settings[key] = if key == "DoorWidth"
+						or key == "OpenEnd"
+						or key == "DoorHeight"
+					then math.round(v)
+					else v
+			end
+		end
+	end
+	self.Server._gridSettings = settings
+	local ok, result = pcall(GridLevel.Build, settings)
+	local report = if ok then result else "Rebuild failed: " .. tostring(result)
+	self.Server.Client.GridReport:Set(report)
+	return report
 end
 
 function LevelService:KnitStart()

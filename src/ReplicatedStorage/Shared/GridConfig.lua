@@ -1,0 +1,27 @@
+--!strict
+--[[
+	GridConfig: the tile grid the Chapter 1 level is generated on (GridLevel).
+
+	One tile is Tile x Tile studs. Rooms, corridors and doorways are whole
+	tiles (GridLayout); heights are whole studs on the same 4-stud step. Every
+	tile gets one floor part and one ceiling part; every tile edge between two
+	spaces (or a space and outside) gets one wall part, centred on the grid
+	line. Posts fill the corners where walls meet.
+
+	Shared so the client's debug gizmos draw the same grid the server built.
+	Server tunables apply on Rebuild (debug panel "Grid level").
+]]
+
+return table.freeze({
+	Tile = 4, -- studs per tile (the layout is in tiles: changing this scales the whole level)
+	WallThickness = 1, -- studs, centred on the grid line (half in each tile)
+	FloorThickness = 1, -- floor tiles hang below y = 0
+	CeilingThickness = 1, -- ceiling tiles sit on top of a room's height
+	DoorHeight = 16, -- studs, default opening height
+	DoorWidth = 3, -- tiles, default opening width between two rooms
+	OpenEnd = 4, -- tiles: a corridor meeting a room along this many tiles or fewer is open its full width
+	FloorColor = Color3.fromRGB(110, 106, 100),
+	CeilingColor = Color3.fromRGB(60, 60, 64),
+	CorridorColor = Color3.fromRGB(80, 85, 90),
+	PostColor = Color3.fromRGB(46, 46, 50),
+})
