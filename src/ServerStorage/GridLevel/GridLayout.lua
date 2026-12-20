@@ -82,7 +82,7 @@ Layout.Spaces = {
 	room("GreatHall", -82, -67, -15, 15, 24, Color3.fromRGB(90, 80, 75)),
 	-- North: Asia, Flight & Space, the warehouse and offices.
 	room("EastAsianGallery", -15, 15, -45, -23, 24, Color3.fromRGB(104, 42, 36)),
-	room("FlightHall", -58, -23, -32, -17, 44, Color3.fromRGB(70, 74, 82)),
+	room("FlightHall", -57, -24, -32, -17, 44, Color3.fromRGB(70, 74, 82)),
 	room("Warehouse", -13, 13, -72, -47, 48, Color3.fromRGB(85, 88, 80)),
 	room("Offices", 26, 47, -72, -47, 24, Color3.fromRGB(100, 95, 85)),
 	-- East: fossils, arms and armour.
@@ -103,8 +103,8 @@ Layout.Spaces = {
 	corridor("EgyptGreenhouseCorridor", -42, -39, 15, 21),
 	corridor("ParthenonGreenhouseCorridor", -76, -73, 15, 21),
 	corridor("NorthWestCorridor", -76, -73, -26, -15), -- an L: north out of the Parthenon gallery,
-	corridor("NorthWestCorridorEast", -73, -58, -26, -23), -- then east to Flight & Space
-	corridor("AsiaWestCorridor", -58, -15, -36, -32),
+	corridor("NorthWestCorridorEast", -73, -57, -26, -23), -- then east to Flight & Space
+	corridor("AsiaWestCorridor", -57, -15, -36, -32),
 	corridor("AsiaNorthCorridor", -2, 2, -47, -45),
 	corridor("AsiaEastCorridor", 15, 35, -36, -32),
 	corridor("StaffCorridor", 35, 38, -47, -15),
