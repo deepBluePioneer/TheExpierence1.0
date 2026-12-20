@@ -195,7 +195,6 @@ return table.freeze({
 		DroneDock = 127006702723312,
 		Elevator = 104110891996448,
 		GalleryBench = 111224062212535,
-		GoldBar = 84061768502944,
 		HidingSpot_Cabinet = 110274967673135,
 		HidingSpot_Crawlspace = 113954545971916,
 		LobbyBench = 85770741423056,

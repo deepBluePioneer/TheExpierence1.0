@@ -9,8 +9,8 @@
 	  - dev tuning (Studio / DebugConfig.AllowedUserIds): writes Workspace
 	    attributes "Carry<Key>", which the simulation reads on both sides
 
-	Gold paintings opening their nook when lifted is PaintingService's job
-	(it watches the art's Lifted attribute).
+	What a painting is for once it's off the wall (easels, cleaning, hanging it
+	back) is RestorationService's job.
 ]]
 
 local Players = game:GetService("Players")

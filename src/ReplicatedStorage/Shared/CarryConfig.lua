@@ -17,6 +17,6 @@ return table.freeze({
 	ThrowMinScale = 0.5, -- the biggest pieces still get this share of ThrowSpeed
 	ThrowLift = 9, -- studs/s added upward, so it arcs
 	ThrowSpin = 4, -- rad/s tumble about the camera's right axis
-	MaxCarrySize = 12, -- art bigger than this (studs) stays on the wall
+	MaxCarrySize = 14, -- studs; LevelBuilder hangs nothing bigger, so every painting can be carried
 	HoldTimeout = 0, -- unused for now (0 = carry as long as you like)
 })

@@ -1,7 +1,7 @@
 --!strict
 --[[
-	GiltStyle (client UI): the museum-gilt look shared by the heist's haul
-	meter, toasts and results (HeistController) and the Hub's leaderboard
+	GiltStyle (client UI): the museum-gilt look shared by the restoration
+	counter, toasts and results (RestorationHud) and the Hub's leaderboard
 	(LeaderboardController). Bodoni titles and Garamond text in parchment and
 	gilt, like the museum's own wall labels.
 

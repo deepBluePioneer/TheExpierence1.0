@@ -11,14 +11,15 @@
 	             ElevatorController; the cab never moves).
 	  Arrive     ding, ArrivePause, then the doors slide open and the
 	             LightsOnRoom lights switch on (LightSwitchService).
-	  Play       the round (the heist: HeistService). The ball wakes
+	  Play       the night's work (RestorationService). The ball wakes
 	             WakeAfterExit after the first player steps out of the
 	             elevator, or WakeMax after the doors open, whichever is first
 	             (it only exists while TentacleBallService spawns it).
-	  Departing  someone pressed "Drive away" at the getaway truck (Depart(),
-	             any time during Play): every screen fades to black for FadeTime.
-	  Results    the results screen for ResultsTime (HeistService hands out
-	             the cash), then everyone goes back to the Hub.
+	  Departing  someone pressed "Leave for the night" in the elevator (or every
+	             painting is restored): Depart(), any time during Play. The
+	             doors shut and every screen fades to black for FadeTime.
+	  Results    the results screen for ResultsTime (RestorationService
+	             pays the crew), then everyone goes back to the Hub.
 
 	Published on Workspace (clients read these, no remotes needed):
 	  FlowState        "Gathering" | "Ride" | "Arrive" | "Play" | "Departing" | "Results"
@@ -152,8 +153,10 @@ function GameFlowService:_enter(state: string, duration: number?)
 	elseif state == "Play" then
 		self._exitedAt = nil
 		self:_setDoors(true)
-	elseif state == "Results" and self._heist then
-		self._heist:OnResults()
+	elseif state == "Departing" then
+		self:_setDoors(false)
+	elseif state == "Results" and self._crew then
+		self._crew:OnResults()
 	end
 	self:_setArrivalLights(state == "Play")
 end
@@ -219,12 +222,12 @@ function GameFlowService:_step()
 		end
 	elseif state == "Departing" then
 		if self._ends and time_ >= self._ends then
-			self:_enter("Results", self._heist.Tuning.ResultsTime)
+			self:_enter("Results", self._crew.Tuning.ResultsTime)
 		end
 	elseif state == "Results" then
 		if self._ends and time_ >= self._ends and not self._sentHome then
 			self._sentHome = true
-			self._heist:SendHome(Players:GetPlayers())
+			self._crew:SendHome(Players:GetPlayers())
 		end
 	elseif state == "Play" and not self._awake then
 		if self._exitedAt == nil and self:_someoneOut() then
@@ -284,12 +287,12 @@ function GameFlowService:_gatherEveryone()
 	end
 end
 
--- "Drive away": only during Play.
+-- The crew leaves: only during Play.
 function GameFlowService:Depart(): boolean
 	if self.State ~= "Play" then
 		return false
 	end
-	self:_enter("Departing", self._heist.Tuning.FadeTime)
+	self:_enter("Departing", self._crew.Tuning.FadeTime)
 	return true
 end
 
@@ -321,7 +324,7 @@ function GameFlowService:KnitStart()
 	local trove = self._trove
 	self._doorService = Knit.GetService("DoorService")
 	self._ball = Knit.GetService("TentacleBallService")
-	self._heist = Knit.GetService("HeistService")
+	self._crew = Knit.GetService("RestorationService")
 	self._lights = Knit.GetService("LightSwitchService")
 
 	-- The ball sleeps until the round starts.

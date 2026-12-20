@@ -191,14 +191,15 @@ function TrailerController:_enterRecording(trove: any)
 	trove:Add(function()
 		player:SetAttribute("TrailerRecording", nil)
 	end)
-	pcall(function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
-	end)
-	trove:Add(function()
-		pcall(function()
-			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
-		end)
-	end)
+	-- Only what was on comes back (HideCoreGui keeps the chat and player list off).
+	for _, kind in Enum.CoreGuiType:GetEnumItems() do
+		if kind ~= Enum.CoreGuiType.All and StarterGui:GetCoreGuiEnabled(kind) then
+			StarterGui:SetCoreGuiEnabled(kind, false)
+			trove:Add(function()
+				StarterGui:SetCoreGuiEnabled(kind, true)
+			end)
+		end
+	end
 	local mouseIcon = UserInputService.MouseIconEnabled
 	UserInputService.MouseIconEnabled = false
 	local prompts = ProximityPromptService.Enabled

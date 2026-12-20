@@ -15,7 +15,7 @@
 		local B = require(game.ServerStorage.Source.Level.LevelBuilder)
 		B.Build("All") -- Prepare, then every section below in order
 		B.Build("Prepare") -- moves an old Workspace.Level to ServerStorage as a backup
-		B.Build("Shell") ; B.Build("Elevator") ; B.Build("Rooms") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Windows") ; B.Build("Grounds") ; B.Build("Portals") ; B.Build("Plaques") ; B.Build("Art") ; B.Build("Materials") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Dock") ; B.Build("Organize") ; B.Build("Finish")
+		B.Build("Shell") ; B.Build("Elevator") ; B.Build("Rooms") ; B.Build("Doors") ; B.Build("Paintings") ; B.Build("HidingSpots") ; B.Build("Cameras") ; B.Build("Windows") ; B.Build("Grounds") ; B.Build("Portals") ; B.Build("Plaques") ; B.Build("Art") ; B.Build("Materials") ; B.Build("Lighting") ; B.Build("Audio") ; B.Build("Easels") ; B.Build("Organize") ; B.Build("Finish")
 		B.Build("Check") -- read-only: the grid audit, paintings off their wall or in a doorway, lights on door frames
 		B.Build("PropCheck") -- read-only: plaques facing walls or in doorways, props clipping/floating/facing walls, exhibits without plaques
 		B.Build("AuditPrep") then, in a separate call, B.Build("Audit") -- read-only level design metrics (/level-iterate)
@@ -48,7 +48,7 @@ local DOORWAY_TAG: string = (Tags :: any).Doorway or "Doorway"
 local DOOR_TAG: string = (Tags :: any).Door or "Door"
 local DOOR_BUTTON_TAG: string = (Tags :: any).DoorButton or "DoorButton"
 local PAINTING_TAG: string = (Tags :: any).Painting or "Painting"
-local GOLD_BAR_TAG: string = (Tags :: any).GoldBar or "GoldBar"
+local EASEL_TAG: string = (Tags :: any).Easel or "Easel"
 local FLICKER_TAG: string = (Tags :: any).FlickerLight or "FlickerLight"
 local CHANDELIER_TAG: string = (Tags :: any).Chandelier or "Chandelier"
 
@@ -460,43 +460,7 @@ end
 
 -- Painting spots: a point on a wall's room-facing surface and the direction out of the wall.
 local PAINTING_Y = 8
-local HIDING_COUNT = 7
 local PAINTING_SCALES = { 0.8, 1, 1.3, 1.6 } -- small, medium, large, extra large
-local NOOK_SIZE = Vector3.new(3.2, 2.4, 1.3) -- width, height, depth into the wall
-
--- Cut a recess into whatever wall is behind `face` (CSG), returning the new wall.
-local function cutNook(face: Vector3, normal: Vector3, levelFolder: Instance): boolean
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { levelFolder }
-	local hit = Workspace:Raycast(face + normal * 0.5, -normal * 2, params)
-	local wall = hit and hit.Instance
-	if not (wall and wall:IsA("BasePart")) then
-		return false
-	end
-	local center = face - normal * (NOOK_SIZE.Z / 2) + Vector3.new(0, -0.5, 0)
-	local cutter = Instance.new("Part")
-	cutter.Size = Vector3.new(NOOK_SIZE.X, NOOK_SIZE.Y, NOOK_SIZE.Z + 0.02)
-	cutter.CFrame = CFrame.lookAt(center, center + normal)
-	cutter.Anchored = true
-	local ok, result = pcall(function()
-		return wall:SubtractAsync({ cutter }, Enum.CollisionFidelity.PreciseConvexDecomposition)
-	end)
-	cutter:Destroy()
-	if not ok or result == nil then
-		warn("nook cut failed:", result)
-		return false
-	end
-	local union = result :: UnionOperation
-	union.Name = wall.Name
-	union.Anchored = true
-	union.UsePartColor = true
-	union.Color = wall.Color
-	union.Material = wall.Material
-	union.Parent = wall.Parent
-	wall:Destroy()
-	return true
-end
 
 -- Plaque text under each painting: { title, credit } by decal name.
 local PLAQUE_TITLES: { [string]: { string } } = {
@@ -543,9 +507,9 @@ local function makeCarryable(holder: Instance, root: BasePart, id: string, size:
 end
 
 -- A framed painting (LevelObjects Painting_Portrait / Painting_Landscape:
--- frame and canvas in an inner "Painting" model that PaintingService drops,
+-- frame and canvas in an inner "Painting" model, which is what a player carries,
 -- plus the brass plaque and picture light), hung on the wall at `face`.
-local function hangPainting(parent: Instance, index: number, face: Vector3, normal: Vector3, decal: Decal, hides: boolean, scale: number)
+local function hangPainting(parent: Instance, index: number, face: Vector3, normal: Vector3, decal: Decal, scale: number)
 	local landscape = string.sub(decal.Name, 1, 10) == "Landscape_"
 	local model = template("LevelObjects", if landscape then "Painting_Landscape" else "Painting_Portrait", CFrame.lookAt(face, face + normal), nil)
 	local frame = model and tagged(model, PAINTING_TAG)
@@ -573,10 +537,6 @@ local function hangPainting(parent: Instance, index: number, face: Vector3, norm
 	local creditLine = shown.Artist .. (if shown.Date ~= "" then ", " .. shown.Date else "")
 	frame:SetAttribute("Title", string.sub(shown.Title, 1, 48))
 	frame:SetAttribute("Artist", string.sub(shown.Artist, 1, 48))
-	if hides then
-		frame:SetAttribute("HidesNook", true)
-		frame:SetAttribute("NookId", string.format("Nook%02d", index))
-	end
 	if frame:IsA("BasePart") and frame.Parent then
 		for _, old in frame.Parent:GetDescendants() do -- the template's own welds: makeCarryable rewelds everything to the frame
 			if old:IsA("WeldConstraint") then
@@ -594,28 +554,6 @@ local function hangPainting(parent: Instance, index: number, face: Vector3, norm
 			if label and label:IsA("TextLabel") then
 				label.Text = title[i] or ""
 			end
-		end
-	end
-	model.Parent = parent
-end
-
--- The nook's dark lining stays here (it lines this wall's CSG cut); the bars are
--- LevelObjects GoldBar templates standing on the nook floor, fronts out of the wall.
-local function fillNook(parent: Instance, index: number, face: Vector3, normal: Vector3, bars: number)
-	local model = Instance.new("Model")
-	model.Name = string.format("Nook_%02d", index)
-	local back = face - normal * (NOOK_SIZE.Z - 0.03) + Vector3.new(0, -0.5, 0)
-	local lining = part(model, "Back", Vector3.new(NOOK_SIZE.X, NOOK_SIZE.Y, 0.05), CFrame.lookAt(back, back + normal), Color3.fromRGB(30, 26, 24), Enum.Material.Fabric)
-	lining.CanCollide = false
-	local floorY = face.Y - 0.5 - NOOK_SIZE.Y / 2
-	local across = normal:Cross(Vector3.yAxis)
-	for i = 1, bars do
-		local offset = (i - (bars + 1) / 2) * 0.95
-		local foot = Vector3.new(face.X, floorY, face.Z) - normal * (NOOK_SIZE.Z / 2) + across * offset
-		local copy = template("LevelObjects", "GoldBar", CFrame.lookAt(foot, foot + normal), model)
-		local bar = copy and tagged(copy, GOLD_BAR_TAG)
-		if bar then
-			bar:SetAttribute("NookId", string.format("Nook%02d", index))
 		end
 	end
 	model.Parent = parent
@@ -645,17 +583,6 @@ SECTIONS.Paintings = function(folder)
 			table.insert(spots, { face, normal })
 		end
 	end
-	local rng = Random.new(7) -- same layout every build
-	local order = {}
-	for i = 1, #spots do
-		order[i] = i
-	end
-	rng:Shuffle(order)
-	local hiding: { [number]: boolean } = {}
-	for i = 1, math.min(HIDING_COUNT, #order) do
-		hiding[order[i]] = true
-	end
-
 	local oldPaintings = folder:FindFirstChild("Paintings")
 	if oldPaintings then
 		oldPaintings:Destroy()
@@ -663,20 +590,10 @@ SECTIONS.Paintings = function(folder)
 	local paintings = Instance.new("Folder")
 	paintings.Name = "Paintings"
 	paintings.Parent = folder
-	local sizes = Random.new(11) -- its own stream, so the layout above stays the same
-	local gold = feature("GoldNooks")
+	local sizes = Random.new(11) -- same layout every build
 	for index, spot in spots do
-		local face, normal = spot[1], spot[2]
-		local hides = gold and hiding[index] == true and cutNook(face, normal, folder)
-		-- Small, medium or large; a hiding painting is never small (it must cover its nook).
-		local scale = PAINTING_SCALES[sizes:NextInteger(if hiding[index] then 2 else 1, #PAINTING_SCALES)]
-		hangPainting(paintings, index, face, normal, decals[(index - 1) % #decals + 1], hides, scale)
-		if hiding[index] then
-			local bars = rng:NextInteger(1, 3) -- drawn either way, so the layout stays the same
-			if hides then
-				fillNook(paintings, index, face, normal, bars)
-			end
-		end
+		local scale = PAINTING_SCALES[sizes:NextInteger(1, #PAINTING_SCALES)]
+		hangPainting(paintings, index, spot[1], spot[2], decals[(index - 1) % #decals + 1], scale)
 	end
 end
 
@@ -1491,7 +1408,7 @@ local DIRS = { N = -Vector3.zAxis, S = Vector3.zAxis, E = Vector3.xAxis, W = -Ve
 -- Spots come from the room modules (cabinets / crawls: { x, z, dir, y? }):
 -- cabinets name the wall they back onto, tables the way their open side faces.
 -- The checks below skip any that collide.
-local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting (or its gold nook) behind a cabinet
+local HIDE_PAINTING_CLEARANCE = 8 -- never hide a painting behind a cabinet
 
 local function hideParams(ignore: { Instance }): OverlapParams
 	local params = OverlapParams.new()
@@ -1770,11 +1687,11 @@ local FLICKER_STYLES = { { "Buzz", 0.35 }, { "Stutter", 0.4 }, { "Dying", 0.25 }
 -- Art: fills the free wall space of every room with framed public-domain art
 -- (Level/ArtCatalog) in five sizes, plus one mural high on each big wall.
 -- Runs after every prop, hiding spot and camera is placed: a frame only goes
--- where the wall face is solid behind all of it (no door, alcove or nook) and
+-- where the wall face is solid behind all of it (no door or window) and
 -- nothing stands within ART_CLEARANCE in front of it. Salon rooms hang two
 -- staggered rows; other rooms one row under a mural; corridors a few small
--- frames. ART_GOLD_FRAMES of the frames also hide a gold nook (Painting tag,
--- pulled off the wall by PaintingService like the original 34).
+-- frames. Every frame can be carried, so none is wider than ART_MAX_WIDTH (the
+-- doorways are 10 to 14 wide).
 ---------------------------------------------------------------------------
 local ArtCatalog = require(ServerStorage.Source.Level.ArtCatalog)
 
@@ -1787,13 +1704,13 @@ local ART_STYLES: { ArtStyle } = {
 	{ Frame = Color3.fromRGB(22, 22, 24), Material = Enum.Material.SmoothPlastic }, -- black
 }
 -- Width ranges (studs) by size class, and the chance of each in a normal row.
-local ART_SIZES = { S = { 2.5, 3.5 }, M = { 4, 6 }, L = { 7, 10 }, XL = { 12, 16 } }
+local ART_SIZES = { S = { 2.5, 3.5 }, M = { 4, 6 }, L = { 7, 10 }, XL = { 10.5, 12 } }
 local ART_ROW_WEIGHTS = { { "M", 0.45 }, { "L", 0.35 }, { "S", 0.12 }, { "XL", 0.08 } }
 local ART_CLEARANCE = 3 -- nothing may stand this close in front of a frame
 local ART_GAP = { 1.5, 3 } -- space between frames
 local ART_CORRIDOR_GAP = { 10, 16 } -- corridors stay light: a frame every 15-20 studs
 local ART_MARGIN = 2.5 -- from the ends of a wall segment
-local ART_GOLD_FRAMES = 6
+local ART_MAX_WIDTH = 12 -- studs: everything on the walls gets carried to an easel
 local ART_ROOM_SETS: { [string]: { string } } = {
 	GreatHall = { "OldMasters", "Landscapes" },
 	Lobby = { "OldMasters", "StillLife" },
@@ -1815,9 +1732,7 @@ local ART_SKIP = { Elevator = true, BridgeA = true, BridgeB = true, Greenhouse =
 local ART_STRUCTURE = { Wall = true, Lintel = true, Sill = true, Ceiling = true, Floor = true, Runner = true, Baseplate = true }
 
 -- A framed artwork on the wall face at `center` (canvas centre), looking along `normal`.
--- gold: the frame and canvas sit in an inner "Painting" model with the Painting tag, so
--- PaintingService can pull them off the wall.
-local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal: Vector3, width: number, height: number, style: ArtStyle, gold: string?): Model
+local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal: Vector3, width: number, height: number, style: ArtStyle): Model
 	local model = Instance.new("Model")
 	model.Name = "Art_" .. tostring(art.Id)
 	model:SetAttribute("ArtTitle", string.sub(art.Title, 1, 48))
@@ -1844,27 +1759,11 @@ local function frameArt(parent: Instance, art: ArtPiece, center: Vector3, normal
 	piece("FrameBottom", Vector3.new(width + bar * 2, bar, 0.3), Vector3.new(0, -height / 2 - bar / 2, -0.15), style.Frame, style.Material)
 	piece("FrameLeft", Vector3.new(bar, height, 0.3), Vector3.new(-width / 2 - bar / 2, 0, -0.15), style.Frame, style.Material)
 	piece("FrameRight", Vector3.new(bar, height, 0.3), Vector3.new(width / 2 + bar / 2, 0, -0.15), style.Frame, style.Material)
-	-- Title and artist on the carried frame (heist labels and toasts).
+	-- Title and artist on the carried frame (RestorationController's labels).
 	frame:SetAttribute("Title", string.sub(art.Title, 1, 48))
 	frame:SetAttribute("Artist", string.sub(art.Artist, 1, 48))
-	if gold then
-		frame:SetAttribute("HidesNook", true)
-		frame:SetAttribute("NookId", gold)
-		CollectionService:AddTag(frame, PAINTING_TAG)
-		-- The Pull prompt sits at the canvas centre, not on the top bar (out of reach
-		-- on tall frames). In the outer model, so it stays put when the frame drops.
-		local location = part(model, "PromptLocation", Vector3.new(1, 1, 0.2), look * CFrame.new(0, 0, -0.5), Color3.new(1, 1, 1))
-		location.Transparency = 1
-		location.CanCollide = false
-		location.CanTouch = false
-		location.CanQuery = false
-		location:SetAttribute("ActionText", "Pull")
-		location:SetAttribute("ObjectText", "Painting")
-	end
-	if width < 12 then -- murals stay on the wall
-		makeCarryable(holder, frame, string.format("Art%d_%d_%d", math.round(center.X), math.round(center.Y * 10), math.round(center.Z)), math.max(width, height) + bar * 2)
-	end
-	-- Title plate under every frame (stays on the wall when a gold frame drops).
+	makeCarryable(holder, frame, string.format("Art%d_%d_%d", math.round(center.X), math.round(center.Y * 10), math.round(center.Z)), math.max(width, height) + bar * 2)
+	-- Title plate under every frame (stays on the wall when the frame is taken down).
 	do
 		local plateCF = look * CFrame.new(0, -height / 2 - bar - 0.45, -0.08)
 		local plate = part(model, "TitlePlate", Vector3.new(math.min(width, 3.2), 0.5, 0.06), plateCF, BRASS, Enum.Material.Metal)
@@ -2000,27 +1899,6 @@ local function artFits(face: WallFace, center: Vector3, width: number, height: n
 	return true
 end
 
--- Gold frames keep the same distance from doors and door buttons that Check asks of paintings.
-local function nearDoor(center: Vector3, width: number): boolean
-	for _, doorway in CollectionService:GetTagged(DOORWAY_TAG) do
-		if doorway:IsA("BasePart") then
-			local p = doorway.CFrame:PointToObjectSpace(center)
-			if math.abs(p.X) < (doorway.Size.X + width) / 2 + 5 and math.abs(p.Z) < 4 then
-				return true
-			end
-		end
-	end
-	for _, tag in { DOOR_TAG, DOOR_BUTTON_TAG } do
-		for _, instance in CollectionService:GetTagged(tag) do
-			local pos = if instance:IsA("BasePart") then instance.Position elseif instance:IsA("Model") then instance:GetPivot().Position else nil
-			if pos and (pos - center).Magnitude < width / 2 + 6 then
-				return true
-			end
-		end
-	end
-	return false
-end
-
 -- Artworks for a room from its sets, shuffled. peek() is the next one; take() uses it.
 -- When the pool runs out it is reshuffled, so a big room with a small set repeats
 -- pieces rather than leaving walls bare (never the same piece twice in a row).
@@ -2077,9 +1955,6 @@ SECTIONS.Art = function(folder)
 	local rng = Random.new(31)
 	local counts = { S = 0, M = 0, L = 0, XL = 0, Mural = 0 }
 	local perRoom: { [string]: number } = {}
-	local goldLeft = ART_GOLD_FRAMES
-	local goldOn = feature("GoldNooks")
-	local goldIndex = 100 -- NookIds Nook101.. stay clear of the original 34
 	local frames = doorFrameParams(folder) -- the wash strips keep off door frames
 	local washTrimmed, washSkipped = 0, 0
 	-- Titles stay unique across the whole level: the Paintings section's frames keep theirs.
@@ -2128,29 +2003,15 @@ SECTIONS.Art = function(folder)
 		local salon = ART_SALON[roomModel.Name] == true
 		local placed = 0
 
-		local function hang(face: WallFace, art: ArtPiece, along: number, centerY: number, width: number, height: number, sizeName: string, canGold: boolean): boolean
+		local function hang(face: WallFace, art: ArtPiece, along: number, centerY: number, width: number, height: number, sizeName: string): boolean
 			local center = face.Origin + face.Along * along + Vector3.new(0, centerY - face.Bottom, 0)
 			if not artFits(face, center, width + 0.8, height + 1.2, folder) then
 				return false
 			end
-			local gold: string? = nil
-			if canGold and goldLeft > 0 and width >= 4.5 and height >= 3.6 and rng:NextNumber() < 0.35 and not nearDoor(center, width) then
-				goldIndex += 1
-				local nook = Vector3.new(center.X, centerY, center.Z)
-				if not goldOn then
-					-- Gold is off: draw what a nook would, so the layout stays the same.
-					rng:NextInteger(1, 3)
-					goldLeft -= 1
-				elseif cutNook(nook, face.Normal, folder) then
-					gold = string.format("Nook%02d", goldIndex)
-					fillNook(artFolder, goldIndex, nook, face.Normal, rng:NextInteger(1, 3))
-					goldLeft -= 1
-				end
-			end
 			local shown = Titles.Unique(art.Title, art.Artist, art.Date)
 			local label = table.clone(art)
 			label.Title, label.Artist, label.Date = shown.Title, shown.Artist, shown.Date
-			frameArt(artFolder, label, center + face.Normal * 0.02, face.Normal, width, height, ART_STYLES[rng:NextInteger(1, #ART_STYLES)], gold)
+			frameArt(artFolder, label, center + face.Normal * 0.02, face.Normal, width, height, ART_STYLES[rng:NextInteger(1, #ART_STYLES)])
 			washed[face.Wall] = true
 			counts[sizeName] += 1
 			placed += 1
@@ -2158,7 +2019,7 @@ SECTIONS.Art = function(folder)
 		end
 
 		-- Pack one row along a wall face: frames of random sizes centred at centerY, at most maxHeight tall.
-		local function row(face: WallFace, centerY: number, maxHeight: number, weights: { { any } }, canGold: boolean, gap: { number })
+		local function row(face: WallFace, centerY: number, maxHeight: number, weights: { { any } }, gap: { number })
 			local cursor = ART_MARGIN
 			local limit = face.Length - ART_MARGIN
 			local misses = 0
@@ -2179,7 +2040,7 @@ SECTIONS.Art = function(folder)
 					return
 				end
 				local along = -face.Length / 2 + cursor + width / 2
-				if hang(face, art, along, centerY, width, height, sizeName, canGold) then
+				if hang(face, art, along, centerY, width, height, sizeName) then
 					nextArt.take()
 					cursor += width + rng:NextNumber(gap[1], gap[2])
 				else
@@ -2197,11 +2058,11 @@ SECTIONS.Art = function(folder)
 					local base = face.Bottom
 					if corridor then
 						if face.Length >= 14 then
-							row(face, base + 8, 4, { { "S", 0.4 }, { "M", 0.6 } }, false, ART_CORRIDOR_GAP)
+							row(face, base + 8, 4, { { "S", 0.4 }, { "M", 0.6 } }, ART_CORRIDOR_GAP)
 						end
 					elseif salon then
-						row(face, base + 7.5, 6.5, { { "M", 0.5 }, { "L", 0.35 }, { "S", 0.15 } }, true, ART_GAP)
-						row(face, base + 14.5, 5, { { "S", 0.45 }, { "M", 0.55 } }, false, ART_GAP)
+						row(face, base + 7.5, 6.5, { { "M", 0.5 }, { "L", 0.35 }, { "S", 0.15 } }, ART_GAP)
+						row(face, base + 14.5, 5, { { "S", 0.45 }, { "M", 0.55 } }, ART_GAP)
 					else
 						local muralTop = math.min(face.Top - 1.9, base + 21.5) -- under the cornice (Portals trim)
 						if face.Length >= 40 and muralTop - (base + 13.5) >= 5 then
@@ -2209,12 +2070,12 @@ SECTIONS.Art = function(folder)
 							if art then
 								nextMural.take()
 								local height = math.min(muralTop - (base + 13.5), 9)
-								local width = math.min(height * art.Aspect, face.Length * 0.7)
+								local width = math.min(height * art.Aspect, face.Length * 0.7, ART_MAX_WIDTH)
 								height = width / art.Aspect
-								hang(face, art, 0, base + 13.5 + height / 2, width, height, "Mural", false)
+								hang(face, art, 0, base + 13.5 + height / 2, width, height, "Mural")
 							end
 						end
-						row(face, base + 8, 9.5, ART_ROW_WEIGHTS, true, ART_GAP)
+						row(face, base + 8, 9.5, ART_ROW_WEIGHTS, ART_GAP)
 					end
 				end
 			end
@@ -2296,8 +2157,8 @@ SECTIONS.Art = function(folder)
 		end
 	end
 	table.sort(roomsLine)
-	print(string.format("Art: %d S, %d M, %d L, %d XL, %d murals; %d hide gold; washes trimmed off door frames %d, left out %d; %s",
-		counts.S, counts.M, counts.L, counts.XL, counts.Mural, if goldOn then ART_GOLD_FRAMES - goldLeft else 0, washTrimmed, washSkipped, table.concat(roomsLine, ", ")))
+	print(string.format("Art: %d S, %d M, %d L, %d XL, %d murals; washes trimmed off door frames %d, left out %d; %s",
+		counts.S, counts.M, counts.L, counts.XL, counts.Mural, washTrimmed, washSkipped, table.concat(roomsLine, ", ")))
 end
 
 -- Rooms lit mainly by chandeliers: every ceiling lamp there flickers (never just
@@ -2834,7 +2695,7 @@ end
 -- get WantsShadow. Built with Shadows on, so the Studio preview shows them;
 -- in the game each client's LightingController lets only the nearest few
 -- cast (ShadowBudget). Fixture geometry never shadows its own light.
--- Not fixtures: storm flash sources, gold bars, the grounds' lamp heads,
+-- Not fixtures: storm flash sources, the grounds' lamp heads,
 -- the crypt portal lamps and the elevator shaft.
 ---------------------------------------------------------------------------
 -- (One table, not separate locals: this module is near Luau's 200-local limit.)
@@ -3844,6 +3705,42 @@ local function doorLaneAudit(folder: Instance): { string }
 	return problems
 end
 
+-- Restoration: every canvas on the walls can be carried, and every room with
+-- paintings too big for the corridors (over a 10-wide door) has its own easel.
+local function easelAudit(folder: Instance): string
+	local pieces, stuck, biggest = 0, 0, 0
+	local CarryConfig = require(ReplicatedStorage.Source.Shared.CarryConfig) :: any
+	local need: { [string]: number } = {}
+	local has: { [string]: boolean } = {}
+	for _, easel in CollectionService:GetTagged(EASEL_TAG) do
+		if easel:IsDescendantOf(folder) then
+			has[tostring(easel:GetAttribute("Room"))] = true
+		end
+	end
+	local rooms = levelRooms(folder)
+	for _, canvas in folder:GetDescendants() do
+		if canvas:IsA("BasePart") and canvas.Name == "Canvas" and canvas:FindFirstChildWhichIsA("Decal") then
+			pieces += 1
+			local size = math.max(canvas.Size.X, canvas.Size.Y)
+			biggest = math.max(biggest, size)
+			if (canvas:GetAttribute("CarryId") or "") == "" or size > CarryConfig.MaxCarrySize then
+				stuck += 1
+			end
+			local room = roomAt(rooms, canvas.Position)
+			if room and not room.Name:find("Corridor") then
+				need[room.Name] = math.max(need[room.Name] or 0, size)
+			end
+		end
+	end
+	local missing = {}
+	for name, size in need do
+		if size > 9 and not has[name] then
+			table.insert(missing, name)
+		end
+	end
+	return string.format("%d paintings, %d that can't be carried (biggest %.1f); rooms with big paintings but no easel: %s", pieces, stuck, biggest, if #missing > 0 then table.concat(missing, ", ") else "none")
+end
+
 -- Read-only audit. A room model dragged in Studio leaves the paintings, plaques
 -- and props that were built for it hanging in mid-air or in its doorways.
 local function check(folder: Folder): string
@@ -3915,6 +3812,7 @@ local function check(folder: Folder): string
 	local plaqueLine = if #plaqueList == 1 then "Check: " .. plaqueList[1] .. ", every one on its exhibit" else "Check: " .. table.concat(plaqueList, "\n  ")
 	local laneList = doorLaneAudit(folder)
 	plaqueLine ..= "\nCheck: " .. table.concat(laneList, "\n  ")
+	plaqueLine ..= "\nCheck: " .. easelAudit(folder)
 	local fixtures = fixturesOnDoorFrames(folder)
 	local fixtureLine = if #fixtures == 0
 		then "Check: no light fixture runs into a door frame"
@@ -4239,25 +4137,6 @@ local function audit(folder: Folder): string
 			if #landmarks > 0 then table.concat(landmarks, ", ") else "NONE", flicker, lamps))
 	end
 
-	-- Rewards: gold nooks per area.
-	local nooks: { [string]: number } = {}
-	for _, bar in CollectionService:GetTagged(GOLD_BAR_TAG) do
-		if bar:IsA("BasePart") and bar:IsDescendantOf(folder) then
-			local where = "elsewhere"
-			for _, space in rooms do
-				if inside(space, bar.Position, 2) then
-					where = space.Name
-				end
-			end
-			nooks[where] = (nooks[where] or 0) + 1
-		end
-	end
-	local rewardParts = {}
-	for where, n in nooks do
-		table.insert(rewardParts, where .. " " .. n)
-	end
-	table.sort(rewardParts)
-	table.insert(lines, "Gold bars by space: " .. (if #rewardParts > 0 then table.concat(rewardParts, ", ") else "none"))
 	return "Audit\n" .. table.concat(lines, "\n")
 end
 
@@ -5841,339 +5720,177 @@ SECTIONS.Portals = function(folder)
 end
 
 ---------------------------------------------------------------------------
--- Dock: the heist's getaway (HeistService). A box truck parked inside the
--- Warehouse along its west side, nose to a roller shutter opened in the
--- north (outer) wall, rear doors swung open towards the room. Its cargo box is
--- sized from CarryConfig.MaxCarrySize, so every piece a player can carry fits
--- through the doors. Art dropped or thrown into the bed (the DropZone box) is
--- delivered. Props in the truck's way are moved aside (logged). "LOADING DOCK"
--- signs over the Warehouse's doors outside lead the way. Built from the
--- Warehouse's box (from the plan), so it follows the room.
+-- Easels: where webbed paintings get cleaned (RestorationService). One to
+-- three stand in every room that has paintings (one per EASEL_PER paintings),
+-- on the 2-stud grid, clear of doorways and props, with room in front for the
+-- view of the biggest painting. Each easel's "Rest" part is tagged Easel: a
+-- painting's bottom edge sits on it, leaning back along its Y axis and facing
+-- its LookVector.
 ---------------------------------------------------------------------------
-SECTIONS.Dock = function(folder)
-	local old = folder:FindFirstChild("Dock")
+local EASEL_PER = 25
+local EASEL_LEDGE = 2.2 -- studs from the floor to the painting's bottom edge
+local EASEL_TILT = 6 -- degrees it leans back
+-- Clear space asked for: width, depth in front. The first that fits is used.
+local EASEL_ROOM = { { 14, 12 }, { 14, 9 }, { 10, 9 }, { 8, 7 } }
+local EASEL_FLOOR = { Floor = true, Runner = true, Baseplate = true, Ground = true, Flagstones = true, DrumFloor = true, SpaceFloor = true }
+
+local function buildEasel(parent: Instance, index: number, at: CFrame, room: string)
+	local model = Instance.new("Model")
+	model.Name = string.format("Easel_%s_%d", room, index)
+	local wood = Color3.fromRGB(112, 78, 48)
+	local function strut(name: string, a: Vector3, b: Vector3, thick: number)
+		local from, to = at * a, at * b
+		local p = part(model, name, Vector3.new(thick, thick, (to - from).Magnitude), CFrame.lookAt((from + to) / 2, to), wood, Enum.Material.Wood)
+		p.CastShadow = true
+		return p
+	end
+	local apex = Vector3.new(0, 9, 0.9)
+	strut("LegLeft", Vector3.new(-2, 0, -0.2), apex, 0.3)
+	strut("LegRight", Vector3.new(2, 0, -0.2), apex, 0.3)
+	strut("LegBack", Vector3.new(0, 0, 3.4), apex, 0.3)
+	strut("Crossbar", Vector3.new(-1.3, 3.2, 0.2), Vector3.new(1.3, 3.2, 0.2), 0.25)
+	part(model, "Ledge", Vector3.new(5, 0.25, 0.9), at * CFrame.new(0, EASEL_LEDGE - 0.15, -0.3), wood, Enum.Material.Wood)
+	-- A small brass lamp under the ledge's front edge washes up over the canvas.
+	local lamp = part(model, "EaselLamp", Vector3.new(2.6, 0.2, 0.3), at * CFrame.new(0, EASEL_LEDGE - 0.3, -1.5) * CFrame.Angles(math.rad(25), 0, 0), BRASS, Enum.Material.Metal)
+	lamp.CanCollide = false
+	-- Two brass arms hold it to the ledge.
+	for _, x in { -0.9, 0.9 } do
+		local from, to = at * Vector3.new(x, EASEL_LEDGE - 0.2, -0.6), at * Vector3.new(x, EASEL_LEDGE - 0.3, -1.5)
+		local arm = part(model, "LampArm", Vector3.new(0.12, 0.12, (to - from).Magnitude), CFrame.lookAt((from + to) / 2, to), BRASS, Enum.Material.Metal)
+		arm.CanCollide = false
+	end
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Top
+	light.Angle = 130
+	light.Range = 18
+	light.Brightness = 2.4
+	light.Color = Color3.fromRGB(255, 232, 200)
+	light.Parent = lamp
+	lamp:SetAttribute("Room", room)
+	lamp:SetAttribute("Emergency", true) -- stays on when the room's switch is off
+	CollectionService:AddTag(lamp, (Tags :: any).LightFixture or "LightFixture")
+
+	local function hidden(name: string, size: Vector3, cf: CFrame): Part
+		local p = part(model, name, size, cf, Color3.new(1, 1, 1))
+		p.Transparency = 1
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.CastShadow = false
+		return p
+	end
+	local rest = hidden("Rest", Vector3.new(1, 0.1, 0.1), at * CFrame.new(0, EASEL_LEDGE, -0.45) * CFrame.Angles(math.rad(EASEL_TILT), 0, 0))
+	rest:SetAttribute("Room", room)
+	rest:SetAttribute("EaselId", model.Name)
+	local prompt = hidden("PromptLocation", Vector3.new(0.5, 0.5, 0.5), at * CFrame.new(0, 3.6, -1.2))
+	prompt:SetAttribute("ActionText", "Clean off the web")
+	prompt:SetAttribute("ObjectText", "Easel")
+	model.PrimaryPart = rest
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- few, small, and the marker points at the nearest one
+	model.Parent = parent
+	CollectionService:AddTag(rest, EASEL_TAG)
+end
+
+SECTIONS.Easels = function(folder)
+	local old = folder:FindFirstChild("Easels")
 	if old then
 		old:Destroy()
 	end
-	local warehouse: Model? = nil
-	for _, r in levelRooms(folder) do
-		if r.Name == "Warehouse" then
-			warehouse = r
-		end
-	end
-	if not warehouse then
-		return "Dock: no Warehouse"
-	end
-	local lo, hi = warehouse:GetAttribute("RoomMin") :: Vector3, warehouse:GetAttribute("RoomMax") :: Vector3
-	local dock = Instance.new("Model")
-	dock.Name = "Dock"
+	local easels = Instance.new("Folder")
+	easels.Name = "Easels"
+	easels.Parent = folder
 
-	-- The truck's size: the cargo box takes the biggest carryable piece with room
-	-- to spare (cargoIn = MaxCarrySize + 1.5, square opening).
-	local CarryConfig = require(ReplicatedStorage.Source.Shared.CarryConfig) :: any
-	local cargoIn = CarryConfig.MaxCarrySize + 1.5
-	local wall = 0.4
-	local width = cargoIn + 2 * wall -- cargo box, outside
-	local boxH = cargoIn
-	local boxLen = cargoIn + 10
-	local floorY = 3.2 -- cargo bed top
-	local cabW, cabLen, cabH = 9, 7, 6.5
-	local rampLen = 8
-
-	-- 1. The shutter opening in the north wall, at the west end.
-	local ox = lo.X + 15
-	local wallZ = lo.Z - T / 2
-	local openW = math.max(16, width + 2)
-	local open0, open1, openTop = ox - openW / 2, ox + openW / 2, math.ceil(floorY + boxH + wall + 1)
-	local cut = 0
-	for _, p in warehouse:GetDescendants() do
-		if p:IsA("BasePart") and p.Name == "Wall" and math.abs(p.Position.Z - wallZ) < 0.6 and p.Size.Z <= T + 0.1 then
-			local x0, x1 = p.Position.X - p.Size.X / 2, p.Position.X + p.Size.X / 2
-			local y0, y1 = p.Position.Y - p.Size.Y / 2, p.Position.Y + p.Size.Y / 2
-			if x1 > open0 + 0.05 and x0 < open1 - 0.05 and y0 < openTop then
-				local function piece(a0: number, a1: number, b0: number, b1: number)
-					if a1 - a0 > 0.05 and b1 - b0 > 0.05 then
-						local c = p:Clone()
-						c.Size = Vector3.new(a1 - a0, b1 - b0, p.Size.Z)
-						c.CFrame = CFrame.new((a0 + a1) / 2, (b0 + b1) / 2, p.Position.Z)
-						c.Parent = p.Parent
-					end
-				end
-				piece(x0, math.max(x0, open0), y0, y1) -- left of the opening
-				piece(math.min(x1, open1), x1, y0, y1) -- right of it
-				piece(math.max(x0, open0), math.min(x1, open1), math.max(y0, openTop), y1) -- above it
-				p:Destroy()
-				cut += 1
-			end
-		end
-	end
-	marker(dock, Vector3.new(ox, openTop / 2, wallZ), openW, openTop, true)
-	-- Art hung on the wall that's now the opening comes down (the Art section ran first).
-	local removed = 0
+	local spaces = auditRooms(folder)
+	local count: { [string]: number } = {}
 	for _, art in CollectionService:GetTagged((Tags :: any).Carryable or "Carryable") do
 		if art:IsA("BasePart") and art:IsDescendantOf(folder) then
-			local p = art.Position
-			if p.X > open0 - 1 and p.X < open1 + 1 and math.abs(p.Z - wallZ) < 3 and p.Y < openTop + 4 then
-				local holder = art.Parent
-				if holder and holder:IsA("Model") and holder ~= folder then
-					holder:Destroy()
-				else
-					art:Destroy()
-				end
-				removed += 1
-			end
-		end
-	end
-	-- The roller shutter, rolled up: a drum over the opening and its guide rails.
-	local steel = Color3.fromRGB(110, 114, 118)
-	local drum = part(dock, "ShutterDrum", Vector3.new(openW + 1, 2.2, 2.2), CFrame.new(ox, openTop + 1.4, wallZ + T / 2 + 1.1), steel, Enum.Material.Metal)
-	drum.CastShadow = true
-	for _, side in { -1, 1 } do
-		part(dock, "ShutterRail", Vector3.new(0.5, openTop, 0.6), CFrame.new(ox + (openW / 2 + 0.25) * side, openTop / 2, wallZ + T / 2 + 0.3), steel, Enum.Material.Metal)
-	end
-	-- Hazard stripes on the floor across the opening.
-	local stripes = part(dock, "DockStripes", Vector3.new(openW, 0.06, 3), CFrame.new(ox, 0.03, lo.Z + 1.5), Color3.fromRGB(220, 180, 40), Enum.Material.SmoothPlastic)
-	stripes.CanCollide = false
-
-	-- 2. The truck: nose at the shutter, cargo box behind the cab, ramp at the back.
-	local van = Instance.new("Model")
-	van.Name = "GetawayVan"
-	local body = Color3.fromRGB(46, 52, 58)
-	local trim = Color3.fromRGB(24, 26, 28)
-	local nose = lo.Z + 1.5
-	local function vpart(name: string, size: Vector3, at: Vector3, color: Color3, material: Enum.Material?): Part
-		local q = part(van, name, size, CFrame.new(at), color, material or Enum.Material.SmoothPlastic)
-		q.CastShadow = true
-		return q
-	end
-	local cabZ0, cabZ1 = nose, nose + cabLen
-	local boxZ0, boxZ1 = cabZ1 + 0.5, cabZ1 + 0.5 + boxLen
-	-- Chassis rails under the box and cab, and three axles.
-	vpart("Chassis", Vector3.new(width - 2, 1, boxZ1 - cabZ0), Vector3.new(ox, floorY - 0.9, (cabZ0 + boxZ1) / 2), trim)
-	for _, axle in { { cabZ0 + 2.6, cabW }, { boxZ1 - 7, width }, { boxZ1 - 3.4, width } } do
-		for _, side in { -1, 1 } do
-			local wheel = part(van, "Wheel", Vector3.new(1.6, 3.6, 3.6), CFrame.new(ox + side * (axle[2] / 2 - 0.6), 1.8, axle[1]) * CFrame.Angles(0, 0, math.pi / 2), trim, Enum.Material.SmoothPlastic)
-			wheel.Shape = Enum.PartType.Cylinder
-		end
-	end
-	-- Cab.
-	vpart("Cab", Vector3.new(cabW, cabH, cabLen), Vector3.new(ox, 0.9 + cabH / 2, (cabZ0 + cabZ1) / 2), body)
-	local glass = vpart("Windshield", Vector3.new(cabW - 1, 2.6, 0.2), Vector3.new(ox, 0.9 + cabH - 1.8, cabZ0 - 0.1), Color3.fromRGB(30, 40, 50), Enum.Material.Glass)
-	glass.Transparency = 0.35
-	vpart("Bumper", Vector3.new(cabW + 0.4, 0.9, 0.6), Vector3.new(ox, 1.5, cabZ0 - 0.2), trim)
-	for _, side in { -1, 1 } do
-		local head = vpart("Headlight", Vector3.new(1.4, 0.7, 0.2), Vector3.new(ox + side * (cabW / 2 - 1.1), 2.9, cabZ0 - 0.1), Color3.fromRGB(255, 240, 200), Enum.Material.Neon)
-		head.CastShadow = false
-	end
-	-- Cargo box: floor, walls, roof; open at the back.
-	vpart("CargoFloor", Vector3.new(width, 0.4, boxLen), Vector3.new(ox, floorY - 0.2, (boxZ0 + boxZ1) / 2), trim, Enum.Material.DiamondPlate)
-	vpart("CargoRoof", Vector3.new(width, wall, boxLen), Vector3.new(ox, floorY + boxH + wall / 2, (boxZ0 + boxZ1) / 2), body)
-	vpart("CargoFront", Vector3.new(width, boxH, wall), Vector3.new(ox, floorY + boxH / 2, boxZ0 + wall / 2), body)
-	for _, side in { -1, 1 } do
-		vpart("CargoSide", Vector3.new(wall, boxH, boxLen), Vector3.new(ox + side * (width / 2 - wall / 2), floorY + boxH / 2, (boxZ0 + boxZ1) / 2), body)
-		-- Rear doors swung open flat against the sides.
-		local door = vpart("RearDoor", Vector3.new(width / 2, boxH, 0.25), Vector3.zero, body)
-		door.CFrame = CFrame.new(ox + side * (width / 2 + 0.15), floorY + boxH / 2, boxZ1 - width / 4) * CFrame.Angles(0, math.pi / 2, 0)
-		local tail = vpart("TailLight", Vector3.new(0.8, 1.4, 0.2), Vector3.new(ox + side * (width / 2 - 0.7), floorY - 0.4, boxZ1 + 0.1), Color3.fromRGB(200, 20, 20), Enum.Material.Neon)
-		tail.CastShadow = false
-	end
-	-- A dim strip light in the cargo roof, so the open bay reads from across the room.
-	local cargoLight = vpart("CargoLight", Vector3.new(1.2, 0.2, boxLen - 4), Vector3.new(ox, floorY + boxH - 0.1, (boxZ0 + boxZ1) / 2), Color3.fromRGB(255, 226, 170), Enum.Material.Neon)
-	cargoLight.CastShadow = false
-	local glow = Instance.new("PointLight")
-	glow.Brightness = 1.2
-	glow.Range = 18
-	glow.Color = Color3.fromRGB(255, 214, 150)
-	glow.Parent = cargoLight
-	cargoLight:SetAttribute("Room", "Warehouse")
-	cargoLight:SetAttribute("Emergency", true)
-	CollectionService:AddTag(cargoLight, (Tags :: any).LightFixture or "LightFixture")
-	-- A wide loading ramp from the floor up to the cargo bed.
-	local loadRamp = Instance.new("WedgePart")
-	loadRamp.Name = "LoadingRamp"
-	loadRamp.Anchored = true
-	loadRamp.Size = Vector3.new(cargoIn - 0.5, floorY, rampLen)
-	loadRamp.CFrame = CFrame.new(ox, floorY / 2, boxZ1 + rampLen / 2) * CFrame.Angles(0, math.pi, 0)
-	loadRamp.Color = Color3.fromRGB(90, 92, 90)
-	loadRamp.Material = Enum.Material.DiamondPlate
-	loadRamp.Parent = van
-	-- The drop zone: the cargo bed's cargoIn, from just under its floor (a piece lying
-	-- flat has its centre below the floor's top) out to the rear lip.
-	local zoneZ0, zoneZ1 = boxZ0 + wall, boxZ1 + 0.6
-	local zone = part(van, "DropZone", Vector3.new(width - 2 * wall - 0.2, boxH + 0.6, zoneZ1 - zoneZ0), CFrame.new(ox, floorY - 0.6 + (boxH + 0.6) / 2, (zoneZ0 + zoneZ1) / 2), Color3.fromRGB(80, 220, 120))
-	zone.Transparency = 1
-	zone.CanCollide = false
-	zone.CanQuery = false
-	zone.CanTouch = false
-	zone.CastShadow = false
-	CollectionService:AddTag(zone, (Tags :: any).DropZone or "DropZone")
-	-- The van's prompt: by the driver's door.
-	local cab = van:FindFirstChild("Cab") :: BasePart
-	CollectionService:AddTag(cab, (Tags :: any).GetawayVan or "GetawayVan")
-	local prompt = part(van, "PromptLocation", Vector3.new(0.5, 0.5, 0.5), CFrame.new(ox - cabW / 2 - 0.6, 4, (cabZ0 + cabZ1) / 2), Color3.new(1, 1, 1))
-	prompt.Transparency = 1
-	prompt.CanCollide = false
-	prompt.CanQuery = false
-	prompt.CanTouch = false
-	prompt:SetAttribute("ActionText", "Drive away")
-	prompt:SetAttribute("ObjectText", "Getaway van")
-	van.PrimaryPart = cab
-	van.Parent = dock
-
-	-- 3. A cold work lamp over the van (an emergency fixture: always on).
-	local lamp = part(dock, "DockLamp", Vector3.new(2, 0.6, 2), CFrame.new(ox, floorY + boxH + wall + 1.6, boxZ1 + 3), Color3.fromRGB(200, 220, 255), Enum.Material.Neon)
-	lamp.CastShadow = false
-	local light = Instance.new("SpotLight")
-	light.Face = Enum.NormalId.Bottom
-	light.Angle = 100
-	light.Brightness = 3
-	light.Range = 34
-	light.Color = Color3.fromRGB(190, 215, 255)
-	light.Shadows = true
-	light:SetAttribute("WantsShadow", true)
-	light.Parent = lamp
-	lamp:SetAttribute("Room", "Warehouse")
-	lamp:SetAttribute("Emergency", true)
-	CollectionService:AddTag(lamp, (Tags :: any).LightFixture or "LightFixture")
-
-	-- 4. "LOADING DOCK" signs over the Warehouse's doors, on the corridor side.
-	local signs = 0
-	for _, m in CollectionService:GetTagged(DOORWAY_TAG) do
-		if m:IsA("BasePart") and m:IsDescendantOf(folder) and not m:IsDescendantOf(dock) then
-			local p = m.Position
-			if p.X >= lo.X - 3 and p.X <= hi.X + 3 and p.Z >= lo.Z - 3 and p.Z <= hi.Z + 3 and p.Y < 14 then
-				for _, dir in { m.CFrame.LookVector, -m.CFrame.LookVector } do
-					local probe = p + dir * 4
-					local outside = probe.X < lo.X or probe.X > hi.X or probe.Z < lo.Z or probe.Z > hi.Z
-					if outside then
-						local at = Vector3.new(p.X, m.Size.Y + 1.4, p.Z) + dir * (T / 2 + 0.15)
-						local sign = part(dock, "DockSign", Vector3.new(7, 1.4, 0.2), CFrame.lookAt(at, at + dir), Color3.fromRGB(30, 60, 40), Enum.Material.SmoothPlastic)
-						sign.CanCollide = false
-						local gui = Instance.new("SurfaceGui")
-						gui.Face = Enum.NormalId.Front
-						gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-						gui.PixelsPerStud = 40
-						gui.LightInfluence = 0.2
-						gui.Brightness = 1.5
-						local label = Instance.new("TextLabel")
-						label.Size = UDim2.fromScale(1, 1)
-						label.BackgroundTransparency = 1
-						label.Font = Enum.Font.GothamBold
-						label.TextScaled = true
-						label.TextColor3 = Color3.fromRGB(235, 245, 225)
-						label.Text = "LOADING DOCK"
-						label.Parent = gui
-						gui.Parent = sign
-						signs += 1
-					end
+			for _, space in spaces do
+				if not space.Corridor and inside(space, art.Position, 0.5) then
+					count[space.Name] = (count[space.Name] or 0) + 1
 				end
 			end
 		end
 	end
-
-	dock.Parent = folder
-
-	-- 5. Props in the truck's way (crawlspaces, crates...) move aside along X to the
-	-- nearest free floor spot in the Warehouse; CFrame attributes (hiding spots'
-	-- Exit / Eye) move with them. A prop is removed only if there's no room at all
-	-- (hiding spots never are).
-	local margin = 2
-	local fx0, fx1 = ox - math.max(width, cabW) / 2 - margin, ox + math.max(width, cabW) / 2 + margin
-	local fz0, fz1 = cabZ0 - margin, boxZ1 + rampLen + margin
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { folder }
-	local function topOf(p: Instance): Instance?
-		local top = p
-		while top.Parent and top.Parent ~= folder and not top.Parent:IsA("Folder") do
-			top = top.Parent :: Instance
-		end
-		if top == warehouse or top == dock or top:IsDescendantOf(dock) or top:GetAttribute("RoomMin") ~= nil then
-			return nil
-		end
-		if top:IsA("BasePart") and (ART_STRUCTURE[top.Name] or top.Name == "Ramp" or top.Name == "RampRail") then
-			return nil
-		end
-		return top
-	end
-	local function boxOf(x: Instance): (CFrame, Vector3)
-		if x:IsA("Model") then
-			return x:GetBoundingBox()
-		end
-		return (x :: BasePart).CFrame, (x :: BasePart).Size
-	end
-	local function blocked(cf: CFrame, size: Vector3, ignore: Instance): boolean
-		local probe = CFrame.new(cf.Position + Vector3.new(0, 0.3, 0))
-		for _, p in Workspace:GetPartBoundsInBox(probe, Vector3.new(size.X, math.max(size.Y - 0.6, 0.2), size.Z), params) do
-			if p.CanCollide and not p:IsDescendantOf(ignore) and p.Name ~= "Floor" and p.Name ~= "Runner" then
-				return true
-			end
-		end
-		return false
-	end
-	local movers: { [Instance]: boolean } = {}
-	local footprint = CFrame.new((fx0 + fx1) / 2, (floorY + boxH) / 2 + 0.5, (fz0 + fz1) / 2)
-	for _, p in Workspace:GetPartBoundsInBox(footprint, Vector3.new(fx1 - fx0, floorY + boxH, fz1 - fz0), params) do
-		local top = topOf(p)
-		if top then
-			movers[top] = true
+	local doors: { Vector3 } = {}
+	for _, m in CollectionService:GetTagged(DOORWAY_TAG) do
+		if m:IsA("BasePart") and m:IsDescendantOf(folder) then
+			table.insert(doors, Vector3.new(m.Position.X, 0, m.Position.Z))
 		end
 	end
-	local moved, dropped = {}, {}
-	for top in movers do
-		local cf, size = boxOf(top)
-		local found: Vector3? = nil
-		for step = 1, 40 do
-			for _, dir in { 1, -1 } do
-				if not found then
-					local offset = Vector3.new(dir * step * 1.5, 0, 0)
-					local x, half = cf.Position.X + offset.X, size.X / 2
-					local clearOfTruck = x - half > fx1 or x + half < fx0
-					local inRoom = x - half > lo.X + 0.5 and x + half < hi.X - 0.5
-					if clearOfTruck and inRoom and not blocked(cf + offset, size, top) then
-						found = offset
-					end
-				end
-			end
-			if found then
-				break
+	local function clear(cf: CFrame, size: Vector3): boolean
+		for _, p in Workspace:GetPartBoundsInBox(cf, size, params) do
+			if not EASEL_FLOOR[p.Name] and p.Transparency < 1 then
+				return false
 			end
 		end
-		local isHiding = CollectionService:HasTag(top, (Tags :: any).HidingSpot or "HidingSpot")
-		for _, d in top:GetDescendants() do
-			if CollectionService:HasTag(d, (Tags :: any).HidingSpot or "HidingSpot") then
-				isHiding = true
-			end
-		end
-		if found then
-			if top:IsA("Model") then
-				top:PivotTo(top:GetPivot() + found)
-			elseif top:IsA("BasePart") then
-				top.CFrame += found
-			end
-			for _, d in top:GetDescendants() do
-				for key, value in d:GetAttributes() do
-					if typeof(value) == "CFrame" then
-						d:SetAttribute(key, value + found)
-					end
-				end
-			end
-			table.insert(moved, string.format("%s %+.0f", top.Name, found.X))
-		elseif isHiding then
-			table.insert(moved, top.Name .. " (no room, left in place)")
-		else
-			table.insert(dropped, top.Name)
-			top:Destroy()
-		end
+		return true
 	end
 
-	local fits = cargoIn >= CarryConfig.MaxCarrySize and openW >= width and openTop >= floorY + boxH
-	print(string.format(
-		"Dock: truck %.1f wide x %.1f tall x %.1f long, doors %.1f square (max carry %d: %s); shutter %.0f x %.0f at x %.0f (%d wall pieces cut, %d art taken down); moved [%s]; removed [%s]; %d signs",
-		width, floorY + boxH + wall, boxZ1 - cabZ0, cargoIn, CarryConfig.MaxCarrySize, if fits then "fits" else "DOES NOT FIT",
-		openW, openTop, ox, cut, removed, table.concat(moved, ", "), table.concat(dropped, ", "), signs
-	))
-	return string.format("Dock: truck doors %.1f square (max carry %d %s), %d moved, %d removed", cargoIn, CarryConfig.MaxCarrySize, if fits then "fits" else "DOES NOT FIT", #moved, #dropped)
+	local made, short = 0, {}
+	for _, space in spaces do
+		local paintings = count[space.Name] or 0
+		if paintings == 0 then
+			continue
+		end
+		local lo, hi = space.Min, space.Max
+		local middle = Vector3.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2)
+		local chosen: { Vector3 } = {}
+		for index = 1, math.clamp(math.ceil(paintings / EASEL_PER), 1, 3) do
+			local best: CFrame?, bestScore = nil, -math.huge
+			for level, need in EASEL_ROOM do
+				local w, d = need[1], need[2]
+				for x = lo.X + 6, hi.X - 6, 4 do
+					for z = lo.Z + 6, hi.Z - 6, 4 do
+						local at = Vector3.new(2 * math.round(x / 2), lo.Y, 2 * math.round(z / 2)) -- on the grid
+						-- Spread out from the other easels, else near the middle of the room.
+						local score = -(at - middle).Magnitude * 0.3
+						for _, other in chosen do
+							score += math.min((at - other).Magnitude, 60)
+						end
+						local nearDoor = false
+						for _, door in doors do
+							if (Vector3.new(at.X, 0, at.Z) - door).Magnitude < 16 then
+								nearDoor = true
+								break
+							end
+						end
+						if score <= bestScore or nearDoor then
+							continue
+						end
+						for _, facing in { Vector3.zAxis, -Vector3.zAxis, Vector3.xAxis, -Vector3.xAxis } do
+							local cf = CFrame.lookAt(at, at + facing)
+							local front, back = cf * Vector3.new(0, 0, -d), cf * Vector3.new(0, 0, 4)
+							if math.min(front.X, back.X) < lo.X + 1 or math.max(front.X, back.X) > hi.X - 1 or math.min(front.Z, back.Z) < lo.Z + 1 or math.max(front.Z, back.Z) > hi.Z - 1 then
+								continue
+							end
+							if clear(cf * CFrame.new(0, 6.4, (4 - d) / 2), Vector3.new(w, 11.6, d + 4)) then
+								best, bestScore = cf, score
+								break
+							end
+						end
+					end
+				end
+				if best then
+					if level > 2 then
+						table.insert(short, string.format("%s (%d wide)", space.Name, w))
+					end
+					break
+				end
+			end
+			if best then
+				buildEasel(easels, index, best, space.Name)
+				table.insert(chosen, best.Position)
+				made += 1
+			elseif index == 1 then
+				warn("Easels: no clear spot in " .. space.Name)
+			end
+		end
+	end
+	print(string.format("Easels: %d; less than 14 clear at %s", made, if #short > 0 then table.concat(short, ", ") else "none"))
+	return string.format("Easels: %d", made)
 end
 
 ---------------------------------------------------------------------------
@@ -6207,7 +5924,7 @@ SECTIONS.Organize = function(folder)
 		{ "HidingSpots", "Assets", false },
 		{ "Landmarks", "Assets", false },
 		{ "Exhibits", "Assets", false },
-		{ "Dock", "Assets", false }, -- the getaway van, shutter and signs
+		{ "Easels", "Assets", false },
 	}
 
 	local function pivotOf(instance: Instance): Vector3?
@@ -6318,7 +6035,7 @@ local BUILD_ORDER = {
 	-- Shell builds the grid shell from MuseumPlan; Rooms fills every room from
 	-- its module; the rest work on that.
 	"Shell", "Elevator", "Rooms", "Doors", "Paintings", "HidingSpots", "Cameras",
-	"Windows", "Grounds", "Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Dock", "Organize", "Finish",
+	"Windows", "Grounds", "Portals", "Plaques", "Art", "Materials", "Lighting", "Audio", "Easels", "Organize", "Finish",
 }
 
 -- Templates to build from instead of ReplicatedStorage.Assets: { [set] = { [name] = Model } }.

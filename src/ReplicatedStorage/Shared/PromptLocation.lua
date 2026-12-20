@@ -5,7 +5,7 @@
 	Models staged in the Assets place carry an invisible, anchored, non-colliding
 	Part named "PromptLocation" (ActionText / ObjectText attributes say what the
 	prompt is). A model with one prompt has it as a direct child of the model.
-	A model with several prompts (door buttons, gold bars) has one inside each
+	A model with several prompts (door buttons) has one inside each
 	interactive part. Objects without one (e.g. built by LevelBuilder) keep their
 	prompt on the interactive part itself.
 

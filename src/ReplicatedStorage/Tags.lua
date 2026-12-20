@@ -5,9 +5,10 @@ return table.freeze({
 	TentacleBall = "TentacleBall", -- enemy ball part; client adds Verlet limbs to it
 	Door = "Door", -- door panel part, placed closed; attributes DoorId, Style ("Slide" | "Lift"), SlideSign, Locked
 	DoorButton = "DoorButton", -- wall button part; attribute DoorId opens/closes every Door with that id
-	Painting = "Painting", -- a painting's frame part (its Model holds the canvas); HidesNook + NookId make it a hiding spot
+	Painting = "Painting", -- the frame part of a painting hung by a room module (LevelBuilder section Paintings); carried like every other (Carryable)
 	Carryable = "Carryable", -- root part of a framed artwork you can lift and carry (Simulation/Carry); CarryId on every part, CarrySize; sim sets CarriedBy, Lifted
-	GoldBar = "GoldBar", -- a gold bar in a nook; NookId links it to its painting, Value = gold it gives
+	Easel = "Easel", -- the hidden "Rest" part of an easel: a painting's bottom edge sits on it; EaselId, Room; server sets ArtId (the CarryId standing on it, "" = empty)
+	PaintingSpot = "PaintingSpot", -- invisible part at a taken-down painting's place on the wall (RestorationService); ArtId
 	FlickerLight = "FlickerLight", -- ceiling lamp part with a PointLight; FlickerStyle ("Buzz" | "Stutter" | "Dying"), FlickerSeed
 	Chandelier = "Chandelier", -- swaying chandelier Model; its "Mount" part stays fixed, the rest swings from it
 	Doorway = "Doorway", -- optional invisible marker part in a door opening (Size.X = width, LookVector = through)
@@ -30,9 +31,7 @@ return table.freeze({
 	HeadLamp = "HeadLamp", -- the "Lamp" Attachment on a character's torso holding its chest lamp's lights (FlashlightService; name kept from the old head lamp)
 	LightFixture = "LightFixture", -- part holding a light fixture's light(s): Room, Emergency (exit/emergency: stays on); its lights have WantsShadow (the client's shadow budget picks which cast)
 	LightSwitch = "LightSwitch", -- a light switch's plate; Room (the room it switches); its Model has a PromptLocation and a Toggle part
-	DropZone = "DropZone", -- invisible box in the getaway van's cargo bed: art resting in it is delivered (HeistService)
-	GetawayVan = "GetawayVan", -- the getaway van's body part; its Model's PromptLocation holds the "Drive away" prompt
-	Leaderboard = "Leaderboard", -- Hub board part (its Front face shows the best-haul leaderboard; LeaderboardController draws it)
+	Leaderboard = "Leaderboard", -- Hub board part (its Front face shows the best-restoration leaderboard; LeaderboardController draws it)
 	LimbDonor = "LimbDonor", -- folder of one character's Head/arm/leg parts (ReplicatedStorage.Assets.LimbDonors)
 	MonsterSpawn = "MonsterSpawn", -- proving grounds: a station's spawn pad; Station attribute is its name (MonsterSpawnService)
 	CageWall = "CageWall", -- proving grounds: a glass pane of the box the ball is shut in (NavCage grapples it)

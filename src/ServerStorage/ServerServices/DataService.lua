@@ -3,21 +3,21 @@
 	DataService (server, every place): each player's saved data, through
 	ProfileService (store "PlayerData_v1").
 
-	Profile: { Cash, Heists, BestHaul }. Cash and BestHaul show as "Cash" and
-	"Best Haul" stats on the player list (leaderstats) in the Hub and the
+	Profile: { Cash, Nights, BestRestored } (older profiles also keep Heists and
+	BestHaul, unused). Cash and BestRestored show as "Cash" and "Best Night" on the player list (leaderstats) in the Hub and the
 	Chapters.
 
-	BestHaul is also kept in an OrderedDataStore (LeaderboardConfig.StoreName,
+	BestRestored (paintings a crew restored in one night) is also kept in an OrderedDataStore (LeaderboardConfig.StoreName,
 	key "User_<UserId>") for the Hub's leaderboard: written for every player
-	when their profile loads (so everyone has an entry) and after each heist.
+	when their profile loads (so everyone has an entry) and after each night.
 
 	In Studio without API access ProfileService falls back to a mock store by
 	itself (it warns once), so nothing is saved there.
 
 	API (server):
 	  AddCash(player, amount)   adds (negative takes away, never below 0)
-	  RecordHeist(player, haul) one more heist; BestHaul keeps the largest.
-	                            Returns true when haul beat the old best.
+	  RecordNight(player, restored) one more night; BestRestored keeps the most.
+	                            Returns true when it beat the old best.
 	  Get(player)               the profile's data table, or nil while loading
 ]]
 
@@ -33,8 +33,8 @@ local LeaderboardConfig = require(ReplicatedStorage.Source.Shared.LeaderboardCon
 
 local TEMPLATE = {
 	Cash = 0,
-	Heists = 0,
-	BestHaul = 0,
+	Nights = 0,
+	BestRestored = 0,
 }
 
 local DataService = Knit.CreateService({
@@ -65,7 +65,7 @@ function DataService:_rankedStore(): OrderedDataStore?
 	return self._ranked
 end
 
--- Keep the leaderboard's entry at the player's best haul (never lowers it).
+-- Keep the leaderboard's entry at the player's best night (never lowers it).
 function DataService:_postBest(player: Player, best: number)
 	local store = self:_rankedStore()
 	if store == nil then
@@ -105,7 +105,7 @@ function DataService:_show(player: Player)
 	end
 	local best = self._best[player]
 	if data and best then
-		best.Value = data.BestHaul
+		best.Value = data.BestRestored
 	end
 end
 
@@ -118,16 +118,16 @@ function DataService:AddCash(player: Player, amount: number)
 	self:_show(player)
 end
 
-function DataService:RecordHeist(player: Player, haul: number): boolean
+function DataService:RecordNight(player: Player, restored: number): boolean
 	local data = self:Get(player)
 	if not data then
 		return false
 	end
-	data.Heists += 1
-	local newBest = math.floor(haul) > data.BestHaul
-	data.BestHaul = math.max(data.BestHaul, math.floor(haul))
+	data.Nights += 1
+	local newBest = math.floor(restored) > data.BestRestored
+	data.BestRestored = math.max(data.BestRestored, math.floor(restored))
 	self:_show(player)
-	self:_postBest(player, data.BestHaul)
+	self:_postBest(player, data.BestRestored)
 	return newBest
 end
 
@@ -139,7 +139,7 @@ function DataService:_onPlayerAdded(player: Player)
 	cash.Name = "Cash"
 	cash.Parent = stats
 	local best = Instance.new("IntValue")
-	best.Name = "Best Haul"
+	best.Name = "Best Night"
 	best.Parent = stats
 	stats.Parent = player
 	self._cash[player] = cash
@@ -171,8 +171,8 @@ function DataService:_loaded(player: Player, profile: any)
 	end
 	self._profiles[player] = profile
 	self:_show(player)
-	-- Everyone gets a leaderboard entry (0 until their first heist).
-	self:_postBest(player, profile.Data.BestHaul)
+	-- Everyone gets a leaderboard entry (0 until their first night).
+	self:_postBest(player, profile.Data.BestRestored)
 end
 
 function DataService:KnitStart()

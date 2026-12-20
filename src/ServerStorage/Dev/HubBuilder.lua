@@ -26,7 +26,7 @@
 	  - the "Sign" above the doors has a Status label kept live by
 	    HubQueueController, and a roped lane on the floor in front.
 
-	The best-haul leaderboard hangs on the east wall north of the coat check:
+	The best-restoration leaderboard hangs on the east wall north of the coat check:
 	a dark panel (Tags.Leaderboard; LeaderboardController draws the names on
 	its Front face) in a brass frame under a picture light.
 	HubBuilder.Leaderboard() adds or replaces just that board in an existing
@@ -574,7 +574,7 @@ local function signage(folder: Instance)
 	})
 end
 
--- The best-haul leaderboard on the east wall, north of the coat check, centred
+-- The best-restoration leaderboard on the east wall, north of the coat check, centred
 -- between the two brass sconces (z -30 and -14).
 local function leaderboard(folder: Instance)
 	local old = folder:FindFirstChild("Leaderboard")

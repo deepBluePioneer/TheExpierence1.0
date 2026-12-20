@@ -445,3 +445,14 @@ Check (39 paintings) and PropCheck (0 issues) unchanged; no geometry changed.
 - **Storm** (`StormService` + `StormController`, `Shared/StormConfig`): seeded strikes every 15–45 s on Workspace attributes; every client flashes the windows together (nearest 6 cast shadows: the bars fall across the floor), flashes the outdoor ambient, then plays thunder near/far/muffled after 0.3–4 s. Rain loops at the 6 nearest windows (rain on the roof under glass roofs) and a distant bed. Debug window section "Storm".
 - Checks: Audit unchanged (34 spaces, 8 loops, no dead ends), Check and PropCheck clean, no window behind art. Playtest: a strike lit 14 windows (6 shadowed), 5 rain emitters running, no client errors.
 - Follow-ups: storm sounds are silent `SoundConfig` slots until picked; rooms with no outside wall reachable by the ray (Front Hall, Egyptian Hall, Greek rooms) have no windows.
+
+## Painting restoration replaces the theft, 2026-12-19
+
+The getaway truck, its Warehouse bay, the gold bars and the nooks behind paintings are gone (older passes above still describe them). The crew now restores the museum's paintings, which the spiders have webbed over.
+
+- **Goal:** every painting in the museum, in one night. Nothing carries over.
+- **Loop:** lift a webbed painting, throw or drop it at an easel (each has a zone round it; a webbed painting entering it lands there by itself), wipe the web off, throw it back at its own spot. Paintings have no prompts: clicking a webbed one already standing on an easel cleans it. Its title, artist and fee show only while you clean it.
+- **Paintings:** 504, all carryable. Nothing is wider than 12 studs, so the old fixed murals became large framed works.
+- **Easels** (`SECTIONS.Easels`): 22, in every room with big paintings.
+- **Ending:** hold "Leave for the night" in the elevator, or restore everything.
+- **Check** now also reports paintings that can't be carried and rooms with big paintings but no easel.

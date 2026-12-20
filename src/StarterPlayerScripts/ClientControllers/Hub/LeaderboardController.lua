@@ -1,9 +1,9 @@
 --!strict
 --[[
-	LeaderboardController (client, Hub): draws the best-haul leaderboard on
+	LeaderboardController (client, Hub): draws the best-restoration leaderboard on
 	every part tagged Tags.Leaderboard (its Front face), in the museum-gilt
 	style (Shared/GiltStyle): the top rows from LeaderboardService.Top, then
-	your own best haul (leaderstats "Best Haul"). When the server couldn't
+	your own best night (leaderstats "Best Night"). When the server couldn't
 	read the store (Live = false) a footnote says it's showing this server's
 	players only.
 
@@ -25,7 +25,6 @@ local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.LeaderboardConfig)
-local ArtValue = require(ReplicatedStorage.Source.Shared.ArtValue)
 local GiltStyle = require(ReplicatedStorage.Source.Shared.GiltStyle)
 local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 
@@ -40,6 +39,10 @@ local DebugDraw = { Enabled = false, Board = true }
 
 type Row = { Rank: number, UserId: number, Name: string, Best: number }
 type Top = { Rows: { Row }, Live: boolean, At: number }
+
+local function countText(restored: number): string
+	return string.format("%d %s", restored, if restored == 1 then "painting" else "paintings")
+end
 
 local LeaderboardController = Knit.CreateController({ Name = "LeaderboardController" })
 
@@ -97,7 +100,7 @@ function LeaderboardController:_onAdded(part: Instance)
 								Visible = Computed(function()
 									return #rows:get() == 0
 								end),
-								Text = "No crew has made off with anything yet.",
+								Text = "No crew has restored a painting yet.",
 							}),
 							ForPairs(rows, function(i: number, row: Row)
 								local me = row.UserId == Players.LocalPlayer.UserId
@@ -110,7 +113,7 @@ function LeaderboardController:_onAdded(part: Instance)
 									[Children] = {
 										Label({ Size = UDim2.new(0, 56, 1, 0), FontFace = Fonts.Title, TextSize = 22, TextColor3 = Colors.Gilt, TextXAlignment = Enum.TextXAlignment.Right, Text = (ROMAN[row.Rank] or tostring(row.Rank)) .. "." }),
 										Label({ Position = UDim2.fromOffset(72, 0), Size = UDim2.new(0.6, -72, 1, 0), FontFace = Fonts.Title, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = row.Name }),
-										Label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0.4, 1), TextSize = 24, TextXAlignment = Enum.TextXAlignment.Right, Text = ArtValue.Format(row.Best) }),
+										Label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0.4, 1), TextSize = 24, TextXAlignment = Enum.TextXAlignment.Right, Text = countText(row.Best) }),
 										New("Frame")({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Colors.Gilt, BackgroundTransparency = 0.82, BorderSizePixel = 0 }),
 									},
 								})
@@ -127,7 +130,7 @@ function LeaderboardController:_onAdded(part: Instance)
 						Text = Computed(function()
 							local best = mine:get()
 							return if best > 0
-								then string.format('Your finest night:  <font color="#d6b262">%s</font>', ArtValue.Format(best))
+								then string.format('Your finest night:  <font color="#d6b262">%s</font>', countText(best))
 								else "Your name isn't on the wall yet."
 						end),
 					}),
@@ -156,11 +159,11 @@ function LeaderboardController:_onRemoved(part: Instance)
 	end
 end
 
--- Your own best, from leaderstats "Best Haul" (DataService), as it appears.
+-- Your own best, from leaderstats "Best Night" (DataService), as it appears.
 function LeaderboardController:_watchMine()
 	local player = Players.LocalPlayer
 	local function onStat(stat: Instance)
-		if stat.Name == "Best Haul" and stat:IsA("IntValue") then
+		if stat.Name == "Best Night" and stat:IsA("IntValue") then
 			self._mine:set(stat.Value)
 			self._trove:Connect(stat.Changed, function(value: number)
 				self._mine:set(value)
@@ -185,7 +188,7 @@ end
 function LeaderboardController:_drawPanel()
 	local service = Knit.GetService("LeaderboardService")
 	local top = self._top:get() :: Top
-	Iris.Text({ string.format("%d rows  live: %s  your best: %s", #top.Rows, tostring(top.Live), ArtValue.Format(self._mine:get())) })
+	Iris.Text({ string.format("%d rows  live: %s  your best: %s", #top.Rows, tostring(top.Live), countText(self._mine:get())) })
 	if Iris.Button({ "Refresh now" }).clicked() then
 		service.Command:Fire("Refresh")
 	end

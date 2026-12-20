@@ -16,9 +16,15 @@
 	same CarryId attribute and the parts are welded; the part tagged
 	Tags.Carryable is the piece's root. CarrySize (studs) sizes the hold.
 
+	RestorationService (server) reads and changes the same state from outside the
+	simulation when a piece goes on an easel, comes off it, or is hung back. While
+	a player cleans at an easel (Restoring on their HumanoidRootPart) they can't
+	pick anything up, and nobody can take a piece that is being cleaned (Cleaning)
+	or that stands webbed on an easel (OnEasel).
+
 	State (attributes):
 	  HumanoidRootPart  CarryId string ("" = empty hands), CarryWasHeld bool, DropWasHeld bool
-	  art root          CarriedBy number (UserId, 0 = nobody), Lifted bool (off the wall for good)
+	  art root          CarriedBy number (UserId, 0 = nobody), Lifted bool (off the wall)
 
 	Hung art is anchored, so it isn't predicted on the client by itself:
 	CarryController forces prediction on for the piece under the reticle and the
@@ -129,6 +135,11 @@ function group.HeldByOther(art: BasePart, id: string): boolean
 	return otherRoot ~= nil and otherRoot:GetAttribute("CarryId") == id
 end
 
+-- Standing on an easel with web still on it: a click cleans it, never lifts it.
+function group.OnEasel(art: BasePart): boolean
+	return (art:GetAttribute("EaselId") or "") ~= "" and art:GetAttribute("Web") == "Webbed"
+end
+
 local function predicted(part: BasePart): boolean
 	return RunService:GetPredictionStatus(part) ~= Enum.PredictionStatus.None
 end
@@ -237,8 +248,9 @@ function group.SimulatePlayer(player: Player, humanoid: Humanoid, root: BasePart
 		return
 	end
 
-	if not pressedNow or hidden or humanoid.Health <= 0 then
-		return
+	local restoring = root:GetAttribute("Restoring")
+	if not pressedNow or hidden or humanoid.Health <= 0 or (typeof(restoring) == "string" and restoring ~= "") then
+		return -- (while cleaning at an easel, clicks are wipes)
 	end
 	local aimed, art = group.Aim(player, root)
 	if aimed == nil or art == nil or not predicted(art) then
@@ -247,8 +259,11 @@ function group.SimulatePlayer(player: Player, humanoid: Humanoid, root: BasePart
 	if group.HeldByOther(art, aimed) then
 		return
 	end
-	if group.Size(art) > group.Setting("MaxCarrySize") then
-		return
+	if group.Size(art) > group.Setting("MaxCarrySize") or art:GetAttribute("Cleaning") == true then
+		return -- too big, or someone is wiping it on an easel
+	end
+	if group.OnEasel(art) then
+		return -- a click cleans it (RestorationController)
 	end
 	take(player, root, aimed)
 end

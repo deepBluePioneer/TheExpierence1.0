@@ -101,7 +101,7 @@ function CarryController:KnitInit()
 	self._lastCarry = ""
 	self._aim = nil :: { Origin: Vector3, Hit: Vector3?, Root: BasePart? }?
 	self._ui = {
-		Mode = Value("idle"), -- "idle" | "target" | "carry"
+		Mode = Value("idle"), -- "idle" | "target" | "clean" | "busy" | "carry" | "hidden"
 		Input = Value(UserInputService.PreferredInput),
 	}
 end
@@ -165,16 +165,22 @@ function CarryController:_buildGui()
 			return ""
 		end
 		local gamepad = ui.Input:get() == Enum.PreferredInput.Gamepad
-		if mode == "carry" then
+		if mode == "busy" then
+			return "In use"
+		elseif mode == "carry" then
 			return if gamepad then "R2  Throw    L2  Drop" else "Click  Throw    Right-click  Drop"
 		end
-		return if gamepad then "R2  Carry" else "Click  Carry"
+		local verb = if mode == "clean" then "Clean" else "Carry"
+		return (if gamepad then "R2  " else "Click  ") .. verb
 	end)
 	local gui = New("ScreenGui")({
 		Name = "CarryReticle",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		DisplayOrder = 5,
+		Enabled = Computed(function()
+			return ui.Mode:get() ~= "hidden"
+		end),
 		Parent = playerGui,
 		[Children] = {
 			New("Frame")({
@@ -222,7 +228,8 @@ function CarryController:_buildGui()
 				Font = Enum.Font.GothamBold,
 				TextSize = 20,
 				Text = Computed(function()
-					return if ui.Mode:get() == "carry" then "Throw" else "Carry"
+					local mode = ui.Mode:get()
+					return if mode == "busy" then "In use" elseif mode == "carry" then "Throw" elseif mode == "clean" then "Clean" else "Carry"
 				end),
 				Visible = Computed(function()
 					return ui.Input:get() == Enum.PreferredInput.Touch and ui.Mode:get() ~= "idle"
@@ -300,7 +307,13 @@ function CarryController:_onFrame()
 			table.insert(wanted, piece.Root)
 		end
 		self._ui.Mode:set("carry")
-	elseif target and Carry.Size(target) <= Carry.Setting("MaxCarrySize") and not Carry.HeldByOther(target, target:GetAttribute("CarryId") :: string) then
+	elseif (root:GetAttribute("Restoring") or "") ~= "" then
+		self._ui.Mode:set("hidden") -- at an easel: the cloth replaces the reticle
+	elseif target and target:GetAttribute("Cleaning") == true then
+		self._ui.Mode:set("busy") -- another player is at that easel
+	elseif target and Carry.OnEasel(target) then
+		self._ui.Mode:set("clean") -- a click cleans it (RestorationController)
+	elseif target and target:GetAttribute("Cleaning") ~= true and Carry.Size(target) <= Carry.Setting("MaxCarrySize") and not Carry.HeldByOther(target, target:GetAttribute("CarryId") :: string) then
 		table.insert(wanted, target)
 		self._ui.Mode:set("target")
 	else

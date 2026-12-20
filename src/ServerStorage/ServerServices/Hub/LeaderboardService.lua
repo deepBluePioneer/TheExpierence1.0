@@ -1,11 +1,11 @@
 --!strict
 --[[
-	LeaderboardService (server, Hub): the best-haul leaderboard in the
+	LeaderboardService (server, Hub): the best-restoration leaderboard in the
 	reception.
 
 	Every RefreshTime seconds (a Timer) it reads the top Rows of the
 	OrderedDataStore DataService writes (LeaderboardConfig.StoreName, keys
-	"User_<UserId>", value = that player's best single heist haul), looks up
+	"User_<UserId>", value = the most paintings their crew restored in one night), looks up
 	the display names in one batch (UserService), and publishes them in
 	Client.Top. Reads run in a Promise; a failed read (data stores off, e.g.
 	Studio without API access) falls back to the players in this server, from
@@ -105,8 +105,8 @@ function LeaderboardService:_localTop(): { Row }
 	local rows: { Row } = {}
 	for _, player in Players:GetPlayers() do
 		local saved = data:Get(player)
-		if saved and saved.BestHaul > 0 then
-			table.insert(rows, { Rank = 0, UserId = player.UserId, Name = player.DisplayName, Best = saved.BestHaul })
+		if saved and saved.BestRestored > 0 then
+			table.insert(rows, { Rank = 0, UserId = player.UserId, Name = player.DisplayName, Best = saved.BestRestored })
 		end
 	end
 	table.sort(rows, function(a, b)

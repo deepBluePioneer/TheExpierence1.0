@@ -111,19 +111,17 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Elevator.Jolt"] = { Asset = "", Volume = 0.9, Min = 6, Max = 40 },
 	["Elevator.Ding"] = { Asset = "", Volume = 0.8, Min = 6, Max = 60 },
 
-	-- Paintings and gold
-	["Painting.Drop"] = { Asset = "rbxassetid://127621352803954", Volume = 0.9, PitchJitter = 0.08, Min = 8, Max = 80 },
-	["Gold.Pickup"] = { Asset = "rbxassetid://70685155012156", Volume = 0.8, PitchJitter = 0.04, Min = 4, Max = 40 },
 
 	-- Hiding
 	["Hide.Enter"] = { Asset = "rbxassetid://98136568403452", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },
 	["Hide.Exit"] = { Asset = "rbxassetid://82967651715496", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },
 	["Carry.Grab"] = { Asset = "", Volume = 0.7, PitchJitter = 0.08, Min = 4, Max = 40 }, -- art lifted off the wall (no CC0 sound yet)
 	["Carry.Drop"] = { Asset = "", Volume = 0.7, PitchJitter = 0.08, Min = 4, Max = 50 }, -- let go (no CC0 sound yet)
-	-- Heist (HeistController; no CC0 sounds yet, silent until sourced)
-	["Heist.Deliver"] = { Asset = "", Bus = "Sfx", Volume = 0.6, PitchJitter = 0.06, Min = 6, Max = 60 }, -- a piece lands in the van
-	["Van.Door"] = { Asset = "", Bus = "Sfx", Volume = 0.8, Min = 10, Max = 120 }, -- the van's door slams on "Drive away"
-	["Van.Engine"] = { Asset = "", Bus = "Sfx", Volume = 0.7, Min = 10, Max = 150 }, -- the engine starts on "Drive away"
+	-- Restoration (RestorationController; silent until sounds are picked)
+	["Restore.Wipe"] = { Asset = "", Bus = "Sfx", Volume = 0.5, Loop = true, Min = 4, Max = 30 }, -- cloth dragging through web, from the canvas
+	["Restore.Clean"] = { Asset = "", Bus = "Sfx", Volume = 0.7, Min = 5, Max = 50 }, -- the last wisps fall off a painting
+	["Restore.Place"] = { Asset = "", Bus = "Sfx", Volume = 0.6, PitchJitter = 0.06, Min = 4, Max = 40 }, -- a painting set on an easel
+	["Restore.Hang"] = { Asset = "", Bus = "Sfx", Volume = 0.8, PitchJitter = 0.04, Min = 6, Max = 60 }, -- a painting back on its hook
 	["Ui.Results"] = { Asset = "", Bus = "Ui", Volume = 0.6, Min = 30, Max = 400 }, -- the results screen opens
 	["Hide.Heartbeat"] = { Asset = "rbxassetid://130597023254925", Bus = "Ui", Volume = 0.8, Loop = true },
 	["Hide.Breath"] = { Asset = "rbxassetid://137181731155690", Bus = "Ui", Volume = 0.35, Loop = true },
@@ -174,7 +172,6 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Ui.Click"] = { Asset = "rbxassetid://115150232316011", Bus = "Ui", Volume = 0.6 },
 	["Ui.AlarmSting"] = { Asset = "rbxassetid://130254568878691", Bus = "Ui", Volume = 0.8, Cooldown = 3, Min = 30, Max = 160 },
 	["Ui.MeterTick"] = { Asset = "rbxassetid://104971505830022", Bus = "Ui", Volume = 0.4, Cooldown = 0.12, Min = 30, Max = 160 },
-	["Ui.GoldToast"] = { Asset = "rbxassetid://87218197967215", Bus = "Ui", Volume = 0.6, Min = 20, Max = 120 },
 }
 
 local catalogue: { [string]: Entry } = {}
