@@ -19,12 +19,14 @@
 export type Place = { Key: string, Id: number, Name: string, Folders: { string }? }
 
 local LIST: { Place } = {
-	{ Key = "Hub", Id = 121763571227638, Name = "Hub Place" },
-	{ Key = "Chapter1", Id = 75348458597654, Name = "Chapter: 1", Folders = { "Monster" } },
+	{ Key = "Hub", Id = 112004885713885, Name = "Hub" },
+	{ Key = "Chapter1", Id = 84647884556204, Name = "Chapter: 1", Folders = { "Monster" } },
 	-- Test place for the ball monster's navigation (no museum, just an obstacle arena).
-	{ Key = "ProvingGrounds", Id = 80216554395853, Name = "BallMonsterProovingGrounds", Folders = { "Monster" } },
+	{ Key = "ProvingGrounds", Id = 75526417335888, Name = "BallMonsterProovingGrounds", Folders = { "Monster" } },
 	-- Workshop place: every sound on a stand, to balance, replace and fine tune (SoundMixService).
-	{ Key = "SoundMix", Id = 101923225332989, Name = "SoundMix" },
+	{ Key = "SoundMix", Id = 85022183765230, Name = "SoundMix" },
+	-- Staging place: every model on the baseplate, normalised and published as group packages.
+	{ Key = "Assets", Id = 97202989901264, Name = "Assets" },
 }
 
 local byKey: { [string]: Place } = {}

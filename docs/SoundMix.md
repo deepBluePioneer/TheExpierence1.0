@@ -1,6 +1,6 @@
 # SoundMix
 
-The place where every sound in the game is balanced, replaced and fine tuned (place id 101923225332989, key `SoundMix` in `Places.lua`).
+The place where every sound in the game is balanced, replaced and fine tuned (place id 85022183765230, key `SoundMix` in `Places.lua`).
 
 ## Using it
 
