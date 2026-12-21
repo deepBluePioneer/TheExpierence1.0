@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Art review</title>
+<style>
+  :root { --bg:#141414; --card:#1f1f1f; --line:#333; --text:#eee; --dim:#9a9a9a; --hang:#2e9e5b; --up:#3b7dd8; --bad:#c94a4a; --warn:#c9a14a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.35 -apple-system, system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:#181818ee; backdrop-filter:blur(6px); border-bottom:1px solid var(--line); padding:10px 16px; }
+  h1 { font-size:17px; margin:0 0 8px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .chip { border:1px solid var(--line); background:#222; color:var(--text); border-radius:999px; padding:5px 11px; cursor:pointer; font-size:13px; }
+  .chip.on { background:#eee; color:#111; border-color:#eee; }
+  select, input[type=search] { background:#222; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:5px 8px; font-size:13px; }
+  .counts { color:var(--dim); font-size:13px; margin-left:auto; }
+  .counts b { color:var(--text); }
+  main { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:12px; padding:14px 16px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  .card.reviewed { border-color:#555; }
+  .thumb { height:210px; background:#0d0d0d; display:flex; align-items:center; justify-content:center; cursor:zoom-in; }
+  .thumb img { max-width:100%; max-height:100%; object-fit:contain; }
+  .thumb .none { color:var(--dim); font-size:12px; }
+  .meta { padding:8px 10px 4px; flex:1; }
+  .name { font-weight:600; font-size:13px; word-break:break-all; }
+  .sub { color:var(--dim); font-size:12px; margin-top:2px; }
+  .tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .tag { font-size:11px; padding:2px 7px; border-radius:6px; background:#2b2b2b; color:#ccc; }
+  .tag.uploaded { background:#1e3550; color:#9cc4ff; }
+  .tag.waiting { background:#3a3220; color:#f0cf7c; }
+  .tag.rejected { background:#4a1e1e; color:#ff9c9c; }
+  .tag.old { background:#2d2440; color:#c9b2ff; }
+  .tag.Approved { background:#1d3a28; color:#8fe0ad; }
+  .tag.Reviewing { background:#3a3220; color:#f0cf7c; }
+  .tag.Rejected { background:#4a1e1e; color:#ff9c9c; }
+  .tag.note { background:#3a2a1a; color:#f0b27c; }
+  .actions { display:flex; gap:6px; padding:8px 10px 10px; }
+  .btn { flex:1; border:1px solid var(--line); background:#262626; color:var(--dim); border-radius:8px; padding:7px 0; font-size:13px; font-weight:600; cursor:pointer; }
+  .btn.hang.on { background:var(--hang); border-color:var(--hang); color:#fff; }
+  .btn.up.on { background:var(--up); border-color:var(--up); color:#fff; }
+  .btn:disabled { opacity:.35; cursor:not-allowed; }
+  .done { font-size:11px; color:var(--dim); padding:0 10px 8px; }
+  #lb { position:fixed; inset:0; background:#000e; z-index:10; display:none; flex-direction:column; }
+  #lb.open { display:flex; }
+  #lb .stage { flex:1; display:flex; align-items:center; justify-content:center; min-height:0; padding:16px; }
+  #lb img { max-width:100%; max-height:100%; object-fit:contain; }
+  #lb .bar { padding:12px 18px; background:#111; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #lb .bar .info { flex:1; min-width:240px; }
+  #lb .btn { flex:none; padding:8px 18px; }
+  .hint { color:var(--dim); font-size:12px; }
+  .empty { color:var(--dim); padding:40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Art review <span class="hint">— mark what to hang and what to upload. Saved to assets/art/review/decisions.csv as you click.</span></h1>
+  <div class="row" id="filters">
+    <span class="chip on" data-s="all">All</span>
+    <span class="chip" data-s="uploaded">Uploaded (new account)</span>
+    <span class="chip" data-s="waiting">Waiting to upload</span>
+    <span class="chip" data-s="in game (old account)">In game (old account)</span>
+    <span class="chip" data-s="rejected">Rejected by Roblox</span>
+    <select id="room"><option value="">All rooms / sets</option></select>
+    <label class="chip" style="cursor:pointer"><input type="checkbox" id="unrev"> Not reviewed only</label>
+    <input type="search" id="q" placeholder="Search name, title, artist">
+    <span class="counts" id="counts"></span>
+  </div>
+</header>
+<main id="grid"></main>
+
+<div id="lb">
+  <div class="stage"><img id="lbimg" alt=""></div>
+  <div class="bar">
+    <div class="info"><div class="name" id="lbname"></div><div class="sub" id="lbsub"></div></div>
+    <button class="btn hang" id="lbhang">Hang (H)</button>
+    <button class="btn up" id="lbup">Upload (U)</button>
+    <span class="hint">← → next · Esc close</span>
+  </div>
+</div>
+
+<script>
+let items = [], view = [], status = "all", lbIndex = -1;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const group = it => it.room || it.set;
+
+async function load() {
+  items = await (await fetch("/api/items")).json();
+  const groups = [...new Set(items.map(group))].sort();
+  $("#room").innerHTML += groups.map(g => `<option>${esc(g)}</option>`).join("");
+  render();
+}
+
+function canUpload(it) { return it.status === "waiting"; }
+function canHang(it) { return it.status !== "rejected"; }
+
+function filtered() {
+  const q = $("#q").value.trim().toLowerCase(), room = $("#room").value, unrev = $("#unrev").checked;
+  return items.filter(it =>
+    (status === "all" || it.status === status) &&
+    (!room || group(it) === room) &&
+    (!unrev || !it.reviewed) &&
+    (!q || [it.name, it.title, it.artist, it.id].join(" ").toLowerCase().includes(q)));
+}
+
+function tags(it) {
+  const cls = it.status === "in game (old account)" ? "old" : it.status;
+  let t = `<span class="tag ${cls}">${esc(it.status)}</span>`;
+  if (it.moderation) t += `<span class="tag ${esc(it.moderation)}">${esc(it.moderation === "Reviewing" ? "pending moderation" : it.moderation)}</span>`;
+  if (it.screen) t += `<span class="tag note">${esc(it.screen)}</span>`;
+  return t;
+}
+
+function card(it, i) {
+  const img = it.image ? `<img loading="lazy" src="/img/${encodeURIComponent(it.id)}" alt="">` : `<span class="none">no local file</span>`;
+  return `<div class="card ${it.reviewed ? "reviewed" : ""}" data-i="${i}">
+    <div class="thumb">${img}</div>
+    <div class="meta">
+      <div class="name">${esc(it.name)}</div>
+      <div class="sub">${esc(group(it))}${it.assetId ? " · " + esc(it.assetId) : ""}</div>
+      ${it.title && it.title !== it.name ? `<div class="sub">${esc(it.title)}${it.artist ? " — " + esc(it.artist) : ""}</div>` : (it.artist ? `<div class="sub">${esc(it.artist)}</div>` : "")}
+      <div class="tags">${tags(it)}</div>
+    </div>
+    <div class="actions">
+      <button class="btn hang ${it.hang ? "on" : ""}" data-act="hang" ${canHang(it) ? "" : "disabled"}>${it.hang ? "✓ Hang" : "Hang"}</button>
+      <button class="btn up ${it.upload ? "on" : ""}" data-act="upload" ${canUpload(it) ? "" : "disabled"}>${it.status === "uploaded" || it.status.startsWith("in game") ? "Uploaded" : (it.upload ? "✓ Upload" : "Upload")}</button>
+    </div>
+    <div class="done">${it.reviewed ? "Reviewed " + esc(it.reviewed.replace("T", " ")) : "Not reviewed yet"}</div>
+  </div>`;
+}
+
+function render() {
+  view = filtered();
+  $("#grid").innerHTML = view.length ? view.map(card).join("") : `<div class="empty">No images match.</div>`;
+  const rev = items.filter(i => i.reviewed).length;
+  $("#counts").innerHTML = `Showing <b>${view.length}</b> of ${items.length} · reviewed <b>${rev}</b> · hang <b>${items.filter(i => i.hang).length}</b> · upload <b>${items.filter(i => i.upload).length}</b>`;
+}
+
+async function mark(it, patch) {
+  Object.assign(it, patch);
+  const res = await fetch("/api/mark", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: it.id, ...patch }) });
+  if (res.ok) Object.assign(it, await res.json()); else alert("Could not save: " + await res.text());
+}
+
+async function toggle(it, act) {
+  if (act === "hang" && canHang(it)) await mark(it, { hang: !it.hang });
+  if (act === "upload" && canUpload(it)) await mark(it, { upload: !it.upload });
+}
+
+$("#grid").addEventListener("click", async e => {
+  const c = e.target.closest(".card"); if (!c) return;
+  const it = view[+c.dataset.i];
+  const b = e.target.closest("button");
+  if (b) { await toggle(it, b.dataset.act); const y = scrollY; render(); scrollTo(0, y); return; }
+  if (e.target.closest(".thumb")) openLb(+c.dataset.i);
+});
+
+function openLb(i) { lbIndex = i; $("#lb").classList.add("open"); drawLb(); }
+function closeLb() { $("#lb").classList.remove("open"); const y = scrollY; render(); scrollTo(0, y); }
+function drawLb() {
+  const it = view[lbIndex]; if (!it) return closeLb();
+  $("#lbimg").src = it.image ? "/img/" + encodeURIComponent(it.id) : "";
+  $("#lbname").textContent = `${lbIndex + 1} / ${view.length} · ${it.name}`;
+  $("#lbsub").textContent = [group(it), it.status, it.moderation && (it.moderation === "Reviewing" ? "pending moderation" : it.moderation), it.title !== it.name && it.title, it.artist, it.screen].filter(Boolean).join(" · ");
+  const h = $("#lbhang"), u = $("#lbup");
+  h.className = "btn hang" + (it.hang ? " on" : ""); h.disabled = !canHang(it); h.textContent = (it.hang ? "✓ Hang" : "Hang") + " (H)";
+  u.className = "btn up" + (it.upload ? " on" : ""); u.disabled = !canUpload(it); u.textContent = (it.upload ? "✓ Upload" : "Upload") + " (U)";
+}
+$("#lbhang").onclick = async () => { await toggle(view[lbIndex], "hang"); drawLb(); };
+$("#lbup").onclick = async () => { await toggle(view[lbIndex], "upload"); drawLb(); };
+$("#lb .stage").onclick = e => { if (e.target.id !== "lbimg") closeLb(); };
+document.addEventListener("keydown", async e => {
+  if (!$("#lb").classList.contains("open")) return;
+  if (e.key === "Escape") closeLb();
+  else if (e.key === "ArrowRight") { lbIndex = Math.min(view.length - 1, lbIndex + 1); drawLb(); }
+  else if (e.key === "ArrowLeft") { lbIndex = Math.max(0, lbIndex - 1); drawLb(); }
+  else if (e.key.toLowerCase() === "h") { await toggle(view[lbIndex], "hang"); drawLb(); }
+  else if (e.key.toLowerCase() === "u") { await toggle(view[lbIndex], "upload"); drawLb(); }
+});
+
+document.querySelectorAll("#filters .chip[data-s]").forEach(ch => ch.onclick = () => {
+  document.querySelectorAll("#filters .chip[data-s]").forEach(c => c.classList.remove("on"));
+  ch.classList.add("on"); status = ch.dataset.s; render();
+});
+["#room", "#unrev", "#q"].forEach(s => $(s).addEventListener("input", render));
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "art-review",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-I", "/Users/aaron/Documents/GitHub/TheExpierence1.0/tools/art-review/server.py"],
+      "port": 8765
+    }
+  ]
+}
