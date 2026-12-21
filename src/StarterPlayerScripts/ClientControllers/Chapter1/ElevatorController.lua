@@ -238,7 +238,10 @@ function ElevatorController:_jolt()
 			camera.CFrame *= CFrame.new(pos * strength) * CFrame.Angles(rot.X * strength, rot.Y * strength, rot.Z * strength)
 		end)
 	end
-	self._audio:Play("Elevator.Jolt", self:_cabPart())
+	local cab = self:_cabPart()
+	if cab then -- no cab in this level (e.g. the grid level): nothing to play from
+		self._audio:Play("Elevator.Jolt", cab)
+	end
 end
 
 function ElevatorController:_enter(state: string)
@@ -251,14 +254,18 @@ function ElevatorController:_enter(state: string)
 		self._flickered = false
 		self._flickerAt = nil
 		self:_jolt()
-		if self._hum == nil then
-			self._hum = self._audio:Loop("Elevator.Hum", self:_cabPart(), 0)
+		local cab = self:_cabPart()
+		if self._hum == nil and cab then
+			self._hum = self._audio:Loop("Elevator.Hum", cab, 0)
 		end
 	elseif state == "Arrive" then
 		if previous == "Ride" then
 			self:_jolt()
 		end
-		self._audio:Play("Elevator.Ding", self:_cabPart())
+		local cab = self:_cabPart()
+		if cab then
+			self._audio:Play("Elevator.Ding", cab)
+		end
 	end
 	if state ~= "Ride" and self._hum then
 		self._hum:Stop(1)

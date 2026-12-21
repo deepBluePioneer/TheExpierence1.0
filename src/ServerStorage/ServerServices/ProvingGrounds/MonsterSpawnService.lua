@@ -2,11 +2,10 @@
 --[[
 	MonsterSpawnService (server, proving grounds only)
 
-	Brings the tentacle ball into the proving grounds from its package
-	(SB Monsters TentacleBall, LevelAssets.Monsters.TentacleBall):
+	Brings the tentacle ball into the proving grounds from the model saved in
+	the place:
 
-	  1. Loads the newest version with InsertService:LoadAsset. If that fails,
-	     uses the linked copy saved in ReplicatedStorage.Assets.Monsters.
+	  1. Clones ReplicatedStorage.Assets.Monsters.TentacleBall (Ball + LimbDonors).
 	  2. Puts the limb donor folders in ReplicatedStorage.LiveMonster.LimbDonors
 	     (clients read them there, so they never stream out) and the Ball in
 	     Workspace at the first station, turning TemplateTags back into tags.
@@ -18,10 +17,8 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
-local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
@@ -30,11 +27,8 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
-local LevelAssets = require(ServerStorage.Source.Level.LevelAssets)
 
 local MODEL_NAME = "TentacleBall"
-local LOAD_TIMEOUT = 20
-local LOAD_RETRIES = 2
 local SPAWN_HEIGHT = 4 -- studs above the station pad
 
 local MonsterSpawnService = Knit.CreateService({
@@ -64,37 +58,21 @@ local function applyTemplateTags(root: Instance)
 	end
 end
 
--- The newest package version, else the saved linked copy (cloned).
+-- The monster template saved in this place (ReplicatedStorage.Assets.Monsters),
+-- cloned. No package: the old one belongs to another creator and won't load here.
 local function loadTemplate(): any
-	local id = LevelAssets.Monsters[MODEL_NAME]
-	return Promise.retry(function()
-		return Promise.new(function(resolve, reject)
-			local container = InsertService:LoadAsset(id)
-			local model = container:FindFirstChild(MODEL_NAME)
-			if model and model:IsA("Model") then
-				model.Parent = nil
-				container:Destroy()
-				resolve(model)
-			else
-				container:Destroy()
-				reject(string.format("package %d has no model named %s", id, MODEL_NAME))
-			end
-		end):timeout(LOAD_TIMEOUT)
-	end, LOAD_RETRIES):catch(function(err)
-		warn("[MonsterSpawnService] newest package failed to load, using the saved copy: " .. tostring(err))
-		local assets = ReplicatedStorage:FindFirstChild("Assets")
-		local monsters = assets and assets:FindFirstChild("Monsters")
-		local saved = monsters and monsters:FindFirstChild(MODEL_NAME)
-		if not saved then
-			return Promise.reject("no saved copy in ReplicatedStorage.Assets.Monsters")
-		end
-		local copy = saved:Clone()
-		local link = copy:FindFirstChildOfClass("PackageLink")
-		if link then
-			link:Destroy()
-		end
-		return copy
-	end)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local monsters = assets and assets:FindFirstChild("Monsters")
+	local saved = monsters and monsters:FindFirstChild(MODEL_NAME)
+	if not (saved and saved:IsA("Model")) then
+		return Promise.reject("no " .. MODEL_NAME .. " model in ReplicatedStorage.Assets.Monsters")
+	end
+	local copy = saved:Clone()
+	local link = copy:FindFirstChildOfClass("PackageLink")
+	if link then
+		link:Destroy()
+	end
+	return Promise.resolve(copy)
 end
 
 function MonsterSpawnService:KnitInit()
@@ -186,26 +164,28 @@ function MonsterSpawnService:KnitStart()
 		self:_publishStations()
 	end)
 
-	trove:AddPromise(loadTemplate():andThen(function(model: Model)
-		self._template = model
+	trove:AddPromise(loadTemplate()
+		:andThen(function(model: Model)
+			self._template = model
 
-		-- Limb donors: one live set, where every client can read them.
-		local live = trove:Add(Instance.new("Folder"))
-		live.Name = "LiveMonster"
-		local donors = model:FindFirstChild("LimbDonors")
-		if donors then
-			local copy = donors:Clone()
-			copy.Parent = live
-			applyTemplateTags(copy)
-		else
-			warn("[MonsterSpawnService] the package has no LimbDonors folder: limbs fall back to blocks")
-		end
-		live.Parent = ReplicatedStorage
+			-- Limb donors: one live set, where every client can read them.
+			local live = trove:Add(Instance.new("Folder"))
+			live.Name = "LiveMonster"
+			local donors = model:FindFirstChild("LimbDonors")
+			if donors then
+				local copy = donors:Clone()
+				copy.Parent = live
+				applyTemplateTags(copy)
+			else
+				warn("[MonsterSpawnService] the package has no LimbDonors folder: limbs fall back to blocks")
+			end
+			live.Parent = ReplicatedStorage
 
-		self:Respawn(nil)
-	end):catch(function(err)
-		warn("[MonsterSpawnService] no monster: " .. tostring(err))
-	end))
+			self:Respawn(nil)
+		end)
+		:catch(function(err)
+			warn("[MonsterSpawnService] no monster: " .. tostring(err))
+		end))
 
 	trove:Connect(self.Client.Respawn, function(player: Player, station: unknown)
 		if not canTune(player) then

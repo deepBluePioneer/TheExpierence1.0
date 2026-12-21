@@ -7,7 +7,10 @@ return table.freeze({
 	Builder = "Grid",
 	-- Load the latest version of every package (InsertService:LoadAsset).
 	-- false: build from the copies saved in ReplicatedStorage.Assets.
-	UseLatestPackages = true,
+	-- Off for now: the packages belong to the old creator (TwinBow) and every
+	-- load fails with "Requester does not have permission" in this universe.
+	-- Turn it back on once they're republished under the new account.
+	UseLatestPackages = false,
 	-- Seconds to wait for one package before using its saved copy.
 	LoadTimeout = 20,
 	-- Extra tries per package after a failed load.

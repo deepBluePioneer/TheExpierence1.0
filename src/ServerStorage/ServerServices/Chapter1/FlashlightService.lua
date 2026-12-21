@@ -86,14 +86,35 @@ local function setLights(tool: Tool, on: boolean)
 	end
 end
 
--- A Flashlight Tool from the package's Handle and Lens (nil if the template is missing).
+-- A plain torch made of parts, used when the place has no flashlight model:
+-- a dark body (Handle, its lens end at -Z) and a glowing Lens disc.
+local function plainTorch(): Model
+	local model = Instance.new("Model")
+	model.Name = FlashlightConfig.Template
+	-- The body is a block so its own -Z is the lens end, as _makeTool expects.
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.35, 0.35, 1.2)
+	handle.Material = Enum.Material.Metal
+	handle.Color = Color3.fromRGB(40, 40, 44)
+	handle.Parent = model
+	-- A glowing disc on the -Z end (a cylinder's flat faces are its X ends).
+	local lens = Instance.new("Part")
+	lens.Name = "Lens"
+	lens.Shape = Enum.PartType.Cylinder
+	lens.Size = Vector3.new(0.06, 0.42, 0.42)
+	lens.CFrame = handle.CFrame * CFrame.new(0, 0, -0.63) * CFrame.Angles(0, math.rad(90), 0)
+	lens.Material = Enum.Material.Neon
+	lens.Color = Color3.fromRGB(255, 240, 200)
+	lens.Parent = model
+	return model
+end
+
+-- A Flashlight Tool from the package's Handle and Lens, or a plain torch
+-- made of parts when the place has no flashlight model.
 function FlashlightService:_makeTool(): Tool?
 	local template = self._level:Template("LevelObjects", FlashlightConfig.Template)
-	if template == nil then
-		warn("[FlashlightService] no LevelObjects." .. FlashlightConfig.Template .. " template: no flashlight")
-		return nil
-	end
-	local model = template:Clone()
+	local model = if template then template:Clone() else plainTorch()
 	local handle = model:FindFirstChild("Handle", true)
 	local lens = model:FindFirstChild("Lens", true)
 	if not (handle and handle:IsA("BasePart")) then
