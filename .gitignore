@@ -20,6 +20,8 @@ assets/art/raw/
 assets/art/ready/
 assets/art/by-room/
 assets/art/candidates/
+assets/art/upload/
+assets/art/review/**/*.jpg
 assets/materials/raw/
 assets/materials/ready/
 assets/materials/shortlist.html
