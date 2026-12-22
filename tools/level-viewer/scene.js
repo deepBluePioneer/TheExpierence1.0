@@ -4,7 +4,7 @@
 // Needs walls.js.
 //
 //   const scene = createScene(element, onPick)
-//   scene.update(layout, step, selected) // layout with .walls, .floors, .roofs, .props, .examples, .lights, .hung, .spots and .sight (walls.js)
+//   scene.update(layout, step, selected) // layout with .walls, .floors, .roofs, .props, .examples, .lights, .hung, .spots, .crafts and .sight (walls.js)
 //     scene.fit()   scene.walk(name)
 //   scene.art(on)         shows or hides the paintings hung on the walls (layout.hung), their images from /art/<id>
 //   scene.paintings(on)   shows or hides the painting grid on the walls
@@ -286,6 +286,17 @@ function createScene(root, onPick) {
       })
     }
 
+    // Planes and spacecraft on wires, their noses dark.
+    const crafts = done && examples ? L.crafts : []
+    for (const { kind, x, y, z, yaw, wires } of crafts) {
+      const at = (a, b) => [x + a * Math.cos(yaw) - b * Math.sin(yaw), z + a * Math.sin(yaw) + b * Math.cos(yaw)]
+      CRAFTS[kind].forEach(([a, b, across, long, low, high], n) => {
+        const color = n === 1 && b < 0 ? ROLES.exhibit.map(v => v * 0.45) : mix(ROLES.exhibit, [1, 1, 1], n ? 0.25 : 0)
+        wall(at(a - across / 2, b), at(a + across / 2, b), y + low, y + high, color, long / 2)
+      })
+      for (const [wx, wz, low, high] of wires) wall([wx - 0.05, wz], [wx + 0.05, wz], low, high, BAR, 0.05)
+    }
+
     // Paintings: each a frame on the wall; the pictures themselves come last.
     const hung = done && art ? L.hung : []
     const along = ({ o, u, n }, a, out) => [o[0] + u[0] * a + n[0] * out, o[1] + u[1] * a + n[1] * out]
@@ -303,15 +314,16 @@ function createScene(root, onPick) {
     const casts = size / 6 // fixtures don't shade the light they hold
     // Room lights, each on a cord from the roof; their glowing parts come after, with all that isn't lit.
     const bulbs = []
-    if (done) for (const { kind, x, y, z, color, roof, tile } of L.lights) {
-      const { parts: pieces, ring } = FIXTURES[kind]
-      for (const [size, y0, y1, own] of pieces) {
+    if (done) for (const { kind, x, y, z, color, roof, tile, turned } of L.lights) {
+      const { parts: pieces, ring: whole } = FIXTURES[kind]
+      const bar = ([long, thick], y0, y1, at) => turned ? wall([x, z - long / 2], [x, z + long / 2], y0, y1, at, thick / 2) : wall([x - long / 2, z], [x + long / 2, z], y0, y1, at, thick / 2)
+      for (const [size, y0, y1, own, ring = whole] of pieces) {
         const at = own || mix(color, [1, 1, 1], 0.35)
         if (own) {
-          if (size.length) wall([x - size[0] / 2, z], [x + size[0] / 2, z], y + y0, y + y1, at, size[1] / 2)
+          if (size.length) bar(size, y + y0, y + y1, at)
           else roundPost(x, z, y + y0, y + y1, at, size)
         } else bulbs.push(() => {
-          if (size.length) return wall([x - size[0] / 2, z], [x + size[0] / 2, z], y + y0, y + y1, at, size[1] / 2)
+          if (size.length) return bar(size, y + y0, y + y1, at)
           const [many, out] = ring || [1, 0]
           for (let k = 0; k < many; k++) roundPost(x + out * Math.cos(k * 2 * Math.PI / many), z + out * Math.sin(k * 2 * Math.PI / many), y + y0, y + y1, at, size)
         })
@@ -448,6 +460,13 @@ function createScene(root, onPick) {
       el.hidden = true
       labels.appendChild(el)
       tags.push({ el, home, x, y: y + PROPS[kind].parts[0][3] + 0.8, z })
+    }
+    if (done && examples) for (const { kind, room: home, x, y, z } of L.crafts) {
+      const el = document.createElement('span')
+      el.textContent = kind
+      el.hidden = true
+      labels.appendChild(el)
+      tags.push({ el, home, x, y: y - 0.8, z })
     }
     // The titles of the paintings, shown from close by when walking.
     for (const p of hung) {

@@ -10,7 +10,7 @@ When a rule changes in the code, change it here too. Ideas for new rules go in [
 | 1 to 8 | The plan: rooms, corridors, loops | `generate.py` |
 | 9 | Doors | `../grid_plan.py` |
 | 10 | Floor heights and stairs | `levels.py` |
-| 11 to 20 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
+| 11 to 21 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
 
 ## The grid
 
@@ -198,28 +198,40 @@ A roof starts at the room's ceiling height and rises from there. It follows the 
 3. Domes rise 30 studs at most.
 
 ### Step 17: Hang the room lights
-Pools of light with dark gaps: the ways between doors are lit, the floor off them may stay dark.
+Pools of light with dark gaps: the ways between doors are lit, some of the floor off them stays dark.
 1. Rooms come first, then corridors, which borrow light from the rooms and corridors next to them.
 2. A light reaches as far as its range, fading with distance. Walls stop it; tall props and door tops cast shadows.
-3. Each light goes where it lights the most of a way still in the dark, preferring the middle of the room, a spot opposite another light, and 10 studs or more from a cabinet.
-4. Stop when 92% of the ways are lit, or at one light per 900 square studs of a room, or one per 6 tiles of way in a corridor.
-5. Every room gets at least one. So does every corridor with 8 tiles of way or more; shorter ones may have none.
-6. Lights hang on a cord from the roof, about 14 studs above the floor, never over stairs.
-7. Nothing hangs from an all-glass roof or the Planetarium's dome. **Standing lamps** go there, by a wall where possible, off the ways. They are placed before the props, which keep 2 free tiles from them.
+3. **A room's lights are laid out to suit its theme** (the table), measured from the middle of the room and along its longer side. In the Theater, along the way the stage faces.
+4. Each layout is tried closer and wider, with two sizes of pool. The best one lights the ways, keeps its shape in an odd-shaped room, uses few lights, lights no more than about 65% of the floor, and keeps 10 studs from cabinets where it can.
+5. Lights that would hang outside the room, over stairs, by the stage or within 10 studs of another are left out. If more than 20% of the ways are still dark, up to 2 more are added where they light the most.
+6. Lights hang on a cord from the roof, 12 to 22 studs above the floor by room, and at least 3 studs above any prop below where the roof allows.
+7. Corridors: each light goes where it lights the most of a way still in the dark, up to one per 6 tiles of way. Every corridor with 8 tiles of way or more gets one; shorter ones may have none.
+8. Nothing hangs from an all-glass roof or the Planetarium's dome. **Standing lamps** go there, by a wall where possible, off the ways, up to one per 900 square studs. They are placed before the props, which keep 2 free tiles from them.
 
-| Room | Light |
-|---|---|
-| Lobby, Great Hall | Brass chandelier, warm |
-| Egyptian Hall, Assyrian Rooms | Oil lamp |
-| East Asian Gallery | Red paper lantern |
-| Arms & Armour | Ring of candles |
-| Hall of Fossils, Discovery Room, Flight Hall | Track light, cool |
-| Hall of Legends | Caged pendant, red |
-| Warehouse, Loading Dock, Boiler Room, Storage Vault | Caged pendant, orange |
-| Offices, Restoration Lab, Specimen Room, Archives, Kitchen, Restrooms, Security Room | Fluorescent tube, cold |
-| Rooms with an all-glass roof, Planetarium | Standing lamp, warm |
-| Any other room | Ceiling dome, warm |
-| Corridors | Ceiling dome, dim and cold |
+| Room | Light | Layout |
+|---|---|---|
+| Lobby, Great Hall | Brass chandeliers | A great one in the middle, small ones at the ends or corners |
+| Egyptian Hall, Assyrian Rooms | Oil lamps | Pairs down the length |
+| Greek Rooms | Alabaster bowls | Pairs down the length |
+| Arms & Armour | Rings of candles | Pairs down the length |
+| Hall of Fossils, Flight Hall | Track lights, cool | Pairs down the length |
+| Sculpture Garden (without a glass roof) | Glass globes | Pairs down the length |
+| East Asian Gallery | Red paper lanterns | Scattered, high and low |
+| Gift Shop | Glass globes | Scattered, high and low |
+| Discovery Room | Glass globes, cool | A ring, with or without one in the middle |
+| Hall of Legends | Caged pendants, red | A ring, with or without one in the middle |
+| Library | Green reading pendants, low | Rows |
+| Cafeteria | Enamel pendants, low | Rows |
+| Theater | Alabaster bowls, dim | Down the sides, sometimes the aisle; none by the stage |
+| Warehouse, Loading Dock, Storage Vault | Caged pendants, orange | Rows |
+| Boiler Room | Caged pendants, orange | Pairs down the length |
+| Offices, Restoration Lab, Specimen Room, Archives, Kitchen | Fluorescent tubes, cold | Rows |
+| Restrooms, Security Room | Fluorescent tubes, cold | A line |
+| Coat Check | Glass globes | A line |
+| Elevator | Ceiling dome | One |
+| Rooms with an all-glass roof, Planetarium | Standing lamps, warm | By the walls |
+| Any other room | Ceiling domes, warm | Rows |
+| Corridors | Ceiling domes, dim and cold | Along the way |
 
 ### Step 18: Lay out the paintings
 1. Paintings hang from 4 to 16 studs above the floor, and never above the ceiling.
@@ -242,13 +254,20 @@ The downloaded art goes into the grid from step 18. It is what the art review (`
    - a width from 0.22 to 0.9 studs, more for bigger pictures; the slot has to hold all of it, crest included
 
 ### Step 20: Aim the spotlights
-At most 2 a room, none in corridors, so the dark gaps stay.
+Up to 3 a room, on things at least 16 studs apart, and none in corridors, so the dark gaps stay.
 1. **The centrepiece**, if the room has one. The Boiler Room's boiler and the Planetarium's projector need none.
 2. **The star painting:** the biggest one hung there, the more so where much of the ways sees it.
-3. A room without a lit centrepiece gets one on its most seen exhibit instead, such as a statue or a glass case.
+3. **An exhibit:** the most seen one, such as a statue or a glass case. If something is missing, another painting or exhibit takes its place.
 4. No painting or exhibit within 10 studs of a hiding place gets one.
-5. Each hangs from the roof, 14 studs up or more, a little to the side, where nothing blocks its beam. Where nothing hangs (all-glass roofs, the Planetarium), paintings get a lamp on an arm from the wall, and other things one on the floor shining up, off the ways.
+5. Each hangs from the roof, 14 studs up or more, a little to the side, where nothing blocks its beam and clear of the room lights. Where nothing hangs (all-glass roofs, the Planetarium), paintings get a lamp on an arm from the wall, and other things one on the floor shining up, off the ways.
 6. The beam is just wide enough for what it lights, in warm white.
+
+### Step 21: Hang planes and spacecraft
+Only in the Flight Hall. **Placeholders** of a few blocks each, to be swapped for models later: propeller plane, space shuttle, biplane, satellite, jet, lunar lander. Their shapes are in `CRAFTS` and the rooms that get them in `HANGS`, both in `walls.js`.
+1. One per 1,100 square studs of floor, 8 at most: a plane, then a spacecraft, in turn. The seed picks which comes first.
+2. They hang in two staggered lines down the room, turned up to 20 degrees off its length, each on 4 wires to the roof.
+3. The lowest part is 16 to 21 studs above the floor, level with the lamps. One that doesn't fit there goes above the lamps, or is left out.
+4. They keep 5 studs from lamps at their height, 3 studs from each other, and clear of cords, spotlight beams, walls and the roof.
 
 ## Always true, or only aimed for
 
@@ -260,7 +279,8 @@ At most 2 a room, none in corridors, so the dark gaps stay.
 - No artwork hangs twice, none is stretched or cropped, and no two frames are the same.
 - No painting is behind a prop against its wall, a standing lamp or a window.
 - Every room and corridor has a roof with no gaps in it.
-- No spotlight's beam is blocked by a prop.
+- No spotlight's beam is blocked by a prop, or by anything hanging.
+- Nothing that hangs in the Flight Hall is lower than 16 studs above its floor.
 - Every room has a light, and no standing lamp blocks a way.
 
 **Aimed for, but not promised**

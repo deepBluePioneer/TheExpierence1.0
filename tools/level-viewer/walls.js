@@ -1050,7 +1050,7 @@ function exampleProps(L) {
 // ROOM_LIGHTING) where it has the room. hang: studs from the floor to the bulb.
 const WARM = [1, 0.81, 0.59], AMBER = [1, 0.67, 0.36], FLAME = [1, 0.55, 0.24], PAPERRED = [1, 0.41, 0.22], COOL = [0.8, 0.87, 1]
 const SODIUM = [1, 0.69, 0.33], TUBE = [0.89, 0.94, 1], COLD = [0.73, 0.78, 0.91]
-const BRASS = [0.69, 0.55, 0.28], IRON = [0.16, 0.15, 0.14], BRONZE = [0.55, 0.38, 0.19], ENAMEL = [0.67, 0.67, 0.66]
+const GREEN = [0.1, 0.36, 0.24], BRASS = [0.69, 0.55, 0.28], IRON = [0.16, 0.15, 0.14], BRONZE = [0.55, 0.38, 0.19], ENAMEL = [0.67, 0.67, 0.66]
 // parts: [radius, bottom, top, color], studs from the bulb, or [[width, depth], ...] for a box;
 // color null: it glows. ring: [how many, how far out] of the glowing part.
 const FIXTURES = {
@@ -1062,21 +1062,53 @@ const FIXTURES = {
   track: { label: 'track light', parts: [[[0.5, 8], 0, 0.35, IRON], [0.45, -0.7, 0, null]] },
   caged: { label: 'caged pendant', parts: [[1, 0.5, 1, IRON], [0.75, -0.9, 0.5, null]] },
   tube: { label: 'fluorescent tube', parts: [[[1.4, 5.2], 0.1, 0.5, ENAMEL], [[0.5, 4.8], -0.2, 0.1, null]] },
+  grand: { label: 'grand chandelier', parts: [[5, -0.7, -0.3, BRASS], [2.8, 1.6, 1.9, BRASS], [0.5, -1.3, 3.4, BRASS], [0.32, -0.3, 0.9, null, [14, 4.6]], [0.3, 1.9, 2.9, null, [8, 2.4]]] },
+  shade: { label: 'green reading pendant', parts: [[1.6, -0.1, 0.25, GREEN], [0.9, 0.25, 0.7, GREEN], [1.2, -0.35, -0.1, null]] },
+  enamel: { label: 'enamel pendant', parts: [[1.6, 0, 0.25, ENAMEL], [0.8, 0.25, 0.9, ENAMEL], [1.2, -0.25, 0, null]] },
+  globe: { label: 'glass globe', parts: [[0.5, 1, 1.3, BRASS], [0.75, 0.6, 1, null], [1.1, -0.6, 0.6, null], [0.75, -1, -0.6, null]] },
+  bowl: { label: 'alabaster bowl', parts: [[1.7, -0.1, 0.15, BRONZE], [1.5, -0.5, -0.1, null], [0.9, -0.9, -0.5, null]] },
   standing: { label: 'standing lamp', parts: [[1, -10, -9.6, BRASS], [0.18, -9.6, -0.8, BRASS], [0.85, -0.8, 0.8, null]] },
 }
-const GALLERY_DOME = { kind: 'dome', color: WARM, brightness: 0.5, range: 34 }, STORE_LAMP = { kind: 'caged', color: SODIUM, brightness: 0.8, range: 34 }
-const WORK_LAMP = { kind: 'tube', color: TUBE, brightness: 0.7, range: 30 }, COOL_TRACK = { kind: 'track', color: COOL, brightness: 0.6, range: 40, hang: 17 }
-const CHANDELIER = { kind: 'chandelier', color: WARM, brightness: 0.7, range: 46, hang: 17 }, OIL = { kind: 'oil', color: FLAME, brightness: 0.85, range: 34 }
 const CORRIDOR_LAMP = { kind: 'dome', color: COLD, brightness: 0.4, range: 30 }
 const STANDING = { kind: 'standing', color: WARM, brightness: 0.6, range: 40, hang: 10 } // over the planters
+const CHANDELIER = { lay: 'grand', kind: 'chandelier', color: WARM, brightness: 0.6, range: 30, hang: 16, main: { kind: 'grand', brightness: 0.75, range: 42, hang: 18 } }
+const GALLERY_DOME = { lay: 'rows', kind: 'dome', color: WARM, brightness: 0.5, range: 25 }
+const OIL = { lay: 'pairs', kind: 'oil', color: FLAME, brightness: 0.85, range: 25 }, GLOBE = { kind: 'globe', color: WARM, brightness: 0.55, range: 24 }
+const STORE_LAMP = { lay: 'rows', kind: 'caged', color: SODIUM, brightness: 0.8, range: 26, hang: 17 }
+const WORK_LAMP = { lay: 'rows', kind: 'tube', color: TUBE, brightness: 0.65, range: 24 }, COOL_TRACK = { lay: 'pairs', kind: 'track', color: COOL, brightness: 0.6, range: 30, hang: 17 }
+// lay: how a room's lights are arranged, from LAYS; main: what the one in the middle has instead.
 const LIGHT_OF = {
   Lobby: CHANDELIER, GreatHall: CHANDELIER, EgyptianHall: OIL, AssyrianRooms: OIL,
-  EastAsianGallery: { kind: 'lantern', color: PAPERRED, brightness: 0.9, range: 32 }, ArmsArmour: { kind: 'candles', color: AMBER, brightness: 0.8, range: 32 },
-  HallOfFossils: COOL_TRACK, DiscoveryRoom: COOL_TRACK, FlightHall: { ...COOL_TRACK, range: 50, hang: 22 },
-  HallOfLegends: { kind: 'caged', color: [1, 0.27, 0.24], brightness: 0.5, range: 28 },
-  Warehouse: STORE_LAMP, LoadingDock: STORE_LAMP, BoilerRoom: STORE_LAMP, StorageVault: STORE_LAMP,
-  Offices: WORK_LAMP, RestorationLab: WORK_LAMP, SpecimenRoom: WORK_LAMP, Archives: WORK_LAMP, Kitchen: WORK_LAMP, Restrooms: WORK_LAMP, SecurityRoom: WORK_LAMP,
+  GreekRooms: { lay: 'pairs', kind: 'bowl', color: WARM, brightness: 0.55, range: 25 },
+  EastAsianGallery: { lay: 'scatter', kind: 'lantern', color: PAPERRED, brightness: 0.8, range: 24 }, ArmsArmour: { lay: 'pairs', kind: 'candles', color: AMBER, brightness: 0.8, range: 25 },
+  HallOfFossils: COOL_TRACK, FlightHall: { ...COOL_TRACK, range: 38, hang: 22 }, DiscoveryRoom: { ...GLOBE, lay: 'ring', color: COOL, range: 26 },
+  HallOfLegends: { lay: 'ring', kind: 'caged', color: [1, 0.27, 0.24], brightness: 0.5, range: 22 }, SculptureGarden: { ...GLOBE, lay: 'pairs', range: 26 },
+  Library: { lay: 'rows', kind: 'shade', color: WARM, brightness: 0.65, range: 22, hang: 12 }, Theater: { lay: 'sides', kind: 'bowl', color: AMBER, brightness: 0.45, range: 25 },
+  Cafeteria: { lay: 'rows', kind: 'enamel', color: WARM, brightness: 0.65, range: 22, hang: 12 }, GiftShop: { ...GLOBE, lay: 'scatter' }, CoatCheck: { ...GLOBE, lay: 'line' },
+  Warehouse: STORE_LAMP, LoadingDock: STORE_LAMP, BoilerRoom: { ...STORE_LAMP, lay: 'pairs', hang: 15 }, StorageVault: { ...STORE_LAMP, hang: 14 },
+  Offices: WORK_LAMP, RestorationLab: WORK_LAMP, SpecimenRoom: WORK_LAMP, Kitchen: WORK_LAMP, Archives: WORK_LAMP,
+  Restrooms: { ...WORK_LAMP, lay: 'line' }, SecurityRoom: { ...WORK_LAMP, lay: 'line' }, Elevator: { ...GALLERY_DOME, lay: 'line' },
 }
+// The ways to arrange a room's lights, for its length and width in tiles: each a list of
+// [along, across, up], from its middle; up: studs higher than the others.
+const spread = (long, many) => [...Array(many).keys()].map(k => ((k + 0.5) / many - 0.5) * long)
+const counts = (long, ...steps) => [...new Set(steps.map(step => Math.max(1, Math.round(long / step))))]
+const lines = (many, sides) => many.flatMap(a => sides.map(b => [a, b]))
+const oval = (long, wide, many) => [...Array(many).keys()].map(k => (k + 0.5) / many * 2 * Math.PI).map(t => [Math.cos(t) * long * 0.3, Math.sin(t) * wide * 0.3])
+const LAYS = {
+  grand: (long, wide) => { // a great one in the middle, small ones at its ends or corners
+    const ends = [-0.34, 0.34].map(k => [k * long, 0]), corners = lines([-0.32 * long, 0.32 * long], [-0.3 * wide, 0.3 * wide])
+    return [...(long < 20 ? [[[0, 0]]] : []), [[0, 0], ...ends], [[0, 0], ...corners], ...(long < 28 ? [] : [[[0, 0], ...ends, ...corners]])]
+  },
+  ring: (long, wide) => [4, 6, 8].flatMap(many => [oval(long, wide, many), [[0, 0], ...oval(long, wide, many)]]),
+  pairs: (long, wide) => counts(long, 5, 6.5, 8, 10).flatMap(many => [0.18, 0.25, 0.32].map(out => lines(spread(long, many), [-out * wide, out * wide]))),
+  rows: (long, wide) => counts(long, 5.5, 7, 9).flatMap(many => counts(wide, 5.5, 7, 9).map(rows => lines(spread(long, many), spread(wide, rows)))),
+  line: long => counts(long, 4, 5.5, 7).map(many => lines(spread(long, many), [0])),
+  sides: (long, wide) => counts(long, 5, 6.5, 8).flatMap(many => [[], [0]].map(aisle => lines(spread(long, many), [2.5 - wide / 2, ...aisle, wide / 2 - 2.5]))),
+  scatter: (long, wide) => counts(long, 4.5, 6, 7.5).flatMap(many => counts(wide, 4, 5.5, 7).map(rows => // every other one, high and low
+    spread(long, many).flatMap((a, k) => spread(wide, rows).map((b, n) => [a, b, [-2, 2, 0][(k + 2 * n) % 3], (k + n) % 2]).filter(p => rows === 1 || many === 1 || !p[3])))),
+}
+const LAY_NAMES = { grand: 'round a great one in the middle', ring: 'in a ring', pairs: 'in pairs down its length', rows: 'in rows', line: 'in a line', sides: 'down the sides', scatter: 'scattered, high and low' }
 // Nothing hangs from an all-glass roof, or the planetarium's dome: lamps stand by the walls there.
 const STANDS = new Set(['court', 'glasshouse', 'glasship', 'planetarium'])
 const LIT = 0.1 // the least light a way needs, of a lamp's most: about 83% of its range away
@@ -1165,13 +1197,48 @@ function roomLights(L, standing) {
     const dark = new Set([...goal].filter(t => !(corridor && lit.has(t)))), lone = corridor ? Math.max(goal.size > 1 ? 1 : 0, Math.floor(goal.size * 0.08)) : goal.size * 0.08
     const ceiling = s.top ?? s.height, off = p => Math.hypot(p.i - midX, p.j - midZ) / Math.max(x1 - x0, z1 - z0)
     const tries = spots.map(p => {
-      const lamp = { room: s.name, ...recipe, x: p.i * T, y: Math.min(p.y + (recipe.hang || 14), ceiling - 1), z: p.j * T, tile: p.tile }
+      const { main, lay, ...small } = recipe, lamp = { room: s.name, ...small, x: p.i * T, y: Math.min(p.y + (recipe.hang || 14), ceiling - 1), z: p.j * T, tile: p.tile }
       const shy = cabinets.some(c => c.room === s.name && Math.hypot(c.x - lamp.x, c.z - lamp.z) < 10) ? 0.6 : 1 // hiding places stay dark
       return { p, lamp, tiles: reach(lamp), worth: shy * (standing ? p.open ? 0.5 : 1 : 1 - 0.3 * off(p)) }
     })
-    const most = corridor ? Math.ceil(way.length / 6) : Math.ceil(whole.size * T * T / 900), mine = []
+    const mine = corridor || standing ? [] : arranged()
+    const most = corridor ? Math.ceil(way.length / 6) : standing ? Math.ceil(whole.size * T * T / 900) : mine.length + 2
+    // Those that hang in a room, laid out to suit it: the way that lights the most of the ways, with the fewest.
+    function arranged() {
+      const stage = L.examples.find(p => p.room === s.name && p.kind === 'stage'), along = stage ? stage.face[0] !== 0 : x1 - x0 >= z1 - z0
+      const [long, wide] = along ? [x1 - x0, z1 - z0] : [z1 - z0, x1 - x0], half = v => Math.sign(v) * Math.round(Math.abs(v) * 2) / 2
+      const bar = FIXTURES[recipe.kind].parts.some(([size]) => size.length)
+      let best = [], top = -Infinity
+      for (const option of LAYS[recipe.lay](long, wide)) for (const wider of [1, 1.2]) {
+        const found = []
+        for (const [a, b, up = 0] of option) {
+          const { main, lay, ...small } = recipe, [i, j] = along ? [midX + half(a), midZ + half(b)] : [midX + half(b), midZ + half(a)]
+          const out = bar ? 1 : 0.01, round = [-1, 1].flatMap(u => [-1, 1].map(v => whole.get(`${Math.floor(i + u * (along ? out : 0.01))},${Math.floor(j + v * (along ? 0.01 : out))}`)))
+          if (!round.every(Boolean) || found.some(m => Math.hypot(m.p.i - i, m.p.j - j) < 2.5)) continue
+          if (stage && Math.hypot(i * T - stage.x, j * T - stage.z) < 14) continue // the stage has its spotlight
+          const lamp = { room: s.name, ...small, ...(main && !a && !b ? main : {}), x: i * T, z: j * T, turned: !along, lay: recipe.lay }
+          lamp.range = Math.round(lamp.range * wider)
+          let over = 0 // the tallest thing under it
+          for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) {
+            const high = grid.block[Math.floor(lamp.z + v - grid.z0) * grid.W + Math.floor(lamp.x + u - grid.x0)]
+            if (high < Infinity) over = Math.max(over, high - round[0].y)
+          }
+          lamp.y = Math.min(round[0].y + Math.max((lamp.hang || 14) + up, over + 3), ceiling - 1)
+          if (lamp.y - round[0].y < over + 1.5) continue
+          found.push({ p: { i, j }, lamp, tiles: reach(lamp) })
+        }
+        if (!found.length) continue
+        const all = new Set(found.flatMap(m => [...m.tiles])), lit = [...goal].filter(t => all.has(t)).length / goal.size
+        const near = found.filter(m => cabinets.some(c => c.room === s.name && Math.hypot(c.x - m.lamp.x, c.z - m.lamp.z) < 10)).length
+        const bright = [...whole.values()].filter(t => all.has(tileAt(t.i, t.j))).length / whole.size // no more than it needs, so the dark gaps stay
+        const score = Math.min(lit, 0.92) + 0.4 * found.length / option.length - 0.015 * found.length - 0.03 * near - 0.6 * Math.max(0, bright - 0.65)
+        if (score > top) { top = score; best = found }
+      }
+      for (const { tiles } of best) for (const t of tiles) dark.delete(t)
+      return best
+    }
     const must = corridor ? goal.size >= 8 : true
-    while (mine.length < most && (dark.size > lone || must && !mine.length)) {
+    while (mine.length < most && (dark.size > (corridor || standing ? lone : goal.size * 0.2) || must && !mine.length)) {
       let best, top = 0
       for (const t of tries) {
         if (mine.some(m => Math.max(Math.abs(m.p.i - t.p.i), Math.abs(m.p.j - t.p.j)) < 3)) continue
@@ -1423,7 +1490,7 @@ function hangArt(L, art) {
 }
 
 // ---------------------------------------------------------------- Spotlights
-const SPOT = { color: [1, 0.88, 0.7], brightness: 1.5, most: 2, lean: 0.55, shy: 10 } // most: in a room; lean: how far to the side it hangs, by its height over what it lights; shy: studs from a hiding place
+const SPOT = { color: [1, 0.88, 0.7], brightness: 1.5, most: 3, apart: 16, lean: 0.55, shy: 10 } // most: in a room; apart: studs between the things they light; lean: how far to the side it hangs, by its height over what it lights; shy: studs from a hiding place
 const UNLIT = new Set(['boiler', 'projector']) // centrepieces that need none
 
 // The spotlights of a layout with .walls, .floors, .roofs, .lights, .examples, .sight and .hung
@@ -1460,6 +1527,7 @@ function spotlights(L) {
     const over = (on, to, size, [dx, dz], near) => {
       const y = Math.min(ceiling - 1, Math.max(to[1] + size + 5, s.floor + 14)), out = (y - to[1]) * SPOT.lean + (near ? 0 : size * 0.5)
       const from = [to[0] + dx * out, y, to[2] + dz * out]
+      if (L.lights.some(l => Math.hypot(l.x - from[0], l.z - from[2]) < ({ grand: 7, chandelier: 5, track: 5 }[l.kind] || 3))) return
       if (y - to[1] < 3 || !inside(from[0], from[2]) || !open(from, to, near || size + 0.5)) return
       return lamp(s.name, on, from, to, size, { roof: undersideAt(roof, from[0], from[2]) ?? ceiling })
     }
@@ -1486,22 +1554,89 @@ function spotlights(L) {
     const best = (list, worth, light) => {
       for (const [item] of list.map(item => [item, worth(item)]).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1])) {
         const found = light(item)
-        if (found) return mine.push(found)
+        if (found && mine.every(l => Math.hypot(...l.at.map((v, k) => v - found.at[k])) >= SPOT.apart)) return mine.push(found)
       }
     }
     const seen = (x, z) => 1 + Math.min(1, L.sight.full.seen(Math.floor(x / T), Math.floor(z / T)) / 200)
     best(things.filter(p => PROPS[p.kind].role === 'star' && !UNLIT.has(p.kind)), () => 1, thing)
     // The star painting: the biggest, the more so where much of the ways sees it, not over a hiding place.
-    best(L.hung.filter(p => p.room === s.name), p => {
+    const star = () => best(L.hung.filter(p => p.room === s.name), p => {
       const mid = (p.a0 + p.a1) / 2, [x, z] = [0, 1].map(k => p.o[k] + p.u[k] * mid + p.n[k] * 6)
       return shy(x, z) ? 0 : (p.a1 - p.a0) * (p.y1 - p.y0) * seen(x, z)
     }, painting)
-    if (mine.length < SPOT.most && !mine.some(l => things.some(p => p.kind === l.on))) {
-      best(things.filter(p => PROPS[p.kind].role === 'exhibit'), p => shy(p.x, p.z) ? 0 : seen(p.x + p.face[0] * T, p.z + p.face[1] * T), thing)
-    }
-    spots.push(...mine.slice(0, SPOT.most))
+    star()
+    // Then an exhibit, and paintings or exhibits again while there is something left to light.
+    const exhibit = () => best(things.filter(p => PROPS[p.kind].role === 'exhibit'), p => shy(p.x, p.z) ? 0 : seen(p.x + p.face[0] * T, p.z + p.face[1] * T), thing)
+    for (const next of [exhibit, star, exhibit, star]) if (mine.length < SPOT.most) next()
+    spots.push(...mine)
   }
   return spots
 }
 
-if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, HANG, CREST, hangArt, framesFor, frameFaces, spotlights } // for checks in Node
+// ---------------------------------------------------------------- Things that hang from the ceiling
+// Placeholders too, a few blocks each: [x, z, across, long, low, high] in studs from the middle, nose to -z.
+const CRAFTS = {
+  'propeller plane': [[0, 0, 3, 18, 1, 4], [0, -9.5, 2, 1, 1.6, 3.4], [0, -10.2, 8, 0.4, 2.2, 2.8], [0, -2, 26, 5, 3.2, 3.8], [0, 8, 9, 3, 3, 3.5], [0, 8, 0.6, 3, 4, 7]],
+  'space shuttle': [[0, 0, 5, 22, 1, 6], [0, -12.5, 3.4, 3, 1, 4.4], [0, 6, 18, 9, 0.6, 1.2], [0, -2, 9, 8, 0.6, 1.2], [0, 8.5, 0.8, 5, 6, 10.5], [-1.4, 11.7, 1.6, 1.4, 1.6, 3.2], [1.4, 11.7, 1.6, 1.4, 1.6, 3.2], [0, 11.7, 1.6, 1.4, 3.8, 5.4]],
+  biplane: [[0, 0, 2.6, 15, 1, 3.8], [0, -8, 7, 0.4, 2, 2.6], [0, -3, 20, 4, 1, 1.4], [0, -3, 22, 4, 5.8, 6.2], ...[-7, -1, 1, 7].map(x => [x, -3, 0.4, 2.5, 1.4, 5.8]), [0, 6.5, 8, 2.6, 2.8, 3.2], [0, 6.5, 0.5, 2.6, 3.8, 6]],
+  satellite: [[0, 0, 4, 5, 0, 5.5], [-9, 0, 12, 4.5, 2.4, 2.8], [9, 0, 12, 4.5, 2.4, 2.8], [0, 0, 6, 0.5, 2.3, 2.9], [0, -3, 5, 1, 0.5, 5], [0, -4.4, 0.6, 2, 2.4, 3]],
+  jet: [[0, 0, 3.4, 22, 1, 4.2], [0, -12.5, 1.8, 3, 1.7, 3.4], [0, -5, 2, 5, 4.2, 5.2], [0, 3, 20, 7, 2, 2.5], [0, 10, 11, 3.5, 2, 2.4], [-1.6, 9.5, 0.5, 4, 4.2, 7.5], [1.6, 9.5, 0.5, 4, 4.2, 7.5]],
+  'lunar lander': [[0, 0, 8, 8, 2.4, 5], [0, 0, 5.6, 5.6, 5, 9], [0, -3.1, 2, 0.6, 5.4, 7.6], [0, 0, 2.4, 2.4, 1.2, 2.4], ...[[-5, -5], [5, -5], [-5, 5], [5, 5]].flatMap(([x, z]) => [[x, z, 0.5, 0.5, 0.3, 4.6], [x, z, 2, 2, 0, 0.3], [x * 0.85, z * 0.85, 2, 2, 4.2, 4.6]])],
+}
+const HANGS = { FlightHall: Object.keys(CRAFTS) } // a plane, then a spacecraft, in turn
+const HANG_CRAFT = { floor: 1100, most: 8, over: 3, under: 16, lamp: 5, gap: 3, tilt: 20 } // floor: studs of it for each; under: above the floor, at least; lamp: from one, unless over it by this much (over); gap: between two; tilt: degrees off the room's length, at most
+
+// What hangs from the ceilings of a layout with .floors, .roofs, .lights and .spots
+//   -> [{ room, kind, x, y (its lowest), z, yaw, wires: [[x, z, low, high]] }]
+// Staggered down the room, level with the lamps or over them, clear of them, their cords and the spotlights' beams, with nothing sticking through a wall or the roof.
+function hangCrafts(L) {
+  const T = L.tile, all = []
+  for (const s of L.spaces) {
+    const roof = L.roofs.find(r => r.space === s)
+    if (!HANGS[s.name] || !roof || STANDS.has(roof.kind)) continue
+    const whole = new Map(L.floors.get(s.name).filter(t => !t.shape && t.y !== null).map(t => [`${t.i},${t.j}`, t.y]))
+    const [x0, x1, z0, z1] = s.box, along = x1 - x0 >= z1 - z0, long = along ? x1 - x0 : z1 - z0, wide = along ? z1 - z0 : x1 - x0
+    const cords = [...L.lights, ...L.spots].filter(l => l.room === s.name && l.roof), ground = Math.max(...whole.values())
+    const lowest = ground + HANG_CRAFT.under, over = Math.max(lowest, ...cords.map(l => l.y + HANG_CRAFT.over))
+    const beams = L.spots.filter(l => l.room === s.name).flatMap(({ x, y, z, at }) => [...Array(20).keys()].map(k => [x, y, z].map((v, c) => v + (at[c] - v) * k / 20)))
+    const seed = Math.abs(L.seed || 0), many = Math.min(HANG_CRAFT.most, Math.max(1, Math.round(whole.size * T * T / HANG_CRAFT.floor))), mine = []
+    const tops = new Map(), ceiling = (x, z) => { // the roof over a stud
+      const key = Math.floor(x) * 4096 + Math.floor(z)
+      if (!tops.has(key)) tops.set(key, undersideAt(roof, Math.floor(x) + 0.5, Math.floor(z) + 0.5) ?? s.top ?? s.height)
+      return tops.get(key)
+    }
+    const near = [] // from a place in line, how far to look for room
+    for (let u = -5; u <= 5; u++) for (let v = -5; v <= 5; v++) near.push([u, v])
+    near.sort((a, b) => Math.hypot(...a) - Math.hypot(...b))
+    for (let n = 0; n < many; n++) {
+      const kind = HANGS[s.name][(n + (seed % 3) * 2) % HANGS[s.name].length], parts = CRAFTS[kind], high = Math.max(...parts.map(p => p[5]))
+      const a = ((n + 0.5) / many - 0.5) * long, b = (n % 2 ? 0.2 : -0.2) * (many > 1 ? wide : 0), lift = [0, 5, 2.5][n % 3]
+      const tilt = ((seed + n * 7) % 9 / 4 - 1) * HANG_CRAFT.tilt * Math.PI / 180, yaw = (along ? Math.PI / 2 : 0) + ((seed >> 3) % 2 ? Math.PI : 0) + tilt
+      const turn = (x, z) => [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)]
+      // Points a stud and a half apart over all its parts, and how high it is there.
+      const points = parts.flatMap(([x, z, w, d, , top]) => {
+        const steps = size => { const n = Math.max(1, Math.ceil(size / 1.5)); return [...Array(n + 1).keys()].map(k => (k / n - 0.5) * size) }
+        return steps(w).flatMap(p => steps(d).map(q => [...turn(x + p, z + q), top]))
+      })
+      const fits = (x, y, z) => points.every(([px, pz, top]) => whole.has(`${Math.floor((x + px) / T)},${Math.floor((z + pz) / T)}`)
+        && !cords.some(l => Math.hypot(l.x - x - px, l.z - z - pz) < (y < l.y + HANG_CRAFT.over ? HANG_CRAFT.lamp : 1.2))
+        && !beams.some(b => b[1] > y - 1 && Math.hypot(b[0] - x - px, b[2] - z - pz) < 2) && y + top + 2 < ceiling(x + px, z + pz))
+        && !mine.some(m => m.points.some(([mx, mz]) => points.some(([px, pz]) => Math.hypot(m.x + mx - x - px, m.z + mz - z - pz) < HANG_CRAFT.gap)))
+      search: for (const y of [lowest + lift, lowest, over]) for (const [u, v] of near) { // low, where people see it, if it can
+        const [i, j] = along ? [a + u, b + v] : [b + v, a + u], x = ((x0 + x1) / 2 + i) * T, z = ((z0 + z1) / 2 + j) * T
+        if (!fits(x, y, z)) continue
+        const [body] = parts, wing = parts.reduce((best, p) => p[2] > best[2] ? p : best)
+        const wires = [[0, body[1] - body[3] * 0.35], [0, body[1] + body[3] * 0.3], [-wing[2] * 0.35, wing[1]], [wing[2] * 0.35, wing[1]]].map(([wx, wz]) => {
+          const [px, pz] = turn(wx, wz), top = Math.max(...parts.filter(p => Math.abs(p[0] - wx) <= p[2] / 2 && Math.abs(p[1] - wz) <= p[3] / 2).map(p => p[5]))
+          return [x + px, z + pz, y + top, undersideAt(roof, x + px, z + pz) ?? s.top ?? s.height]
+        }).filter(w => w[2] > -Infinity)
+        mine.push({ room: s.name, kind, x, y, z, yaw, wires, points, high })
+        break search
+      }
+    }
+    all.push(...mine.map(({ points, ...craft }) => craft))
+  }
+  return all
+}
+
+if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, spotlights, CRAFTS, hangCrafts } // for checks in Node

@@ -12,6 +12,7 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 
 ### Props
 - **Star paintings.** Give each gallery one big painting in the middle of its best wall, chosen before the props, with a bench facing it and no props between. (2026-12-21)
+- **Hanging things in other rooms.** A whale skeleton or pterosaur in the Hall of Fossils, planets in the Planetarium or Discovery Room, banners in the Great Hall.
 - **More small scenes.** Galleries have benches facing the centrepiece; other rooms could get scenes too, such as a desk with shelves behind it. (2026-12-21)
 - **Pacing.** Make some rooms dense and tense, others open and calm. (2026-12-21)
 - **Cover in small rooms with several doors.** 63% of cabinets can still be seen from a doorway, and a few rooms have no cover at all, such as the Security Room in seed 225599. (2026-12-21)
@@ -23,6 +24,7 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 - **Choose a room's roof by hand.** The seed picks it now; a menu in the side panel would let you change it. (2026-12-21)
 
 ### Lights
+- **Hanging lights under glass roofs.** Long cords from the ribs in the Atrium, Greenhouse and Sculpture Garden, which only have standing lamps now.
 - **Stair lights.** A small light at the foot and top of each flight. (2026-12-21)
 - **Moonlight and lightning.** Pale light on the floor through windows and glass roofs, and the storm's flashes that the game already has; the game is set at night, so this replaces the daylight idea. (2026-12-21)
 - **Flickering lamps and light switches.** The game has a switch per room, and rooms start dark; the viewer shows every light on. (2026-12-21)
@@ -38,11 +40,14 @@ The game's level builder can't make these yet:
 - Roofs
 - Props placed the way the viewer places them
 - Room lights and spotlights
+- Planes and spacecraft hanging from the ceiling
 - A generated frame for each painting (planned as `FrameGen.lua`; the design rules in `walls.js` can be carried over)
 - Windows in a new layout (the old level builder has them)
 
 ## Done
-- **Spotlights.** On each room's centrepiece and star painting, 2 a room at most. (2026-12-21)
+- **Hanging planes and spacecraft.** Placeholders on wires in the Flight Hall. (2026-12-21)
+- **Themed light layouts.** Rows, pairs, rings, lines and more, to suit each room, with 5 new hanging lights. (2026-12-21)
+- **Spotlights.** On each room's centrepiece and star painting and an exhibit, up to 3 a room. (2026-12-21)
 - **A unique frame for every painting.** From the "Frame concepts" plan. (2026-12-21)
 - **The downloaded paintings.** Hung in the 3D view by room, from the art review's list, with titles when you walk up to them. (2026-12-21)
 - **Themed props and arrangement.** Named placeholder blocks for every kind of room; galleries mirrored round a centrepiece, work rooms in rows. Covers most of the groupings idea. (2026-12-21)

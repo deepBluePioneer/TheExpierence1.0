@@ -248,6 +248,7 @@ function receive(data) {
   L.art = art
   L.hung = hangArt(L, art)
   L.spots = spotlights(L)
+  L.crafts = hangCrafts(L)
   const fresh = !view // a new plan, not an edit
   if (!find(selected)) selected = null
   stop()
@@ -321,9 +322,12 @@ function select(name) {
   const placed = {}
   for (const p of L.examples) if (p.room === name) placed[p.kind] = (placed[p.kind] || 0) + 1
   if (Object.keys(placed).length) html(panel, 'p', { textContent: `Example props: ${Object.entries(placed).map(([kind, n]) => `${n} ${kind}`).join(', ')}` })
+  const crafts = L.crafts.filter(c => c.room === name).map(c => c.kind)
+  if (crafts.length) html(panel, 'p', { textContent: `Hanging from the ceiling: ${[...new Set(crafts)].map(kind => `${crafts.filter(k => k === kind).length} ${kind}`).join(', ')}` })
   const lamps = L.lights.filter(l => l.room === name), { way, dark } = litShare(L, L.glow, name)
   const percent = share => `${Math.round(share * 100)}%`
-  html(panel, 'p', { textContent: `Lights: ${lamps.length ? `${lamps.length} ${FIXTURES[lamps[0].kind].label}${lamps.length > 1 ? 's' : ''}` : 'none of its own'}, ${percent(way)} of the routes lit, ${percent(dark)} of the floor dark` })
+  const kinds = [...new Set(lamps.map(l => l.kind))].map(kind => [lamps.filter(l => l.kind === kind).length, FIXTURES[kind].label]), lay = lamps.find(l => l.lay)
+  html(panel, 'p', { textContent: `Lights: ${kinds.map(([n, label]) => `${n} ${label}${n > 1 ? 's' : ''}`).join(' and ') || 'none of its own'}${lay && lamps.length > 1 ? ` ${LAY_NAMES[lay.lay]}` : ''}, ${percent(way)} of the routes lit, ${percent(dark)} of the floor dark` })
   const lit = L.spots.filter(l => l.room === name)
   if (lit.length) html(panel, 'p', { textContent: `Spotlights on: ${lit.map(l => l.on).join('; ')}` })
   const roof = L.roofs.find(r => r.space === s)
