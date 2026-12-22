@@ -95,7 +95,7 @@ export function steer(root, canvas, cam, stride, draw) {
   function move(dt) {
     const has = (...names) => names.some(n => keys.has(n)) ? 1 : 0
     const ahead = has('w', 'arrowup') - has('s', 'arrowdown'), side = has('d', 'arrowright') - has('a', 'arrowleft')
-    const speed = (walking() ? 24 : cam.dist * 0.7) * (keys.has('shift') ? 2.5 : 1) * dt / (Math.hypot(ahead, side) || 1)
+    const speed = (walking() ? cam.pace || 24 : cam.dist * 0.7) * (keys.has('shift') && !(walking() && cam.pace) ? 2.5 : 1) * dt // cam.pace: walks at just this / (Math.hypot(ahead, side) || 1)
     const dx = (Math.sin(cam.yaw) * ahead + Math.cos(cam.yaw) * side) * speed
     const dz = (-Math.cos(cam.yaw) * ahead + Math.sin(cam.yaw) * side) * speed
     if (walking()) return stride(dx, dz)

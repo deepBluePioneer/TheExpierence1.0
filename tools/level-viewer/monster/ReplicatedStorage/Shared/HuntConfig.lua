@@ -1,0 +1,180 @@
+--!strict
+--[[
+	HuntConfig (frozen): the numbers of the ball monster's Hunt behaviour
+	(ServerStorage/Components/NavHunt). Studs, seconds, studs a second.
+	How it moves and grabs is in NavCrawlerConfig (gait, Grapple).
+
+	Preset picks a set that changes several of them together; For(name) gives
+	the numbers with that set laid over them.
+]]
+local Base = {
+	ThinkTime = 0.1, -- seconds between thoughts (senses and jobs)
+
+	-- Sight: every cone fills a player's Sight from 0 to 1 while they are in it with
+	-- nothing in between. Full: it is certain. Angle is the whole width in degrees
+	-- and Height the whole height, round the way it looks, up or down too;
+	-- Fill is the seconds it takes right in front of it (longer further out: FarFill x).
+	Cones = {
+		{ Name = "Close", Angle = 360, Height = 360, Range = 8, Fill = 0.3 },
+		{ Name = "Focused", Angle = 35, Height = 30, Range = 40, Fill = 0.45, Focus = true }, -- only while it looks at one spot
+		{ Name = "Normal", Angle = 70, Height = 45, Range = 60, Fill = 0.8 },
+		{ Name = "Edge", Angle = 150, Height = 70, Range = 25, Fill = 1.8 },
+	},
+	LookSweep = 0.25, -- how far it looks up and down by itself while it stands (radians)
+	LookClimb = -0.5, -- on a wall or ceiling it looks down this far (radians)
+	LookLimit = 1.35, -- never further up or down than this (radians)
+	FarFill = 2.5, -- at the end of a cone it takes this many times as long
+	SightRange = 1, -- x every cone's range but Close's
+	SightFade = 3, -- seconds a full Sight takes to fade
+	SightKeep = 0.35, -- once certain, it stays so until Sight fades below this
+	GlimpseAt = 0.1, -- Sight from which it turns to look at them
+	FlashlightFill = 3, -- a flashlight that is on fills Sight this many times faster
+	RevealRange = 10, -- it sees into a crawlspace this close (a flashlight in there: as if in the open)
+
+	-- Hearing: a noise carries as far as it is loud; walls between halve that.
+	WalkLoudness = 35, -- studs a player's steps carry at full walking speed (in step with their speed)
+	WalkSpeed = 16, -- ...which is this
+	SilentSpeed = 2, -- slower than this makes no noise
+	HearFill = 0.7, -- seconds of steps right beside it before it goes to look
+	HearFade = 4, -- seconds a full Hearing takes to fade
+	LoudNoise = 50, -- a noise this loud also brings it back when it has withdrawn
+
+	TouchRange = 5.5, -- a player this close to its middle bumps into it: certain at once
+	FeelRange = 6, -- the feeler finds a player this close to its tip, with nothing in between
+
+	-- Walking: x its wandering speed (NavCrawlerConfig.SpiderFloorSpeed)
+	SweepPace = 1,
+	StalkPace = 1.15,
+	HurryPace = 1.6, -- to a noise further off than HurryRange
+	HurryRange = 35,
+	ChasePace = 1.75,
+	WithdrawPace = 1.5,
+
+	-- Chase and grab
+	GrabFrom = 22, -- stops and grabs a player it sees this close
+	GrabPatience = 2, -- seconds the grab has to begin before it carries on
+	ChaseMemory = 1.5, -- seconds out of sight before a chase counts as lost
+	ChaseReplan = 0.5, -- seconds between new ways to a moving player...
+	ChaseMoved = 3, -- ...once they have moved this far
+	CutOffLead = 3.5, -- cutting off: seconds ahead of where they were going
+	CutOffSide = 18, -- ...by way of a spot this far to the side
+
+	-- Stalk: a search round a noise or where it lost someone, tighter each time
+	StalkPasses = { 30, 20, 12 }, -- radius of each pass
+	StalkSpotsMin = 5, -- spots in all
+	StalkSpotsMax = 7,
+	StalkRingChance = 0.4, -- chance a pass leaves out the middle
+	StalkLookChance = 0.35, -- a spot it can see from where it is, it may only look at
+	StalkFeelChance = 0.5, -- a spot out of sight, it may feel for with an arm
+	StalkGuess = 1.5, -- it starts this many seconds on from where it lost them
+	LookTime = 1.3, -- seconds it looks round at a spot
+	DoubleBackChance = 0.35, -- (unlocked) turns back to the spot it just left
+	AvoidTime = 45, -- seconds it keeps away from a spot it found no way to
+
+	-- The feeler arm
+	FeelMaxLength = 55, -- longest way it feels along
+	FeelSpeed = 20,
+	FeelHold = 1, -- seconds it feels about at the end
+	FeelRetract = 34, -- back in...
+	FeelAlarm = 75, -- ...or when it must be quick
+
+	-- Hiding spots
+	SawHideTime = 2, -- it checks a spot when it saw them this shortly before they hid...
+	SawHideRange = 18, -- ...within this distance of it
+	PryTime = 1.6, -- seconds it takes to get a cabinet open
+	PryReach = 3, -- from this close to the front
+	CheckChance = 0.45, -- (unlocked) chance per pass that it checks a cabinet near by
+	CheckRange = 30,
+	CheckAgain = 60, -- seconds before it checks the same one again
+
+	-- Sweep: patrolling when nothing is up
+	SweepRadius = 45, -- round where it came in
+	SweepMin = 60, -- seconds a sweep lasts before it goes away for a while
+	SweepMax = 120,
+	SweepRestMin = 0.8, -- seconds it stands and looks between walks
+	SweepRestMax = 2.5,
+
+	-- The director: how much each player has had to bear, 0 to 100
+	MenaceNearRange = 45, -- studs of walking that count as near
+	MenaceNear = 4, -- a second while it is near...
+	MenaceBehindWalls = 0.4, -- ...x this with no line of sight
+	MenaceView = 8, -- more while they can see it (within ViewRange)
+	ViewRange = 70,
+	MenaceChase = 8, -- more while it is after them
+	MenaceFall = 4, -- a second when none of that is so
+	PeakTime = 8, -- seconds at 100 before it is told to go
+	Scares = 3, -- or this many chases in one visit
+	WithdrawPatience = 45, -- it may finish what it is doing first, for this long at most
+
+	AwayDistance = 80, -- from every player
+	AwayMin = 20, -- seconds away
+	AwayMax = 45,
+	AwayCalm = 30, -- and until everyone's menace is below this
+	ProvokeRange = 8, -- come this close to it while it is away and it turns on you
+	ProvokeGrace = 3, -- seconds after it leaves before that counts
+	Cooldown = 10, -- seconds after it comes back before the first hint
+
+	HintAfter = 25, -- seconds without a trace of anyone
+	HintMin = 12, -- a hint is this far off at least...
+	HintMax = 30, -- ...and at most
+
+	AmbushChance = 0.5, -- (unlocked) waits in ambush instead of resting
+	AmbushLeads = { 40, 55, 28 }, -- studs ahead, tried in turn, of the way they are going
+	AmbushClear = 25, -- at least this far from them, and out of their sight
+	AmbushMin = 15, -- seconds before it gives up
+	AmbushMax = 30,
+	AmbushRange = 30, -- it goes for a player it sees this close
+
+	-- What it "learns": after Count of what the player does, or by itself after Minutes.
+	-- Never because someone died.
+	Unlocks = {
+		CheckHiding = { Count = 3, Minutes = 4 }, -- times players hid
+		DoubleBack = { Count = 2, Minutes = 7 }, -- searches after a chase that found no one
+		CutOff = { Count = 3, Minutes = 10 }, -- chases that lost sight of them
+		Ambush = { Count = 3, Minutes = 13 }, -- noises that led to nothing
+	},
+}
+
+local Presets: { [string]: { [string]: any } } = {
+	Calm = {
+		SightRange = 0.67,
+		WalkLoudness = 23,
+		ChasePace = 1.5,
+		SweepRadius = 60,
+		AwayMin = 40,
+		AwayMax = 80,
+		PeakTime = 4,
+		Scares = 2,
+		HintAfter = 45,
+		Cooldown = 20,
+	},
+	Normal = {},
+	Relentless = {
+		SightRange = 1.15,
+		WalkLoudness = 45,
+		ChasePace = 1.9,
+		SweepRadius = 32,
+		AwayMin = 10,
+		AwayMax = 20,
+		PeakTime = 16,
+		Scares = 5,
+		HintAfter = 14,
+		Cooldown = 4,
+	},
+}
+
+local HuntConfig = {
+	Preset = "Normal", -- "Calm" | "Normal" | "Relentless"
+	Base = Base,
+	Presets = Presets,
+}
+
+function HuntConfig.For(name: string?): { [string]: any }
+	local all: { [string]: any } = table.clone(Base) :: any
+	for key, value in Presets[name or HuntConfig.Preset] or {} do
+		all[key] = value
+	end
+	return all
+end
+
+return HuntConfig

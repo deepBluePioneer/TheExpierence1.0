@@ -1,0 +1,289 @@
+--!strict
+--[[
+	HuntSearch (server): places for the hunting ball to go. All of them are
+	floor points with room for its body.
+
+	  Stand(point)      the nearest one to `point` (nil: none close by)
+	  Around(center, inner, outer, count)   random ones in a ring
+	  Spots(...)        the spots of one search pass, hidden corners first, in an
+	                    order that isn't quite the shortest: { Position, Kind }
+	                      "Walk" go there   "Look" look at it from afar
+	                      "Feel" send the feeler arm
+	  IsPlace(floor)    part of the level, not open ground beyond it
+	  WalkLength(from, to)   Promise of how far it is to walk (math.huge: no way)
+
+	Parts tagged HuntIgnore are left out of all of them.
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local PathfindingService = game:GetService("PathfindingService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Promise = require(ReplicatedStorage.Packages.promise)
+local MoveConfig = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
+local Tags = require(ReplicatedStorage.Source.Tags)
+
+local UP = Vector3.yAxis
+local GOLDEN = math.pi * (3 - math.sqrt(5))
+
+export type Spot = { Position: Vector3, Kind: string }
+
+type SearchData = {
+	_config: { [string]: any },
+	_radius: number,
+	_lift: number, -- its middle over the floor
+	_random: Random,
+	_params: () -> RaycastParams,
+	_avoid: { { Position: Vector3, Until: number } },
+}
+
+local HuntSearch = {}
+HuntSearch.__index = HuntSearch
+export type HuntSearch = typeof(setmetatable({} :: SearchData, HuntSearch))
+
+function HuntSearch.new(
+	ball: BasePart,
+	config: { [string]: any },
+	params: () -> RaycastParams,
+	random: Random
+): HuntSearch
+	local radius = ball.Size.X / 2
+	local self: SearchData = {
+		_config = config,
+		_radius = radius,
+		_lift = radius + (if MoveConfig.Gait == "Spider" then MoveConfig.SpiderLift else MoveConfig.SurfaceGap),
+		_random = random,
+		_params = params,
+		_avoid = {},
+	}
+	return setmetatable(self, HuntSearch)
+end
+
+function HuntSearch.Floor(self: HuntSearch, point: Vector3): Vector3?
+	local hit = Workspace:Raycast(point + UP * 3, Vector3.new(0, -30, 0), self._params())
+	return if hit and hit.Normal.Y > 0.7 then hit.Position else nil
+end
+
+local function ignored(point: Vector3): boolean
+	for _, box in CollectionService:GetTagged(Tags.HuntIgnore) do
+		if box:IsA("BasePart") then
+			local at = box.CFrame:PointToObjectSpace(point)
+			if
+				math.abs(at.X) <= box.Size.X / 2
+				and math.abs(at.Y) <= box.Size.Y / 2 + 3
+				and math.abs(at.Z) <= box.Size.Z / 2
+			then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- It found no way there: leave it be for a while.
+function HuntSearch.Avoid(self: HuntSearch, point: Vector3)
+	table.insert(self._avoid, { Position = point, Until = Workspace:GetServerTimeNow() + self._config.AvoidTime })
+end
+
+function HuntSearch._avoided(self: HuntSearch, point: Vector3): boolean
+	local now = Workspace:GetServerTimeNow()
+	for i = #self._avoid, 1, -1 do
+		local entry = self._avoid[i]
+		if now > entry.Until then
+			table.remove(self._avoid, i)
+		elseif (entry.Position - point).Magnitude < 5 then
+			return true
+		end
+	end
+	return false
+end
+
+local function overlap(at: Vector3, radius: number, rays: RaycastParams): { BasePart }
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = rays.FilterDescendantsInstances
+	return Workspace:GetPartBoundsInRadius(at, radius, params)
+end
+
+function HuntSearch.Clear(self: HuntSearch, floor: Vector3): boolean
+	for _, part in overlap(floor + UP * (self._lift + 0.2), self._radius + 0.5, self._params()) do
+		if part.CanCollide then
+			return false
+		end
+	end
+	return true
+end
+
+function HuntSearch.IsPlace(self: HuntSearch, floor: Vector3): boolean
+	for _, part in overlap(floor + UP * 5, 22, self._params()) do
+		if part.CanCollide and part.Position.Y + part.Size.Y / 2 > floor.Y + 3 then
+			return true
+		end
+	end
+	return false
+end
+
+function HuntSearch.Stand(self: HuntSearch, point: Vector3): Vector3?
+	local best, bestDistance = nil, math.huge
+	for _, ring in { 0, 3, 6 } do
+		for k = 1, if ring == 0 then 1 else 8 do
+			local angle = k * math.pi / 4
+			local floor = self:Floor(point + Vector3.new(math.cos(angle), 0, math.sin(angle)) * ring)
+			if
+				floor
+				and math.abs(floor.Y - point.Y) < 6
+				and self:Clear(floor)
+				and Workspace:Raycast(point, floor + UP * 2 - point, self._params()) == nil
+			then
+				local distance = (floor - point).Magnitude
+				if distance < bestDistance then
+					best, bestDistance = floor, distance
+				end
+			end
+		end
+		if best then
+			return best
+		end
+	end
+	return nil
+end
+
+-- Up to `count` clear floor points `inner`..`outer` studs from `center`.
+function HuntSearch.Around(
+	self: HuntSearch,
+	center: Vector3,
+	inner: number,
+	outer: number,
+	count: number,
+	tries: number?
+): { Vector3 }
+	local found = {}
+	local turn = self._random:NextNumber(0, math.pi * 2)
+	local total = tries or count * 3
+	for k = 1, total do
+		if #found >= count then
+			break
+		end
+		local distance = math.sqrt(self._random:NextNumber(inner * inner, outer * outer))
+		local angle = turn + k * GOLDEN
+		local floor = self:Floor(center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * distance)
+		if floor and not ignored(floor) and not self:_avoided(floor) and self:Clear(floor) then
+			table.insert(found, floor)
+		end
+	end
+	return found
+end
+
+-- One pass of a search: `count` spots round `center`, starting from `from`.
+function HuntSearch.Spots(
+	self: HuntSearch,
+	center: Vector3,
+	inner: number,
+	outer: number,
+	count: number,
+	from: Vector3
+): { Spot }
+	local config, random = self._config, self._random
+	local params = self._params()
+	local eye = center + UP * 4
+	local scored = {}
+	for _, floor in self:Around(center, inner, outer, count * 5, count * 10) do
+		if not self:IsPlace(floor) then
+			continue
+		end
+		-- Hidden from the middle, and closed in by walls: somewhere to hide.
+		local head = floor + UP * 4
+		local hidden = Workspace:Raycast(eye, head - eye, params) ~= nil
+		local walls = 0
+		for k = 0, 3 do
+			if
+				Workspace:Raycast(
+					head,
+					Vector3.new(math.cos(k * math.pi / 2), 0, math.sin(k * math.pi / 2)) * 9,
+					params
+				)
+			then
+				walls += 0.25
+			end
+		end
+		table.insert(
+			scored,
+			{ Position = floor, Hidden = hidden, Score = (if hidden then 1 else 0) + walls + random:NextNumber(0, 0.8) }
+		)
+	end
+	table.sort(scored, function(a, b)
+		return a.Score > b.Score
+	end)
+	local chosen = {}
+	for _, spot in scored do
+		local apart = true
+		for _, other in chosen do
+			if (other.Position - spot.Position).Magnitude < 6 then
+				apart = false
+			end
+		end
+		if apart then
+			table.insert(chosen, spot)
+			if #chosen >= count then
+				break
+			end
+		end
+	end
+	-- Nearest first, then two neighbours swapped: not the shortest round.
+	local ordered: { Spot } = {}
+	local at = from
+	while #chosen > 0 do
+		local nearest, least = 1, math.huge
+		for i, spot in chosen do
+			local distance = (spot.Position - at).Magnitude
+			if distance < least then
+				nearest, least = i, distance
+			end
+		end
+		local spot = table.remove(chosen, nearest) :: any
+		at = spot.Position
+		local chance = random:NextNumber()
+		local kind = "Walk"
+		if spot.Hidden and chance < config.StalkFeelChance then
+			kind = "Feel"
+		elseif not spot.Hidden and chance < config.StalkLookChance then
+			kind = "Look"
+		end
+		table.insert(ordered, { Position = spot.Position, Kind = kind })
+	end
+	if #ordered >= 3 then
+		local i = random:NextInteger(1, #ordered - 1)
+		ordered[i], ordered[i + 1] = ordered[i + 1], ordered[i]
+	end
+	return ordered
+end
+
+-- How far the body has to walk.
+function HuntSearch.WalkLength(self: HuntSearch, from: Vector3, to: Vector3): any
+	return Promise.new(function(resolve)
+		local path = PathfindingService:CreatePath({
+			AgentRadius = self._radius + MoveConfig.AgentPadding,
+			AgentHeight = self._radius * 2 + MoveConfig.SurfaceGap,
+			AgentCanJump = false,
+			AgentCanClimb = false,
+			WaypointSpacing = 4,
+			Costs = { [MoveConfig.LinkLabel] = MoveConfig.ClimbCost },
+		})
+		local ok = pcall(function()
+			path:ComputeAsync(from, to)
+		end)
+		if not ok or path.Status ~= Enum.PathStatus.Success then
+			resolve(math.huge)
+			return
+		end
+		local length, last = 0, from
+		for _, waypoint in path:GetWaypoints() do
+			length += (waypoint.Position - last).Magnitude
+			last = waypoint.Position
+		end
+		resolve(length)
+	end)
+end
+
+return HuntSearch

@@ -358,14 +358,27 @@ Not generated: it is the game's own test level, the same every time. Choose it a
 1. **The game's code is the only source.** `node build_proving_grounds.mjs` replays the 22 steps in `src/ServerStorage/ProvingGroundsArena`, and the climb route builder, into `proving_grounds.json`. Never edit that file by hand; run the builder again when the steps or `NavCrawlerConfig` change.
 2. **Every number shown is from `NavCrawlerConfig`**: ranges, speeds, waits. None is typed into the viewer.
 3. **The monster is the game's own code, running.** The viewer reads its Luau files (`FILES` in `monster.mjs`) and runs them: the server's brain and behaviors, and the client's limbs and cracks. Never rewrite any of it in JavaScript.
-4. **Each behavior shows its reach at the station chosen**, and what to look for (`BEHAVIORS` in `proving_rules.mjs`). The four cage behaviors only work at station 0.
+4. **Each behavior shows its reach at the station chosen**, and what to look for (`BEHAVIORS` in `proving_rules.mjs`). Hunt draws what it senses and remembers instead. The four cage behaviors only work at station 0.
 5. **Something new in this level** goes into the game's steps first. Then `node check_proving_grounds.mjs` must show no station's parts in another's, and the ball standing clear on its pad with room over its head.
+
+6. **Three cabinets to hide in, for Hunt only** (`cabinetsOf` in `proving_rules.mjs`). They aren't in the game's level. Each stands flat against a wall at least 24 studs long, one to a station, 12 studs or more from any pad, 6 from any other part, with floor in front for the ball. Every wall is covered in climb routes, so a cabinet goes where it closes the fewest, and never closes a hand-made one.
+
+### How the monster hunts
+After Alien: Isolation. The code is in `monster/ServerStorage/Components/`: `NavHunt`, `HuntSenses`, `HuntSearch`, `HuntDirector` and `NavFeeler`. Every number is in `monster/ReplicatedStorage/Shared/HuntConfig.lua`.
+1. **Two brains.** The director always knows where players are, but only sets the pace. The monster knows what it senses, plus the director's vague hints (at least 12 studs off).
+2. **Senses fill up and fade.** Sight has four cones, each with a width and a height, and stops at walls. They tilt with its look: up or down at what it attends to, slowly up and down as it stands, and down while it climbs. So being well above or below its gaze hides you; a flashlight fills it 3 times faster. Steps carry up to 35 studs, half as far through a wall; standing still is silent. Touch is certain at once.
+3. **It attacks only when sight or touch is certain.** A noise makes it come and search.
+4. **The first job that applies wins:** grab, leave when told, chase, check a hiding spot, search, go away, follow a hint, patrol.
+5. **A search** is 5 to 7 spots in passes of 30, 20 and 12 studs. At some spots it only looks; round some corners it feels with an arm. Parts tagged `HuntIgnore` are left out.
+6. **It always lets up.** After 8 seconds at full menace, 3 scares, or a finished patrol it is told to go at least 80 studs away, and it goes within 45 seconds. A loud noise, or coming within 8 studs of it, brings it back.
+7. **It learns from what players do, or in time, never from a death:** to check cabinets, double back, cut you off and lie in ambush.
+8. **It turns off or stops only on open floor,** 7 studs past the foot of a climb, never on top of a wall. It never takes a straight line through walls: with no path, it does something else.
 
 ### Developing the monster here, and taking it back to Roblox
 1. **Copy the file to change** from `src/` into `monster/` in this folder, at the same path: `src/ServerStorage/Components/NavArm.lua` becomes `monster/ServerStorage/Components/NavArm.lua`. The viewer then runs that copy; every other file stays the game's own. `src/` isn't touched.
 2. **Change it, then press "Load it again".** The side panel names the changed files, and shows the line of any mistake.
 3. **A new behavior** is a new Luau file in `monster/`, added to `NavCrawler`'s list as in the game, to `FILES`, and to `BEHAVIORS`.
-4. **Check it:** `node check_monster.mjs` runs every behavior and expects its phases in turn (about 20 seconds). A new behavior gets a line in `RUNS`.
+4. **Check it:** `node check_monster.mjs` runs every behavior and expects its phases in turn (about 20 seconds). For Hunt, `node check_hunt.mjs` plays each sense, search and hiding scene and six ten-minute hunts (about 25 seconds). A new behavior gets a line in `RUNS`.
 5. **Take it back:** copy the files in `monster/` over the same ones in `src/`, delete them from `monster/`, and playtest in Studio.
 
 **What is only a stand-in**, so check it in Studio before trusting it:

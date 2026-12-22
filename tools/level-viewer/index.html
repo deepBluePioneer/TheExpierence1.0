@@ -44,6 +44,9 @@
   .station { display: block; width: 100%; margin: 4px 0; text-align: left; }
   .station[aria-pressed=true] { background: #2b2a28; color: #fff; }
   .station small { display: block; opacity: .75; }
+  .mind { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; font-size: 13px; }
+  .mind progress { width: 100%; height: 10px; accent-color: #c9372c; }
+  .mind output { text-align: right; min-width: 5.5em; }
   body.proving .museum, body:not(.proving) .proving { display: none !important; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
@@ -103,6 +106,7 @@
         <button id="groundWalk">Walk inside</button>
         <label><input id="groundRoofs" type="checkbox"> Lab ceiling</label>
         <label><input id="groundRoutes" type="checkbox"> All climb routes</label>
+        <label id="groundMind"><input type="checkbox" checked> What it senses</label>
         <span id="groundKeys"></span>
       </div>
     </div>
@@ -305,6 +309,7 @@ $('groundWalk').onclick = () => {
   $('groundKeys').textContent = KEYS.walk
 }
 $('groundRoofs').onchange = e => { ground.roofs(e.target.checked); e.target.blur() }
+$('groundMind').firstChild.onchange = e => { ground.minds(e.target.checked); e.target.blur() }
 $('groundRoutes').onchange = e => { ground.routes(e.target.checked); e.target.blur() }
 
 function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play' }

@@ -5,16 +5,19 @@
 //   const monster = createMonster({ data, sources, behavior, at, player })
 //   monster.step(dt)   monster.ball   monster.world   monster.phase()
 //   monster.walkTo([x, z])   monster.put([x, y, z])   monster.leave()   where the player goes, is, or isn't
+//   monster.hide(cabinet)   monster.unhide()   monster.torch(on)   monster.roam(on)   monster.noise([x, y, z], loudness)
+//   monster.hunt()   what Hunt senses, plans and is told, to draw; undefined for the other behaviors
 //
 // FILES says which of the game's files it needs; sources has their text.
 import { createRoblox, V, CF, about } from './roblox.mjs'
-import { cast } from './proving_rules.mjs'
+import { cast, cabinetsOf } from './proving_rules.mjs'
 import { createNav } from './nav.mjs'
+import { R } from './luau.mjs'
 
 const CLIENT = 'StarterPlayerScripts', SHARED = 'ReplicatedStorage/Shared', CONFIG = `${SHARED}/NavCrawlerConfig.lua`
 export const FILES = [
-  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes'].map(f => `ServerStorage/Components/${f}.lua`),
-  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua',
+  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'NavFeeler'].map(f => `ServerStorage/Components/${f}.lua`),
+  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'HidingSpots', 'HidingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
   ...['VerletChain', 'DistanceField', 'SpatialHash'].map(f => `ReplicatedStorage/Verlet/${f}.lua`),
   ...['TentacleBall', 'LimbLibrary'].map(f => `${CLIENT}/Components/${f}.lua`),
   `${CLIENT}/ClientControllers/Monster/TentacleBallController.lua`, `${CLIENT}/ClientControllers/ProvingGrounds/CrackController.lua`,
@@ -30,8 +33,8 @@ export const BODY = [
 const SHIRT = [62, 108, 178], TROUSERS = [56, 62, 74], SKIN = [226, 178, 144]
 const v3 = p => new V(p[0], p[1], p[2])
 
-export function createMonster({ data, sources, behavior, at, player: spot, tuning = {} }) {
-  const world = createRoblox({ sources }), { workspace, Instance, place, folder, load, services, players, run } = world
+export function createMonster({ data, sources, behavior, at, player: spot, tuning = {}, preset, seed, limbs = true }) {
+  const world = createRoblox({ sources, seed }), { workspace, Instance, place, folder, load, services, players, run } = world
 
   // ---------------------------------------------------------------- The level
   const level = place(workspace, new Instance('Folder', 'TestArena'))
@@ -50,7 +53,17 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     zone.tags.add(name === 'LungeZone' ? 'CageLungeZone' : name)
     place(level, zone)
   }
-  for (const { name, points } of data.routes) {
+  // Cabinets to hide in: only where there is something that looks into them.
+  const cabinets = behavior === 'Hunt' ? cabinetsOf(data).map((c, k) => {
+    const z = v3(c.out).by(-1), x = new V(0, 1).Cross(z), box = place(level, new Instance('Part', `Cabinet${k + 1}`, { Size: v3(c.size), CFrame: new CF(v3(c.at)), Anchored: true, CanCollide: true }))
+    const spot = new Instance('Part', `Hide${k + 1}`, { Size: new V(1, 1, 1), CFrame: new CF(v3(c.at).plus(new V(0, -1)), x, new V(0, 1), z), Anchored: true, CanCollide: false, CanQuery: false })
+    Object.assign(spot.attributes, { HideId: `Cabinet${k + 1}`, HideType: 'Cabinet', Exit: new CF(new V(c.exit[0], c.at[1] - c.size[1] / 2 + 3, c.exit[2]), x, new V(0, 1), z) })
+    spot.tags.add('HidingSpot')
+    place(level, spot)
+    return { ...c, box, spot, solid: true }
+  }) : []
+  const shut = new Set(cabinets.flatMap(c => c.closes)), routes = data.routes.filter(r => !shut.has(r))
+  for (const { name, points } of routes) {
     const part = new Instance('Part', name, { Size: new V(1, 1, 1), CFrame: new CF(v3(points[0])), Anchored: true, CanCollide: false, CanQuery: false })
     points.forEach((p, k) => {
       const y = v3(p.slice(3)), x = Math.abs(y.X) < 0.9 ? new V(1).Cross(y).Unit : new V(0, 0, 1).Cross(y).Unit
@@ -59,13 +72,17 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     part.tags.add('ClimbRoute')
     place(level, part)
   }
-  const solids = data.parts.filter(p => p.solid), ends = data.routes.map(r => [r.points[0].slice(0, 3), r.points.at(-1).slice(0, 3)])
+  const solids = [...data.parts.filter(p => p.solid), ...cabinets], ends = routes.map(r => [r.points[0].slice(0, 3), r.points.at(-1).slice(0, 3)])
   const low = [0, 2].map(k => Math.min(...solids.map(p => p.at[k] - p.size[k] / 2)) - 24), high = [0, 2].map(k => Math.max(...solids.map(p => p.at[k] + p.size[k] / 2)) + 24)
   const ground = { shape: 'Block', at: [0, -8, 0], size: [2048, 16, 2048] }, broken = []
-  const navs = data.navs ||= new Map() // kept for the next monster in the same level
-  world.path = (agent, from, to) => {
-    const key = broken.map(p => p.name).join()
+  const navs = data.navs ||= new Map(), hiding = cabinets.length ? 'hiding ' : '' // kept for the next monster in the same level
+  const navOf = () => {
+    const key = hiding + broken.map(p => p.name).join()
     if (!navs.has(key)) navs.set(key, createNav([ground, ...solids.filter(p => !broken.includes(p))], ends, [...low, ...high]))
+    return key
+  }
+  world.path = (agent, from, to) => {
+    const key = navOf()
     const way = navs.get(key)({ radius: agent.get('AgentRadius'), height: agent.get('AgentHeight'), spacing: agent.get('WaypointSpacing'), cost: agent.get('Costs').entries()[0][1] }, from.all, to.all)
     const label = agent.get('Costs').entries()[0][0]
     return way?.map(({ p, link }) => ({ Position: v3(p), Label: link ? label : '' }))
@@ -73,6 +90,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
   if (behavior) load(CONFIG).set('Behavior', behavior)
   for (const [key, value] of Object.entries(tuning)) load(CONFIG).set(key, value)
   const config = load(CONFIG)
+  if (preset) load(`${SHARED}/HuntConfig.lua`).set('Preset', preset)
 
   // ---------------------------------------------------------------- Glass that breaks: every shard is what is nearest its site
   services.GeometryService = {
@@ -123,7 +141,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
 
   // ---------------------------------------------------------------- The player
   const player = place(folder('Players'), new Instance('Player', 'Player', { UserId: 1 }))
-  let heading, dead = 0, feet, turn = 0
+  let heading, dead = 0, feet, turn = 0, cabinet, stun = 0, lit = false, roaming = false, rest = 0, going = [], flushed
   function dress() {
     const body = new Instance('Model', 'Player'), root = about(new V(0, 1), turn).plus(feet)
     place(body, new Instance('Humanoid', 'Humanoid', { Health: 100, MaxHealth: 100, RigType: { Name: 'R15', kind: 'EnumItem' } }))
@@ -131,11 +149,50 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       const part = place(body, new Instance('MeshPart', name, { Size: v3(size), CFrame: root.times(new CF(v3(middle))), CanCollide: false, Color: /Arm|Hand|Head/.test(name) ? SKIN : /Leg|Foot|Lower/.test(name) ? TROUSERS : SHIRT, AssemblyMass: 12 }))
       part.middle = v3(middle)
     }
+    cabinet = undefined
+    going = []
+    if (lit) light(body)
     player.props.Character = place(workspace, body)
   }
+  const light = body => place(body, new Instance('Tool', 'Flashlight')).SetAttribute('On', true)
+  const rootOf = () => player.props.Character?.find('HumanoidRootPart')
+  function into(which) { // a cabinet
+    const root = rootOf()
+    if (!root) return
+    cabinet = which
+    feet = v3(which.at).plus(new V(0, -which.size[1] / 2))
+    turn = Math.atan2(-which.out[0], -which.out[2])
+    heading = undefined
+    root.SetAttribute('HideSpotId', which.spot.attributes.HideId)
+    root.SetAttribute('HideType', 'Cabinet')
+    root.SetAttribute('HideSince', world.time)
+  }
+  function out(thrown) {
+    if (!cabinet) return
+    feet = v3(cabinet.exit)
+    feet = floorUnder(thrown ? feet.plus(v3(cabinet.out).by(2)) : feet)
+    cabinet = undefined
+    if (thrown) stun = 1.2 // HidingConfig.StunTime
+    rootOf()?.SetAttribute('HideSpotId', '')
+  }
+  // Walking about by itself: from station to station, round what is in the way, with rests.
+  function wander(dt) {
+    if (cabinet || stun > 0 || (rest -= dt) > 0) return
+    if (heading) return
+    if (!going.length) {
+      const { at } = data.stations[1 + Math.floor(luck() * (data.stations.length - 1))]
+      going = navs.get(navOf())?.({ radius: 1.5, height: 5, spacing: 12, cost: 1e9 }, feet.all, at)?.filter(w => !w.link).map(w => w.p).slice(1) || []
+      rest = 1 + luck() * 5
+      return
+    }
+    const [x, , z] = going.shift()
+    heading = new V(x, 0, z)
+  }
+  const luck = seed === undefined ? Math.random : (n => () => { n = n * 16807 % 2147483647; return n / 2147483647 })(seed + 77)
   const join = at => { feet = v3(at); spot = at; players.push(player); dress() }
   if (spot) join(spot)
   const floorUnder = (p, step = 2.5) => { const y = p.Y + step, found = cast(solids, [p.X, y, p.Z], [0, -60, 0]); return new V(p.X, found ? Math.max(0, y - found.t * 60) : 0, p.Z) }
+  let walked // where they were before they were put somewhere else, when they walk there themselves
   function live(dt) {
     const body = player.props.Character
     if (!feet || !body) return
@@ -145,8 +202,11 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       if ((dead -= dt) <= 0) { body.Destroy(); feet = spot && v3(spot); heading = undefined; dress() }
       return
     }
+    if (cabinet && flushed !== cabinet.spot.attributes.FlushAt) { flushed = cabinet.spot.attributes.FlushAt; if (flushed > (rootOf()?.attributes.HideSince ?? Infinity)) out(true) }
+    stun -= dt
+    if (roaming) wander(dt)
     const from = feet
-    if (heading && !held) {
+    if (heading && !held && !cabinet && stun <= 0) {
       const way = heading.plus(feet.by(-1)), far = Math.hypot(way.X, way.Z)
       if (far < 0.3) heading = undefined
       else {
@@ -155,7 +215,8 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
         if (cast(solids, chest.all, go.by(1 + 1.2 / go.Magnitude).all)) heading = undefined; else feet = floorUnder(feet.plus(go))
       }
     }
-    const root = about(new V(0, 1), turn).plus(feet), speed = feet.plus(from.by(-1)).by(1 / dt)
+    const root = about(new V(0, 1), turn).plus(feet), speed = feet.plus((walked || from).by(-1)).by(1 / dt)
+    walked = undefined
     for (const part of body.children) if (part.middle) { part.props.CFrame = root.times(new CF(part.middle)); part.props.AssemblyLinearVelocity = speed; part.shape = undefined }
   }
 
@@ -165,7 +226,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
   const crawler = load('ServerStorage/Components/NavCrawler.lua').get('new')(ball)
   const controllers = FILES.filter(f => f.includes('ClientControllers')).map(load)
   for (const c of controllers) c.get('KnitInit')(c)
-  for (const c of controllers) c.get('KnitStart')(c)
+  if (limbs) for (const c of controllers) c.get('KnitStart')(c) // without: the brain alone, for long checks
   let last = {}
   const FALL = new V(0, -workspace.props.Gravity, 0)
   const settle = (part, dt) => { // AlignPosition and AlignOrientation, as good as
@@ -204,7 +265,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
   }
   return {
     world, ball, config, alert: load(`${SHARED}/TentacleBallConfig.lua`).get('LabAlertColor'),
-    limbs: () => workspace.find('TentacleBallVisuals').children, cracks: () => workspace.find('GlassCracks').children, shards: () => level.find('CageShards')?.children || [], glass: () => [...panes].filter(([part]) => part.props.Parent).map(([, p]) => p),
+    load, limbs: () => workspace.find('TentacleBallVisuals').children, cracks: () => workspace.find('GlassCracks').children, shards: () => level.find('CageShards')?.children || [], glass: () => [...panes].filter(([part]) => part.props.Parent).map(([, p]) => p),
     body: () => feet && player.props.Character ? player.props.Character.children.filter(p => p.part && p.props.Name !== 'HumanoidRootPart') : [],
     // What it is doing: the innermost of a sequence's behaviors says.
     phase() {
@@ -212,9 +273,33 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       for (let next = doing; next; next = doing.own('_crack') || doing.own('_break')) doing = next
       return ball.attributes.CageEscape || doing?.own('Phase') || ball.attributes.Behavior
     },
-    walkTo: ([x, z]) => { heading = new V(x, 0, z) },
-    put(at, facing) { if (!feet) join(at); feet = v3(at); heading = undefined; if (facing !== undefined) turn = facing },
+    walkTo: ([x, z]) => { out(false); heading = new V(x, 0, z) },
+    put(at, facing) { if (cabinet) return; if (!feet) join(at); else if (Math.hypot(at[0] - feet.X, at[2] - feet.Z) < 2) walked = feet; feet = v3(at); heading = undefined; if (facing !== undefined) turn = facing },
     leave() { if (!feet) return; players.length = 0; player.props.Character?.Destroy(); player.props.Character = feet = heading = undefined },
+    cabinets, hidden: () => cabinet, at: () => feet?.all, stunned: () => stun > 0,
+    hide(which) { if (feet && this.health() > 0 && !this.held() && stun <= 0) into(which) },
+    unhide: () => out(false),
+    torch(on) { lit = on; const body = player.props.Character, tool = body?.find('Flashlight'); if (on && body && !tool) light(body); else if (!on) tool?.Destroy() },
+    torchOn: () => lit,
+    roam(on) { roaming = on; heading = undefined; going = [] }, roaming: () => roaming,
+    noise: (at, loudness) => load('ServerStorage/Components/HuntSenses.lua').get('Make')(v3(at), loudness),
+    live, // for checks: only the player's part of a step, the brain itself, and the ball put somewhere
+    brain: () => crawler.own('_arm'),
+    teleport(at) { const to = floorUnder(v3(at)).plus(new V(0, 5, 0)); ball.props.CFrame = ball.props.CFrame.plus(to.plus(ball.props.CFrame.Position.by(-1))); crawler.own('_align').props.Position = to },
+    hunt() {
+      const h = crawler.own('_arm')
+      if (!h?.own('Director')) return
+      const d = h.own('Director'), c = h.own('Contact'), s = h.own('Stalk'), of = o => o?.all, known = h.own('Senses').own('Contacts').entries().map(([, o]) => o)[0]
+      return {
+        job: h.own('Phase'), look: of(h.own('Look')), focused: h.own('Focused'), config: h.own('Config'), goal: of(h.own('_goal')), going: h.own('_goal') !== undefined && h.own('_result') === undefined && h.own('_order') === undefined, home: of(h.own('Home')), lost: h.own('_lostSince') !== undefined, chasing: !!c,
+        sight: known?.own('Sight') || 0, hearing: known?.own('Hearing') || 0, certain: !!known?.own('Certain'), visible: !!known?.own('Visible'), cone: known?.own('Cone') || '', lastSeen: of(known?.own('LastSeen')),
+        stalk: s && { center: of(s.own('Center')), radius: s.own('Radius'), inner: s.own('Inner'), pass: s.own('Pass'), left: s.own('Left'), cause: s.own('Cause'), spot: s.own('Spot') && { at: of(s.own('Spot').own('Position')), kind: s.own('Spot').own('Kind') }, spots: s.own('Spots').arr.map(p => ({ at: of(p.own('Position')), kind: p.own('Kind') })) },
+        suspect: h.own('Suspect')?.props.Name, tip: of(R.first(h.own('Feeler').get('Tip')(h.own('Feeler')))), grapple: h.own('Grapple').own('Phase'),
+        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), scares: d.own('Scares'),
+        menace: d.own('Menace').entries()[0]?.[1] || 0, unlocked: Object.fromEntries(d.own('Unlocked').entries()), counts: Object.fromEntries(d.own('Counts').entries()), unlock: name => d.get('Unlock')(d, name),
+      }
+    },
+    moving: () => !!heading,
     held: () => !!player.props.Character?.all().some(o => o.props.ClassName === 'AlignPosition'),
     track() { // the way it is walking: points, the same list for as long as it is the same way
       const track = crawler.own('_track')

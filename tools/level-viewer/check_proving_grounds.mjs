@@ -26,4 +26,9 @@ for (const made of ['hand', 'builder']) {
 }
 const out = deepest(rules.escapeOf(data), rules.cageOf(data).front)
 say(out > 0.6, `the way out of the cage takes the body ${out.toFixed(2)} studs into the plinth`)
+// The viewer's own cabinets: flush with a wall, in nothing else, and in no way of the ball that is still open.
+const cabinets = rules.cabinetsOf(data), shut = new Set(cabinets.flatMap(c => c.closes))
+const clipped = cabinets.filter(c => parts.some(p => { const [h, i] = [extent(c), extent(p)]; return h.every((v, k) => Math.abs(c.at[k] - p.at[k]) < v + i[k] - 0.01) }))
+const blocked = data.routes.filter(r => !shut.has(r) && r.points.some(p => cabinets.some(c => rules.away(c, p.slice(0, 3).map((v, k) => v + p[3 + k] * offset)) < rules.RADIUS)))
+say(cabinets.length !== 3 || clipped.length || blocked.length || [...shut].some(r => r.made === 'hand'), `cabinets: ${cabinets.length}, ${clipped.length} in something, ${blocked.length} open climb routes blocked, ${shut.size} closed for them`)
 console.log(wrong ? `${wrong} things to fix, all in the game's own level` : 'all fits')

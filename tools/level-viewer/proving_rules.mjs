@@ -133,8 +133,38 @@ export function headroom(parts, group) {
   return least
 }
 
+// Three cabinets to hide in, which the game's level doesn't have: { at, size, out, exit, closes }. at: its middle.
+// Each stands against a wall of a station of its own, facing open floor with room for the ball, clear of every pad and
+// other part. Climb routes cover every wall, so it closes those the ball couldn't take past it (closes); never a hand-made one.
+export const CABINET = [4, 8, 3.5]
+export function cabinetsOf(data) {
+  const parts = solids(data), best = new Map(), [wide, high, deep] = CABINET, offset = stands(data.config)
+  for (const wall of parts) {
+    const [w, h, d] = wall.size
+    if (wall.turn || wall.room || wall.shape !== 'Block' || h < 10 || h > 16 || Math.min(w, d) > 4 || Math.max(w, d) < 24 || wall.at[1] - h / 2 > 0.6) continue
+    const long = w > d ? 0 : 2, thick = 2 - long, half = wall.size[long] / 2
+    for (const way of [1, -1]) for (let s = 4 - half; s <= half - 4; s += 1) {
+      const out = [0, 0, 0], at = [...wall.at]
+      out[thick] = way
+      at[long] += s
+      at[thick] += way * (wall.size[thick] / 2 + deep / 2 + 0.05)
+      at[1] = high / 2 + 0.02
+      const box = { at, size: long ? [deep, high, wide] : [wide, high, deep], shape: 'Block' }, front = along(at, out, deep / 2 + 6)
+      if (floorAt(parts, [at[0], 6, at[2]]) > 0.1 || floorAt(parts, [front[0], 6, front[2]]) > 0.1) continue
+      if (parts.some(p => p !== wall && away(p, at) < 6) || parts.some(p => away(p, [front[0], offset, front[2]]) < RADIUS + 0.6)) continue
+      if (data.stations.some(p => Math.hypot(p.at[0] - at[0], p.at[2] - at[2]) < 12)) continue
+      const closes = data.routes.filter(r => r.points.some(p => away(box, along(p, p.slice(3), offset)) < RADIUS + 0.2))
+      if (closes.some(r => r.made === 'hand') || closes.length >= (best.get(wall.group)?.closes.length ?? Infinity)) continue
+      best.set(wall.group, { ...box, wall: wall.group, out, exit: along(at, out, deep / 2 + 2.5), closes })
+    }
+  }
+  return [...best.values()].slice(0, 3)
+}
+
 // Every behavior there is (NavCrawlerConfig.Behavior). cage: it needs glass to go for. player: and someone to go for. c: the config's numbers.
 export const BEHAVIORS = {
+  Hunt: { player: true, about: () => 'Hunts by sight, sound and touch. It never knows where you are unless it sensed you; a director only paces it and gives vague hints.',
+    watch: () => 'It attacks only when it is certain. A noise makes it come and look. Lost, it searches in tightening passes, and after a while it goes off to give you a break.' },
   Wander: { about: c => `Walks about, over walls and ceilings. ${c.ClimbChance * 100}% of its walks take a climb route; the rest go up to ${c.WanderRadius} studs over the floor.`,
     watch: c => `It rests ${c.IdleMin} to ${c.IdleMax} seconds between walks, and on ${c.HangChance * 100}% of climbs it stops partway and hangs for ${c.HangMin} to ${c.HangMax}. Walks at ${c.SpiderFloorSpeed} studs a second, climbs at ${c.SpiderClimbSpeed}.` },
   Reach: { player: true, about: c => `Stays where it is and sends one long arm out, ${c.ArmMinLength} to ${c.ArmMaxLength} studs along the way it takes. Any player in the game turns it into a hunt, with no limit.`,

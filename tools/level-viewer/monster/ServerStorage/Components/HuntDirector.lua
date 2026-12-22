@@ -1,0 +1,366 @@
+--!strict
+--[[
+	HuntDirector (server): paces the hunting ball (NavHunt). It always knows
+	where every player is, and tells the ball only this much:
+
+	  Stage     "Front" it hunts, "Away" it keeps out of the way for a while
+	  Wants     it should go once it is done with what it is doing
+	  Force     it has taken too long about that: go now
+	  Goal      where to go while away (nil: nowhere better than here)
+	  Ambushing Goal is a corner to wait at, ahead of where someone is going
+	  Hint      a point somewhere near someone, never where they are
+
+	Menace[player] (0..100) is what each player has had to bear: it rises while
+	the ball is near on foot, in their view or after them, and falls otherwise.
+	Full for PeakTime, or Scares chases, or a sweep that found nothing for long
+	enough, and it is told to go.
+
+	Unlocked[name]: what the ball has "learned" (HuntConfig.Unlocks), from what
+	players do (Count) or by itself in time; never from anyone's death.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local HidingSpots = require(ReplicatedStorage.Source.Shared.HidingSpots)
+local HuntSearch = require(script.Parent.HuntSearch)
+
+local STEP = 0.5 -- seconds between looks at the players
+local TRAVEL = 45 -- seconds it may take to get away before its time away counts anyway
+
+type DirectorData = {
+	Stage: string,
+	Wants: boolean,
+	Force: boolean,
+	Goal: Vector3?,
+	Ambushing: boolean,
+	Hint: Vector3?,
+	Menace: { [Player]: number },
+	Unlocked: { [string]: boolean },
+	Counts: { [string]: number },
+	Scares: number,
+	LeftAt: number,
+	_config: { [string]: any },
+	_search: HuntSearch.HuntSearch,
+	_params: () -> RaycastParams,
+	_random: Random,
+	_bornAt: number,
+	_due: number,
+	_peak: number, -- seconds someone's menace has been full
+	_wantsAt: number,
+	_until: number, -- Front: the sweep ends; Away: it may come back
+	_arrived: boolean,
+	_planning: boolean, -- would rather lie in ambush than rest
+	_quietUntil: number, -- no hints before this
+	_hintAt: number,
+	_walks: { [Player]: number }, -- how far it is to walk to each
+	_measuring: { [Player]: boolean },
+	_hiding: { [Player]: boolean },
+	_lastAt: { [Player]: Vector3 }, -- where each was last alive (they come back, and others may be there)
+}
+
+local HuntDirector = {}
+HuntDirector.__index = HuntDirector
+export type HuntDirector = typeof(setmetatable({} :: DirectorData, HuntDirector))
+
+function HuntDirector.new(
+	config: { [string]: any },
+	search: HuntSearch.HuntSearch,
+	params: () -> RaycastParams,
+	random: Random
+): HuntDirector
+	local now = Workspace:GetServerTimeNow()
+	local self: DirectorData = {
+		Stage = "Front",
+		Wants = false,
+		Force = false,
+		Goal = nil,
+		Ambushing = false,
+		Hint = nil,
+		Menace = {},
+		Unlocked = {},
+		Counts = {},
+		Scares = 0,
+		LeftAt = 0,
+		_config = config,
+		_search = search,
+		_params = params,
+		_random = random,
+		_bornAt = now,
+		_due = 0,
+		_peak = 0,
+		_wantsAt = 0,
+		_until = now + random:NextNumber(config.SweepMin, config.SweepMax),
+		_arrived = false,
+		_planning = false,
+		_quietUntil = now,
+		_hintAt = now,
+		_walks = {},
+		_measuring = {},
+		_hiding = {},
+		_lastAt = {},
+	}
+	return setmetatable(self, HuntDirector)
+end
+
+local function living(): { [Player]: BasePart }
+	local found = {}
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+			found[player] = root
+		end
+	end
+	return found
+end
+
+-- ---------------------------------------------------------------- unlocks
+
+function HuntDirector.Unlock(self: HuntDirector, name: string)
+	self.Unlocked[name] = true
+end
+
+function HuntDirector.Count(self: HuntDirector, name: string)
+	local count = (self.Counts[name] or 0) + 1
+	self.Counts[name] = count
+	if count >= self._config.Unlocks[name].Count then
+		self:Unlock(name)
+	end
+end
+
+-- ---------------------------------------------------------------- going and coming back
+
+function HuntDirector._nearest(self: HuntDirector, point: Vector3): number
+	local least = math.huge
+	for _, position in self._lastAt do
+		least = math.min(least, (position - point).Magnitude)
+	end
+	return least
+end
+
+-- A corner ahead of where someone is going, out of their sight.
+function HuntDirector._ambushSpot(self: HuntDirector, roots: { [Player]: BasePart }): Vector3?
+	local config = self._config
+	for _, root in roots do
+		local velocity = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
+		if velocity.Magnitude < config.SilentSpeed then
+			continue
+		end
+		for _, lead in config.AmbushLeads do
+			for _, spot in self._search:Around(root.Position + velocity.Unit * lead, 0, 18, 8, 24) do
+				local eye = spot + Vector3.new(0, 4, 0)
+				if
+					self:_nearest(spot) >= config.AmbushClear
+					and self._search:IsPlace(spot)
+					and Workspace:Raycast(root.Position, eye - root.Position, self._params()) ~= nil
+				then
+					return spot
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Somewhere at least AwayDistance from everyone (as the crow flies, so further on foot).
+function HuntDirector._awaySpot(self: HuntDirector, center: Vector3): Vector3?
+	local far, farthest = nil, 0
+	local good = {}
+	for _, spot in self._search:Around(center, 10, 230, 40, 120) do
+		if self._search:IsPlace(spot) then
+			local distance = self:_nearest(spot)
+			if distance >= self._config.AwayDistance then
+				table.insert(good, spot)
+			elseif distance > farthest then
+				far, farthest = spot, distance
+			end
+		end
+	end
+	if #good == 0 then
+		return far
+	end
+	table.sort(good, function(a, b)
+		return (a - center).Magnitude < (b - center).Magnitude
+	end)
+	return good[self._random:NextInteger(1, math.min(3, #good))]
+end
+
+-- NavHunt is leaving. `rest`: no ambush this time.
+function HuntDirector.Leave(self: HuntDirector, center: Vector3, rest: boolean?)
+	local now = Workspace:GetServerTimeNow()
+	self.Stage, self.Wants, self.Force, self.Hint = "Away", false, false, nil
+	self.LeftAt = now
+	self.Scares = 0
+	self._peak = 0
+	self._arrived = false
+	self._until = now + TRAVEL
+	self.Ambushing = false
+	self.Goal = self:_awaySpot(center)
+	-- Or an ambush: it looks out for a corner on the way there (Step).
+	self._planning = not rest and self.Unlocked.Ambush == true and self._random:NextNumber() < self._config.AmbushChance
+end
+
+-- It is there (or can't get there): `ok` false picks somewhere else.
+function HuntDirector.Arrived(self: HuntDirector, center: Vector3, ok: boolean)
+	if self.Stage ~= "Away" then
+		return
+	end
+	if not ok then
+		self.Ambushing = false
+		self.Goal = self:_awaySpot(center)
+		return
+	end
+	if not self._arrived then
+		local config = self._config
+		self._arrived = true
+		self._until = Workspace:GetServerTimeNow()
+			+ (
+				if self.Ambushing
+					then self._random:NextNumber(config.AmbushMin, config.AmbushMax)
+					else self._random:NextNumber(config.AwayMin, config.AwayMax)
+			)
+	end
+end
+
+function HuntDirector.HasArrived(self: HuntDirector): boolean
+	return self._arrived
+end
+
+-- Back to hunting: its time away is over, a loud noise called it, or it was provoked.
+function HuntDirector.Return(self: HuntDirector, called: boolean)
+	local now = Workspace:GetServerTimeNow()
+	self.Stage, self.Goal, self.Ambushing = "Front", nil, false
+	self.Wants, self.Force = false, false
+	self._peak = 0
+	self._until = now + self._random:NextNumber(self._config.SweepMin, self._config.SweepMax)
+	self._quietUntil = if called then now else now + self._config.Cooldown
+	self._hintAt = now
+end
+
+function HuntDirector.Scare(self: HuntDirector)
+	self.Scares += 1
+end
+
+-- It has a trace of someone: no need of a hint.
+function HuntDirector.Trace(self: HuntDirector)
+	self._hintAt = Workspace:GetServerTimeNow()
+	self.Hint = nil
+end
+
+-- ---------------------------------------------------------------- every half second
+
+function HuntDirector._measure(self: HuntDirector, player: Player, feet: Vector3, root: BasePart)
+	if self._measuring[player] then
+		return
+	end
+	self._measuring[player] = true
+	self._search:WalkLength(feet, root.Position - Vector3.new(0, 3, 0)):andThen(function(length: number)
+		self._measuring[player] = nil
+		self._walks[player] = length
+	end)
+end
+
+function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center: Vector3, chasing: Player?)
+	self._due += dt
+	if self._due < STEP then
+		return
+	end
+	local step = self._due
+	self._due = 0
+	local config = self._config
+	local now = Workspace:GetServerTimeNow()
+	local roots = living()
+
+	for name, unlock in config.Unlocks do
+		if not self.Unlocked[name] and now - self._bornAt >= unlock.Minutes * 60 then
+			self:Unlock(name)
+		end
+	end
+
+	-- Menace.
+	local most, least, calmest = 0, math.huge, nil
+	for player, root in roots do
+		local position = root.Position
+		self._lastAt[player] = position
+		local distance = (position - center).Magnitude
+		local rise = 0
+		local open = distance <= config.ViewRange
+			and Workspace:Raycast(position, center - position, self._params()) == nil
+		if distance <= config.MenaceNearRange then
+			self:_measure(player, feet, root)
+			if (self._walks[player] or math.huge) <= config.MenaceNearRange then
+				rise += config.MenaceNear * (if open then 1 else config.MenaceBehindWalls)
+			end
+		else
+			self._walks[player] = nil
+		end
+		if open and distance > 1e-3 and root.CFrame.LookVector:Dot((center - position).Unit) > 0.5 then
+			rise += config.MenaceView
+		end
+		if chasing == player then
+			rise += config.MenaceChase
+		end
+		local menace =
+			math.clamp((self.Menace[player] or 0) + (if rise > 0 then rise else -config.MenaceFall) * step, 0, 100)
+		self.Menace[player] = menace
+		most = math.max(most, menace)
+		if menace < least then
+			least, calmest = menace, root
+		end
+
+		local hiding = HidingSpots.StateOf(root) ~= ""
+		if hiding and not self._hiding[player] then
+			self:Count("CheckHiding")
+		end
+		self._hiding[player] = hiding
+	end
+	for player in self._lastAt do
+		if player.Parent == nil then
+			self._lastAt[player] = nil
+		end
+	end
+	for player in self.Menace do
+		if roots[player] == nil then
+			self.Menace[player], self._walks[player], self._hiding[player] = nil, nil, nil
+		end
+	end
+
+	if self.Stage == "Away" then
+		if self._planning and not self._arrived then
+			local corner = self:_ambushSpot(roots)
+			if corner then
+				self.Goal, self.Ambushing, self._planning = corner, true, false
+			end
+		end
+		if now >= self._until then
+			if self.Ambushing then
+				self:Leave(center, true) -- nobody came: off to rest after all
+			elseif most < config.AwayCalm then
+				self:Return(false)
+			end
+		end
+		return
+	end
+
+	self._peak = if most >= 100 then self._peak + step else 0
+	if
+		not self.Wants
+		and (self._peak >= config.PeakTime or self.Scares >= config.Scares or (now >= self._until and chasing == nil))
+	then
+		self.Wants = true
+		self._wantsAt = now
+	end
+	self.Force = self.Wants and now - self._wantsAt >= config.WithdrawPatience
+
+	-- A hint, somewhere round whoever has been left alone the most.
+	if not self.Wants and calmest and now >= self._quietUntil and now - self._hintAt >= config.HintAfter then
+		self._hintAt = now
+		local spots = self._search:Around(calmest.Position, config.HintMin, config.HintMax, 1, 24)
+		self.Hint = spots[1]
+	end
+end
+
+return HuntDirector

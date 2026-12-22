@@ -63,6 +63,15 @@ Things the viewer shows about the game's own test level; fixing them means chang
 For developing the monster in the viewer:
 - **Sliders for its settings.** Change speeds, ranges and timings while it runs, and save them to the viewer's copy of `NavCrawlerConfig`. (2026-12-22, suggested next)
 - **The real limbs and meat.** Read the donor meshes and the RawMeat texture from Studio once, when the place is open. (2026-12-22)
+- **Tune Hunt by playing.** All its numbers are first guesses, since the sources give almost none. (2026-12-22, suggested next)
+- **Fire or a weapon against it,** with hit-and-run and wariness afterwards. The game has nothing to hurt it with yet. (2026-12-22)
+- **Prowl round objectives** such as levers and keys, in a ring. The search can already leave out the middle; the test level has no objectives. (2026-12-22)
+- **Smoke or bad air that hides you** from its sight. (2026-12-22)
+- **Simpler thinking when far away** from every player, if several hunt at once. (2026-12-22)
+- **Cage Escape handing over to Hunt** once it is out. (2026-12-22)
+- **An arm that follows you, then grabs.** Reach's follow and Grapple's hold as one move. (2026-12-22)
+- **A stand-in player that runs away and hides,** to test how fair a chase is. The one that walks about never flees, so it is caught often. (2026-12-22)
+- **More to hear:** doors, cabinet doors and dropped things calling `HuntSenses.Make`. Only the viewer's button makes a loud noise so far. (2026-12-22)
 - **Chain behaviors.** Pick an order, such as Cage Escape then Reach then Grapple: a first step to the behavior tree. (2026-12-22)
 - **Slow motion and one step at a time**, to study a grab or the gait. (2026-12-22)
 - **Sirens and camera shake** in the lab during the breakout. (2026-12-22)
@@ -84,6 +93,8 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Fully 3D sight cones.** Each has a height too, and the monster looks up and down. (2026-12-22)
+- **A monster that hunts.** Two brains after Alien: Isolation: it sees, hears, feels, searches, checks cabinets, learns and lets up. (2026-12-22)
 - **The real ball monster in the proving grounds.** The viewer runs the game's own Luau: body, limbs, climbing, the arm, the grabs and the whole breakout. (2026-12-22)
 - **Paintings clear of door frames.** They also keep away from a doorway on the wall theirs runs into, and the clipping check tests it. (2026-12-22)
 - **No flickering surfaces.** Ceilings over doorways and door signs, wall tops, frames and trim no longer share a plane, and the clipping check finds it if any do. (2026-12-22)

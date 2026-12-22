@@ -6,6 +6,7 @@
 //   ground.show()   ground.fit()   ground.walk()   ground.cam
 //   ground.roofs(on)    the lab's ceiling, which is always there when walking
 //   ground.routes(on)   every climb route
+//   ground.minds(on)    what the hunting monster sees, remembers and searches
 //   ground.choose({ behavior, station })
 //   ground.monster()    the one running now
 import * as THREE from '/vendor/three/three.module.js'
@@ -28,6 +29,7 @@ export async function createGround(root, panel) {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace // colours are mixed as they are, as in the museum
   renderer.shadowMap.enabled = true
   const solid = rules.solids(data), routes = rules.routesOf(data), cage = rules.cageOf(data)
+  const cabinets = rules.cabinetsOf(data) // only there for Hunt, which looks into them
   let offset = rules.stands(config)
   const world = new THREE.Scene(), eye = new THREE.PerspectiveCamera()
   world.background = new THREE.Color('#dfe6ea')
@@ -102,8 +104,26 @@ export async function createGround(root, panel) {
   }
 
   // ---------------------------------------------------------------- The monster, running
+  const lockers = new THREE.Group(), WOOD = new THREE.MeshLambertMaterial({ color: '#5b4636' }), SLAT = new THREE.MeshLambertMaterial({ color: '#3f2f24' })
+  for (const { at, size, out } of cabinets) {
+    const box = new THREE.Mesh(SHAPES.Block, WOOD), front = [0, 2].map(k => at[k] + out[k] * (size[k] / 2 + 0.03)), across = out[0] ? 2 : 0
+    box.position.set(...at)
+    box.scale.set(...size)
+    box.castShadow = box.receiveShadow = true
+    lockers.add(box)
+    for (const side of [-1, 1]) { // its two doors
+      const door = new THREE.Mesh(SHAPES.Block, SLAT), place = [front[0], at[1], front[1]], thin = [0.08, size[1] - 0.8, 0.08]
+      place[across] += side * size[across] / 4
+      thin[across] = size[across] / 2 - 0.3
+      door.position.set(...place)
+      door.scale.set(...thin)
+      lockers.add(door)
+    }
+  }
+  lockers.visible = false
+  world.add(lockers)
   const view = createMonsterView(world)
-  let sources, changed = [], monster = null, paused = false, wrong = '', due = 0, way = null, alarm = false
+  let sources, changed = [], monster = null, paused = false, wrong = '', due = 0, way = null, alarm = false, preset = 'Normal', roams = false, torch = false, minds = true, wasIn = false
   // Its code: the viewer's own copy of a file where there is one, or else the game's.
   async function read() {
     changed = []
@@ -123,7 +143,9 @@ export async function createGround(root, panel) {
     trail.clear()
     try {
       const { x, y, z } = beside()
-      monster = createMonster({ data, sources, behavior, at: station.at, player: alone() ? undefined : [x, y - EYE, z] })
+      monster = createMonster({ data, sources, behavior, at: station.at, player: alone() ? undefined : [x, y - EYE, z], preset })
+      monster.torch(torch)
+      monster.roam(roams && !walking())
       // The numbers shown are the ones it runs on.
       for (const [key, value] of monster.config.entries()) if (key !== 'Behavior' && typeof value !== 'object') config[key] = value
       offset = rules.stands(config)
@@ -137,17 +159,24 @@ export async function createGround(root, panel) {
   }
   // One frame of it. It steps 60 times a second, as in the game, however fast this draws.
   function run(dt) {
-    if (walking()) monster.put([cam.x, cam.y - EYE, cam.z], -cam.yaw)
+    if (walking()) {
+      const inside = monster.hidden()
+      if (inside) Object.assign(cam, { x: inside.at[0] + inside.out[0] * (inside.size[0] / 2 + 0.3), y: EYE, z: inside.at[2] + inside.out[2] * (inside.size[2] / 2 + 0.3) }) // looks out through its doors
+      else if (wasIn) { const [x, y, z] = monster.at(); Object.assign(cam, { x, y: y + EYE, z }) } // where it let them out
+      else monster.put([cam.x, cam.y - EYE, cam.z], -cam.yaw)
+      wasIn = !!inside
+    }
     due = Math.min(due + dt, 0.05)
     const from = monster.ball.props.CFrame.Position
     try { for (; due >= 1 / 60; due -= 1 / 60) monster.step(1 / 60) } catch (e) { return fail(e) }
     if (follow && !walking()) { const to = monster.ball.props.CFrame.Position; cam.x += to.X - from.X; cam.y += to.Y - from.Y; cam.z += to.Z - from.Z }
     view.draw(monster, { player: !walking() })
+    think()
     const whole = monster.glass().some(p => p.front), track = monster.track()
     for (const mesh of front) mesh.visible = whole
     if (track !== way) { // the way it is going, in red where its body goes into something
       way = track
-      for (const { geometry, material } of trail.children) { geometry.dispose(); material.dispose() }
+      for (const { geometry } of trail.children) geometry.dispose()
       trail.clear()
       const points = track || [], deep = points.map(p => inside(p) > 0.5)
       for (let k = 0; k < points.length - 1;) {
@@ -166,22 +195,72 @@ export async function createGround(root, panel) {
   }
 
   // ---------------------------------------------------------------- What the behavior does here
-  const marks = new THREE.Group(), all = new THREE.Group(), trail = new THREE.Group()
+  const mind = new THREE.Group(), marks = new THREE.Group(), all = new THREE.Group(), trail = new THREE.Group()
   all.visible = false
-  world.add(marks, all, trail)
-  const line = (points, color, closed) => new (closed ? THREE.LineLoop : THREE.LineSegments)(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color }))
+  world.add(marks, all, trail, mind)
+  // Materials are kept and shared: throwing them away has the graphics card build them anew, which is slow.
+  const paints = new Map()
+  const paint = (Kind, look) => { const key = Kind.name + JSON.stringify(look); if (!paints.has(key)) paints.set(key, new Kind(look)); return paints.get(key) }
+  const line = (points, color, closed) => new (closed ? THREE.LineLoop : THREE.LineSegments)(new THREE.BufferGeometry().setFromPoints(points), paint(THREE.LineBasicMaterial, { color }))
   const pairs = points => points.slice(1).flatMap((p, k) => [points[k], p])
-  const tube = (points, color, thick = 0.22) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 2, thick, 6), new THREE.MeshBasicMaterial({ color }))
+  const tube = (points, color, thick = 0.22) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 2, thick, 6), paint(THREE.MeshBasicMaterial, { color }))
   const ring = ([x, , z], radius, color, y = 0.35) => {
-    const mesh = new THREE.Mesh(new THREE.RingGeometry(radius - 0.35, radius, 128).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }))
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(radius - 0.35, radius, 128).rotateX(-Math.PI / 2), paint(THREE.MeshBasicMaterial, { color, side: THREE.DoubleSide }))
     mesh.position.set(x, y, z)
     return mesh
   }
   const frame = ({ at, size, turn }, color) => { // a box's edges
-    const mesh = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...size)), new THREE.LineBasicMaterial({ color }))
+    const mesh = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...size)), paint(THREE.LineBasicMaterial, { color }))
     mesh.applyMatrix4(placed({ at, turn }))
     return mesh
   }
+  // What the hunting monster has in its head. Its sight is drawn as solid cones, as far as walls and the ground let it.
+  const CONES = { Edge: [GOLD, 0.1], Normal: [RED, 0.12], Focused: [RED, 0.2] }, KINDS = { Walk: 'goes there', Look: 'looks', Feel: 'feels with an arm' }
+  let thought = 0
+  function think() {
+    const h = monster?.hunt()
+    mind.visible = !!h && minds
+    if (!h || !minds || performance.now() - thought < 100) return
+    thought = performance.now()
+    clear(mind)
+    const { X, Y, Z } = monster.ball.props.CFrame.Position, at = [X, Y, Z], low = Y - offset + 0.25, c = key => h.config.get(key), sees = Math.max(...c('Cones').arr.map(o => o.get('Range'))) * c('SightRange'), parts = [...solid, ...cabinets].filter(p => rules.away(p, at) < sees)
+    const look = vec(h.look), right = look.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), up = right.clone().cross(look)
+    for (const cone of c('Cones').arr) {
+      const name = cone.get('Name'), range = cone.get('Range') * (name === 'Close' ? 1 : c('SightRange'))
+      if (name === 'Close') { mind.add(ring([X, 0, Z], range, RED, low)); continue }
+      if (cone.get('Focus') && !h.focused) continue
+      // Where a look ends: `across` and `high` are parts of the cone's half width and height. The ground stops it too.
+      const wide = cone.get('Angle') * Math.PI / 360, tall = cone.get('Height') * Math.PI / 360
+      const end = (across, high) => {
+        const a = across * wide, b = high * tall, to = look.clone().multiplyScalar(Math.cos(a) * Math.cos(b)).addScaledVector(right, Math.sin(a) * Math.cos(b)).addScaledVector(up, Math.sin(b)).multiplyScalar(range).toArray()
+        const far = Math.min(rules.cast(parts, at, to)?.t ?? 1, to[1] < 0 ? (0.2 - Y) / to[1] : 1)
+        return at.map((v, k) => v + to[k] * far)
+      }
+      const AROUND = 28, RINGS = 3, [color, opacity] = CONES[name]
+      const rings = Array.from({ length: RINGS }, (_, n) => Array.from({ length: AROUND }, (_, k) => end(Math.cos(k / AROUND * 2 * Math.PI) * (n + 1) / RINGS, Math.sin(k / AROUND * 2 * Math.PI) * (n + 1) / RINGS)))
+      const middle = end(0, 0), rim = rings.at(-1), faces = []
+      for (let k = 0; k < AROUND; k++) {
+        const l = (k + 1) % AROUND
+        faces.push(...at, ...rim[k], ...rim[l], ...middle, ...rings[0][k], ...rings[0][l])
+        for (let n = 1; n < RINGS; n++) faces.push(...rings[n - 1][k], ...rings[n][k], ...rings[n][l], ...rings[n - 1][k], ...rings[n][l], ...rings[n - 1][l])
+      }
+      const shape = new THREE.BufferGeometry()
+      shape.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3))
+      mind.add(new THREE.Mesh(shape, paint(THREE.MeshBasicMaterial, { color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })), line(rim.map(vec), color, true))
+    }
+    mind.add(ring([X, 0, Z], c('WalkLoudness'), BLUE, low)) // hears walking this far
+    const post = (p, color, tall = 7) => mind.add(tube([[p[0], p[1] + 0.2, p[2]], [p[0], p[1] + tall, p[2]]].map(vec), color, 0.3), ring(p, 1.6, color, p[1] + 0.35))
+    if (h.lastSeen) post([h.lastSeen[0], h.lastSeen[1] - 3, h.lastSeen[2]], RED)
+    if (h.stalk) {
+      const { center, radius, inner, spot, spots } = h.stalk
+      mind.add(ring(center, radius, TEAL, center[1] + 0.4))
+      if (inner) mind.add(ring(center, inner, TEAL, center[1] + 0.4))
+      for (const s of spots) mind.add(ring(s.at, 1.6, TEAL, s.at[1] + 0.4))
+      if (spot) post(spot.at, TEAL, 5)
+    }
+    if (h.away && h.stage === 'Away') post(h.away, GOLD, 12)
+  }
+  const clear = group => { for (const { geometry } of group.children) geometry.dispose(); group.clear() }
   const lifted = route => route.points.map(p => new THREE.Vector3(p[0] + p[3] * 0.3, p[1] + p[4] * 0.3, p[2] + p[5] * 0.3))
   for (const made of ['builder', 'hand']) all.add(line(data.routes.filter(r => r.made === made).flatMap(r => pairs(lifted(r))), made === 'hand' ? GOLD : TEAL))
 
@@ -196,8 +275,11 @@ export async function createGround(root, panel) {
 
   function show() {
     shown = true
-    for (const { geometry, material } of marks.children) { geometry.dispose(); material.dispose() }
-    marks.clear()
+    clear(marks)
+    clear(mind)
+    lockers.visible = behavior === 'Hunt'
+    document.getElementById('groundMind').hidden = behavior !== 'Hunt'
+    cam.pace = behavior === 'Hunt' ? 16 : undefined // as fast as in the game: it is a chase
     labels.replaceChildren()
     tags = []
     const [x, , z] = station.at, y = rules.floorAt(solid, [x, 6, z]), middle = [x, y + offset, z], here = routes.get(station.group) || []
@@ -207,14 +289,17 @@ export async function createGround(root, panel) {
       if (s === station) el.style.cssText += 'background:#2b2a28;color:#fff'
       tag(el, s.at[0], 21, s.at[2])
     }
-    const clear = inside(middle)
-    if (clear > 0.05) facts.push(`On its pad, the ball's body is ${clear.toFixed(1)} studs into something solid.`)
+    const deep = inside(middle)
+    if (deep > 0.05) facts.push(`On its pad, the ball's body is ${deep.toFixed(1)} studs into something solid.`)
     const low = rules.headroom(solid, station.group), tall = offset + rules.RADIUS
     if (low < 30) facts.push(`Lowest ceiling: ${+low.toFixed(1)} studs. On its legs the ball is ${+tall.toFixed(1)} tall${low < tall ? `, so its top goes ${(tall - low).toFixed(1)} into it` : ''}.`)
 
     const go = rules.BEHAVIORS[behavior]
     if (go.cage && !caged) facts.push(`There is no glass within ${config.CageRange} studs here, so ${spaced(behavior)} does nothing. It needs station 0, Cage.`)
-    else if (behavior === 'Wander') {
+    else if (behavior === 'Hunt') {
+      cabinets.forEach(({ at }, k) => note(`Cabinet ${k + 1}`, at[0], at[1] + 6, at[2]))
+      facts.push('Drawn round it: its sight (yellow at the edge, red ahead, darker where it looks closely), and in blue how far it hears you walk, or half that through a wall. Red post: where it last saw you. Green: its search. Yellow post: where it goes to be away.', '3 cabinets to hide in are only here, not in the game\'s level.')
+    } else if (behavior === 'Wander') {
       if (caged) facts.push('The cell shuts it in, so it finds no way out to any route. It can only walk about inside.')
       else facts.push(here.length ? `${here.length} climb routes start here, ${here.filter(rules.crossesCeiling).length} across a ceiling.` : `Nothing to climb here. It may walk to one of the ${data.routes.length} routes elsewhere.`, 'The line is the way it is going, in red where its body goes over half a stud into a wall.')
       marks.add(ring(middle, config.WanderRadius, BLUE))
@@ -230,7 +315,7 @@ export async function createGround(root, panel) {
       const seen = rules.sightOf(solid, middle, config.GrabRange), fan = new THREE.BufferGeometry()
       const at = p => [p[0], y + 0.3, p[2]]
       fan.setAttribute('position', new THREE.Float32BufferAttribute(seen.flatMap((p, k) => [...at(middle), ...at(seen[(k + 1) % seen.length]), ...at(p)]), 3))
-      marks.add(new THREE.Mesh(fan, new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })), ring(middle, config.GrabRange, RED))
+      marks.add(new THREE.Mesh(fan, paint(THREE.MeshBasicMaterial, { color: RED, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })), ring(middle, config.GrabRange, RED))
       note(`Grabs within ${config.GrabRange} studs`, x + config.GrabRange, 1, z)
       const open = seen.reduce((sum, p) => sum + Math.hypot(p[0] - x, p[2] - z) ** 2, 0) / seen.length / config.GrabRange ** 2
       facts.push(`It can see ${Math.round(open * 100)}% of the floor within its reach.${caged ? ' The glass stops its arms: this is only the inside of the cell.' : ''}`)
@@ -268,12 +353,57 @@ export async function createGround(root, panel) {
     let text = wrong && `Its code stopped: ${wrong}`
     if (monster) {
       const { Context } = monster.ball.attributes, health = monster.health(), limbs = monster.ball.attributes.GrabCaught
-      text = `${paused ? 'Paused' : 'Now'}: ${monster.phase() === 'None' ? 'Waiting' : spaced(monster.phase())}, ${ON[Context]}.${health === 0 ? ' The player is dead, and comes back in a moment.' : limbs ? ` It holds ${limbs} of the player's limbs.` : ''}`
+      const hunting = monster.hunt()
+      if (hunting) sensed(hunting)
+      text = `${paused ? 'Paused' : 'Now'}: ${hunting ? doing(hunting) : monster.phase() === 'None' ? 'Waiting' : spaced(monster.phase())}, ${ON[Context]}.${health === 0 ? ' The player is dead, and comes back in a moment.' : limbs ? ` It holds ${limbs} of the player's limbs.` : ''}`
     }
     if (now.textContent !== text) now.textContent = text
   }
+  const add = (tagName, props, ...inside) => { const el = Object.assign(document.createElement(tagName), props); el.append(...inside); return el }
+  // What it is doing and why.
+  function doing(h) {
+    const s = h.stalk, round = { Noise: 'a noise', Lost: 'where it lost them', Hint: "the director's hint" }
+    if (h.job === 'Stalk' && s) return `Searching round ${round[s.cause]}${s.pass ? `, pass ${s.pass} within ${s.radius} studs` : ''}${s.spot ? ` (${h.tip ? 'feeling' : KINDS[s.spot.kind]})` : ''}`
+    if (h.job === 'Away') return h.arrived ? h.ambush ? 'Lying in ambush' : 'Away, waiting' : h.ambush ? 'Going to lie in ambush' : 'Going away'
+    return { Chase: h.lost ? 'Chasing, to where it last saw them' : 'Chasing: it sees them', Grab: 'Grabbing', Gather: 'Pulling its arm in', CheckHiding: 'Checking a cabinet', Sweep: 'Patrolling' }[h.job] || spaced(h.job)
+  }
+  const UNLOCKS = { CheckHiding: ['Checks cabinets', 'times hidden'], DoubleBack: ['Doubles back', 'times shaken off'], CutOff: ['Cuts you off', 'times out of sight'], Ambush: ['Lies in ambush', 'empty noises'] }
+  const gauge = (name, max) => { const bar = add('progress', { max, value: 0, ariaLabel: name }), out = add('output', {}); return { row: [add('span', { textContent: name }), bar, out], set(value, text) { bar.value = value; if (out.textContent !== text) out.textContent = text } } }
+  const gauges = { sight: gauge('Sight', 1), hearing: gauge('Hearing', 1), menace: gauge('Menace', 100) }, director = add('p', {}), learned = add('div', {})
+  const buttons = Object.fromEntries(Object.entries(UNLOCKS).map(([name, [text]]) => [name, add('button', { className: 'station', onclick: () => { monster?.hunt()?.unlock(name); say(); redraw() } }, add('span', { textContent: text }), add('small', {}))]))
+  learned.append(...Object.values(buttons))
+  function sensed(h) {
+    gauges.sight.set(h.sight, h.certain ? 'certain' : h.visible ? h.cone.toLowerCase() : h.sight ? 'fading' : 'nothing')
+    gauges.hearing.set(h.hearing, h.hearing > 0.02 ? 'steps' : 'nothing')
+    gauges.menace.set(h.menace, Math.round(h.menace))
+    const peak = h.config.get('Scares'), text = h.stage === 'Away' ? 'The director keeps it away to give them a break.' : h.wants ? 'The director wants it gone, once it is done here.' : `The director lets it hunt. Scares this visit: ${h.scares} of ${peak}.`
+    if (director.textContent !== text) director.textContent = text
+    for (const [name, button] of Object.entries(buttons)) {
+      const { Count, Minutes } = Object.fromEntries(['Count', 'Minutes'].map(k => [k, h.config.get('Unlocks').get(name).get(k)])), on = !!h.unlocked[name], text = on ? 'Learned' : `Learn now. By itself after ${Minutes} minutes, or ${h.counts[name] || 0} of ${Count} ${UNLOCKS[name][1]}`
+      if (button.lastChild.textContent !== text) button.lastChild.textContent = text
+      button.disabled = on
+    }
+  }
+  const ask = (text, checked, change) => add('label', {}, add('input', { type: 'checkbox', checked, onchange: e => { change(e.target.checked); e.target.blur(); redraw() } }), ` ${text}`)
+  function bring() { // the player, if there is none yet
+    if (joins || walking() || !monster) return
+    joins = true
+    const b = beside()
+    monster.put([b.x, b.y - EYE, b.z])
+    show()
+  }
+  const head = () => behavior !== 'Hunt' ? [] : [
+    add('div', { className: 'mind' }, ...Object.values(gauges).flatMap(g => g.row)), director,
+    add('div', { className: 'doing' },
+      ask('Walks about', roams, on => { roams = on; if (on) bring(); monster?.roam(on && !walking()) }),
+      ask('Flashlight', torch, light),
+      add('button', { textContent: 'Make a noise', title: 'Loud, where the player is', onclick: () => { bring(); const at = monster?.at(); if (at) monster.noise(at, 80); redraw() } })),
+    add('p', { textContent: 'Double-click a cabinet to hide the player. Walking inside, E hides you and lets you out, F is the flashlight, and you walk at the speed of the game: 16 studs a second.' }),
+    add('label', {}, 'How hard it hunts ', add('select', { onchange: e => { preset = e.target.value; start(); redraw() } }, ...['Calm', 'Normal', 'Relentless'].map(name => add('option', { value: name, textContent: name, selected: name === preset })))),
+    add('h2', { textContent: 'What it learns' }), learned,
+  ]
+  function light(on) { torch = on; monster?.torch(on) }
   function side(facts) {
-    const add = (tagName, props, ...inside) => { const el = Object.assign(document.createElement(tagName), props); el.append(...inside); return el }
     const go = rules.BEHAVIORS[behavior]
     panel.replaceChildren(
       add('h2', { textContent: 'Behavior' }),
@@ -282,9 +412,10 @@ export async function createGround(root, panel) {
       add('div', { className: 'doing' },
         add('button', { textContent: 'Restart', onclick: () => { start(); redraw() } }),
         add('button', { textContent: paused ? 'Go on' : 'Pause', onclick: e => { paused = !paused; e.target.textContent = paused ? 'Go on' : 'Pause'; say(); redraw() } }),
-        add('label', {}, add('input', { type: 'checkbox', checked: joins, onchange: e => { joins = e.target.checked; if (monster && !walking()) { if (joins) { const { x, y, z } = beside(); monster.put([x, y - EYE, z]) } else monster.leave() } redraw() } }), ' Player'),
+        add('label', {}, add('input', { type: 'checkbox', checked: joins || walking(), onchange: e => { joins = e.target.checked; if (monster && !walking()) { if (joins) { const { x, y, z } = beside(); monster.put([x, y - EYE, z]) } else monster.leave() } redraw() } }), ' Player'),
         add('label', {}, add('input', { type: 'checkbox', checked: follow, onchange: e => { follow = e.target.checked; if (follow && monster) { const { X, Y, Z } = monster.ball.props.CFrame.Position; Object.assign(cam, walking() ? {} : { x: X, y: Y, z: Z, dist: Math.min(cam.dist, 60) }) } redraw() } }), ' Follow it')),
       add('p', { textContent: 'Double-click the floor to send the player there. Walking inside, the player is you.' }),
+      ...head(),
       add('p', { textContent: go.about(config) }), add('p', { textContent: go.watch(config) }),
       add('h2', { textContent: `Station ${station.order}: ${spaced(station.name)}` }),
       ...facts.map(textContent => add('p', { textContent })),
@@ -312,7 +443,7 @@ export async function createGround(root, panel) {
 
   // ---------------------------------------------------------------- Camera
   function fit() {
-    if (walking() && !joins) monster?.leave()
+    if (walking()) { if (joins) monster?.roam(roams); else monster?.leave() }
     const tall = canvas.clientHeight / Math.max(1, canvas.clientWidth)
     Object.assign(cam, { x: -10, y: 0, z: 10, yaw: 0.25, pitch: 0.9, dist: Math.max(390 * Math.max(tall, 0.62), 230) * 1.15 })
     redraw()
@@ -332,6 +463,9 @@ export async function createGround(root, panel) {
     return { x, y: EYE, z: z + 14, yaw: 0 }
   }
   function walk() {
+    monster?.unhide()
+    monster?.roam(false)
+    wasIn = false
     Object.assign(cam, beside(), { pitch: 0, dist: 0 })
     redraw()
   }
@@ -341,26 +475,28 @@ export async function createGround(root, panel) {
     const ray = new THREE.Raycaster()
     ray.setFromCamera(new THREE.Vector2(e.offsetX / canvas.clientWidth * 2 - 1, 1 - e.offsetY / canvas.clientHeight * 2), eye)
     const from = ray.ray.origin.toArray(), far = ray.ray.direction.toArray().map(v => v * 2000)
-    const under = roofed ? solid : solid.filter(p => !overhead(p)), found = rules.cast(under, from, far), t = Math.min(found?.t ?? 1, -from[1] / far[1])
+    const lockersHere = behavior === 'Hunt' ? cabinets : [], under = [...roofed ? solid : solid.filter(p => !overhead(p)), ...lockersHere], found = rules.cast(under, from, far), t = Math.min(found?.t ?? 1, -from[1] / far[1])
     const [x, , z] = from.map((v, k) => v + far[k] * t)
     if (!joins) { joins = true; const b = beside(); monster.put([b.x, b.y - EYE, b.z]); show() }
-    monster.walkTo([x, z])
+    const inside = lockersHere.indexOf(found?.part)
+    if (inside >= 0) monster.hide(monster.cabinets[inside])
+    else monster.walkTo([x, z])
     redraw()
   }
   // Walk by dx, dz: up steps and slopes, kept REACH from everything higher.
-  const bounds = solid.map(p => {
+  const bounds = [...solid, ...cabinets].map(p => {
     const m = p.turn || [1, 0, 0, 0, 1, 0, 0, 0, 1], h = [0, 1, 2].map(k => (Math.abs(m[k]) * p.size[0] + Math.abs(m[k + 3]) * p.size[1] + Math.abs(m[k + 6]) * p.size[2]) / 2)
-    return { x0: p.at[0] - h[0], x1: p.at[0] + h[0], y0: p.at[1] - h[1], y1: p.at[1] + h[1], z0: p.at[2] - h[2], z1: p.at[2] + h[2], slope: p.shape === 'Wedge' }
+    return { x0: p.at[0] - h[0], x1: p.at[0] + h[0], y0: p.at[1] - h[1], y1: p.at[1] + h[1], z0: p.at[2] - h[2], z1: p.at[2] + h[2], slope: p.shape === 'Wedge', cabinet: !!p.closes }
   })
   function stride(dx, dz) {
-    if (monster?.held()) return // it has you
+    if (monster?.held() || monster?.hidden() || monster?.stunned()) return // it has you, or you are in a cabinet
     const steps = Math.ceil(Math.hypot(dx, dz) / 0.5)
     for (let n = 0; n < steps; n++) {
       cam.x += dx / steps
       cam.z += dz / steps
       const feet = cam.y - EYE
       for (const b of bounds) {
-        if (b.slope || b.y1 <= feet + STEP || b.y0 >= cam.y + 0.5) continue
+        if (b.slope || b.cabinet && behavior !== 'Hunt' || b.y1 <= feet + STEP || b.y0 >= cam.y + 0.5) continue
         const x = Math.max(b.x0, Math.min(b.x1, cam.x)), z = Math.max(b.z0, Math.min(b.z1, cam.z)), ox = cam.x - x, oz = cam.z - z, off = Math.hypot(ox, oz)
         if (off >= REACH) continue
         if (off) { cam.x += ox / off * (REACH - off); cam.z += oz / off * (REACH - off) } else { cam.x -= dx / steps; cam.z -= dz / steps }
@@ -369,6 +505,16 @@ export async function createGround(root, panel) {
     }
   }
 
+  // Walking inside: E into the nearest cabinet and out of it, F the flashlight.
+  addEventListener('keydown', e => {
+    const key = e.key.toLowerCase()
+    if (root.hidden || behavior !== 'Hunt' || !walking() || !monster || e.repeat || e.metaKey || e.ctrlKey || e.target.closest?.('input, select, textarea')) return
+    if (key === 'f') { light(!torch); show() }
+    if (key !== 'e') return
+    if (monster.hidden()) return monster.unhide()
+    const near = monster.cabinets.find(c => Math.hypot(c.exit[0] - cam.x, c.exit[2] - cam.z) < 6) // HidingConfig.Reach
+    if (near) { monster.hide(near); if (monster.hidden()) cam.yaw = Math.atan2(near.out[0], -near.out[2]) }
+  })
   const spot = new THREE.Vector3()
   function draw(dt) {
     if (!shown) return
@@ -390,5 +536,5 @@ export async function createGround(root, panel) {
   }
 
   start()
-  return { show, fit, walk, cam, choose, redraw, monster: () => monster, roofs: on => { roofed = on; redraw() }, routes: on => { all.visible = on; redraw() } }
+  return { show, fit, walk, cam, choose, redraw, minds: on => { minds = on; mind.visible = on; redraw() }, monster: () => monster, roofs: on => { roofed = on; redraw() }, routes: on => { all.visible = on; redraw() } }
 }
