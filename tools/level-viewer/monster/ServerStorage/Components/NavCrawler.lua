@@ -57,9 +57,12 @@
 	  SpiderLegs   true with the spider gait: the client walks the bottom limbs as legs
 	  SpiderLift   that gait's body height above the surface, past the radius (studs)
 	  SurfaceNormal  the normal of the surface it is on (the ball's own up is not)
+	  LegPace      steered behaviours only (Hunt): how many times faster than its
+	               walking speed it goes (1 or more); the legs step that much faster
 ]]
 
 local PathfindingService = game:GetService("PathfindingService")
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -68,7 +71,9 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Config = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
+local Tags = require(ReplicatedStorage.Source.Tags)
 local SPIDER = Config.Gait == "Spider"
+local CeilingWay = require(script.Parent.CeilingWay)
 local ClimbRoutes = require(script.Parent.ClimbRoutes)
 local NavArm = require(script.Parent.NavArm)
 local NavGrapple = require(script.Parent.NavGrapple)
@@ -95,8 +100,37 @@ local NavHunt = require(script.Parent.NavHunt)
 -- OnFloor, and Busy while the way is still being worked out (no orders then).
 -- Arrived(true) follows at the goal or after a halt, Arrived(false) when there
 -- is no way or it got stuck. It never cuts straight through walls.
-type SteerState = { Feet: Vector3, Center: Vector3, Heading: Vector3, OnFloor: boolean, Moving: boolean, Busy: boolean }
-type Order = { Goal: Vector3, Pace: number }
+-- An order may also say: Accel, how sharply it speeds up and slows down, and Turn,
+-- how sharply it can turn at speed (studs/s^2, see _carry; less: it swings wider);
+-- Climb, a climb route's points to go by on the way. { Pace, Accel } without a Goal only changes the speed of the walk
+-- it is on, on walls and ceilings too (Pace 0: it stops there until the next one).
+-- Ceilings: "Up" lifts it straight up to the ceiling over it, and "Down" lets it fall; Busy until
+-- it is there. Up there OnCeiling stands for OnFloor, Feet is the floor under it, and an order with
+-- Ceiling = true goes along the ceiling over the way it would walk, as far as that holds (CeilingWay).
+-- Overhead() is the ceiling it could be lifted to from here, Roofed() how far the way it is on has one,
+-- CanDrop() whether there is room for it to land.
+-- Straight() tells how far its way goes on straight and level from here, and which way that is.
+type SteerState = {
+	Feet: Vector3,
+	Center: Vector3,
+	Heading: Vector3,
+	OnFloor: boolean,
+	OnCeiling: boolean,
+	Moving: boolean,
+	Busy: boolean,
+	Straight: () -> (number, Vector3),
+	Overhead: () -> Vector3?,
+	Roofed: () -> number,
+	CanDrop: () -> boolean,
+}
+type Order = {
+	Goal: Vector3?,
+	Pace: number,
+	Accel: number?,
+	Turn: number?,
+	Climb: { ClimbRoutes.Point }?,
+	Ceiling: boolean?,
+}
 type StayBehavior = {
 	Steer: ((self: any, state: SteerState, dt: number) -> any)?,
 	Step: (self: any, feet: Vector3, center: Vector3) -> (),
@@ -118,6 +152,29 @@ local STAY_BEHAVIORS: { [string]: { new: (ball: BasePart) -> any } } = {
 local STAY = STAY_BEHAVIORS[Config.Behavior]
 
 local UP = Vector3.yAxis
+
+local function levelled(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local STEER_SLOWING = 60 -- studs/s^2: steered, it slows to a lower pace at this rate, not at once
+local GRIP = 50 -- studs/s^2: steered, how fast its speed or its way can change when the order has no Accel
+local SLIDES = 8 -- studs/s: only faster than this is it any worse at turning (Turn)
+local PULL = 5 -- studs/s back toward its track, for every stud it is off it...
+local LOOSE_PULL = 2 -- ...and with Turn: it wobbles back
+local LAG = 3 -- studs off its track from which that waits for it...
+local LOOSE_LAG = 6 -- ...and with Turn
+local BOUNCE = 0.5 -- of the speed it runs into something with, what it is thrown back with (with Turn)
+local CLING = 10 -- studs/s it closes up to its track with on walls, ceilings and edges, or is pushed off what it touches
+local HOIST_ACCEL = 110 -- studs/s^2: being lifted to a ceiling...
+local HOIST_SPEED = 38 -- ...and studs/s at most
+local FALL_SPEED = 90 -- studs/s at most
+local FALL_LOOK = 1 / 30 -- seconds between the spots of a fall that must be clear
+local LOST_TIME = 0.3 -- seconds with a wall between it and its track before it looks for a new way
+-- Each end of a route must be this close to its waypoint, x the studs between the two. ClimbRoutes.Match
+-- alone lets a step on the floor beside a link pass for another route near by, such as one up a door
+-- frame and down its other side: it went round and round on that.
+local LINK_END_TOLERANCE = 0.25
 local LINK_MATCH_TOLERANCE = 4 -- studs between a link's waypoints and its route's ends
 
 type Point = ClimbRoutes.Point
@@ -159,6 +216,14 @@ type NavCrawlerData = {
 	_walking: boolean, -- a stay behaviour asked to be walked somewhere (WalkTo) and it is on its way
 	_routing: boolean, -- steering: the way to a new goal is being worked out
 	_gotThere: boolean, -- the last track was ridden to its end (false: it got stuck)
+	_accel: number?, -- steering: the rate it speeds up and slows down at, when the order gave one
+	_body: Vector3, -- steering: where it is, which at speed isn't quite where its track is...
+	_drift: Vector3, -- ...and how it moves, level (studs/s)
+	_placed: Vector3?, -- where _carry put it last (somewhere else now: something moved it)
+	_lost: number, -- seconds with a wall between it and its track
+	_steered: Order?, -- the last order with a Goal
+	_ceiling: boolean, -- it is on a ceiling, not on the floor
+	_leap: { Up: boolean, To: Vector3, From: number, Speed: number }?, -- on its way up to one, or falling
 	_pace: number, -- walking speed scale: 1 for Wander, the stay behaviour's WalkSpeed on its walk
 }
 export type NavCrawler = typeof(setmetatable({} :: NavCrawlerData, NavCrawler))
@@ -300,6 +365,14 @@ function NavCrawler.new(ball: BasePart, _tuning: any?): NavCrawler
 		_walking = false,
 		_routing = false,
 		_gotThere = false,
+		_accel = nil,
+		_body = ball.Position,
+		_drift = Vector3.zero,
+		_placed = nil,
+		_lost = 0,
+		_ceiling = false,
+		_leap = nil,
+		_steered = nil,
 		_pace = 1,
 	}
 	local object = setmetatable(self, NavCrawler)
@@ -335,6 +408,9 @@ function NavCrawler._updateFilter(self: NavCrawler)
 			table.insert(ignore, player.Character)
 		end
 	end
+	for _, hanging in CollectionService:GetTagged(Tags.Hanging) do
+		table.insert(ignore, hanging) -- it passes through what hangs from ceilings
+	end
 	self._rayParams.FilterDescendantsInstances = ignore
 end
 
@@ -346,6 +422,13 @@ function NavCrawler._floorAt(self: NavCrawler, position: Vector3): Vector3?
 		return hit.Position
 	end
 	return nil
+end
+
+-- The ceiling over a point in the air.
+function NavCrawler._ceilingAt(self: NavCrawler, position: Vector3): Vector3?
+	self:_updateFilter()
+	local hit = Workspace:Raycast(position, Vector3.new(0, 60, 0), self._rayParams)
+	return if hit and hit.Normal.Y < -0.6 then hit.Position else nil
 end
 
 -- Room for the ball standing at this floor point?
@@ -362,8 +445,52 @@ function NavCrawler._clearAt(self: NavCrawler, floor: Vector3): boolean
 	return true
 end
 
--- Where the ball's feet are now (its track position projected onto the surface).
+-- What CeilingWay needs to know about it.
+function NavCrawler._room(self: NavCrawler): any
+	self:_updateFilter()
+	return { Offset = self:_offset(), Radius = self.Radius, Params = self._rayParams }
+end
+
+-- Where it could be lifted to from here: its middle, up there.
+function NavCrawler._perch(self: NavCrawler): Vector3?
+	local room, body = self:_room(), self._align.Position
+	local over = CeilingWay.Over(self:_feet(), Vector3.xAxis, room)
+	if over == nil or CeilingWay.Over(self:_feet(), Vector3.zAxis, room) == nil then
+		return nil
+	end
+	local top = over.Y - self:_offset()
+	for y = body.Y + 1, top, 2.5 do
+		if not CeilingWay.Clear(Vector3.new(body.X, y, body.Z), room) then
+			return nil
+		end
+	end
+	return if top > body.Y + 2 and CeilingWay.Clear(Vector3.new(body.X, top, body.Z), room)
+		then Vector3.new(body.X, top, body.Z)
+		else nil
+end
+
+-- How many studs of the way it is on have a ceiling to go along.
+function NavCrawler._roofed(self: NavCrawler): number
+	local track, room = self._track, self:_room()
+	if track == nil then
+		return 0
+	end
+	local along = 0
+	while along < 40 and self._s + along < track.Length do
+		local middle, normal = self:_sampleAt(track, self._s + along, true)
+		if normal.Y < 0.7 or CeilingWay.Over(middle - UP * self:_offset(), nil, room) == nil then
+			break
+		end
+		along += 4
+	end
+	return along
+end
+
+-- Where the ball's feet are now (its track position projected onto the surface; from a ceiling, the floor below).
 function NavCrawler._feet(self: NavCrawler): Vector3
+	if self._ceiling then
+		return self:_floorAt(self._align.Position) or self._align.Position - UP * self:_offset()
+	end
 	return self._align.Position - UP * self:_offset()
 end
 
@@ -397,6 +524,13 @@ function NavCrawler._pointsFrom(self: NavCrawler, waypoints: { PathWaypoint }): 
 		local route = nil
 		if b and (a.Label == Config.LinkLabel or b.Label == Config.LinkLabel) then
 			route = ClimbRoutes.Match(a.Position, b.Position, LINK_MATCH_TOLERANCE)
+			if route then
+				local off = (route[1].Position - a.Position).Magnitude
+				local offEnd = (route[#route].Position - b.Position).Magnitude
+				if math.max(off, offEnd) > (b.Position - a.Position).Magnitude * LINK_END_TOLERANCE then
+					route = nil
+				end
+			end
 		end
 		if route then
 			for _, point in route do
@@ -465,7 +599,8 @@ end
 -- Turn a leg's points into a track and start riding it.
 function NavCrawler._startTrack(self: NavCrawler, points: { Point }, climbStart: number?)
 	-- Begin exactly where the ball is, so it never jumps.
-	table.insert(points, 1, { Position = self:_feet(), Normal = UP })
+	local up = if self._ceiling then -UP else UP
+	table.insert(points, 1, { Position = self._align.Position - up * self:_offset(), Normal = up })
 	local samples = buildSamples(points, self:_offset(), Config.SampleSpacing)
 	if #samples < 2 then
 		self:_rest()
@@ -747,30 +882,50 @@ function NavCrawler._walk(self: NavCrawler, dt: number, track: Track, normal: Ve
 	local pace = self._pace
 	local cruise = (
 		Config.SpiderClimbSpeed
-		+ (Config.SpiderFloorSpeed - Config.SpiderClimbSpeed) * math.clamp((normal.Y - 0.3) / 0.6, 0, 1)
+		+ (Config.SpiderFloorSpeed - Config.SpiderClimbSpeed)
+			* (if self._ceiling then 1 else math.clamp((normal.Y - 0.3) / 0.6, 0, 1))
 	) * pace
-	local braking = math.sqrt(2 * Config.Accel * pace * math.max(stopAt - self._s, 0))
+	local steered = self._arm ~= nil and self._arm.Steer ~= nil
+	local accel = self._accel
+	local braking = math.sqrt(2 * (accel or Config.Accel * pace) * math.max(stopAt - self._s, 0))
 	local target = math.min(cruise, braking)
 	if self._speed < target then
-		self._speed = math.min(self._speed + Config.SpiderAccel * pace * dt, target)
+		self._speed = math.min(self._speed + (accel or Config.SpiderAccel * pace) * dt, target)
+	elseif steered then
+		self._speed = math.min(math.max(self._speed - (accel or STEER_SLOWING) * dt, target), braking)
 	else
 		self._speed = target
 	end
-	self._s = math.min(self._s + math.max(self._speed, 0.3) * dt, stopAt)
+	local off = if steered then levelled(self._body - self:_sampleAt(track, self._s, true)).Magnitude else 0
+	local lag = if self._steered and self._steered.Turn then LOOSE_LAG else LAG
+	local waits = math.clamp(1 - (off - lag) / lag, 0, 1)
+	self._s = math.min(self._s + (if pace > 0 then math.max(self._speed, 0.3) else self._speed) * waits * dt, stopAt)
+	-- Steered, it may go much faster than it walks: the legs keep up, but the body rolls and bobs no more for it.
+	local gait = self._speed
+	if steered then
+		gait = math.min(gait, Config.SpiderFloorSpeed * 1.5)
+		local legs =
+			math.max(1, math.round(math.max(self._speed, self._drift.Magnitude) / Config.SpiderFloorSpeed * 4) / 4)
+		if self.Ball:GetAttribute("LegPace") ~= legs then
+			self.Ball:SetAttribute("LegPace", legs)
+		end
+	end
 
 	local position, surface = self:_sampleAt(track, self._s)
 	local ahead = self:_sampleAt(track, math.min(self._s + 2, track.Length), true)
-	self._bobClock += dt * Config.SpiderBobRate * (self._speed / Config.SpiderFloorSpeed) * math.pi * 2
+	self._bobClock += dt * Config.SpiderBobRate * (gait / Config.SpiderFloorSpeed) * math.pi * 2
 	local bob = math.sin(self._bobClock) * Config.SpiderBob * math.clamp(self._speed / 2, 0, 1)
 	self._align.Position = position + surface * bob
 	local travel = ahead - position
 	local axis = surface:Cross(travel)
 	if axis.Magnitude > 1e-3 and Config.SpiderRoll > 0 then
-		local angle = self._speed * dt / self.Radius * Config.SpiderRoll
+		local angle = gait * dt / self.Radius * Config.SpiderRoll
 		self._turn.CFrame = CFrame.fromAxisAngle(axis.Unit, angle) * self._turn.CFrame
 	end
 	self:_publish("Wander", surface)
-	self:_arrive(dt, track, position, stopAt)
+	if off < 1.5 or surface.Y <= 0.7 then
+		self:_arrive(dt, track, position, stopAt)
+	end
 end
 
 -- A stay behaviour's walk (WalkTo): its points on the floor, then a path on to its goal.
@@ -805,7 +960,17 @@ local LEDGE = 8 -- studs: a level stretch with a climb this close behind and ahe
 
 local FOOT = 7 -- studs past the foot of a climb before its body is clear of the wall again
 
--- Is there floor at distance s of the way: somewhere it can stop or turn off?
+-- The same on a ceiling: clear of the walls it goes over at doorways.
+local function ceilingOn(track: Track, s: number): boolean
+	for _, sample in track.Samples do
+		if sample.Normal.Y > -0.7 and sample.S - s < 3 and s - sample.S < FOOT then
+			return false
+		end
+	end
+	return true
+end
+
+-- Is there floor at distance s of the way: somewhere it can stop or turn off? (On a ceiling: is there ceiling?)
 local function floorOn(track: Track, s: number): boolean
 	local before, after = false, false
 	for _, sample in track.Samples do
@@ -828,7 +993,42 @@ function NavCrawler._footing(self: NavCrawler): (boolean, Vector3)
 	end
 	local here, normal = self:_sampleAt(track, self._s, true)
 	local way = self:_sampleAt(track, math.min(self._s + 1, track.Length), true) - here
-	return normal.Y > 0.7 and floorOn(track, self._s), if way.Magnitude > 1e-3 then way.Unit else Vector3.zero
+	local holds = if self._ceiling
+		then normal.Y < -0.7 and ceilingOn(track, self._s)
+		else normal.Y > 0.7 and floorOn(track, self._s)
+	return holds, if way.Magnitude > 1e-3 then way.Unit else Vector3.zero
+end
+
+local STRAIGHT_OFF = 2 -- studs a way may stray from a line and still be straight
+local STRAIGHT_MOST = 150 -- studs it looks ahead
+
+-- How far its way goes on straight and level from here, and the way that is.
+function NavCrawler._straight(self: NavCrawler): (number, Vector3)
+	local track = self._track
+	if track == nil then
+		return 0, Vector3.zAxis
+	end
+	local from = self:_sampleAt(track, self._s, true)
+	local way = levelled(self:_sampleAt(track, math.min(self._s + 10, track.Length), true) - from)
+	if way.Magnitude < 5 then
+		return 0, Vector3.zAxis
+	end
+	way = way.Unit
+	local along = 0
+	for i = self._cursor, #track.Samples do
+		local sample = track.Samples[i]
+		local offset = sample.Position - from
+		local forward = offset:Dot(way)
+		if forward < along then
+			continue
+		end
+		local strays = (levelled(offset) - way * forward).Magnitude > STRAIGHT_OFF
+		if strays or math.abs(offset.Y) > 1 or sample.Normal.Y < 0.95 or along > STRAIGHT_MOST then
+			break
+		end
+		along = forward
+	end
+	return along, way
 end
 
 -- Left on top of something narrow, with no way off along the mesh: the floor beside it.
@@ -846,10 +1046,45 @@ end
 
 -- Steering: a way to `goal`, taken up at the speed it already has. Until it is
 -- found the ball keeps going the way it was.
-function NavCrawler._route(self: NavCrawler, goal: Vector3, pace: number)
+function NavCrawler._route(self: NavCrawler, order: Order)
+	local goal, climb = order.Goal :: Vector3, order.Climb
 	self._routing = true
 	self._trove:AddPromise(Promise.new(function(resolve, reject)
+		if climb then
+			-- To its foot, over it, and on from its other end.
+			local approach = self:_path(self:_feet(), climb[1].Position)
+			local on = self:_path(climb[#climb].Position, self:_floorAt(goal + UP * 3) or goal)
+			if approach == nil or on == nil then
+				reject("no way over it")
+				return
+			end
+			local points = self:_pointsFrom(approach)
+			for _, more in { climb, self:_pointsFrom(on) } do
+				for _, point in more do
+					table.insert(points, point)
+				end
+			end
+			resolve(points)
+			return
+		end
 		local waypoints = self:_path(self:_feet(), self:_floorAt(goal + UP * 3) or goal)
+		if order.Ceiling then
+			-- As it would walk, but up here; no further than the first climb.
+			local floors: { Vector3 } = {}
+			for _, waypoint in waypoints or {} do
+				if waypoint.Label == Config.LinkLabel then
+					break
+				end
+				table.insert(floors, waypoint.Position)
+			end
+			local points = CeilingWay.Way(floors, self:_room())
+			if #points >= 2 then
+				resolve(points)
+			else
+				reject("no ceiling that way")
+			end
+			return
+		end
 		if waypoints and #waypoints >= 2 then
 			resolve(self:_pointsFrom(waypoints))
 			return
@@ -863,16 +1098,21 @@ function NavCrawler._route(self: NavCrawler, goal: Vector3, pace: number)
 	end)
 		:andThen(function(points: { Point })
 			self._routing = false
-			local onFloor, heading = self:_footing()
-			if not onFloor then
+			local onFloor = self:_footing()
+			if not onFloor or self._ceiling ~= (order.Ceiling == true) then
 				return -- it went up a wall meanwhile: it will be asked again
 			end
-			local speed = self._speed
+			local up = if self._ceiling then -1 else 1
+			if order.Accel and #points > 2 and points[1].Normal.Y * up > 0.7 and points[2].Normal.Y * up > 0.7 then
+				table.remove(points, 1) -- where it was when it asked: behind it by now
+			end
 			self:_startTrack(points, nil)
 			if self._state == "Moving" then
 				local _, now = self:_footing()
-				self._speed = speed * math.max(0, heading:Dot(now)) -- none left after turning right round
-				self._pace = pace
+				-- As fast as it already goes that way: the rest it has to brake off (_carry).
+				self._speed = math.max(0, self._drift:Dot(now))
+				self._pace, self._accel = order.Pace, order.Accel
+				self._steered, self._lost = order, 0
 				self._walking = true
 			elseif self._arm and self._arm.Arrived then
 				self._walking = false
@@ -887,49 +1127,258 @@ function NavCrawler._route(self: NavCrawler, goal: Vector3, pace: number)
 		end))
 end
 
+-- Its weight. The track is where it wants to be; the ball has a speed of its own,
+-- which can only change by its grip. Walking, that is enough for any turn. Rushing,
+-- it swings wide, runs on past a doorway, and slides along or bumps into what is
+-- there (by hand: nothing here collides) until it has turned itself round. On walls
+-- and ceilings it clings to its track. `rail`: where the track has it now.
+function NavCrawler._carry(self: NavCrawler, dt: number, rail: Vector3, onFloor: boolean, moving: boolean): Vector3
+	local body = self._body
+	local off = levelled(rail - body)
+	local function cling(): Vector3
+		local gap = rail - body
+		local left = math.max(gap.Magnitude - (self._speed + CLING) * dt, 0)
+		return if left > 0.01 then rail - gap.Unit * left else rail
+	end
+	if not onFloor then
+		self._drift = self._drift * math.exp(-dt * 8)
+		return cling()
+	end
+	local along = Vector3.zero
+	local track = self._track
+	if moving and track then
+		local _, heading = self:_footing()
+		along = levelled(heading) * self._speed
+	end
+	local steered = self._steered
+	local loose = steered ~= nil and steered.Turn ~= nil
+	local wanted = if moving then along + off * (if loose then LOOSE_PULL else PULL) else Vector3.zero
+	local most = math.max(self._speed + 1, Config.SpiderFloorSpeed)
+	if wanted.Magnitude > most then
+		wanted = wanted.Unit * most
+	end
+	-- Speeding up and slowing down is one thing, turning another.
+	local change = wanted - self._drift
+	local accel = self._accel or GRIP
+	local turn = if self._drift.Magnitude > SLIDES and steered and steered.Turn then steered.Turn else accel
+	local ahead = if self._drift.Magnitude > 1e-3 then self._drift.Unit else Vector3.zero
+	local push = ahead * math.clamp(change:Dot(ahead), -accel * dt, accel * dt)
+	local aside = change - ahead * change:Dot(ahead)
+	if aside.Magnitude > turn * dt then
+		aside = aside.Unit * turn * dt
+	end
+	local drift = self._drift + push + aside
+	if moving and off.Magnitude < 0.6 and (wanted - drift).Magnitude < 1e-3 then
+		self._drift = drift
+		return rail:Lerp(Vector3.new(body.X, rail.Y, body.Z) + drift * dt, math.exp(-dt * 10)) -- on its track, as good as
+	end
+
+	-- On its own: out of whatever it runs into, and along it.
+	self:_updateFilter()
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = self._rayParams.FilterDescendantsInstances
+	local to = body + drift * dt
+	for _ = 1, 2 do
+		for _, part in Workspace:GetPartBoundsInRadius(to, self.Radius, params) do
+			if not part.CanCollide then
+				continue
+			end
+			local out = to - part:GetClosestPointOnSurface(to)
+			local distance = out.Magnitude
+			local level = levelled(out)
+			if distance < 1e-3 then
+				to, drift = body, Vector3.zero -- inside it: stays where it was
+			elseif distance < self.Radius and level.Magnitude > distance * 0.5 then
+				local side = level.Unit
+				local into = math.min(drift:Dot(side), 0)
+				to += side * math.min((self.Radius - distance) * distance / level.Magnitude, (CLING - into) * dt)
+				drift -= side * into * (if loose then 1 + BOUNCE else 1.2)
+			end
+		end
+	end
+	local up = if self._ceiling then -1 else 1
+	local floor = if self._ceiling then self:_ceilingAt(to) else self:_floorAt(to)
+	local height = body.Y - self:_offset() * up
+	if floor == nil or math.abs(floor.Y - height) > 2 then
+		-- An edge: it catches itself, and goes on by its track, down over it if that does.
+		self._drift = Vector3.zero
+		return if moving then cling() else body
+	else
+		height += (floor.Y - height) * (1 - math.exp(-dt * 15))
+	end
+	self._drift = drift
+	-- Close to its track, at that one's height (it knows the stairs better).
+	local own = Vector3.new(to.X, height + self:_offset() * up, to.Z)
+	return if moving then own:Lerp(Vector3.new(to.X, rail.Y, to.Z), math.clamp(1.5 - off.Magnitude, 0, 1)) else own
+end
+
+function NavCrawler._canDrop(self: NavCrawler): boolean
+	local floor = self:_floorAt(self._body)
+	if floor == nil or not self:_clearAt(floor) then
+		return false
+	end
+	-- All the way down too, with the way on it has: past door headers and ledges.
+	local room, body, speed = self:_room(), self._body, 0
+	local ground = floor.Y + self:_offset() + 0.2
+	while true do
+		speed = math.min(speed + Workspace.Gravity * FALL_LOOK, FALL_SPEED)
+		body += self._drift * FALL_LOOK - UP * speed * FALL_LOOK
+		if body.Y <= ground then
+			return true
+		end
+		if body.Y < self._body.Y - 1 and not CeilingWay.Clear(body, room) then
+			return false
+		end
+	end
+end
+
+-- What a steering behaviour is told.
+function NavCrawler._stateNow(self: NavCrawler, holds: boolean, moving: boolean, busy: boolean): SteerState
+	local _, heading = self:_footing()
+	return {
+		Feet = if self._ceiling or self._leap
+			then self:_floorAt(self._body) or self._body
+			else self._body - UP * self:_offset(),
+		Center = self.Ball.Position,
+		Heading = heading,
+		OnFloor = holds and not self._ceiling,
+		OnCeiling = holds and self._ceiling,
+		Moving = moving,
+		Busy = busy,
+		Straight = function()
+			return self:_straight()
+		end,
+		Overhead = function()
+			return self:_perch()
+		end,
+		Roofed = function()
+			return self:_roofed()
+		end,
+		CanDrop = function()
+			return self:_canDrop()
+		end,
+	}
+end
+
+-- Lifted up to a ceiling, or falling off it with the way on it had.
+function NavCrawler._fly(self: NavCrawler, dt: number)
+	local leap = self._leap :: any
+	local body = self._body
+	if leap.Up then
+		leap.Speed = math.min(leap.Speed + HOIST_ACCEL * dt, HOIST_SPEED)
+		local y = body.Y + leap.Speed * dt
+		if y >= leap.To.Y then
+			self._body, self._ceiling, self._leap = leap.To, true, nil
+		else
+			self._body = Vector3.new(body.X, y, body.Z)
+		end
+		self:_publish("Hoist", if y > (leap.To.Y + leap.From) / 2 then -UP else UP)
+	else
+		leap.Speed = math.min(leap.Speed + Workspace.Gravity * dt, FALL_SPEED)
+		local drift = self._drift
+		if drift.Magnitude > 0.1 and Workspace:Raycast(body, drift.Unit * (self.Radius + 1), self._rayParams) then
+			drift = Vector3.zero
+		end
+		self._drift = drift
+		local to = body + drift * dt
+		local floor = self:_floorAt(body)
+		if floor and self:_floorAt(to) == nil then
+			to = body
+		end
+		local ground = ((self:_floorAt(to) or floor or leap.To) :: Vector3).Y + self:_offset()
+		local y = body.Y - leap.Speed * dt
+		if y <= ground then
+			self._body, self._drift, self._ceiling, self._leap =
+				Vector3.new(to.X, ground, to.Z), drift * 0.3, false, nil
+		else
+			self._body = Vector3.new(to.X, y, to.Z)
+		end
+		self:_publish("Drop", UP)
+	end
+	self._align.Position, self._placed = self._body, self._body
+end
+
 function NavCrawler._steer(self: NavCrawler, dt: number, arm: any)
+	if self._placed == nil or (self._align.Position - self._placed).Magnitude > 0.01 then
+		self._body, self._drift = self._align.Position, Vector3.zero -- the first step, or it was moved
+		self._ceiling, self._leap = false, nil
+	end
+	if self._leap then
+		self:_fly(dt)
+		arm:Steer(self:_stateNow(false, false, true), dt)
+		return
+	end
 	local moving = self._walking and (self._state == "Moving" or self._state == "Hanging")
+	local rail = self._body
 	if moving then
 		self:_ride(dt)
+		rail = self._align.Position
 		if self._state == "Idle" and not self._routing then
 			moving = false
 			self._walking = false
 			self._pace = 1
-			self._reachAt = self._align.Position
 			arm:Arrived(self._gotThere)
 		end
 	end
+	self._body = self:_carry(dt, rail, (self:_footing()), moving)
 	if not moving then
-		self:_publish(Config.Behavior, UP)
-		local at = self._reachAt
-		if at == nil or (self._align.Position - at).Magnitude > 2 then
-			at = self._align.Position -- first step, or it was moved (a respawn)
-		end
-		self._reachAt = at
-		self._align.Position = if arm:IsEmerging() then at + self._random:NextUnitVector() * Config.ArmShudder else at
+		self:_publish(Config.Behavior, if self._ceiling then -UP else UP)
 	end
-	local onFloor, heading = self:_footing()
-	local order = arm:Steer({
-		Feet = (if moving then self._align.Position else self._reachAt :: Vector3) - UP * self:_offset(),
-		Center = self.Ball.Position,
-		Heading = heading,
-		OnFloor = onFloor,
-		Moving = moving,
-		Busy = self._routing,
-	}, dt)
-	if order == nil or not onFloor or self._routing then
+	local place = if not moving and arm:IsEmerging()
+		then self._body + self._random:NextUnitVector() * Config.ArmShudder
+		else self._body
+	self._align.Position, self._placed = place, place
+	-- Run past where its way turns off, with a wall in between: it looks for the way from here.
+	local steered = self._steered
+	if moving and steered and self:_footing() and levelled(rail - self._body).Magnitude > 2 and not self._routing then
+		local blocked = Workspace:Raycast(self._body, rail - self._body, self._rayParams) ~= nil
+		self._lost = if blocked or levelled(rail - self._body).Magnitude > LOOSE_LAG * 2 then self._lost + dt else 0
+		if self._lost > LOST_TIME and steered.Climb == nil then
+			self._lost = 0
+			steered.Pace = self._pace
+			self:_route(steered)
+		end
+	end
+	local onFloor = self:_footing()
+	local order = arm:Steer(self:_stateNow(onFloor, moving, self._routing), dt)
+	if order == nil or self._routing then
+		return
+	end
+	if type(order) == "table" and order.Goal == nil then
+		if moving then
+			self._pace, self._accel = order.Pace, order.Accel
+		end
+		return
+	end
+	if not onFloor then
+		return
+	end
+	if order == "Up" or order == "Down" then
+		local up = order == "Up"
+		local to = if up then self:_perch() elseif self:_canDrop() then self:_feet() else nil
+		if up ~= self._ceiling and to then
+			self._leap = { Up = up, To = to, From = self._body.Y, Speed = 0 } :: any
+			if up then
+				self._drift = Vector3.zero
+			end
+			self:_rest()
+			self._walking = false
+		end
 		return
 	end
 	if order == "Halt" then
 		local track = self._track
 		if moving and track then
-			local stop = self._s + self._speed * self._speed / (2 * Config.Accel * self._pace) + 0.05
-			if stop < track.Length and floorOn(track, stop) then
+			self._pace = math.max(self._pace, 1)
+			local slowing = self._accel or Config.Accel * self._pace
+			local stop = self._s + self._speed * self._speed / (2 * slowing) + 0.05
+			if stop < track.Length and (if self._ceiling then ceilingOn else floorOn)(track, stop) then
 				track.Length = stop
 			end
 		end
 	else
-		self:_route(order.Goal, order.Pace)
+		self:_route(order)
 	end
 end
 

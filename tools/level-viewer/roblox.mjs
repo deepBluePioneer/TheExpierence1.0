@@ -5,7 +5,7 @@
 //   const world = createRoblox({ sources: { 'ServerStorage/Components/NavCrawler.lua': text, ... } })
 //   world.load(file)     runs a module (once) and gives what it returns
 //   world.advance(dt)    moves its clock on, and runs what was waiting for it
-import { hit, away } from './proving_rules.mjs'
+import { hit, away, closest } from './proving_rules.mjs'
 import { compile, Table, table, R, LIBRARIES, text } from './luau.mjs'
 
 // ---------------------------------------------------------------- Vectors and places
@@ -165,6 +165,7 @@ export function createRoblox({ sources = {}, seed } = {}) {
     GetAttribute(name) { return this.attributes[name] }
     GetAttributeChangedSignal(name) { return this.signal(`@${name}`) }
     CanSetNetworkOwnership() { return false }
+    GetClosestPointOnSurface(at) { return new V(...closest(shapeOf(this), at.all)) }
     SetNetworkOwner() {}
     said() { return this.props.Name }
     Clone() {

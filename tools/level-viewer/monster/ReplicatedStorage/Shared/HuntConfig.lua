@@ -2,7 +2,8 @@
 --[[
 	HuntConfig (frozen): the numbers of the ball monster's Hunt behaviour
 	(ServerStorage/Components/NavHunt). Studs, seconds, studs a second.
-	How it moves and grabs is in NavCrawlerConfig (gait, Grapple).
+	How it moves and grabs is in NavCrawlerConfig (gait; of Grapple: which
+	parts it grabs, how it leads, holds and tears).
 
 	Preset picks a set that changes several of them together; For(name) gives
 	the numbers with that set laid over them.
@@ -10,25 +11,21 @@
 local Base = {
 	ThinkTime = 0.1, -- seconds between thoughts (senses and jobs)
 
-	-- Sight: every cone fills a player's Sight from 0 to 1 while they are in it with
-	-- nothing in between. Full: it is certain. Angle is the whole width in degrees
-	-- and Height the whole height, round the way it looks, up or down too;
-	-- Fill is the seconds it takes right in front of it (longer further out: FarFill x).
+	-- Sight: a player in any cone, with nothing in between, is seen at once and it
+	-- goes for them. Angle is the whole width in degrees and Height the whole
+	-- height, round the way it looks, up or down too.
 	Cones = {
-		{ Name = "Close", Angle = 360, Height = 360, Range = 8, Fill = 0.3 },
-		{ Name = "Focused", Angle = 35, Height = 30, Range = 40, Fill = 0.45, Focus = true }, -- only while it looks at one spot
-		{ Name = "Normal", Angle = 70, Height = 45, Range = 60, Fill = 0.8 },
-		{ Name = "Edge", Angle = 150, Height = 70, Range = 25, Fill = 1.8 },
+		{ Name = "Close", Angle = 360, Height = 360, Range = 8 },
+		{ Name = "Normal", Angle = 70, Height = 45, Range = 60 },
+		{ Name = "Edge", Angle = 150, Height = 70, Range = 25 },
 	},
 	LookSweep = 0.25, -- how far it looks up and down by itself while it stands (radians)
 	LookClimb = -0.5, -- on a wall or ceiling it looks down this far (radians)
 	LookLimit = 1.35, -- never further up or down than this (radians)
-	FarFill = 2.5, -- at the end of a cone it takes this many times as long
 	SightRange = 1, -- x every cone's range but Close's
-	SightFade = 3, -- seconds a full Sight takes to fade
-	SightKeep = 0.35, -- once certain, it stays so until Sight fades below this
-	GlimpseAt = 0.1, -- Sight from which it turns to look at them
-	FlashlightFill = 3, -- a flashlight that is on fills Sight this many times faster
+	SightFade = 3, -- out of its sight: seconds until it has nothing left to go by...
+	SightKeep = 0.35, -- ...and it is certain of them until only this part is left
+	FlashlightRange = 1.5, -- a flashlight that is on is seen this many times as far (not in Close)
 	RevealRange = 10, -- it sees into a crawlspace this close (a flashlight in there: as if in the open)
 
 	-- Hearing: a noise carries as far as it is loud; walls between halve that.
@@ -47,14 +44,107 @@ local Base = {
 	StalkPace = 1.15,
 	HurryPace = 1.6, -- to a noise further off than HurryRange
 	HurryRange = 35,
-	ChasePace = 1.75,
 	WithdrawPace = 1.5,
 
-	-- Chase and grab
-	GrabFrom = 22, -- stops and grabs a player it sees this close
-	GrabPatience = 2, -- seconds the grab has to begin before it carries on
+	Legs = 16, -- legs it walks on, all round it (the other limbs haul and row: TentacleBall)
+
+	-- Chase: rushes, with slow spells between them
+	RushPace = 3.25, -- 26 studs a second
+	RushMin = 1, -- seconds a rush lasts
+	RushMax = 2,
+	EasePace = 1.5, -- 12 studs a second: slower than they walk
+	EaseMin = 0.5,
+	EaseMax = 1,
+	RushAccel = 35, -- studs a second, each second: how sharply it speeds up and slows down
+	RushTurn = 15, -- ...and turns. Lower: it swings wider, and runs on past more doorways
+	FleeSpeed = 8, -- they run from it at this speed: no dead stops, and darts are only a weave (DartWeave)
+	-- ...dead stops: instead of a slow spell
+	FreezeChance = 0.35,
+	FreezeMin = 0.9, -- seconds, with the 0.75 it takes to skid to a stop
+	FreezeMax = 1.2,
+	FreezeApart = 3, -- at least this many seconds between two
+	-- ...darts: a snap to the side, and in again
+	DartFrom = 14, -- not when they are closer than this
+	DartMin = 0.6, -- seconds between two
+	DartMax = 1.4,
+	DartAngleMin = 35, -- degrees off the straight way to them, either side...
+	DartAngleMax = 70,
+	DartWeave = 0.2, -- behind someone who runs, x those angles
+	DartBackChance = 0.1, -- ...or now and then back, twice that far round
+	DartLengthMin = 13, -- studs it aims; it turns in again DartTurn before that
+	DartLengthMax = 19,
+	DartTurn = 5,
+	-- ...over a wall or ceiling, by a climb route
+	ClimbChance = 0.8, -- when there is one that will do (asked once a second)
+	ClimbApart = 8, -- seconds between two
+	ClimbReach = 20, -- the route starts this close to it
+	ClimbNear = 12, -- it passes this close to over them
+	ClimbLonger = 1.6, -- the way there by it is at most this many times as long
+	ClimbPatience = 9, -- seconds before it gives up on one
+
+	-- Down a long straight: it stops, grapples the walls ahead and hauls itself along (NavHaul)
+	HaulFrom = 36, -- studs of straight, level way ahead that are worth it
+	HaulChance = 0.5, -- when there are (asked twice a second)
+	HaulApartMin = 9, -- seconds between two
+	HaulApartMax = 18,
+	HaulClear = 34, -- not with a player it is after closer than this
+	HaulBrake = 60, -- studs a second, each second: how sharply it stops for it...
+	HaulBrace = 0.45, -- ...and it takes at least this long
+	HaulReach = 48, -- studs its arms reach for a wall
+	HaulNear = 14, -- a spot on it must be this far on at least
+	HaulShotSpeed = 110, -- studs a second the arms fly
+	HaulGrip = 0.08, -- seconds they hold before it goes
+	HaulPace = 4.5, -- 36 studs a second in a chase...
+	HaulCalmPace = 3, -- ...24 at any other time
+	HaulAccel = 90,
+	HaulRelease = 6, -- it lets go this far before it is level with the first arm...
+	HaulAgain = 26, -- ...and shoots again with this much of the straight left
+	HaulMost = 5, -- times in a row
+	HaulStop = 14, -- lets go this far before the straight ends
+
+	-- On ceilings: it hauls itself up to one, does its jobs from up there for a while, and drops (NavCeiling)
+	CeilFrom = 20, -- studs of the way ahead that must have a ceiling to go along
+	CeilReach = 44, -- studs it hauls itself up at most
+	CeilChance = 0.4, -- when there is one (asked once a second)
+	CeilApartMin = 12, -- seconds on the floor between two
+	CeilApartMax = 28,
+	CeilBrace = 0.35, -- seconds it stands before its arms fly
+	CeilShotSpeed = 90, -- studs a second they fly
+	CeilGrip = 0.1, -- seconds they hold before it goes
+	CeilMin = 9, -- seconds up there
+	CeilMax = 20,
+	CeilLand = 0.35, -- seconds it gathers itself after a drop
+	CeilOver = 10, -- too high up to grab them, it drops this close to over them
+	-- ...hanging still, with limbs down to just over the floor. It waits for a touch: it does not go
+	-- for whom it only sees, but a loud noise still draws it
+	DangleChance = 0.7, -- when it comes to rest up there, or is about to drop with nothing going on
+	DangleMin = 9, -- seconds
+	DangleMax = 20,
+	DangleFrom = 14, -- studs its middle is over the floor, at least (lower, its other limbs reach down as far)...
+	DangleReach = 30, -- ...and at most
+	DangleLimbsMin = 4,
+	DangleLimbsMax = 6,
+	DangleShoot = 0.6, -- seconds they take down
+	DangleFeel = 3.5, -- it feels a player this close to a tip
+
+	-- The grab, on the run (NavSnatch)
+	GrabFrom = 24, -- goes for a player it sees this close
+	SnatchWarn = 0.25, -- seconds its limbs rear before the first arm
+	SnatchCoil = 0.15, -- seconds that arm winds up
+	SnatchSpeed = 120, -- studs a second the arms fly
+	SnatchReach = 34, -- calls it off if they are further than this by then
+	SnatchLimp = 0.3, -- missed: seconds before the arm reels in...
+	SnatchMissRest = 1.2, -- ...and before it may try again
+	SnatchNextCoil = 0.1, -- it holds them: each other arm winds up this long...
+	SnatchGap = 0.05, -- ...this long after the one before flew
+	SnatchHold = 2, -- seconds it holds on before it tears
+	SnatchClose = 7, -- it closes in to this far from whom it holds
+	FakeChance = 0.25, -- a warning with no arm behind it, never two running
+	FakeRest = 0.7, -- seconds before it may try again
+
+	-- Losing them
 	ChaseMemory = 1.5, -- seconds out of sight before a chase counts as lost
-	ChaseReplan = 0.5, -- seconds between new ways to a moving player...
+	ChaseReplan = 0.3, -- seconds between new ways to a moving player...
 	ChaseMoved = 3, -- ...once they have moved this far
 	CutOffLead = 3.5, -- cutting off: seconds ahead of where they were going
 	CutOffSide = 18, -- ...by way of a spot this far to the side
@@ -109,9 +199,11 @@ local Base = {
 	AwayDistance = 80, -- from every player
 	AwayMin = 20, -- seconds away
 	AwayMax = 45,
-	AwayCalm = 30, -- and until everyone's menace is below this
-	ProvokeRange = 8, -- come this close to it while it is away and it turns on you
-	ProvokeGrace = 3, -- seconds after it leaves before that counts
+	AwayCalm = 30, -- and until everyone's menace is below this...
+	AwayOver = 15, -- ...but at most this many seconds more (someone may be standing by it)
+	LeaveGrace = 8, -- seconds after it leaves in which it lets be whom it sees...
+	ProvokeRange = 8, -- ...unless they come this close
+	ProvokeGrace = 3, -- which counts after this many seconds
 	Cooldown = 10, -- seconds after it comes back before the first hint
 
 	HintAfter = 25, -- seconds without a trace of anyone
@@ -123,7 +215,6 @@ local Base = {
 	AmbushClear = 25, -- at least this far from them, and out of their sight
 	AmbushMin = 15, -- seconds before it gives up
 	AmbushMax = 30,
-	AmbushRange = 30, -- it goes for a player it sees this close
 
 	-- What it "learns": after Count of what the player does, or by itself after Minutes.
 	-- Never because someone died.
@@ -139,7 +230,8 @@ local Presets: { [string]: { [string]: any } } = {
 	Calm = {
 		SightRange = 0.67,
 		WalkLoudness = 23,
-		ChasePace = 1.5,
+		RushPace = 2.75,
+		EasePace = 1.25,
 		SweepRadius = 60,
 		AwayMin = 40,
 		AwayMax = 80,
@@ -152,7 +244,8 @@ local Presets: { [string]: { [string]: any } } = {
 	Relentless = {
 		SightRange = 1.15,
 		WalkLoudness = 45,
-		ChasePace = 1.9,
+		RushPace = 3.75,
+		EasePace = 1.75,
 		SweepRadius = 32,
 		AwayMin = 10,
 		AwayMax = 20,

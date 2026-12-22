@@ -27,7 +27,7 @@ PORT = 8766
 PAGES = {"/": ("index.html", "text/html"), "/scene.js": ("scene.js", "text/javascript"),
          "/walls.js": ("walls.js", "text/javascript"), "/proving.mjs": ("proving.mjs", "text/javascript"),
          "/proving_rules.mjs": ("proving_rules.mjs", "text/javascript"), "/proving_grounds.json": ("proving_grounds.json", "application/json"),
-         **{f"/{name}.mjs": (f"{name}.mjs", "text/javascript") for name in ("monster", "monster_view", "nav", "roblox", "luau")}}
+         **{f"/{name}.mjs": (f"{name}.mjs", "text/javascript") for name in ("monster", "monster_view", "nav", "roblox", "luau", "hunt_view", "museum", "museum_view")}}
 FILES = re.compile(r"/((?:vendor/three|textures)/\w[\w.]*\.(js|jpg))")  # Three.js 0.188.0, from npm; the game's materials
 
 # The monster's code: the viewer's changed copy of a file (monster/, laid out as src/ is) or else the game's own.

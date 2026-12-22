@@ -9,8 +9,8 @@ import * as THREE from '/vendor/three/three.module.js'
 const MEAT = [122, 38, 40], EYE = [24, 18, 18]
 
 // A box with its edges well rounded, 1 stud each way, in one colour.
-function rounded(edge, color = [255, 255, 255], [x, y, z] = [0, 0, 0], size = [1, 1, 1]) {
-  const shape = new THREE.SphereGeometry(1, 18, 14), at = shape.attributes.position, tone = []
+function rounded(edge, color = [255, 255, 255], [x, y, z] = [0, 0, 0], size = [1, 1, 1], detail = [18, 14]) {
+  const shape = new THREE.SphereGeometry(1, ...detail), at = shape.attributes.position, tone = []
   for (let k = 0; k < at.count; k++) {
     const [a, b, c] = [at.getX(k), at.getY(k), at.getZ(k)], far = (Math.abs(a) ** edge + Math.abs(b) ** edge + Math.abs(c) ** edge) ** (1 / edge) * 2
     at.setXYZ(k, a / far * size[0] + x, b / far * size[1] + y, c / far * size[2] + z)
@@ -30,7 +30,8 @@ function joined(all) { // several shapes as one
 const box = new THREE.BoxGeometry()
 box.setAttribute('color', new THREE.Float32BufferAttribute(Array(box.attributes.position.count * 3).fill(1), 3))
 const SHAPES = {
-  ball: rounded(2), limb: rounded(3.4), box,
+  ball: rounded(2), limb: rounded(3.4, undefined, undefined, undefined, [10, 8]), // (there are near a thousand)
+  box,
   // A head looks along -z, with two eyes and an open mouth.
   head: joined([rounded(2.8), ...[-0.2, 0.2].map(x => rounded(2, EYE, [x, 0.1, -0.44], [0.17, 0.2, 0.14])), rounded(2.4, EYE, [0, -0.22, -0.43], [0.36, 0.16, 0.14])]),
 }

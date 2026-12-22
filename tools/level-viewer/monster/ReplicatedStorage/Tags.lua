@@ -40,6 +40,7 @@ return table.freeze({
 	Leaderboard = "Leaderboard", -- Hub board part (its Front face shows the best-restoration leaderboard; LeaderboardController draws it)
 	LimbDonor = "LimbDonor", -- folder of one character's Head/arm/leg parts (ReplicatedStorage.Assets.LimbDonors)
 	HuntIgnore = "HuntIgnore", -- invisible box the hunting ball never searches in (HuntSearch)
+	Hanging = "Hanging", -- what hangs from ceilings (a folder or model of it): the ball passes through it up there (NavCrawler)
 	MonsterSpawn = "MonsterSpawn", -- proving grounds: a station's spawn pad; Station attribute is its name (MonsterSpawnService)
 	CageWall = "CageWall", -- proving grounds: a glass pane of the box the ball is shut in (NavCage grapples it)
 	LabLight = "LabLight", -- proving grounds: a light fixture of the cage's lab; turns red in alert mode (LabAlertController)

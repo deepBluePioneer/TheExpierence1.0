@@ -46,7 +46,11 @@ export function hit(part, o, d) {
 // The first of these parts a ray meets.
 export function cast(parts, o, d) {
   let best
+  const [mx, my, mz] = o.map((v, k) => v + d[k] / 2), [lx, ly, lz] = d.map(v => Math.abs(v) / 2)
   for (const part of parts) {
+    // Most are nowhere near: their box and the ray's don't touch.
+    const { at, size, turn } = part, round = turn && Math.hypot(size[0], size[1], size[2]) / 2
+    if (Math.abs(at[0] - mx) > lx + (round || size[0] / 2) || Math.abs(at[1] - my) > ly + (round || size[1] / 2) || Math.abs(at[2] - mz) > lz + (round || size[2] / 2)) continue
     const found = hit(part, o, d)
     if (found && !(best?.t <= found.t)) best = { ...found, part }
   }
@@ -59,6 +63,37 @@ export function away(part, point) {
   if (part.shape === 'Cylinder') return Math.hypot(Math.max(0, Math.abs(p[0]) - h[0]), Math.max(0, Math.hypot(p[1], p[2]) - h[1]))
   const box = Math.hypot(...p.map((v, k) => Math.max(0, Math.abs(v) - h[k])))
   return part.shape === 'Wedge' ? Math.max(box, dot(p, unit([0, h[2], -h[1]]))) : box
+}
+
+// The point of a part nearest to this one; inside it, the point itself.
+export function closest(part, point) {
+  const p = within(part, minus(point, part.at)), h = part.size.map(s => s / 2), clamp = (v, k) => Math.max(-h[k], Math.min(h[k], v))
+  let q = p.map(clamp)
+  if (part.shape === 'Ball') { const far = Math.hypot(...p); q = far > h[0] ? p.map(v => v * h[0] / far) : p }
+  if (part.shape === 'Cylinder') { const far = Math.hypot(p[1], p[2]), k = far > h[1] ? h[1] / far : 1; q = [clamp(p[0], 0), p[1] * k, p[2] * k] }
+  if (part.shape === 'Wedge') { const way = unit([0, h[2], -h[1]]), over = dot(q, way); if (over > 0) q = q.map((v, k) => clamp(v - way[k] * over, k)) }
+  const back = without(part, q)
+  return back.map((v, k) => v + part.at[k])
+}
+
+// How deep a point is inside a part, 0 outside it.
+export function depth(part, point) {
+  if (away(part, point)) return 0
+  const p = within(part, minus(point, part.at)), h = part.size.map(s => s / 2), sides = p.map((v, k) => h[k] - Math.abs(v))
+  if (part.shape === 'Ball') return h[0] - Math.hypot(...p)
+  if (part.shape === 'Cylinder') return Math.min(sides[0], h[1] - Math.hypot(p[1], p[2]))
+  return Math.min(...sides, ...part.shape === 'Wedge' ? [-dot(p, unit([0, h[2], -h[1]]))] : [])
+}
+// How deep the ball's arms that shoot, hold or fall are inside these parts now. drawn: the client's TentacleBall
+export function armsInside(drawn, parts) {
+  let deepest = 0
+  for (const [, limb] of drawn.own('Limbs').entries()) {
+    const arm = limb.own('Grapple')
+    if (!arm?.own('Aim')) continue
+    const line = limb.own('Chain').own('Positions').arr.map(p => p.all)
+    for (let n = 1; n < line.length - 1; n++) for (const t of [0, 0.25, 0.5, 0.75]) for (const part of parts) deepest = Math.max(deepest, depth(part, mix(line[n], line[n + 1], t)))
+  }
+  return deepest
 }
 
 export const solids = data => data.parts.filter(p => p.solid)
@@ -164,7 +199,7 @@ export function cabinetsOf(data) {
 // Every behavior there is (NavCrawlerConfig.Behavior). cage: it needs glass to go for. player: and someone to go for. c: the config's numbers.
 export const BEHAVIORS = {
   Hunt: { player: true, about: () => 'Hunts by sight, sound and touch. It never knows where you are unless it sensed you; a director only paces it and gives vague hints.',
-    watch: () => 'It attacks only when it is certain. A noise makes it come and look. Lost, it searches in tightening passes, and after a while it goes off to give you a break.' },
+    watch: () => 'It attacks the moment it sees you: it rushes and eases off by turns, darts aside, skids to a stop and goes over walls. Rushing, it is too heavy to turn sharply and runs on past you. It grabs without stopping: its limbs rear at you first, though now and then that is a fake. A noise makes it come and look. Lost, it searches in tightening passes, and after a while it goes off to give you a break.' },
   Wander: { about: c => `Walks about, over walls and ceilings. ${c.ClimbChance * 100}% of its walks take a climb route; the rest go up to ${c.WanderRadius} studs over the floor.`,
     watch: c => `It rests ${c.IdleMin} to ${c.IdleMax} seconds between walks, and on ${c.HangChance * 100}% of climbs it stops partway and hangs for ${c.HangMin} to ${c.HangMax}. Walks at ${c.SpiderFloorSpeed} studs a second, climbs at ${c.SpiderClimbSpeed}.` },
   Reach: { player: true, about: c => `Stays where it is and sends one long arm out, ${c.ArmMinLength} to ${c.ArmMaxLength} studs along the way it takes. Any player in the game turns it into a hunt, with no limit.`,

@@ -61,6 +61,8 @@ Things the viewer shows about the game's own test level; fixing them means chang
 - **Edit the stations in the viewer.** Move walls and pads, and see the routes and sight change. (2026-12-22)
 
 For developing the monster in the viewer:
+- **Take two fixes back to the game early.** The ball circling a door frame (`LINK_END_TOLERANCE` in `NavCrawler`) and the lighter limb maths (`Verlet`) help every behavior, not only Hunt. (2026-12-22, suggested next)
+- **A setting for less flashing.** Lamps near the monster switch up to 18 times a second, which can be a danger to players with photosensitive epilepsy. A slower, softer flicker as an option in the game. (2026-12-22)
 - **Sliders for its settings.** Change speeds, ranges and timings while it runs, and save them to the viewer's copy of `NavCrawlerConfig`. (2026-12-22, suggested next)
 - **The real limbs and meat.** Read the donor meshes and the RawMeat texture from Studio once, when the place is open. (2026-12-22)
 - **Tune Hunt by playing.** All its numbers are first guesses, since the sources give almost none. (2026-12-22, suggested next)
@@ -70,11 +72,18 @@ For developing the monster in the viewer:
 - **Simpler thinking when far away** from every player, if several hunt at once. (2026-12-22)
 - **Cage Escape handing over to Hunt** once it is out. (2026-12-22)
 - **An arm that follows you, then grabs.** Reach's follow and Grapple's hold as one move. (2026-12-22)
+- **Sounds for the chase.** A scrape as it rushes, silence as it stops dead, a crack as its limbs rear, so the warning is heard as well as seen. Real recordings only. (2026-12-22)
 - **A stand-in player that runs away and hides,** to test how fair a chase is. The one that walks about never flees, so it is caught often. (2026-12-22)
 - **More to hear:** doors, cabinet doors and dropped things calling `HuntSenses.Make`. Only the viewer's button makes a loud noise so far. (2026-12-22)
 - **Chain behaviors.** Pick an order, such as Cage Escape then Reach then Grapple: a first step to the behavior tree. (2026-12-22)
 - **Slow motion and one step at a time**, to study a grab or the gait. (2026-12-22)
 - **Sirens and camera shake** in the lab during the breakout. (2026-12-22)
+
+For the monster in the museum:
+- **Climb links for any museum.** Made by rule on its walls, pillars and ceilings, clear of paintings, windows and lamps, so it climbs there too. They would become navmesh links in Roblox. (2026-12-22, suggested next)
+- **Choose where they start,** by clicking a room for the monster. (2026-12-22)
+- **The other behaviors in the museum.** Only Hunt runs there now. (2026-12-22)
+- **Check the 7 stud doorways on Roblox's navmesh.** They leave the ball no room to spare; if the navmesh refuses them, two-tile doorways need widening. (2026-12-22)
 
 ### Bringing a level into the game
 The game's level builder can't make these yet:
@@ -93,6 +102,21 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Dangling like a jellyfish.** From a ceiling it lets a few limbs hang to just above the floor and waits for someone to walk into them. (2026-12-22)
+- **Ceilings.** It hauls itself up to one, goes along it, and drops to carry on below; it passes through lamps and hanging models. (2026-12-22)
+- **Hauling itself along walls.** Now and then it stops at a long straight, grapples the walls and pulls itself down it. (2026-12-22)
+- **A longer grab.** From 24 studs, was 16. (2026-12-22)
+- **Faster limbs and sight cones.** About 40% less work a step in the museum, and no more hitch each time the cones are redrawn. (2026-12-22)
+- **Lights flicker from further off.** 60 studs, was 35. (2026-12-22)
+- **Lights that flicker near the monster,** in both levels, with the game's own flicker. (2026-12-22)
+- **More limbs that move it.** Twice the legs, front limbs that grab and haul, and the rest rowing in waves. (2026-12-22)
+- **Momentum.** Rushing, it is clumsy: it runs on, skids, swings wide of turns into other rooms and bounces off what it hits; walking, it keeps to its path. (2026-12-22)
+- **It reacts the moment it sees you,** resting or not. No filling up. (2026-12-22)
+- **No more standing still while away.** It comes back even if someone stays near it. (2026-12-22)
+- **Arms that go over steps and ledges** instead of through them, when the player is higher or lower. (2026-12-22)
+- **A faster, less predictable monster.** Rushes and slow spells, snap turns, dead stops, climbs in a chase, a grab on the run and fake grabs. (2026-12-22)
+- **A view of the navmesh.** Where the monster can go, where only the player fits, what is closed off, and the climb links, in both levels. (2026-12-22)
+- **The ball monster in the museum.** Hunt and a player you send about with a click, in the open level or any new one. (2026-12-22)
 - **Fully 3D sight cones.** Each has a height too, and the monster looks up and down. (2026-12-22)
 - **A monster that hunts.** Two brains after Alien: Isolation: it sees, hears, feels, searches, checks cabinets, learns and lets up. (2026-12-22)
 - **The real ball monster in the proving grounds.** The viewer runs the game's own Luau: body, limbs, climbing, the arm, the grabs and the whole breakout. (2026-12-22)

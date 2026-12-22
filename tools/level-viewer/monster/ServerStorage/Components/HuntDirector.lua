@@ -338,7 +338,7 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 		if now >= self._until then
 			if self.Ambushing then
 				self:Leave(center, true) -- nobody came: off to rest after all
-			elseif most < config.AwayCalm then
+			elseif most < config.AwayCalm or now >= self._until + config.AwayOver then
 				self:Return(false)
 			end
 		end

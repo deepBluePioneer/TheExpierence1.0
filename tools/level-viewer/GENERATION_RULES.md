@@ -364,26 +364,77 @@ Not generated: it is the game's own test level, the same every time. Choose it a
 6. **Three cabinets to hide in, for Hunt only** (`cabinetsOf` in `proving_rules.mjs`). They aren't in the game's level. Each stands flat against a wall at least 24 studs long, one to a station, 12 studs or more from any pad, 6 from any other part, with floor in front for the ball. Every wall is covered in climb routes, so a cabinet goes where it closes the fewest, and never closes a hand-made one.
 
 ### How the monster hunts
-After Alien: Isolation. The code is in `monster/ServerStorage/Components/`: `NavHunt`, `HuntSenses`, `HuntSearch`, `HuntDirector` and `NavFeeler`. Every number is in `monster/ReplicatedStorage/Shared/HuntConfig.lua`.
+After Alien: Isolation. The code is in `monster/ServerStorage/Components/`: `NavHunt`, `HuntSenses`, `HuntSearch`, `HuntDirector`, `NavFeeler`, `NavSnatch`, `NavHaul`, `NavCeiling` and `CeilingWay`. It is one monster: all of these are its moves, and it picks among them. Every number is in `monster/ReplicatedStorage/Shared/HuntConfig.lua`.
 1. **Two brains.** The director always knows where players are, but only sets the pace. The monster knows what it senses, plus the director's vague hints (at least 12 studs off).
-2. **Senses fill up and fade.** Sight has four cones, each with a width and a height, and stops at walls. They tilt with its look: up or down at what it attends to, slowly up and down as it stands, and down while it climbs. So being well above or below its gaze hides you; a flashlight fills it 3 times faster. Steps carry up to 35 studs, half as far through a wall; standing still is silent. Touch is certain at once.
+2. **It sees at once.** A player in any of its three cones, with nothing in between, is seen that moment and attacked, whatever it is doing: standing, patrolling, resting or lying in wait. Close is 8 studs all round, Normal 60 studs ahead (70° wide, 45° high), Edge 25 studs to the sides (150° by 70°). They tilt with its look: up or down at what it attends to, slowly up and down as it stands, and down while it climbs. So being well above or below its gaze, behind it or behind something hides you. A flashlight is seen 1.5 times as far. It thinks 10 times a second, so "at once" is within 0.2 seconds. Hearing still fills up and fades: steps carry up to 35 studs, half as far through a wall; standing still is silent. Touch is certain at once.
 3. **It attacks only when sight or touch is certain.** A noise makes it come and search.
 4. **The first job that applies wins:** grab, leave when told, chase, check a hiding spot, search, go away, follow a hint, patrol.
 5. **A search** is 5 to 7 spots in passes of 30, 20 and 12 studs. At some spots it only looks; round some corners it feels with an arm. Parts tagged `HuntIgnore` are left out.
-6. **It always lets up.** After 8 seconds at full menace, 3 scares, or a finished patrol it is told to go at least 80 studs away, and it goes within 45 seconds. A loud noise, or coming within 8 studs of it, brings it back.
+6. **It always lets up.** After 8 seconds at full menace, 3 scares, or a finished patrol it is told to go at least 80 studs away, and it goes within 45 seconds. For its first 8 seconds of leaving it ignores whom it sees, so that it does get away, unless they come within 8 studs. After that it attacks on sight again, resting or not. A loud noise brings it back too. It waits for you to calm down at most 15 seconds past its break, so standing near it unseen can't keep it there.
 7. **It learns from what players do, or in time, never from a death:** to check cabinets, double back, cut you off and lie in ambush.
 8. **It turns off or stops only on open floor,** 7 studs past the foot of a climb, never on top of a wall. It never takes a straight line through walls: with no path, it does something else.
+
+#### How it chases and grabs
+A ball has no front, so any side can lead, but it is heavy. All of these are in `HuntConfig`:
+1. **Rushes and slow spells by turns:** 26 studs a second for 1 to 2 seconds, then 12 for 0.5 to 1. The player walks at 16. Calm rushes at 22, Relentless at 30. A chase starts with a rush straight at them.
+   - **It has momentum** (`_carry` in `NavCrawler.lua`). The navmesh path is where it wants to be; the ball has a speed of its own that can only change so fast: `RushAccel` for speeding up and braking, `RushTurn` for turning. Walking, it stays on its path. Rushing, it is clumsy: it runs on 12 studs or more when they jump aside or behind it, swings up to about 11 studs wide of a sharp turn into another room, and wobbles back to its path. Lower `RushAccel` and `RushTurn` make it clumsier still. Below about 20 and 10 it runs so far past that it loses sight of them.
+   - **It is calculated, not physics:** nothing collides, so what it runs into throws it back at half the speed and it slides along. Past a doorway with a wall in between for 0.3 seconds, it finds a new path from where it is. At an edge it catches itself, and on walls and ceilings it clings to its path.
+2. **It darts aside** 35 to 70 degrees off the straight way, now and then back. Only over open floor with room for its whole body all the way; without that it comes straight.
+3. **It skids to a stop** for 0.9 to 1.2 seconds, never twice within 3, then rushes again.
+4. **Behind someone who runs** it does neither: it only weaves a little.
+5. **It goes over a wall or ceiling** when a climb route starts within 20 studs, passes within 12 studs of them and is at most 1.6 times as long. Once every 8 seconds at most. The museum has no climb routes yet.
+6. **It grabs without stopping,** from 24 studs (`GrabFrom`); the arm still gets them up to 34 studs off (`SnatchReach`). Its limbs rear for 0.25 seconds first, always; then one arm flies at the chest, and once that holds, the rest follow. A miss costs it 1.2 seconds.
+7. **Its arms never go through anything.** An arm that shoots, holds or falls goes over steps and ledges and round corners, and grows by the length of the detour (`_keepOut` in the viewer's copy of `TentacleBall.lua`). It is measured out from the line between the ball's middle and the player, which is always clear when it fires. `check_hunt.mjs` and `check_museum.mjs` fail if an arm is more than 0.3 studs into something.
+8. **It moves with all its limbs** (`TentacleBall.lua`). About 16 walk as legs (`Legs`; the other behaviors keep 8). Limbs in front grab the floor or wall ahead and haul it along. The rest row, in waves from front to back, one side and then the other, faster and wider with its speed. `check_hunt.mjs` wants at least 12 legs and 4 hauling at a rush.
+9. **One warning in four is a fake,** never two running.
+10. **It stays fair:** out of its sight it knows only where it last saw them, and turning right round as the arm flies makes it miss. `check_hunt.mjs` fails if fewer than 1 in 5 who run for a corner get away, or more than 4 in 5.
+
+#### Hauling itself along walls
+1. **When:** at least 36 studs of straight, level way ahead, at most every 9 to 18 seconds, and never within 34 studs of a player it is after.
+2. **How:** it stops, shoots its arms at walls on both sides up to 48 studs ahead, and hauls itself along: about 36 studs a second in a chase, 24 otherwise. It shoots again while 26 studs of the straight are left, at most 5 times.
+3. **It lets go 14 studs before the straight ends,** and an arm needs a clear line to its spot. With no wall in reach it walks on.
+
+#### On ceilings
+1. **Up:** where it stands under a ceiling at most 44 studs high that goes on for 20 studs or more, with room for its whole body all the way up. It stops, grapples the ceiling and hauls itself up. It stays 9 to 20 seconds, then 12 to 28 on the floor.
+2. **Along:** it goes the way it would walk, lifted up to the ceiling (`CeilingWay`), and patrols, searches and hunts as on the floor. In Roblox that way comes from the navmesh, so ceilings need no links of their own.
+3. **At a doorway** it climbs down the wall, goes under the header and up again. A ledge too narrow for its body counts as part of the wall. On slopes and domes it hangs a little lower.
+4. **Glass doesn't hold it.** It never goes up under a glass roof, nor along one.
+5. **What hangs is no obstacle:** it passes through lamps, cords and hanging models. Anything new that hangs needs `hanging: true` in `museumLevel`; in Roblox, tag its folder or model `Hanging`. Walls, headers and roofs always stop it.
+6. **Down:** it lets go only where its whole fall and its landing are clear. It lands, gathers itself for 0.35 seconds and carries on.
+7. **Dangling:** 7 times in 10 that it rests or is about to drop with nothing going on, 14 to 30 studs up, it lets 4 to 6 limbs hang to 1 to 3 studs over the floor for 9 to 20 seconds. **It then waits for a touch, and leaves be whom it only sees.** Whoever comes within 3.5 studs of a tip is grabbed with no warning. A loud noise makes it pull them in and go to look. This is the one exception to "it sees at once".
+8. **Checks:** `check_hunt.mjs` ("ceilings: …") and `check_museum.mjs` fail if its body is more than 1 stud into a wall, header or roof.
+
+#### Lights near it
+1. **Every lamp within 60 studs of the ball flickers,** harder the nearer it is, walls or not, so it warns of what is next door. Past that it burns as before at once. This is for the museum's room lights, spotlights and floodlights, and the lab's light strips. Lit door signs stay steady.
+2. **The maths and numbers are the game's own:** `LightFlicker` and `LightingConfig` (`BallRange`, `BallFlicker`), but for the range: 35 in the game, 60 in the viewer's copy. The viewer only asks them for each lamp (`lampAt` in `monster.mjs`).
+3. **In Roblox** `LightingController` already does this, but only for lamps tagged `FlickerLight`. A new kind of lamp needs that tag. Those lamps also buzz faintly all the time, which the viewer leaves out.
+
+### The monster in a museum
+"Ball monster" in the museum's 3D view lets Hunt and a player into the level that is open, and into every new one made. It works from the layout alone (`museum.mjs`), so nothing is set by hand:
+1. **What is solid:** floors at their heights, stairs, walls, the tops of doorways, props and standing lamps. A new kind of thing that stands on the floor needs a line in `museumLevel`. Ceilings and what hangs from them are in it too, marked `overhead`, so the floor's navmesh leaves them out. Trim is left out.
+2. **Doorways are open.** At two tiles, with a post at each side, 7 studs are left. That is exactly what the ball asks for (3 of body and 0.5 to spare, each way), so no doorway may be narrower.
+3. **Where they start:** the player in the Lobby, the monster in the room nearest to 120 studs away. Each stands nearest its room's middle where the ball has 0.8 studs to spare all round.
+4. **Hiding places** are the museum's own cabinets, lockers and stalls.
+5. **It has no climb links yet,** so it doesn't climb over walls in a chase. Ceilings need none: see "On ceilings".
+6. **Check it:** `node check_museum.mjs` makes 12 museums, with stairs (about a minute). In each, both must be able to walk to every room and every hiding place, and three minutes of hunting must take nobody through a wall or leave the ball stuck. Then it grabs someone on the stairs, from below and from above.
+
+### Keeping it fast
+1. **A limb that only rows is worked out every second step,** taking turns, and is carried along with the body in between. Limbs that walk, grab, haul or dangle are worked out every step.
+2. **The limbs' own maths is lighter** (`monster/ReplicatedStorage/Verlet/`: `DistanceField` and `SpatialHash`). Same results, less work, so it is worth taking back for every behavior.
+3. **A new move borrows limbs it has;** it adds none.
+4. **A step in the biggest museum should stay near 3 ms,** and a whole frame under 16 ms.
 
 ### Developing the monster here, and taking it back to Roblox
 1. **Copy the file to change** from `src/` into `monster/` in this folder, at the same path: `src/ServerStorage/Components/NavArm.lua` becomes `monster/ServerStorage/Components/NavArm.lua`. The viewer then runs that copy; every other file stays the game's own. `src/` isn't touched.
 2. **Change it, then press "Load it again".** The side panel names the changed files, and shows the line of any mistake.
 3. **A new behavior** is a new Luau file in `monster/`, added to `NavCrawler`'s list as in the game, to `FILES`, and to `BEHAVIORS`.
-4. **Check it:** `node check_monster.mjs` runs every behavior and expects its phases in turn (about 20 seconds). For Hunt, `node check_hunt.mjs` plays each sense, search and hiding scene and six ten-minute hunts (about 25 seconds). A new behavior gets a line in `RUNS`.
-5. **Take it back:** copy the files in `monster/` over the same ones in `src/`, delete them from `monster/`, and playtest in Studio.
+4. **Check it:** `node check_monster.mjs` runs every behavior and expects its phases in turn (about 20 seconds). For Hunt, `node check_hunt.mjs` plays each sense, chase, grab, search and hiding scene and six ten-minute hunts (about a minute). A new behavior gets a line in `RUNS`.
+5. **`NavCrawler` has a fix the game's own lacks:** both ends of a climb link must match its route (`LINK_END_TOLERANCE`). Without it the ball can circle a door frame for good.
+6. **Take it back:** copy the files in `monster/` over the same ones in `src/`, delete them from `monster/`, and playtest in Studio.
 
 **What is only a stand-in**, so check it in Studio before trusting it:
 - Limb, head and player shapes, and the meat colour. The real meshes are only in Studio.
-- Paths over the floor: a 1 stud grid (`nav.mjs`), not Roblox's own navigation mesh. It also uses the climb routes, but may choose another way than the game would.
+- Paths over the floor. In Roblox they come from the navmesh and navmesh links; the monster's code already asks `PathfindingService` for them, with a cost for each kind of link. Here a 1 stud grid (`nav.mjs`) answers instead, joined by the climb routes, and may choose another way. The grid doesn't go to Roblox. "Navmesh" draws it in both levels: green where the monster's middle can go, blue where only the player fits, red for a floor closed off from the rest, and yellow lines for climb links.
 - Physics: the body follows its AlignPosition closely, and shards only fall and slide.
 - Random numbers: a seed gives other ones than in Roblox, so cracks have other shapes.
 - Left out: sounds, camera shake, sirens and the lab's colour grade. The lab's lights do go red.

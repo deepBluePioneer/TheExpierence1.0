@@ -33,14 +33,18 @@
   .scene { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   .scene .labels span { position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 3px; background: #2b2a28cc; color: #fff; font-size: 10px; white-space: nowrap; pointer-events: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  .scene .labels.who span { background: #c9372c; font-size: 12px; font-weight: 600; }
+  .scene .labels.who span + span { background: #2868c8; }
   .scene .labels button { position: absolute; left: 0; top: 0; padding: 1px 5px; border: 0; border-radius: 3px; background: #fffc; color: #2b2a28; font-size: 11px; white-space: nowrap; }
   .scene .tools { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
   .scene .tools > * { pointer-events: auto; }
   #walk { flex: none; }
   .scene .tools label { flex: none; }
-  #key i, #heat i, #roles i, #panes i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
+  #key i, #heat i, #roles i, #panes i, .fits i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
   .scene .tools input { width: auto; margin: 0 3px 0 0; }
   .scene .tools span, .scene .tools label { padding: 4px 8px; border-radius: 3px; background: #fffc; }
+  aside p[role=status] { min-height: 4lh; } /* what the monster does changes often: the buttons under it stay put */
+  .scene .fits { margin: 0; padding: 4px 8px; border-radius: 3px; background: #fffc; }
   .station { display: block; width: 100%; margin: 4px 0; text-align: left; }
   .station[aria-pressed=true] { background: #2b2a28; color: #fff; }
   .station small { display: block; opacity: .75; }
@@ -79,6 +83,7 @@
       <div class="labels"></div>
       <div class="tools">
         <button id="walk">Walk inside</button>
+        <label><input id="hunted" type="checkbox"> Ball monster</label>
         <label><input id="roofs" type="checkbox" checked> Roofs</label>
         <label><input id="textures" type="checkbox" checked> Textures</label>
         <label><input id="trim" type="checkbox" checked> Trim</label>
@@ -106,6 +111,7 @@
         <button id="groundWalk">Walk inside</button>
         <label><input id="groundRoofs" type="checkbox"> Lab ceiling</label>
         <label><input id="groundRoutes" type="checkbox"> All climb routes</label>
+        <label><input id="groundNav" type="checkbox"> Navmesh</label>
         <label id="groundMind"><input type="checkbox" checked> What it senses</label>
         <span id="groundKeys"></span>
       </div>
@@ -113,6 +119,7 @@
   </div>
   <aside id="groundPanel" class="proving"></aside>
   <aside class="museum">
+    <div id="guests" hidden></div>
     <h2 id="source"></h2>
     <div id="error" role="alert"></div>
     <div id="selected"></div>
@@ -228,8 +235,9 @@ function overview() {
   $('keys').textContent = KEYS.over
 }
 $('walk').onclick = () => {
-  if (scene.cam.dist === 0) return overview()
+  if (scene.cam.dist === 0) { guests?.exit(); return overview() }
   scene.walk(selected || 'Lobby')
+  guests?.enter()
   $('walk').textContent = 'Back to overview'
   $('keys').textContent = KEYS.walk
   $('walk').blur()
@@ -245,6 +253,24 @@ for (const grid of ['roofs', 'textures', 'trim', 'signs', 'lighting', 'gizmos', 
   $('panes').hidden = !$('glazing').checked
   render3D()
   $(grid).blur()
+}
+// The ball monster and the player, let into the museum (museum_view.mjs).
+let guests
+$('hunted').onchange = async e => {
+  const on = e.target.checked
+  e.target.blur()
+  $('error').textContent = ''
+  if (!guests) {
+    $('hunted').disabled = true
+    try { guests = await (await import('/museum_view.mjs')).createGuests(scene, $('guests'), PROPS, CRAFTS) } catch (e) {
+      console.error(e)
+      $('hunted').checked = false
+      return $('error').textContent = "Couldn't load the monster. If the viewer was just updated, restart its server and reload."
+    } finally { $('hunted').disabled = false }
+  }
+  if (on && $('roofs').checked) $('roofs').click() // or there is nothing to see from above
+  guests.level(L)
+  guests.on(on)
 }
 $('mode').onclick = async () => {
   const on = $('scene').hidden
@@ -310,6 +336,7 @@ $('groundWalk').onclick = () => {
 }
 $('groundRoofs').onchange = e => { ground.roofs(e.target.checked); e.target.blur() }
 $('groundMind').firstChild.onchange = e => { ground.minds(e.target.checked); e.target.blur() }
+$('groundNav').onchange = e => { ground.navmesh(e.target.checked); e.target.checked ? $('groundKeys').before(ground.legend) : ground.legend.remove(); e.target.blur() }
 $('groundRoutes').onchange = e => { ground.routes(e.target.checked); e.target.blur() }
 
 function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play' }
@@ -339,6 +366,7 @@ function receive(data) {
   L.spots.push(...floodlights(L))
   L.speakers = speakersOf(L)
   L.trim = trimOf(L)
+  guests?.level(L)
   const fresh = !view // a new plan, not an edit
   if (!find(selected)) selected = null
   stop()

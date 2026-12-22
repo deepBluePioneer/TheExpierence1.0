@@ -10,6 +10,7 @@
 	                      "Walk" go there   "Look" look at it from afar
 	                      "Feel" send the feeler arm
 	  IsPlace(floor)    part of the level, not open ground beyond it
+	  Open(from, to)    can its body go straight from one floor point to another?
 	  WalkLength(from, to)   Promise of how far it is to walk (math.huge: no way)
 
 	Parts tagged HuntIgnore are left out of all of them.
@@ -117,7 +118,9 @@ end
 
 function HuntSearch.IsPlace(self: HuntSearch, floor: Vector3): boolean
 	for _, part in overlap(floor + UP * 5, 22, self._params()) do
-		if part.CanCollide and part.Position.Y + part.Size.Y / 2 > floor.Y + 3 then
+		-- (Not what is only over it: a ceiling makes no place.)
+		local middle, half = part.Position.Y - floor.Y, part.Size.Y / 2
+		if part.CanCollide and middle + half > 3 and middle - half < 10 then
 			return true
 		end
 	end
@@ -147,6 +150,30 @@ function HuntSearch.Stand(self: HuntSearch, point: Vector3): Vector3?
 		end
 	end
 	return nil
+end
+
+function HuntSearch.Open(self: HuntSearch, from: Vector3, to: Vector3): boolean
+	local way = to - from
+	if way.Magnitude < 1e-3 then
+		return true
+	end
+	local params = self._params()
+	local side = way:Cross(UP).Unit * (self._radius + 0.5)
+	for _, height in { 1, self._lift } do
+		for k = -1, 1 do
+			if Workspace:Raycast(from + UP * height + side * k, way, params) then
+				return false
+			end
+		end
+	end
+	-- And a floor under all of it.
+	for t = 0.25, 0.75, 0.25 do
+		local floor = self:Floor(from + way * t)
+		if floor == nil or math.abs(floor.Y - (from.Y + way.Y * t)) > 1 then
+			return false
+		end
+	end
+	return true
 end
 
 -- Up to `count` clear floor points `inner`..`outer` studs from `center`.

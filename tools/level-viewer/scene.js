@@ -88,7 +88,7 @@ const FRAMING = `
     }`
 
 // The camera and what moves it, for any scene. cam: its pivot x, y, z, where it looks, and dist studs away from the pivot; 0: walking.
-// stride(dx, dz) walks it; draw(dt) draws the scene, dt seconds after the last frame when something is moving.
+// cam.tap(event), if there is one, is told of clicks. stride(dx, dz) walks it; draw(dt) draws the scene, dt seconds after the last frame when something is moving.
 export function steer(root, canvas, cam, stride, draw) {
   const keys = new Set(), walking = () => cam.dist === 0
   let queued = false, last = 0
@@ -127,11 +127,12 @@ export function steer(root, canvas, cam, stride, draw) {
   canvas.onpointerdown = e => {
     document.activeElement?.blur() // so the keys steer the camera, not a field
     canvas.setPointerCapture(e.pointerId)
-    let [x, y] = [e.clientX, e.clientY]
+    let [x, y] = [e.clientX, e.clientY], far = 0
     const pan = !walking() && (e.button === 2 || e.shiftKey)
     canvas.onpointermove = e => {
       const dx = e.clientX - x, dy = e.clientY - y
       ;[x, y] = [e.clientX, e.clientY]
+      far += Math.abs(dx) + Math.abs(dy)
       if (pan) {
         const by = cam.dist / canvas.clientHeight
         cam.x -= (Math.cos(cam.yaw) * dx + Math.sin(cam.yaw) * dy) * by
@@ -142,7 +143,10 @@ export function steer(root, canvas, cam, stride, draw) {
       }
       redraw()
     }
-    canvas.onpointerup = canvas.onpointercancel = () => { canvas.onpointermove = null }
+    canvas.onpointerup = canvas.onpointercancel = e => {
+      canvas.onpointermove = null
+      if (e.type === 'pointerup' && e.button === 0 && !pan && far < 5) cam.tap?.(e) // a click, not a drag
+    }
   }
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
@@ -511,6 +515,7 @@ export function createScene(root, onPick) {
     }
 
     const bulbs = [] // what glows; drawn after all that is lit
+    let bulbOf // the light one belongs to
     // Signs: a board with a brass rim on two rods, a line for each name; the lettering glows.
     if (done && signs) for (const { x, z, y0, y1, high, wide, line, u, sides } of L.signs) {
       const on = a => [x + u[0] * a, z + u[1] * a], half = wide / 2, { edge, thick } = SIGN
@@ -572,7 +577,7 @@ export function createScene(root, onPick) {
 
     const casts = size / STRIDE // fixtures don't shade the light they hold
     // Room lights, each on a cord from the roof; their glowing parts come after, with all that isn't lit.
-    if (done) for (const { kind, x, y, z, color, roof, tile, turned } of L.lights) {
+    if (done) for (const [n, { kind, x, y, z, color, roof, tile, turned }] of L.lights.entries()) {
       const { parts: pieces, ring: whole } = FIXTURES[kind]
       const bar = ([long, thick], y0, y1, at) => turned ? wall([x, z - long / 2], [x, z + long / 2], y0, y1, at, thick / 2) : wall([x - long / 2, z], [x + long / 2, z], y0, y1, at, thick / 2)
       for (const [size, y0, y1, own, ring = whole] of pieces) {
@@ -581,6 +586,7 @@ export function createScene(root, onPick) {
           if (size.length) bar(size, y + y0, y + y1, at)
           else roundPost(x, z, y + y0, y + y1, at, size)
         } else bulbs.push(() => {
+          bulbOf = n
           if (size.length) return bar(size, y + y0, y + y1, at)
           const [many, out] = ring || [1, 0]
           for (let k = 0; k < many; k++) roundPost(x + out * Math.cos(k * 2 * Math.PI / many), z + out * Math.sin(k * 2 * Math.PI / many), y + y0, y + y1, at, size)
@@ -591,7 +597,7 @@ export function createScene(root, onPick) {
     }
     // Spotlights: a can, turned the way it shines, on a rod from the roof, an arm from the wall or on the floor.
     const spotlit = done ? L.spots : []
-    for (const { x, y, z, aim, roof, wall: from, color, flood } of spotlit) {
+    for (const [n, { x, y, z, aim, roof, wall: from, color, flood }] of spotlit.entries()) {
       const big = flood ? 2 : 1
       const side = Math.hypot(aim[0], aim[2]) > 0.01 ? [-aim[2], 0, aim[0]].map(v => v / Math.hypot(aim[0], aim[2])) : [1, 0, 0]
       const over = [side[1] * aim[2] - side[2] * aim[1], side[2] * aim[0] - side[0] * aim[2], side[0] * aim[1] - side[1] * aim[0]]
@@ -603,7 +609,7 @@ export function createScene(root, onPick) {
       }
       end(-1.1, 0.3, CAN, false)
       end(0, 0.42, CAN, true)
-      bulbs.push(() => end(0.03, 0.32, mix(color, [1, 1, 1], 0.5), true))
+      bulbs.push(() => { bulbOf = L.lights.length + n; end(0.03, 0.32, mix(color, [1, 1, 1], 0.5), true) })
       if (flood) roundPost(x, z, y - 1.1, y - 0.8, CAN, 1.1)
       if (roof > y + 0.4) wall([x - 0.06, z], [x + 0.06, z], y + 0.2, roof, BAR, 0.06)
       if (from) wall([x, z], from, y + 0.25, y + 0.4, BAR, 0.08)
@@ -615,7 +621,13 @@ export function createScene(root, onPick) {
       if (roof > y + 0.1) wall([x - 0.1, z], [x + 0.1, z], y, roof, BAR, 0.1)
     }
     const matte = size / STRIDE
-    for (const draw of bulbs) draw()
+    glowing = new Map() // each light's bulbs in the buffer: [from, to]
+    for (const draw of bulbs) {
+      const from = size / STRIDE
+      bulbOf = undefined
+      draw()
+      if (bulbOf !== undefined) glowing.set(bulbOf, [...glowing.get(bulbOf) || [], [from, size / STRIDE]])
+    }
 
     // The painting grid: a panel for each slot, and every cell's outline over it.
     const grid = done && paintings ? paintingGrid(L, walls) : { cells: [], slots: [] }
@@ -733,6 +745,9 @@ export function createScene(root, onPick) {
     add(THREE.Points, dot, rays, dots, 4)
     shone = done && lighting ? reached(out, casts, matte, lines, roof, dots, pictures) : []
     stale = true
+    usual = buffer.array.slice(matte * STRIDE, solid * STRIDE)
+    usual.from = matte
+    dimmed.clear()
 
     labels.replaceChildren()
     tags = L.spaces.filter(s => s.kind === 'Room' && painted.has(s.name)).map(s => {
@@ -974,6 +989,27 @@ export function createScene(root, onPick) {
     })
     return found
   }
+  // How bright each light is, 1 as usual: factor(light) is asked for every one. Its bulbs go toward `off`, by `deep` at most.
+  let glowing = new Map(), usual
+  const dimmed = new Map() // light -> its factor, while that isn't 1
+  function flicker(factor, off, deep) {
+    let changed = false
+    for (const [n, light] of [...L.lights, ...L.spots].entries()) {
+      const now = factor ? factor(light) : 1
+      if (now === (dimmed.get(n) ?? 1)) continue
+      if (now === 1) dimmed.delete(n); else dimmed.set(n, now)
+      if (shone[n]) lamps[n].uniforms.glow.value.setRGB(...light.color.map(v => v * light.brightness * POWER * now))
+      const { array } = color.data, dark = (1 - now) * deep
+      for (const [from, to] of glowing.get(n) || []) for (let v = from; v < to; v++) for (let c = 0; c < 3; c++) {
+        const own = usual[(v - usual.from) * STRIDE + 3 + c]
+        array[v * STRIDE + 3 + c] = dark ? own + (off[c] - own) * dark : own
+      }
+      changed = true
+    }
+    if (!changed) return
+    color.data.addUpdateRange(usual.from * STRIDE, usual.length)
+    color.data.needsUpdate = true
+  }
   // Looks out from every light, all six ways, and keeps how far it sees.
   const casting = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false }))
   const dark = new THREE.Scene().add(casting), around = new THREE.CubeCamera(NEAR, 1, null)
@@ -1029,6 +1065,7 @@ export function createScene(root, onPick) {
   }
   // Walk by dx, dz, kept REACH from every wall: running into one slides you along it.
   function stride(dx, dz) {
+    if (made.guests?.holds()) return
     const far = Math.hypot(dx, dz), steps = Math.ceil(far / 0.5), reach = far + 2 * REACH
     const near = solids.filter(([ax, az, bx, bz]) => Math.min(ax, bx) < cam.x + reach && Math.max(ax, bx) > cam.x - reach
       && Math.min(az, bz) < cam.z + reach && Math.max(az, bz) > cam.z - reach)
@@ -1047,7 +1084,7 @@ export function createScene(root, onPick) {
     cam.y = EYE + (heightAt(cam.x, cam.z) ?? cam.y - EYE)
   }
   const spot = new THREE.Vector3()
-  function draw() {
+  function draw(dt) {
     if (!L) return
     const w = canvas.clientWidth, h = canvas.clientHeight, ratio = devicePixelRatio || 1
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
@@ -1063,17 +1100,35 @@ export function createScene(root, onPick) {
     pane.uniforms.opacity.value = night ? 0.25 : 0.35
     for (const thing of overhead) thing.visible = roofed
     for (const { lit: [thing], ends } of shone) thing.geometry.setDrawRange(ends[0], ends[roofed ? 3 : 2] - ends[0])
+    const moving = made.guests?.frame(dt, night), lights = made.guests?.lights()
+    if (lights || dimmed.size) flicker(lights?.factor, lights?.off || [0, 0, 0], lights?.deep || 0)
     look(eye, w / h)
+    eye.updateMatrixWorld()
+    made.guests?.show((el, [x, y, z]) => pin(el, spot.set(x, y, z).applyMatrix4(eye.matrixWorldInverse), w, h))
+    renderer.autoClear = true
     renderer.render(world, eye)
+    renderer.autoClear = false // over the museum, behind its walls
+    if (made.guests?.world.visible) renderer.render(made.guests.world, eye)
     const inside = walking() && walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`)
     for (const { el, room, home, far = 60, n, x, y, z } of tags) {
       const at = spot.set(x, y, z).applyMatrix4(eye.matrixWorldInverse), deep = -at.z
       el.hidden = deep <= 0 || (room ? walking() : n ? !walking() || deep > 22 || (cam.x - x) * n[0] + (cam.z - z) * n[1] < 0 : walking() ? home !== inside || deep > far : deep > 260)
-      if (el.hidden) continue
-      at.applyMatrix4(eye.projectionMatrix)
-      el.style.transform = `translate(${(at.x + 1) / 2 * w}px, ${(1 - at.y) / 2 * h}px) translate(-50%, -50%)`
+      if (!el.hidden) pin(el, at, w, h)
     }
+    return moving
+  }
+  // Puts a label where a point is on screen, as the camera has it -> false: behind it.
+  function pin(el, at, w, h) {
+    if (at.z >= 0) return false
+    at.applyMatrix4(eye.projectionMatrix)
+    el.style.transform = `translate(${(at.x + 1) / 2 * w}px, ${(1 - at.y) / 2 * h}px) translate(-50%, -50%)`
+    return true
   }
 
-  return { update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, audio: on => { audio = on } }
+  const caster = new THREE.Raycaster()
+  const made = {
+    // For those who move about in it (museum_view.mjs): .guests has their own .world, drawn with this one; frame(dt, night), true while they move; lights(), what they do to its lights (flicker), if anything; show(place); holds(), whether the camera may not walk.
+    root, walking, redraw, ray(e) { caster.setFromCamera(new THREE.Vector2(e.offsetX / canvas.clientWidth * 2 - 1, 1 - e.offsetY / canvas.clientHeight * 2), eye); return caster.ray },
+    update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, audio: on => { audio = on } }
+  return made
 }

@@ -5,22 +5,20 @@
 	always knows, never tells it exactly.
 
 	Contacts[player] = {
-	  Sight      0..1, filled by the view cone they are in (HuntConfig.Cones),
-	             fading otherwise
-	  Certain    Sight has been full, or touch: it may attack. Lost again when
-	             Sight fades below SightKeep
+	  Sight      1 while they are in a view cone (HuntConfig.Cones), fading otherwise
+	  Certain    seen or touched: it attacks. Lost again when Sight fades below
+	             SightKeep
 	  Visible    in a cone right now, with nothing in between
 	  Cone       which one ("" = none)
 	  Hearing    0..1, filled by their steps
 	  LastSeen, LastSeenAt, Velocity   the last time they were visible or touched
 	}
 	Players nothing is known of have no contact. Light doesn't matter to it, but
-	a flashlight that is on does.
+	a flashlight that is on is seen from further off.
 
-	Step(dt, center, look, focused)   look: the way it faces, up or down too
+	Step(dt, center, look)   look: the way it faces, up or down too
 	TakeNoise()       the loudest new noise worth a visit: { Position, Loud }
 	TakeHidden()      a hiding spot it saw someone go into
-	Glimpse()         where someone is that it only half sees yet
 	Feel(position)    the feeler's tip is here: whoever is close is certain
 	HuntSenses.Make(position, loudness)   any script: something made a noise.
 	                  Loudness is how far it carries in studs.
@@ -136,14 +134,8 @@ local function flashlightOn(player: Player): boolean
 	return tool ~= nil and tool:GetAttribute("On") == true
 end
 
--- The best view of a point: the seconds it would take to be certain, and the cone.
-function HuntSenses._view(
-	self: HuntSenses,
-	center: Vector3,
-	look: Vector3,
-	focused: boolean,
-	point: Vector3
-): (number?, string)
+-- The cone a point is in, if any (what is in between is not looked at here).
+function HuntSenses._view(self: HuntSenses, center: Vector3, look: Vector3, point: Vector3, lit: boolean): string
 	local config = self._config
 	local offset = point - center
 	local distance = offset.Magnitude
@@ -152,21 +144,15 @@ function HuntSenses._view(
 	local ahead, aside = offset:Dot(look), offset:Dot(right)
 	local side = math.deg(math.atan2(aside, ahead))
 	local up = math.deg(math.atan2(offset:Dot(right:Cross(look)), math.sqrt(ahead * ahead + aside * aside)))
-	local best: number?, name = nil, ""
+	local reach = config.SightRange * (if lit then config.FlashlightRange else 1)
 	for _, cone in config.Cones do
-		if cone.Focus and not focused then
-			continue
-		end
-		local range = cone.Range * (if cone.Angle >= 360 then 1 else config.SightRange)
+		local range = cone.Range * (if cone.Angle >= 360 then 1 else reach)
 		local across, high = side / (cone.Angle / 2), up / (cone.Height / 2)
 		if distance <= range and (cone.Angle >= 360 or across * across + high * high <= 1) then
-			local fill = cone.Fill * (1 + (config.FarFill - 1) * distance / range)
-			if best == nil or fill < best then
-				best, name = fill, cone.Name
-			end
+			return cone.Name
 		end
 	end
-	return best, name
+	return ""
 end
 
 function HuntSenses._hear(self: HuntSenses, noise: Noise, weight: number)
@@ -185,7 +171,7 @@ function HuntSenses._carries(self: HuntSenses, center: Vector3, from: Vector3, l
 	return math.max(0, 1 - distance / reach)
 end
 
-function HuntSenses.Step(self: HuntSenses, dt: number, center: Vector3, look: Vector3, focused: boolean)
+function HuntSenses.Step(self: HuntSenses, dt: number, center: Vector3, look: Vector3)
 	local config = self._config
 	local now = Workspace:GetServerTimeNow()
 	local present: { [Player]: boolean } = {}
@@ -229,16 +215,15 @@ function HuntSenses.Step(self: HuntSenses, dt: number, center: Vector3, look: Ve
 		self._hiding[player] = spotId
 
 		-- Sight.
-		local fill: number?, cone = nil, ""
-		if not hidden then
-			fill, cone = self:_view(center, look, focused, position)
-			if fill and not (self:_open(center, position) or self:_open(center, position + Vector3.new(0, 1.5, 0))) then
-				fill, cone = nil, ""
-			end
+		local cone = if hidden then "" else self:_view(center, look, position, lit)
+		if
+			cone ~= "" and not (self:_open(center, position) or self:_open(center, position + Vector3.new(0, 1.5, 0)))
+		then
+			cone = ""
 		end
-		contact.Visible, contact.Cone = fill ~= nil, cone
-		if fill then
-			contact.Sight = math.min(1, contact.Sight + dt / fill * (if lit then config.FlashlightFill else 1))
+		contact.Visible, contact.Cone = cone ~= "", cone
+		if contact.Visible then
+			contact.Sight = 1
 		else
 			contact.Sight = math.max(0, contact.Sight - dt / config.SightFade)
 		end
@@ -315,9 +300,8 @@ function HuntSenses.TakeHidden(self: HuntSenses): BasePart?
 	return spot
 end
 
--- The feeler's tip: true if it found someone.
-function HuntSenses.Feel(self: HuntSenses, tip: Vector3): boolean
-	local config = self._config
+-- The feeler's tip, or a hanging limb's: true if it found someone, no further than `range` from it.
+function HuntSenses.Feel(self: HuntSenses, tip: Vector3, range: number): boolean
 	local found = false
 	for _, player in Players:GetPlayers() do
 		local root = aliveRoot(player)
@@ -327,7 +311,7 @@ function HuntSenses.Feel(self: HuntSenses, tip: Vector3): boolean
 		local spotId, kind = HidingSpots.StateOf(root)
 		if
 			(spotId ~= "" and kind == "Cabinet")
-			or (root.Position - tip).Magnitude > config.FeelRange
+			or (root.Position - tip).Magnitude > range
 			or not self:_open(tip, root.Position)
 		then
 			continue
@@ -345,16 +329,6 @@ function HuntSenses.Feel(self: HuntSenses, tip: Vector3): boolean
 		found = true
 	end
 	return found
-end
-
--- Where someone is that it half sees: not enough to go after, but enough to look at.
-function HuntSenses.Glimpse(self: HuntSenses): Vector3?
-	for _, contact in self.Contacts do
-		if contact.Visible and contact.Sight >= self._config.GlimpseAt then
-			return contact.LastSeen
-		end
-	end
-	return nil
 end
 
 -- The nearest player it is certain of.

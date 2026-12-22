@@ -4,20 +4,21 @@
 //
 //   const monster = createMonster({ data, sources, behavior, at, player })
 //   monster.step(dt)   monster.ball   monster.world   monster.phase()
-//   monster.walkTo([x, z])   monster.put([x, y, z])   monster.leave()   where the player goes, is, or isn't
+//   monster.walkTo([x, z])   monster.goTo([x, y, z])   monster.put([x, y, z])   monster.leave()   where the player goes (straight, or round what is in the way), is, or isn't
+//   data: { parts, routes, stations, zones }, as proving_grounds.json; and, if it isn't that level: cabinets, and ground: false for none under it
 //   monster.hide(cabinet)   monster.unhide()   monster.torch(on)   monster.roam(on)   monster.noise([x, y, z], loudness)
 //   monster.hunt()   what Hunt senses, plans and is told, to draw; undefined for the other behaviors
 //
 // FILES says which of the game's files it needs; sources has their text.
-import { createRoblox, V, CF, about } from './roblox.mjs'
+import { createRoblox, V, CF, Enum, about } from './roblox.mjs'
 import { cast, cabinetsOf } from './proving_rules.mjs'
 import { createNav } from './nav.mjs'
 import { R } from './luau.mjs'
 
 const CLIENT = 'StarterPlayerScripts', SHARED = 'ReplicatedStorage/Shared', CONFIG = `${SHARED}/NavCrawlerConfig.lua`
 export const FILES = [
-  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'NavFeeler'].map(f => `ServerStorage/Components/${f}.lua`),
-  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'HidingSpots', 'HidingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
+  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'NavFeeler'].map(f => `ServerStorage/Components/${f}.lua`),
+  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
   ...['VerletChain', 'DistanceField', 'SpatialHash'].map(f => `ReplicatedStorage/Verlet/${f}.lua`),
   ...['TentacleBall', 'LimbLibrary'].map(f => `${CLIENT}/Components/${f}.lua`),
   `${CLIENT}/ClientControllers/Monster/TentacleBallController.lua`, `${CLIENT}/ClientControllers/ProvingGrounds/CrackController.lua`,
@@ -31,6 +32,7 @@ export const BODY = [
   ...mirrored('UpperLeg', [1, 1.2, 1], [0.5, 1.6, 0]), ...mirrored('LowerLeg', [0.95, 1.1, 0.95], [0.5, 0.7, 0]), ...mirrored('Foot', [1, 0.4, 1.1], [0.5, 0.2, -0.05]),
 ]
 const SHIRT = [62, 108, 178], TROUSERS = [56, 62, 74], SKIN = [226, 178, 144]
+export const LAMP_OFF = [30, 26, 22].map(v => v / 255) // LightingController's
 const v3 = p => new V(p[0], p[1], p[2])
 
 export function createMonster({ data, sources, behavior, at, player: spot, tuning = {}, preset, seed, limbs = true }) {
@@ -38,15 +40,16 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
 
   // ---------------------------------------------------------------- The level
   const level = place(workspace, new Instance('Folder', 'TestArena'))
-  place(workspace, new Instance('Part', 'Baseplate', { Size: new V(2048, 16, 2048), CFrame: new CF(new V(0, -8, 0)), Anchored: true }))
+  if (data.ground !== false) place(workspace, new Instance('Part', 'Baseplate', { Size: new V(2048, 16, 2048), CFrame: new CF(new V(0, -8, 0)), Anchored: true }))
+  let hanging
   const panes = new Map() // part -> what the level calls it
   for (const p of data.parts) {
     if (!p.solid && p.unseen) continue
     const m = p.turn, part = new Instance(p.shape === 'Wedge' ? 'WedgePart' : 'Part', p.name, {
-      Size: v3(p.size), CFrame: new CF(v3(p.at), ...m ? [v3(m), v3(m.slice(3)), v3(m.slice(6))] : []), Shape: p.shape === 'Wedge' ? undefined : { Name: p.shape }, Anchored: true, CanCollide: p.solid, CanQuery: !p.unseen,
+      Size: v3(p.size), CFrame: new CF(v3(p.at), ...m ? [v3(m), v3(m.slice(3)), v3(m.slice(6))] : []), Shape: p.shape === 'Wedge' ? undefined : { Name: p.shape }, Anchored: true, CanCollide: p.solid, CanQuery: !p.unseen, Material: Enum.Material[p.material || 'Plastic'],
     })
     if (p.pane) { part.tags.add('CageWall'); panes.set(part, p); if (p.front) part.attributes.Front = true }
-    place(level, part)
+    place(p.hanging ? hanging ||= place(level, Object.assign(new Instance('Folder', 'Hanging'), { tags: new Set(['Hanging']) })) : level, part)
   }
   for (const { name, at, size } of data.zones) {
     const zone = new Instance('Part', name, { Size: v3(size), CFrame: new CF(v3(at)), Anchored: true, CanCollide: false, CanQuery: false })
@@ -54,7 +57,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     place(level, zone)
   }
   // Cabinets to hide in: only where there is something that looks into them.
-  const cabinets = behavior === 'Hunt' ? cabinetsOf(data).map((c, k) => {
+  const cabinets = behavior === 'Hunt' ? (data.cabinets || cabinetsOf(data)).map((c, k) => {
     const z = v3(c.out).by(-1), x = new V(0, 1).Cross(z), box = place(level, new Instance('Part', `Cabinet${k + 1}`, { Size: v3(c.size), CFrame: new CF(v3(c.at)), Anchored: true, CanCollide: true }))
     const spot = new Instance('Part', `Hide${k + 1}`, { Size: new V(1, 1, 1), CFrame: new CF(v3(c.at).plus(new V(0, -1)), x, new V(0, 1), z), Anchored: true, CanCollide: false, CanQuery: false })
     Object.assign(spot.attributes, { HideId: `Cabinet${k + 1}`, HideType: 'Cabinet', Exit: new CF(new V(c.exit[0], c.at[1] - c.size[1] / 2 + 3, c.exit[2]), x, new V(0, 1), z) })
@@ -74,11 +77,11 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
   }
   const solids = [...data.parts.filter(p => p.solid), ...cabinets], ends = routes.map(r => [r.points[0].slice(0, 3), r.points.at(-1).slice(0, 3)])
   const low = [0, 2].map(k => Math.min(...solids.map(p => p.at[k] - p.size[k] / 2)) - 24), high = [0, 2].map(k => Math.max(...solids.map(p => p.at[k] + p.size[k] / 2)) + 24)
-  const ground = { shape: 'Block', at: [0, -8, 0], size: [2048, 16, 2048] }, broken = []
+  const ground = data.ground === false ? [] : [{ shape: 'Block', at: [0, -8, 0], size: [2048, 16, 2048] }], broken = []
   const navs = data.navs ||= new Map(), hiding = cabinets.length ? 'hiding ' : '' // kept for the next monster in the same level
   const navOf = () => {
     const key = hiding + broken.map(p => p.name).join()
-    if (!navs.has(key)) navs.set(key, createNav([ground, ...solids.filter(p => !broken.includes(p))], ends, [...low, ...high]))
+    if (!navs.has(key)) navs.set(key, createNav([...ground, ...solids.filter(p => !p.overhead && !broken.includes(p))], ends, [...low, ...high]))
     return key
   }
   world.path = (agent, from, to) => {
@@ -87,6 +90,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     const label = agent.get('Costs').entries()[0][0]
     return way?.map(({ p, link }) => ({ Position: v3(p), Label: link ? label : '' }))
   }
+  const PERSON = { radius: 1.5, height: 5, spacing: 12, cost: 1e9 }
   if (behavior) load(CONFIG).set('Behavior', behavior)
   for (const [key, value] of Object.entries(tuning)) load(CONFIG).set(key, value)
   const config = load(CONFIG)
@@ -177,21 +181,26 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
   }
   // Walking about by itself: from station to station, round what is in the way, with rests.
   function wander(dt) {
-    if (cabinet || stun > 0 || (rest -= dt) > 0) return
-    if (heading) return
-    if (!going.length) {
-      const { at } = data.stations[1 + Math.floor(luck() * (data.stations.length - 1))]
-      going = navs.get(navOf())?.({ radius: 1.5, height: 5, spacing: 12, cost: 1e9 }, feet.all, at)?.filter(w => !w.link).map(w => w.p).slice(1) || []
-      rest = 1 + luck() * 5
-      return
-    }
-    const [x, , z] = going.shift()
-    heading = new V(x, 0, z)
+    if (cabinet || stun > 0 || heading || going.length || (rest -= dt) > 0) return
+    const { at } = data.stations[1 + Math.floor(luck() * (data.stations.length - 1))]
+    going = wayTo(at) || []
+    rest = 1 + luck() * 5
   }
+  // The way on foot, round what is in it: points, or undefined.
+  const wayTo = at => navs.get(navOf())(PERSON, feet.all, at)?.filter(w => !w.link).map(w => w.p).slice(1)
   const luck = seed === undefined ? Math.random : (n => () => { n = n * 16807 % 2147483647; return n / 2147483647 })(seed + 77)
   const join = at => { feet = v3(at); spot = at; players.push(player); dress() }
   if (spot) join(spot)
-  const floorUnder = (p, step = 2.5) => { const y = p.Y + step, found = cast(solids, [p.X, y, p.Z], [0, -60, 0]); return new V(p.X, found ? Math.max(0, y - found.t * 60) : 0, p.Z) }
+  // What is within reach of a point; kept, as the next one is usually beside it.
+  let around, middle
+  const nearby = p => {
+    if (!around || Math.hypot(p.X - middle.X, p.Z - middle.Z) > 8) {
+      middle = p
+      around = solids.filter(({ at, size, turn }) => [0, 2].every(k => Math.abs(at[k] - (k ? p.Z : p.X)) < 16 + (turn ? Math.hypot(...size) : size[k]) / 2))
+    }
+    return around
+  }
+  const floorUnder = (p, step = 2.5) => { const y = p.Y + step, found = cast(nearby(p), [p.X, y, p.Z], [0, -60, 0]); return new V(p.X, found ? y - found.t * 60 : data.ground === false ? p.Y : 0, p.Z) }
   let walked // where they were before they were put somewhere else, when they walk there themselves
   function live(dt) {
     const body = player.props.Character
@@ -205,6 +214,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     if (cabinet && flushed !== cabinet.spot.attributes.FlushAt) { flushed = cabinet.spot.attributes.FlushAt; if (flushed > (rootOf()?.attributes.HideSince ?? Infinity)) out(true) }
     stun -= dt
     if (roaming) wander(dt)
+    if (!heading && going.length && !cabinet && stun <= 0) { const [x, , z] = going.shift(); heading = new V(x, 0, z) }
     const from = feet
     if (heading && !held && !cabinet && stun <= 0) {
       const way = heading.plus(feet.by(-1)), far = Math.hypot(way.X, way.Z)
@@ -212,12 +222,23 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       else {
         const go = new V(way.X / far, 0, way.Z / far).by(Math.min(far, WALK * dt)), chest = feet.plus(new V(0, 3, 0))
         turn = Math.atan2(-way.X, -way.Z)
-        if (cast(solids, chest.all, go.by(1 + 1.2 / go.Magnitude).all)) heading = undefined; else feet = floorUnder(feet.plus(go))
+        if (cast(nearby(chest), chest.all, go.by(1 + 1.2 / go.Magnitude).all)) { heading = undefined; going = [] } else feet = floorUnder(feet.plus(go))
       }
     }
     const root = about(new V(0, 1), turn).plus(feet), speed = feet.plus((walked || from).by(-1)).by(1 / dt)
     walked = undefined
     for (const part of body.children) if (part.middle) { part.props.CFrame = root.times(new CF(part.middle)); part.props.AssemblyLinearVelocity = speed; part.shape = undefined }
+  }
+
+  // ---------------------------------------------------------------- Lights near it
+  // How bright a lamp is now, 1 as usual: near the ball it flickers, harder the nearer, as LightingController does it in the
+  // game (its own maths and numbers). Further off it is steady, where the game's lamps still buzz a little.
+  const factor = load(`${SHARED}/LightFlicker.lua`).get('Factor'), lighting = load(`${SHARED}/LightingConfig.lua`)
+  function lampAt([x, y, z]) {
+    const [bx, by, bz] = ball.props.CFrame.Position.all, near = 1 - Math.hypot(x - bx, y - by, z - bz) / lighting.get('BallRange')
+    if (near <= 0) return 1
+    const spot = Math.floor(x * 3.1 + y * 7.7 + z * 1.3), seed = (spot % 10007 + 10007) % 10007 + 1
+    return R.first(factor(seed, 'Buzz', world.time, lighting, near))
   }
 
   // ---------------------------------------------------------------- Running it
@@ -249,8 +270,14 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     }
     part.shape = undefined
   }
+  // Broken glass, if any. (Looked for again only when the level has more or fewer things in it: it has thousands.)
+  let looked = -1, pieces
+  const shardsNow = () => {
+    if (looked !== level.children.length) { looked = level.children.length; pieces = level.find('CageShards') }
+    return pieces?.children || []
+  }
   function shards(dt) {
-    for (const shard of level.find('CageShards')?.children || []) {
+    for (const shard of shardsNow()) {
       const { props } = shard, at = props.CFrame
       if (props.Still) continue
       let v = props.AssemblyLinearVelocity.plus(FALL.by(dt)), next = at.Position.plus(v.by(dt)), spin = props.AssemblyAngularVelocity
@@ -265,7 +292,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
   }
   return {
     world, ball, config, alert: load(`${SHARED}/TentacleBallConfig.lua`).get('LabAlertColor'),
-    load, limbs: () => workspace.find('TentacleBallVisuals').children, cracks: () => workspace.find('GlassCracks').children, shards: () => level.find('CageShards')?.children || [], glass: () => [...panes].filter(([part]) => part.props.Parent).map(([, p]) => p),
+    load, limbs: () => workspace.find('TentacleBallVisuals').children, cracks: () => workspace.find('GlassCracks').children, shards: () => shardsNow(), glass: () => [...panes].filter(([part]) => part.props.Parent).map(([, p]) => p),
     body: () => feet && player.props.Character ? player.props.Character.children.filter(p => p.part && p.props.Name !== 'HumanoidRootPart') : [],
     // What it is doing: the innermost of a sequence's behaviors says.
     phase() {
@@ -273,8 +300,15 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       for (let next = doing; next; next = doing.own('_crack') || doing.own('_break')) doing = next
       return ball.attributes.CageEscape || doing?.own('Phase') || ball.attributes.Behavior
     },
-    walkTo: ([x, z]) => { out(false); heading = new V(x, 0, z) },
-    put(at, facing) { if (cabinet) return; if (!feet) join(at); else if (Math.hypot(at[0] - feet.X, at[2] - feet.Z) < 2) walked = feet; feet = v3(at); heading = undefined; if (facing !== undefined) turn = facing },
+    walkTo: ([x, z]) => { out(false); going = []; heading = new V(x, 0, z) }, // straight there
+    goTo(at) { // round what is in the way -> whether there is one
+      if (!feet || this.health() <= 0) return false
+      out(false)
+      const way = wayTo(at)
+      if (way) { heading = undefined; going = way }
+      return !!way
+    },
+    put(at, facing) { if (cabinet) return; if (!feet) join(at); else if (Math.hypot(at[0] - feet.X, at[2] - feet.Z) < 2) walked = feet; feet = v3(at); heading = undefined; going = []; if (facing !== undefined) turn = facing },
     leave() { if (!feet) return; players.length = 0; player.props.Character?.Destroy(); player.props.Character = feet = heading = undefined },
     cabinets, hidden: () => cabinet, at: () => feet?.all, stunned: () => stun > 0,
     hide(which) { if (feet && this.health() > 0 && !this.held() && stun <= 0) into(which) },
@@ -284,22 +318,25 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     roam(on) { roaming = on; heading = undefined; going = [] }, roaming: () => roaming,
     noise: (at, loudness) => load('ServerStorage/Components/HuntSenses.lua').get('Make')(v3(at), loudness),
     live, // for checks: only the player's part of a step, the brain itself, and the ball put somewhere
-    brain: () => crawler.own('_arm'),
+    brain: () => crawler.own('_arm'), speed: () => ball.props.AssemblyLinearVelocity.Magnitude, drawn: () => controllers[0].own('_balls').entries()[0][1], // the client's TentacleBall
     teleport(at) { const to = floorUnder(v3(at)).plus(new V(0, 5, 0)); ball.props.CFrame = ball.props.CFrame.plus(to.plus(ball.props.CFrame.Position.by(-1))); crawler.own('_align').props.Position = to },
     hunt() {
       const h = crawler.own('_arm')
       if (!h?.own('Director')) return
       const d = h.own('Director'), c = h.own('Contact'), s = h.own('Stalk'), of = o => o?.all, known = h.own('Senses').own('Contacts').entries().map(([, o]) => o)[0]
       return {
-        job: h.own('Phase'), look: of(h.own('Look')), focused: h.own('Focused'), config: h.own('Config'), goal: of(h.own('_goal')), going: h.own('_goal') !== undefined && h.own('_result') === undefined && h.own('_order') === undefined, home: of(h.own('Home')), lost: h.own('_lostSince') !== undefined, chasing: !!c,
+        job: h.own('Phase'), look: of(h.own('Look')), config: h.own('Config'), goal: of(h.own('_goal')), going: h.own('_goal') !== undefined && h.own('_result') === undefined && h.own('_order') === undefined, home: of(h.own('Home')), lost: h.own('_lostSince') !== undefined, chasing: !!c,
         sight: known?.own('Sight') || 0, hearing: known?.own('Hearing') || 0, certain: !!known?.own('Certain'), visible: !!known?.own('Visible'), cone: known?.own('Cone') || '', lastSeen: of(known?.own('LastSeen')),
         stalk: s && { center: of(s.own('Center')), radius: s.own('Radius'), inner: s.own('Inner'), pass: s.own('Pass'), left: s.own('Left'), cause: s.own('Cause'), spot: s.own('Spot') && { at: of(s.own('Spot').own('Position')), kind: s.own('Spot').own('Kind') }, spots: s.own('Spots').arr.map(p => ({ at: of(p.own('Position')), kind: p.own('Kind') })) },
-        suspect: h.own('Suspect')?.props.Name, tip: of(R.first(h.own('Feeler').get('Tip')(h.own('Feeler')))), grapple: h.own('Grapple').own('Phase'),
+        suspect: h.own('Suspect')?.props.Name, tip: of(R.first(h.own('Feeler').get('Tip')(h.own('Feeler')))), doing: h.own('Doing'), snatch: h.own('Snatch').own('Phase'), haul: h.own('Haul').own('Phase'), ceiling: h.own('Ceiling').own('Phase'), dangling: h.own('Ceiling').own('Dangling'), faking: h.own('Snatch').own('Faking'), dart: of(h.own('_dart')?.own('Goal')), climbing: !!h.own('_climb'),
         stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), scares: d.own('Scares'),
         menace: d.own('Menace').entries()[0]?.[1] || 0, unlocked: Object.fromEntries(d.own('Unlocked').entries()), counts: Object.fromEntries(d.own('Counts').entries()), unlock: name => d.get('Unlock')(d, name),
       }
     },
-    moving: () => !!heading,
+    // What ways are found on, to draw: the same one until something in the way changes. agent (the ball), person: [radius, height] as they ask for it.
+    nav: () => navs.get(navOf()), routes, agent: [ball.props.Size.X / 2 + config.get('AgentPadding'), ball.props.Size.X + config.get('SurfaceGap')], person: [PERSON.radius, PERSON.height],
+    moving: () => !!heading || going.length > 0,
+    lampAt, lampRange: lighting.get('BallRange'), lampDark: lighting.get('DarkColorBlend'), // lampDark: how far a dimmed lamp's own colour goes to LAMP_OFF
     held: () => !!player.props.Character?.all().some(o => o.props.ClassName === 'AlignPosition'),
     track() { // the way it is walking: points, the same list for as long as it is the same way
       const track = crawler.own('_track')

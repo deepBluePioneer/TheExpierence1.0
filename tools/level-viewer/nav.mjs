@@ -1,11 +1,13 @@
 // Finds ways over the floors, as Roblox's PathfindingService does: a grid of
 // everywhere an agent fits, joined up by the climb routes. An approximation of
 // Roblox's own mesh, which can't be read: close, but not the same path each time.
+//   const path = createNav(parts, links, bounds)   path(agent, from, to)   path.strips(radius, height)
 import { hit } from './proving_rules.mjs'
 const CELL = 1, CLIMB = 1.5, SNAP = 6 // studs: a square, the highest step, how far off the floor's edge a way may start or end
 
 // parts: as in proving_grounds.json, solid ones only. links: [from, to] points.
-export function createNav(parts, links, [x0, z0, x1, z1]) {
+export function createNav(parts, links, bounds) {
+  const [x0, z0, x1, z1] = bounds.map(v => Math.floor(v) - CELL / 2) // squares' middles are on whole studs: in the middle of a wall a stud thick, not on its faces
   const wide = Math.ceil((x1 - x0) / CELL), deep = Math.ceil((z1 - z0) / CELL)
   // The solid stretches over each square's middle, low to high: [bottom, top, can be stood on].
   const columns = Array.from({ length: wide * deep }, () => [])
@@ -16,12 +18,16 @@ export function createNav(parts, links, [x0, z0, x1, z1]) {
     const high = far(1) + 1, box = part.shape === 'Block' && !part.turn && [part.at[1] - far(1), part.at[1] + far(1), true]
     for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) {
       const x = x0 + (i + 0.5) * CELL, z = z0 + (j + 0.5) * CELL
-      if (box) { if (Math.abs(x - part.at[0]) < far(0) && Math.abs(z - part.at[2]) < far(2)) columns[i * deep + j].push(box); continue }
+      if (box) { if (Math.abs(x - part.at[0]) < far(0) + 1e-6 && Math.abs(z - part.at[2]) < far(2) + 1e-6) columns[i * deep + j].push(box); continue }
       const top = hit(part, [x, part.at[1] + high, z], [0, -2 * high, 0]), low = top && hit(part, [x, part.at[1] - high, z], [0, 2 * high, 0])
       if (low) columns[i * deep + j].push([part.at[1] - high + low.t * 2 * high, part.at[1] + high - top.t * 2 * high, top.n[1] > 0.7])
     }
   }
-  for (const all of columns) all.sort((a, b) => a[0] - b[0])
+  for (const [k, all] of columns.entries()) {
+    all.sort((a, b) => a[0] - b[0])
+    // Where two floors meet, both reach the square: one is enough.
+    columns[k] = all.filter((p, n) => !all.some((o, m) => m < n && p[2] && o[2] && Math.abs(o[1] - p[1]) < 0.01))
+  }
 
   const kept = new Map()
   function meshFor(radius, height) {
@@ -73,8 +79,30 @@ export function createNav(parts, links, [x0, z0, x1, z1]) {
     return best
   }
 
+  // Where an agent can stand, to draw -> [{ x0, x1, z0, z1, y, cut }]: strips of squares; cut: a floor with no way to most of the rest.
+  path.strips = (radius, height) => {
+    const { nodes, open, links } = meshFor(radius, height), part = new Int32Array(nodes.length).fill(-1), sizes = [], strips = []
+    for (const { id } of nodes) {
+      if (!open[id] || part[id] >= 0) continue
+      const all = [id], mine = sizes.length
+      part[id] = mine
+      for (let k = 0; k < all.length; k++) for (const [to] of [...nodes[all[k]].ways, ...links.get(all[k]) || []]) if (part[to] < 0) { part[to] = mine; all.push(to) }
+      sizes.push(all.length)
+    }
+    const main = sizes.indexOf(Math.max(...sizes)), done = new Uint8Array(nodes.length)
+    for (const first of nodes) {
+      if (!open[first.id] || done[first.id]) continue
+      let last = first
+      for (let next = first; next && open[next.id] && !done[next.id] && Math.abs(next.y - first.y) < 0.01 && part[next.id] === part[first.id]; next = nodes[next.next[1]]) { done[next.id] = 1; last = next }
+      if (part[first.id] !== main && columns[first.cell].some(([, top]) => top < first.y - 0.5)) continue // on top of something, not a floor
+      strips.push({ x0: first.x - CELL / 2, x1: first.x + CELL / 2, z0: first.z - CELL / 2, z1: last.z + CELL / 2, y: first.y, cut: part[first.id] !== main })
+    }
+    return strips
+  }
+  return path
+
   // -> [{ p, link }] from one point to another, or undefined. cost: what a stud of climb route counts as.
-  return function path({ radius, height, spacing, cost }, from, to) {
+  function path({ radius, height, spacing, cost }, from, to) {
     const mesh = meshFor(radius, height), { nodes } = mesh, first = near(mesh, from), last = near(mesh, to)
     if (first === undefined || last === undefined) return
     const goal = nodes[last], sure = Math.min(1, cost), guess = n => Math.hypot(n.x - goal.x, n.z - goal.z) * sure
