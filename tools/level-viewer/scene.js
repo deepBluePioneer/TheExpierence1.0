@@ -87,6 +87,82 @@ const FRAMING = `
       return min(vec3(1.), tone);
     }`
 
+// The camera and what moves it, for any scene. cam: its pivot x, y, z, where it looks, and dist studs away from the pivot; 0: walking.
+// stride(dx, dz) walks it; draw(dt) draws the scene, dt seconds after the last frame when something is moving.
+export function steer(root, canvas, cam, stride, draw) {
+  const keys = new Set(), walking = () => cam.dist === 0
+  let queued = false, last = 0
+  function move(dt) {
+    const has = (...names) => names.some(n => keys.has(n)) ? 1 : 0
+    const ahead = has('w', 'arrowup') - has('s', 'arrowdown'), side = has('d', 'arrowright') - has('a', 'arrowleft')
+    const speed = (walking() ? 24 : cam.dist * 0.7) * (keys.has('shift') ? 2.5 : 1) * dt / (Math.hypot(ahead, side) || 1)
+    const dx = (Math.sin(cam.yaw) * ahead + Math.cos(cam.yaw) * side) * speed
+    const dz = (-Math.cos(cam.yaw) * ahead + Math.sin(cam.yaw) * side) * speed
+    if (walking()) return stride(dx, dz)
+    cam.x += dx
+    cam.z += dz
+    cam.y = Math.max(-20, cam.y + (has('e') - has('q')) * cam.dist * 0.5 * dt)
+  }
+  function redraw() {
+    if (!queued) { queued = true; requestAnimationFrame(frame) }
+  }
+  function frame(now) {
+    queued = false
+    if (root.hidden) { last = 0; return }
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0)
+    if (keys.size) move(dt)
+    const more = draw(dt) // true: something in it moves by itself
+    last = keys.size || more ? now : 0
+    if (last) redraw()
+  }
+  // Puts the eye away from the pivot, looking at it.
+  function look(eye, aspect) {
+    eye.rotation.set(-cam.pitch, -cam.yaw, 0, 'YXZ')
+    eye.position.set(0, 0, cam.dist).applyEuler(eye.rotation).add(cam)
+    Object.assign(eye, { fov: walking() ? 70 : 50, aspect, near: walking() ? 0.3 : Math.max(1, cam.dist / 100), far: cam.dist * 4 + 2000 })
+    eye.updateProjectionMatrix()
+  }
+
+  canvas.oncontextmenu = e => e.preventDefault()
+  canvas.onpointerdown = e => {
+    document.activeElement?.blur() // so the keys steer the camera, not a field
+    canvas.setPointerCapture(e.pointerId)
+    let [x, y] = [e.clientX, e.clientY]
+    const pan = !walking() && (e.button === 2 || e.shiftKey)
+    canvas.onpointermove = e => {
+      const dx = e.clientX - x, dy = e.clientY - y
+      ;[x, y] = [e.clientX, e.clientY]
+      if (pan) {
+        const by = cam.dist / canvas.clientHeight
+        cam.x -= (Math.cos(cam.yaw) * dx + Math.sin(cam.yaw) * dy) * by
+        cam.z -= (Math.sin(cam.yaw) * dx - Math.cos(cam.yaw) * dy) * by
+      } else {
+        cam.yaw -= dx * 0.005
+        cam.pitch = walking() ? Math.max(-1.4, Math.min(1.4, cam.pitch - dy * 0.005)) : Math.max(0.08, Math.min(1.55, cam.pitch + dy * 0.005))
+      }
+      redraw()
+    }
+    canvas.onpointerup = canvas.onpointercancel = () => { canvas.onpointermove = null }
+  }
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault()
+    if (!walking()) cam.dist = Math.max(20, Math.min(4000, cam.dist * Math.exp(e.deltaY * 0.0015)))
+    redraw()
+  }, { passive: false })
+  const STEER = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'])
+  addEventListener('keydown', e => {
+    const key = e.key.toLowerCase()
+    if (root.hidden || !STEER.has(key) || e.metaKey || e.ctrlKey || /INPUT|SELECT/.test(e.target.tagName)) return
+    if (key.startsWith('arrow')) e.preventDefault()
+    keys.add(key)
+    redraw()
+  })
+  addEventListener('keyup', e => keys.delete(e.key.toLowerCase()))
+  addEventListener('blur', () => keys.clear())
+  new ResizeObserver(redraw).observe(canvas)
+  return { walking, redraw, look }
+}
+
 export function createScene(root, onPick) {
   const canvas = root.querySelector('canvas'), labels = root.querySelector('.labels')
   let renderer
@@ -208,10 +284,9 @@ export function createScene(root, onPick) {
   }
 
   let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
-     tags = [], shown = null, queued = false, last = 0
+     tags = [], shown = null
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
-  const keys = new Set()
-  const walking = () => cam.dist === 0
+  const { walking, redraw, look } = steer(root, canvas, cam, stride, draw)
 
   // ---------------------------------------------------------------- Geometry
   const rgb = hex => [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255)
@@ -971,30 +1046,9 @@ export function createScene(root, onPick) {
     }
     cam.y = EYE + (heightAt(cam.x, cam.z) ?? cam.y - EYE)
   }
-  function move(dt) {
-    const has = (...names) => names.some(n => keys.has(n)) ? 1 : 0
-    const ahead = has('w', 'arrowup') - has('s', 'arrowdown'), side = has('d', 'arrowright') - has('a', 'arrowleft')
-    const speed = (walking() ? 24 : cam.dist * 0.7) * (keys.has('shift') ? 2.5 : 1) * dt / (Math.hypot(ahead, side) || 1)
-    const dx = (Math.sin(cam.yaw) * ahead + Math.cos(cam.yaw) * side) * speed
-    const dz = (-Math.cos(cam.yaw) * ahead + Math.sin(cam.yaw) * side) * speed
-    if (walking()) return stride(dx, dz)
-    cam.x += dx
-    cam.z += dz
-    cam.y = Math.max(-20, cam.y + (has('e') - has('q')) * cam.dist * 0.5 * dt)
-  }
-
-  function redraw() {
-    if (!queued) { queued = true; requestAnimationFrame(draw) }
-  }
   const spot = new THREE.Vector3()
-  function draw(now) {
-    queued = false
-    if (root.hidden || !L) return
-    if (keys.size) {
-      move(Math.min(0.05, last ? (now - last) / 1000 : 0))
-      last = now
-      redraw()
-    } else last = 0
+  function draw() {
+    if (!L) return
     const w = canvas.clientWidth, h = canvas.clientHeight, ratio = devicePixelRatio || 1
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
     if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) renderer.setSize(w, h, false)
@@ -1009,11 +1063,7 @@ export function createScene(root, onPick) {
     pane.uniforms.opacity.value = night ? 0.25 : 0.35
     for (const thing of overhead) thing.visible = roofed
     for (const { lit: [thing], ends } of shone) thing.geometry.setDrawRange(ends[0], ends[roofed ? 3 : 2] - ends[0])
-    // The camera: away from its pivot, looking at it.
-    eye.rotation.set(-cam.pitch, -cam.yaw, 0)
-    eye.position.set(0, 0, cam.dist).applyEuler(eye.rotation).add(cam)
-    Object.assign(eye, { fov: walking() ? 70 : 50, aspect: w / h, near: walking() ? 0.3 : Math.max(1, cam.dist / 100), far: cam.dist * 4 + 2000 })
-    eye.updateProjectionMatrix()
+    look(eye, w / h)
     renderer.render(world, eye)
     const inside = walking() && walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`)
     for (const { el, room, home, far = 60, n, x, y, z } of tags) {
@@ -1024,45 +1074,6 @@ export function createScene(root, onPick) {
       el.style.transform = `translate(${(at.x + 1) / 2 * w}px, ${(1 - at.y) / 2 * h}px) translate(-50%, -50%)`
     }
   }
-
-  // ---------------------------------------------------------------- Input
-  canvas.oncontextmenu = e => e.preventDefault()
-  canvas.onpointerdown = e => {
-    document.activeElement?.blur() // so the keys steer the camera, not a field
-    canvas.setPointerCapture(e.pointerId)
-    let [x, y] = [e.clientX, e.clientY]
-    const pan = !walking() && (e.button === 2 || e.shiftKey)
-    canvas.onpointermove = e => {
-      const dx = e.clientX - x, dy = e.clientY - y
-      ;[x, y] = [e.clientX, e.clientY]
-      if (pan) {
-        const by = cam.dist / canvas.clientHeight
-        cam.x -= (Math.cos(cam.yaw) * dx + Math.sin(cam.yaw) * dy) * by
-        cam.z -= (Math.sin(cam.yaw) * dx - Math.cos(cam.yaw) * dy) * by
-      } else {
-        cam.yaw -= dx * 0.005
-        cam.pitch = walking() ? Math.max(-1.4, Math.min(1.4, cam.pitch - dy * 0.005)) : Math.max(0.08, Math.min(1.55, cam.pitch + dy * 0.005))
-      }
-      redraw()
-    }
-    canvas.onpointerup = canvas.onpointercancel = () => { canvas.onpointermove = null }
-  }
-  canvas.addEventListener('wheel', e => {
-    e.preventDefault()
-    if (!walking()) cam.dist = Math.max(20, Math.min(4000, cam.dist * Math.exp(e.deltaY * 0.0015)))
-    redraw()
-  }, { passive: false })
-  const STEER = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'])
-  addEventListener('keydown', e => {
-    const key = e.key.toLowerCase()
-    if (root.hidden || !STEER.has(key) || e.metaKey || e.ctrlKey || /INPUT|SELECT/.test(e.target.tagName)) return
-    if (key.startsWith('arrow')) e.preventDefault()
-    keys.add(key)
-    redraw()
-  })
-  addEventListener('keyup', e => keys.delete(e.key.toLowerCase()))
-  addEventListener('blur', () => keys.clear())
-  new ResizeObserver(redraw).observe(canvas)
 
   return { update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, audio: on => { audio = on } }
 }

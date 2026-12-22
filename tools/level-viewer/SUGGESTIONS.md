@@ -52,6 +52,21 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 ### Windows
 - **Windows in long corridors.** A view out, and somewhere for the moon or lightning to come in; the game's design notes ask for this on the bridge. (2026-12-21)
 
+### Ball monster proving grounds
+Things the viewer shows about the game's own test level; fixing them means changing the game:
+- **Climb routes that keep the ball out of the walls.** All but the 4 hand-made routes take its body 2 to 3 studs into the foot or the inner corners of a wall. The builder could start and end each climb further out, as the hand-made ones do. (2026-12-22, suggested next)
+- **A higher tunnel, or a crouch.** The Tunnel's ceiling is 7.5 studs, but on its raised legs the ball is 7.8 tall. (2026-12-22)
+- **Move the Pillars pad.** The ball spawns 0.5 studs into a pillar; 2 studs north would clear it. (2026-12-22)
+- **Stations for what isn't tested yet.** A closed door, moving things to dodge, and a hiding spot. (2026-12-22)
+- **Edit the stations in the viewer.** Move walls and pads, and see the routes and sight change. (2026-12-22)
+
+For developing the monster in the viewer:
+- **Sliders for its settings.** Change speeds, ranges and timings while it runs, and save them to the viewer's copy of `NavCrawlerConfig`. (2026-12-22, suggested next)
+- **The real limbs and meat.** Read the donor meshes and the RawMeat texture from Studio once, when the place is open. (2026-12-22)
+- **Chain behaviors.** Pick an order, such as Cage Escape then Reach then Grapple: a first step to the behavior tree. (2026-12-22)
+- **Slow motion and one step at a time**, to study a grab or the gait. (2026-12-22)
+- **Sirens and camera shake** in the lab during the breakout. (2026-12-22)
+
 ### Bringing a level into the game
 The game's level builder can't make these yet:
 - Shaped rooms (cut corners)
@@ -69,6 +84,7 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **The real ball monster in the proving grounds.** The viewer runs the game's own Luau: body, limbs, climbing, the arm, the grabs and the whole breakout. (2026-12-22)
 - **Paintings clear of door frames.** They also keep away from a doorway on the wall theirs runs into, and the clipping check tests it. (2026-12-22)
 - **No flickering surfaces.** Ceilings over doorways and door signs, wall tops, frames and trim no longer share a plane, and the clipping check finds it if any do. (2026-12-22)
 - **A unique texture on every frame.** Finish, wear and carved pattern, different for each painting. (2026-12-21)

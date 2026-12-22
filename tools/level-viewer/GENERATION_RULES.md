@@ -352,6 +352,31 @@ Every room has at least one audio location on its ceiling; corridors have none.
 
 In the game, a room's speakers must all play the same sound in sync. It has one track per speaker now, so it has never needed to.
 
+## The other level: the ball monster's proving grounds
+
+Not generated: it is the game's own test level, the same every time. Choose it at the top left of the viewer.
+1. **The game's code is the only source.** `node build_proving_grounds.mjs` replays the 22 steps in `src/ServerStorage/ProvingGroundsArena`, and the climb route builder, into `proving_grounds.json`. Never edit that file by hand; run the builder again when the steps or `NavCrawlerConfig` change.
+2. **Every number shown is from `NavCrawlerConfig`**: ranges, speeds, waits. None is typed into the viewer.
+3. **The monster is the game's own code, running.** The viewer reads its Luau files (`FILES` in `monster.mjs`) and runs them: the server's brain and behaviors, and the client's limbs and cracks. Never rewrite any of it in JavaScript.
+4. **Each behavior shows its reach at the station chosen**, and what to look for (`BEHAVIORS` in `proving_rules.mjs`). The four cage behaviors only work at station 0.
+5. **Something new in this level** goes into the game's steps first. Then `node check_proving_grounds.mjs` must show no station's parts in another's, and the ball standing clear on its pad with room over its head.
+
+### Developing the monster here, and taking it back to Roblox
+1. **Copy the file to change** from `src/` into `monster/` in this folder, at the same path: `src/ServerStorage/Components/NavArm.lua` becomes `monster/ServerStorage/Components/NavArm.lua`. The viewer then runs that copy; every other file stays the game's own. `src/` isn't touched.
+2. **Change it, then press "Load it again".** The side panel names the changed files, and shows the line of any mistake.
+3. **A new behavior** is a new Luau file in `monster/`, added to `NavCrawler`'s list as in the game, to `FILES`, and to `BEHAVIORS`.
+4. **Check it:** `node check_monster.mjs` runs every behavior and expects its phases in turn (about 20 seconds). A new behavior gets a line in `RUNS`.
+5. **Take it back:** copy the files in `monster/` over the same ones in `src/`, delete them from `monster/`, and playtest in Studio.
+
+**What is only a stand-in**, so check it in Studio before trusting it:
+- Limb, head and player shapes, and the meat colour. The real meshes are only in Studio.
+- Paths over the floor: a 1 stud grid (`nav.mjs`), not Roblox's own navigation mesh. It also uses the climb routes, but may choose another way than the game would.
+- Physics: the body follows its AlignPosition closely, and shards only fall and slide.
+- Random numbers: a seed gives other ones than in Roblox, so cracks have other shapes.
+- Left out: sounds, camera shake, sirens and the lab's colour grade. The lab's lights do go red.
+
+What the check says of the level as it is: see "Ball monster proving grounds" in [SUGGESTIONS.md](SUGGESTIONS.md).
+
 ## Always true, or only aimed for
 
 **Always true for a generated level**

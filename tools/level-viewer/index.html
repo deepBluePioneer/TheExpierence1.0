@@ -16,28 +16,35 @@
   aside { width: 250px; box-sizing: border-box; overflow-y: auto; padding: 12px 16px; border-left: 1px solid #d2cdc3; }
   aside h2 { font-size: 14px; margin: 18px 0 6px; }
   aside h2:first-child { margin-top: 0; }
+  aside .doing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+  aside .doing label { white-space: nowrap; }
+  aside .doing input { width: auto; margin: 0; }
   aside p { margin: 6px 0; color: #55524c; }
   aside ul { list-style: none; margin: 0; padding: 0; }
   aside li { display: flex; justify-content: space-between; align-items: center; margin: 4px 0; }
   aside li button { padding: 1px 7px; }
   aside input, aside select { width: 100%; box-sizing: border-box; padding: 4px; margin-bottom: 6px; }
-  #error, #issues { color: #a33a22; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #error, #issues, #levelError { color: #a33a22; white-space: pre-wrap; overflow-wrap: anywhere; }
   svg { flex: 1; min-height: 0; width: 100%; touch-action: none; }
   svg text { pointer-events: none; text-anchor: middle; font-size: 1.5px; fill: #2b2a28; }
   .space { cursor: move; }
   .space:hover { filter: brightness(.94); }
   .drawing, .drawing * { cursor: crosshair; }
-  #scene { flex: 1; min-height: 0; position: relative; overflow: hidden; }
-  #scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-  #scene .labels span { position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 3px; background: #2b2a28cc; color: #fff; font-size: 10px; white-space: nowrap; pointer-events: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-  #scene .labels button { position: absolute; left: 0; top: 0; padding: 1px 5px; border: 0; border-radius: 3px; background: #fffc; color: #2b2a28; font-size: 11px; white-space: nowrap; }
-  #scene .tools { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
-  #scene .tools > * { pointer-events: auto; }
+  .scene { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .scene .labels span { position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 3px; background: #2b2a28cc; color: #fff; font-size: 10px; white-space: nowrap; pointer-events: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  .scene .labels button { position: absolute; left: 0; top: 0; padding: 1px 5px; border: 0; border-radius: 3px; background: #fffc; color: #2b2a28; font-size: 11px; white-space: nowrap; }
+  .scene .tools { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
+  .scene .tools > * { pointer-events: auto; }
   #walk { flex: none; }
-  #scene .tools label { flex: none; }
+  .scene .tools label { flex: none; }
   #key i, #heat i, #roles i, #panes i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
-  #scene .tools input { width: auto; margin: 0 3px 0 0; }
-  #scene .tools span, #scene .tools label { padding: 4px 8px; border-radius: 3px; background: #fffc; }
+  .scene .tools input { width: auto; margin: 0 3px 0 0; }
+  .scene .tools span, .scene .tools label { padding: 4px 8px; border-radius: 3px; background: #fffc; }
+  .station { display: block; width: 100%; margin: 4px 0; text-align: left; }
+  .station[aria-pressed=true] { background: #2b2a28; color: #fff; }
+  .station small { display: block; opacity: .75; }
+  body.proving .museum, body:not(.proving) .proving { display: none !important; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
     main { flex-direction: column; }
@@ -46,20 +53,25 @@
   }
 </style>
 <header>
-  <button id="play">Play</button>
-  <button id="prev" aria-label="Previous step">&lt;</button>
-  <button id="next" aria-label="Next step">&gt;</button>
-  <input id="step" type="range" min="0" value="0" aria-label="Generation step">
-  <button id="mode">3D view</button>
-  <button id="undo">Undo</button>
-  <button id="reset" title="Drop the draft and show the game's layout">Reset to game</button>
-  <button id="reload" title="Read the layout file again">Reload</button>
+  <select id="level" aria-label="Level">
+    <option value="museum">Museum</option>
+    <option value="proving">Ball monster proving grounds</option>
+  </select>
+  <div id="levelError" class="proving" role="alert"></div>
+  <button class="museum" id="play">Play</button>
+  <button class="museum" id="prev" aria-label="Previous step">&lt;</button>
+  <button class="museum" id="next" aria-label="Next step">&gt;</button>
+  <input class="museum" id="step" type="range" min="0" value="0" aria-label="Generation step">
+  <button class="museum" id="mode">3D view</button>
+  <button class="museum" id="undo">Undo</button>
+  <button class="museum" id="reset" title="Drop the draft and show the game's layout">Reset to game</button>
+  <button class="museum" id="reload" title="Read the layout file again">Reload</button>
 </header>
 <main>
   <div id="view">
-    <div id="caption"></div>
-    <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
-    <div id="scene" hidden>
+    <div id="caption" class="museum"></div>
+    <svg id="map" class="museum" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="scene" class="scene museum" hidden>
       <canvas></canvas>
       <div class="labels"></div>
       <div class="tools">
@@ -84,8 +96,19 @@
         <span id="keys"></span>
       </div>
     </div>
+    <div id="ground" class="scene proving" hidden>
+      <canvas></canvas>
+      <div class="labels"></div>
+      <div class="tools">
+        <button id="groundWalk">Walk inside</button>
+        <label><input id="groundRoofs" type="checkbox"> Lab ceiling</label>
+        <label><input id="groundRoutes" type="checkbox"> All climb routes</label>
+        <span id="groundKeys"></span>
+      </div>
+    </div>
   </div>
-  <aside>
+  <aside id="groundPanel" class="proving"></aside>
+  <aside class="museum">
     <h2 id="source"></h2>
     <div id="error" role="alert"></div>
     <div id="selected"></div>
@@ -194,16 +217,17 @@ function show(n) {
 }
 // ---------------------------------------------------------------- 3D view (scene.js)
 function render3D() { if (scene && !$('scene').hidden) scene.update(L, at(), selected) }
+const KEYS = { over: 'Drag to turn, scroll to zoom, right-drag or WASD to move, Q and E for down and up', walk: 'Drag to look around, WASD to walk, Shift to run' }
 function overview() {
   scene.fit()
   $('walk').textContent = 'Walk inside'
-  $('keys').textContent = 'Drag to turn, scroll to zoom, right-drag or WASD to move, Q and E for down and up'
+  $('keys').textContent = KEYS.over
 }
 $('walk').onclick = () => {
   if (scene.cam.dist === 0) return overview()
   scene.walk(selected || 'Lobby')
   $('walk').textContent = 'Back to overview'
-  $('keys').textContent = 'Drag to look around, WASD to walk, Shift to run'
+  $('keys').textContent = KEYS.walk
   $('walk').blur()
 }
 for (const grid of ['roofs', 'textures', 'trim', 'signs', 'lighting', 'gizmos', 'audio', 'glazing', 'art', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
@@ -240,6 +264,48 @@ $('mode').onclick = async () => {
 
 $('panes').append('Glass:', ...Object.values(GLASS).flatMap(({ label, color }) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), label]))
 $('roles').append('Props:', ...Object.entries(ROLES).flatMap(([role, color]) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), role]))
+
+// ---------------------------------------------------------------- The proving grounds (proving.mjs)
+let ground, flat = true // flat: the museum was left on its map
+async function openLevel(name) {
+  const proving = name === 'proving'
+  if (proving === document.body.classList.contains('proving')) return
+  $('level').value = name
+  history.replaceState(null, '', proving ? '#proving' : location.pathname)
+  document.body.classList.toggle('proving', proving)
+  if (proving) {
+    stop()
+    if (drawing) { setDrawing(null); show(at()) }
+    flat = $('scene').hidden
+  }
+  $('scene').hidden = proving || flat
+  $('ground').hidden = !proving
+  if (!proving) return L && render3D()
+  if (ground) return ground.redraw()
+  try {
+    ground = await (await import('/proving.mjs')).createGround($('ground'), $('groundPanel'))
+    groundOverview()
+    ground.show()
+  } catch (e) {
+    console.error(e)
+    $('levelError').textContent = "Couldn't load the proving grounds. If the viewer was just updated, restart its server and reload."
+  }
+}
+function groundOverview() {
+  ground.fit()
+  $('groundWalk').textContent = 'Walk inside'
+  $('groundKeys').textContent = KEYS.over
+}
+$('level').onchange = () => { openLevel($('level').value); $('level').blur() }
+$('groundWalk').onclick = () => {
+  $('groundWalk').blur()
+  if (ground.cam.dist === 0) return groundOverview()
+  ground.walk()
+  $('groundWalk').textContent = 'Back to overview'
+  $('groundKeys').textContent = KEYS.walk
+}
+$('groundRoofs').onchange = e => { ground.roofs(e.target.checked); e.target.blur() }
+$('groundRoutes').onchange = e => { ground.routes(e.target.checked); e.target.blur() }
 
 function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play' }
 function go(n) { stop(); show(n) }
@@ -463,9 +529,11 @@ $('rooms').onchange = $('seed').onchange = () => { if ($('seed').value) generate
 $('addRoom').onclick = () => startDrawing('Room')
 $('addCorridor').onclick = () => startDrawing('Corridor')
 onkeydown = e => {
+  if (document.body.classList.contains('proving')) return
   if (e.key === 'Escape' && drawing) { setDrawing(null); show(at()) }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === 'z' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('undo').click() }
 }
 load()
+if (location.hash === '#proving') openLevel('proving')
 </script>
 </html>
