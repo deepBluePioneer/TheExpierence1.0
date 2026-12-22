@@ -175,7 +175,7 @@ function build() {
   }
   const dots = [...L.lights, ...L.spots].map(({ x, z, color, aim }) => add(lines, 'circle', { cx: x / T, cy: z / T, r: aim ? .35 : .6, fill: `rgb(${color.map(v => Math.round(v * 255))})`, stroke: '#2f2d2a', 'stroke-width': .15 }))
   dots.push(add(lines, 'path', { d: L.windows.map(({ x, z, u }) => `M${x / T - u[0] * .75},${z / T - u[1] * .75}L${x / T + u[0] * .75},${z / T + u[1] * .75}`).join(''), stroke: '#8fc4e8', 'stroke-width': .45 }))
-  steps.push({ text: `Posts: ${posts.size}, one on every grid point a wall reaches. ${L.windows.length} windows, ${L.lights.length} room lights, ${L.spots.length} spotlights. Layout done.`,
+  steps.push({ text: `Posts: ${posts.size}, one on every grid point a wall reaches. ${L.windows.length} windows, ${L.lights.length} room lights, ${L.spots.filter(l => !l.flood).length} spotlights, ${L.spots.filter(l => l.flood).length} floodlights. Layout done.`,
     els: [...dots, add(lines, 'path', { fill: '#2f2d2a', d: [...posts.keys()].map(p => p.split(',')).map(([i, j]) => `M${i - .2} ${j - .2}h.4v.4h-.4z`).join('') })] })
 }
 
@@ -249,6 +249,7 @@ function receive(data) {
   L.hung = hangArt(L, art)
   L.spots = spotlights(L)
   L.crafts = hangCrafts(L)
+  L.spots.push(...floodlights(L))
   const fresh = !view // a new plan, not an edit
   if (!find(selected)) selected = null
   stop()
@@ -328,8 +329,9 @@ function select(name) {
   const percent = share => `${Math.round(share * 100)}%`
   const kinds = [...new Set(lamps.map(l => l.kind))].map(kind => [lamps.filter(l => l.kind === kind).length, FIXTURES[kind].label]), lay = lamps.find(l => l.lay)
   html(panel, 'p', { textContent: `Lights: ${kinds.map(([n, label]) => `${n} ${label}${n > 1 ? 's' : ''}`).join(' and ') || 'none of its own'}${lay && lamps.length > 1 ? ` ${LAY_NAMES[lay.lay]}` : ''}, ${percent(way)} of the routes lit, ${percent(dark)} of the floor dark` })
-  const lit = L.spots.filter(l => l.room === name)
+  const lit = L.spots.filter(l => l.room === name && !l.flood), floods = L.spots.filter(l => l.room === name && l.flood)
   if (lit.length) html(panel, 'p', { textContent: `Spotlights on: ${lit.map(l => l.on).join('; ')}` })
+  if (floods.length) html(panel, 'p', { textContent: `Floodlights on: ${floods.map(l => l.on).join(', ')}` })
   const roof = L.roofs.find(r => r.space === s)
   if (roof) html(panel, 'p', { textContent: `Roof: ${roof.label}${roof.peak >= 0.5 ? `, ${Math.round(roof.peak)} studs above the walls` : ''}` })
   if (L.way.some(t => t.room === name && t.door)) {

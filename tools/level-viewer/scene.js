@@ -333,10 +333,11 @@ function createScene(root, onPick) {
     }
     // Spotlights: a can, turned the way it shines, on a rod from the roof, an arm from the wall or on the floor.
     const spotlit = done ? L.spots : []
-    for (const { x, y, z, aim, roof, wall: from, color } of spotlit) {
+    for (const { x, y, z, aim, roof, wall: from, color, flood } of spotlit) {
+      const big = flood ? 2 : 1
       const side = Math.hypot(aim[0], aim[2]) > 0.01 ? [-aim[2], 0, aim[0]].map(v => v / Math.hypot(aim[0], aim[2])) : [1, 0, 0]
       const over = [side[1] * aim[2] - side[2] * aim[1], side[2] * aim[0] - side[0] * aim[2], side[0] * aim[1] - side[1] * aim[0]]
-      const on = (k, r, d) => [x, y, z].map((v, c) => v + aim[c] * d + (side[c] * Math.cos(k * Math.PI / 5) + over[c] * Math.sin(k * Math.PI / 5)) * r)
+      const on = (k, r, d) => [x, y, z].map((v, c) => v + aim[c] * d + (side[c] * Math.cos(k * Math.PI / 5) + over[c] * Math.sin(k * Math.PI / 5)) * r * big)
       const end = (d, r, color, front) => { for (let k = 1; k < 9; k++) for (const n of front ? [0, k + 1, k] : [0, k, k + 1]) vertex(on(n, r, d), color) }
       for (let k = 0; k < 10; k++) {
         const [a, b, c, d] = [on(k, 0.3, -1.1), on(k + 1, 0.3, -1.1), on(k + 1, 0.42, 0), on(k, 0.42, 0)]
@@ -345,6 +346,7 @@ function createScene(root, onPick) {
       end(-1.1, 0.3, CAN, false)
       end(0, 0.42, CAN, true)
       bulbs.push(() => end(0.03, 0.32, mix(color, [1, 1, 1], 0.5), true))
+      if (flood) roundPost(x, z, y - 1.1, y - 0.8, CAN, 1.1)
       if (roof > y + 0.4) wall([x - 0.06, z], [x + 0.06, z], y + 0.2, roof, BAR, 0.06)
       if (from) wall([x, z], from, y + 0.25, y + 0.4, BAR, 0.08)
     }

@@ -1584,7 +1584,7 @@ const CRAFTS = {
   'lunar lander': [[0, 0, 8, 8, 2.4, 5], [0, 0, 5.6, 5.6, 5, 9], [0, -3.1, 2, 0.6, 5.4, 7.6], [0, 0, 2.4, 2.4, 1.2, 2.4], ...[[-5, -5], [5, -5], [-5, 5], [5, 5]].flatMap(([x, z]) => [[x, z, 0.5, 0.5, 0.3, 4.6], [x, z, 2, 2, 0, 0.3], [x * 0.85, z * 0.85, 2, 2, 4.2, 4.6]])],
 }
 const HANGS = { FlightHall: Object.keys(CRAFTS) } // a plane, then a spacecraft, in turn
-const HANG_CRAFT = { floor: 1100, most: 8, over: 3, under: 16, lamp: 5, gap: 3, tilt: 20 } // floor: studs of it for each; under: above the floor, at least; lamp: from one, unless over it by this much (over); gap: between two; tilt: degrees off the room's length, at most
+const HANG_CRAFT = { floor: 1500, most: 6, over: 3, under: 16, lamp: 5, wall: 8, gap: 4, tilt: 20 } // floor: studs of it for each; under: above the floor, at least; lamp: from one, unless over it by this much (over); wall: from any wall; gap: between two; tilt: degrees off the room's length, at most
 
 // What hangs from the ceilings of a layout with .floors, .roofs, .lights and .spots
 //   -> [{ room, kind, x, y (its lowest), z, yaw, wires: [[x, z, low, high]] }]
@@ -1605,11 +1605,24 @@ function hangCrafts(L) {
       if (!tops.has(key)) tops.set(key, undersideAt(roof, Math.floor(x) + 0.5, Math.floor(z) + 0.5) ?? s.top ?? s.height)
       return tops.get(key)
     }
+    // Is a stud of the room far enough from its walls, angled ones and those over doorways too?
+    const lines = [...L.walls.edges.values()].map(e => [e.i, e.j, e.i + (e.axis === 'x'), e.j + (e.axis === 'z')]).concat(L.walls.slants.map(({ a, b }) => [...a, ...b]))
+      .filter(([a, b, c, d]) => Math.max(a, c) > x0 - 3 && Math.min(a, c) < x1 + 3 && Math.max(b, d) > z0 - 3 && Math.min(b, d) < z1 + 3).map(line => line.map(v => v * T))
+    const known = new Map(), away = (x, z) => {
+      const key = Math.floor(x) * 4096 + Math.floor(z), px = Math.floor(x) + 0.5, pz = Math.floor(z) + 0.5
+      if (!known.has(key)) known.set(key, whole.has(`${Math.floor(x / T)},${Math.floor(z / T)}`) && lines.every(([ax, az, bx, bz]) => {
+        const ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * ux + (pz - az) * uz) / (ux * ux + uz * uz)))
+        return Math.hypot(px - ax - ux * t, pz - az - uz * t) >= HANG_CRAFT.wall + 1.2 // half the wall, and half a stud's diagonal
+      }))
+      return known.get(key)
+    }
     const near = [] // from a place in line, how far to look for room
     for (let u = -5; u <= 5; u++) for (let v = -5; v <= 5; v++) near.push([u, v])
     near.sort((a, b) => Math.hypot(...a) - Math.hypot(...b))
-    for (let n = 0; n < many; n++) {
-      const kind = HANGS[s.name][(n + (seed % 3) * 2) % HANGS[s.name].length], parts = CRAFTS[kind], high = Math.max(...parts.map(p => p[5]))
+    const kinds = HANGS[s.name]
+    // Its own kind in each place in line, or the next one that fits there.
+    place: for (let n = 0; n < many; n++) for (let k = 0; k < kinds.length; k++) {
+      const kind = kinds[(n + (seed % 3) * 2 + k) % kinds.length], parts = CRAFTS[kind], high = Math.max(...parts.map(p => p[5]))
       const a = ((n + 0.5) / many - 0.5) * long, b = (n % 2 ? 0.2 : -0.2) * (many > 1 ? wide : 0), lift = [0, 5, 2.5][n % 3]
       const tilt = ((seed + n * 7) % 9 / 4 - 1) * HANG_CRAFT.tilt * Math.PI / 180, yaw = (along ? Math.PI / 2 : 0) + ((seed >> 3) % 2 ? Math.PI : 0) + tilt
       const turn = (x, z) => [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)]
@@ -1618,11 +1631,11 @@ function hangCrafts(L) {
         const steps = size => { const n = Math.max(1, Math.ceil(size / 1.5)); return [...Array(n + 1).keys()].map(k => (k / n - 0.5) * size) }
         return steps(w).flatMap(p => steps(d).map(q => [...turn(x + p, z + q), top]))
       })
-      const fits = (x, y, z) => points.every(([px, pz, top]) => whole.has(`${Math.floor((x + px) / T)},${Math.floor((z + pz) / T)}`)
+      const fits = (x, y, z) => points.every(([px, pz, top]) => away(x + px, z + pz)
         && !cords.some(l => Math.hypot(l.x - x - px, l.z - z - pz) < (y < l.y + HANG_CRAFT.over ? HANG_CRAFT.lamp : 1.2))
         && !beams.some(b => b[1] > y - 1 && Math.hypot(b[0] - x - px, b[2] - z - pz) < 2) && y + top + 2 < ceiling(x + px, z + pz))
         && !mine.some(m => m.points.some(([mx, mz]) => points.some(([px, pz]) => Math.hypot(m.x + mx - x - px, m.z + mz - z - pz) < HANG_CRAFT.gap)))
-      search: for (const y of [lowest + lift, lowest, over]) for (const [u, v] of near) { // low, where people see it, if it can
+      for (const y of [lowest + lift, lowest, over]) for (const [u, v] of near) { // low, where people see it, if it can
         const [i, j] = along ? [a + u, b + v] : [b + v, a + u], x = ((x0 + x1) / 2 + i) * T, z = ((z0 + z1) / 2 + j) * T
         if (!fits(x, y, z)) continue
         const [body] = parts, wing = parts.reduce((best, p) => p[2] > best[2] ? p : best)
@@ -1631,7 +1644,7 @@ function hangCrafts(L) {
           return [x + px, z + pz, y + top, undersideAt(roof, x + px, z + pz) ?? s.top ?? s.height]
         }).filter(w => w[2] > -Infinity)
         mine.push({ room: s.name, kind, x, y, z, yaw, wires, points, high })
-        break search
+        continue place
       }
     }
     all.push(...mine.map(({ points, ...craft }) => craft))
@@ -1639,4 +1652,47 @@ function hangCrafts(L) {
   return all
 }
 
-if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, spotlights, CRAFTS, hangCrafts } // for checks in Node
+const FLOOD = { color: [0.86, 0.92, 1], brightness: 2.4, out: 9, apart: 6, shy: 10 } // out: studs to the side of what it lights, at best; apart: from another; shy: from a hiding place
+
+// A floodlight on the floor for each thing that hangs, for a layout with .crafts too -> as spotlights(), with up and flood.
+// It stands off the ways and clear of the props, best by a wall or a prop, where nothing blocks its beam.
+function floodlights(L) {
+  const T = L.tile, { block, floor, W, x0, z0 } = studs(L, L.examples), clear = new Set(L.way.map(t => `${t.i},${t.j}`)), all = []
+  const stud = (x, z) => Math.floor(z - z0) * W + Math.floor(x - x0)
+  const inCraft = (c, [x, y, z]) => { // is a point in one of its parts?
+    const dx = x - c.x, dz = z - c.z, a = dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw), b = dz * Math.cos(c.yaw) - dx * Math.sin(c.yaw)
+    return CRAFTS[c.kind].some(([px, pz, w, d, low, high]) => Math.abs(a - px) < w / 2 && Math.abs(b - pz) < d / 2 && y > c.y + low && y < c.y + high)
+  }
+  for (const c of L.crafts) {
+    const parts = CRAFTS[c.kind], size = Math.max(...parts.map(p => Math.hypot(Math.abs(p[0]) + p[2] / 2, Math.abs(p[1]) + p[3] / 2)))
+    const to = [c.x, c.y + Math.max(...parts.map(p => p[5])) / 2, c.z], hides = L.examples.filter(p => p.room === c.room && PROPS[p.kind].role === 'hide')
+    let best, top = -Infinity
+    for (const { i, j, y } of L.floors.get(c.room)) {
+      const x = (i + 0.5) * T, z = (j + 0.5) * T, off = Math.hypot(x - c.x, z - c.z)
+      if (y === null || off > 24 || clear.has(`${i},${j}`)) continue
+      let near = 0, free = true // things beside it, and none on it
+      for (let u = -4; u <= 4; u++) for (let v = -4; v <= 4; v++) {
+        const up = block[stud(x + u, z + v)] > floor[stud(x, z)] + 0.5
+        if (up && Math.abs(u) < 2 && Math.abs(v) < 2) free = false
+        if (up) near++
+      }
+      if (!free || all.some(l => Math.hypot(l.x - x, l.z - z) < FLOOD.apart)) continue
+      const from = [x, y + 1.1, z], way = to.map((v, k) => v - from[k]), long = Math.hypot(...way)
+      let open = true
+      for (let d = 1; d < long && open; d += 0.5) {
+        const at = from.map((v, k) => v + way[k] * d / long)
+        if (block[stud(at[0], at[2])] > at[1] || L.crafts.some(o => o !== c && inCraft(o, at))) open = false
+      }
+      const score = -Math.abs(off - FLOOD.out) + (near ? 3 : 0) - (hides.some(p => Math.hypot(p.x - x, p.z - z) < FLOOD.shy) ? 6 : 0)
+      if (!open || score <= top) continue
+      const half = Math.max(0.25, Math.min(0.75, Math.atan(size / long)))
+      top = score
+      best = { room: c.room, on: c.kind, x, y: from[1], z, at: to, aim: way.map(v => v / long), cone: Math.cos(half * 1.2), soft: Math.cos(half * 0.8),
+        color: FLOOD.color, brightness: FLOOD.brightness, range: (long + size) * 1.7, up: true, flood: true }
+    }
+    if (best) all.push(best)
+  }
+  return all
+}
+
+if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, spotlights, CRAFTS, hangCrafts, floodlights } // for checks in Node

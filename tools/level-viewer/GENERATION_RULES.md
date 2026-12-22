@@ -10,7 +10,7 @@ When a rule changes in the code, change it here too. Ideas for new rules go in [
 | 1 to 8 | The plan: rooms, corridors, loops | `generate.py` |
 | 9 | Doors | `../grid_plan.py` |
 | 10 | Floor heights and stairs | `levels.py` |
-| 11 to 21 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
+| 11 to 22 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
 
 ## The grid
 
@@ -264,10 +264,16 @@ Up to 3 a room, on things at least 16 studs apart, and none in corridors, so the
 
 ### Step 21: Hang planes and spacecraft
 Only in the Flight Hall. **Placeholders** of a few blocks each, to be swapped for models later: propeller plane, space shuttle, biplane, satellite, jet, lunar lander. Their shapes are in `CRAFTS` and the rooms that get them in `HANGS`, both in `walls.js`.
-1. One per 1,100 square studs of floor, 8 at most: a plane, then a spacecraft, in turn. The seed picks which comes first.
+1. One per 1,500 square studs of floor, 6 at most: a plane, then a spacecraft, in turn. The seed picks which comes first. Where one doesn't fit, the next kind that does takes its place.
 2. They hang in two staggered lines down the room, turned up to 20 degrees off its length, each on 4 wires to the roof.
 3. The lowest part is 16 to 21 studs above the floor, level with the lamps. One that doesn't fit there goes above the lamps, or is left out.
-4. They keep 5 studs from lamps at their height, 3 studs from each other, and clear of cords, spotlight beams, walls and the roof.
+4. They keep 8 studs from every wall, angled ones and the wall over doorways too, 5 from lamps at their height and 4 from each other, and stay clear of cords, spotlight beams and the roof.
+
+### Step 22: Set the floodlights
+One on the floor for each thing that hangs, aimed up at it, in cool white.
+1. It stands off the ways and clear of the props, about 9 studs to the side of what it lights, best beside a wall or a prop.
+2. Nothing on the floor or hanging blocks its beam. With no such place, that one goes without.
+3. Floodlights keep 6 studs from each other, and 10 from a hiding place where they can.
 
 ## Always true, or only aimed for
 
@@ -280,7 +286,8 @@ Only in the Flight Hall. **Placeholders** of a few blocks each, to be swapped fo
 - No painting is behind a prop against its wall, a standing lamp or a window.
 - Every room and corridor has a roof with no gaps in it.
 - No spotlight's beam is blocked by a prop, or by anything hanging.
-- Nothing that hangs in the Flight Hall is lower than 16 studs above its floor.
+- No floodlight stands on a way or in a prop.
+- Nothing that hangs in the Flight Hall is lower than 16 studs above its floor, or within 8 studs of a wall.
 - Every room has a light, and no standing lamp blocks a way.
 
 **Aimed for, but not promised**

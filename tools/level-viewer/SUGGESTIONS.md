@@ -39,12 +39,13 @@ The game's level builder can't make these yet:
 - Floor heights and stairs
 - Roofs
 - Props placed the way the viewer places them
-- Room lights and spotlights
+- Room lights, spotlights and floodlights
 - Planes and spacecraft hanging from the ceiling
 - A generated frame for each painting (planned as `FrameGen.lua`; the design rules in `walls.js` can be carried over)
 - Windows in a new layout (the old level builder has them)
 
 ## Done
+- **Floodlights.** On the Flight Hall's floor, one aimed up at each plane and spacecraft. (2026-12-21)
 - **Hanging planes and spacecraft.** Placeholders on wires in the Flight Hall. (2026-12-21)
 - **Themed light layouts.** Rows, pairs, rings, lines and more, to suit each room, with 5 new hanging lights. (2026-12-21)
 - **Spotlights.** On each room's centrepiece and star painting and an exhibit, up to 3 a room. (2026-12-21)
