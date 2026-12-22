@@ -4,7 +4,7 @@
 // Needs walls.js.
 //
 //   const scene = createScene(element, onPick)
-//   scene.update(layout, step, selected) // layout with .walls, .floors, .roofs, .props, .examples, .lights and .sight (walls.js)
+//   scene.update(layout, step, selected) // layout with .walls, .floors, .roofs, .props, .examples, .lights, .hung, .spots and .sight (walls.js)
 //     scene.fit()   scene.walk(name)
 //   scene.art(on)         shows or hides the paintings hung on the walls (layout.hung), their images from /art/<id>
 //   scene.paintings(on)   shows or hides the painting grid on the walls
@@ -26,6 +26,7 @@ function createScene(root, onPick) {
   const FRAME = [0.15, 0.14, 0.13], SILL = [0.75, 0.72, 0.67] // windows
   const STAIR = [0.8, 0.78, 0.74]
   const NIGHT_SKY = [0.03, 0.04, 0.08], MOON = [0.09, 0.11, 0.17], NIGHT_GLASS = [0.2, 0.24, 0.32], NIGHT_BRASS = [0.4, 0.38, 0.35]
+  const CAN = [0.2, 0.19, 0.18] // spotlights
   const POWER = 2.4, NEAR = '0.5', SHARP = 256 // of the lights: how strong, where shadows start (studs), a shadow map's size
   const PANE = [0.6, 0.78, 0.88], BAR = [0.3, 0.34, 0.38], PAPER = [0.969, 0.957, 0.933], SKY = [0.72, 0.84, 0.93]
   // Sightlines: from seen by nearly nothing to seen from 400 studs of way and more.
@@ -84,8 +85,8 @@ function createScene(root, onPick) {
   // What one light adds: less with distance, as a Roblox PointLight, and at a slant, and none in shadow.
   const lamp = program(PICTURE + `
     in vec3 v, w;
-    uniform vec3 at, glow;
-    uniform float range;
+    uniform vec3 at, glow, aim;
+    uniform float range, cone, soft; // a spotlight's; cone -2: it shines all round
     uniform samplerCubeShadow shadow;
     uniform bool painting;
     out vec4 color;
@@ -94,6 +95,8 @@ function createScene(root, onPick) {
       vec3 n = normalize(cross(dFdx(w), dFdy(w))), to = at - w; // the way the surface faces, and to the light
       float far = length(to), slant = dot(n, to) / far;
       if (far >= range || slant <= 0.) discard;
+      float beam = cone < -1. ? 1. : smoothstep(cone, soft, dot(-to, aim) / far);
+      if (beam <= 0.) discard;
       vec3 from = w + n * (.12 + far * .012) - at; // a little off the surface, or it would shade itself
       vec3 side = normalize(cross(from, vec3(.31, .87, .39))), up = normalize(cross(side, from));
       float lit = 0.;
@@ -104,8 +107,8 @@ function createScene(root, onPick) {
         lit += texture(shadow, vec4(ray, (range + ${NEAR} - 2. * range * ${NEAR} / deep) / (range - ${NEAR}) * .5 + .5)) * .25;
       }
       float fade = 1. - far * far / (range * range);
-      color = vec4(base * (1. - exp(-glow * fade * fade * (.2 + .8 * slant) * lit)), 1.);
-    }`, ['m', 'at', 'glow', 'range', 'art', 'painting'])
+      color = vec4(base * (1. - exp(-glow * fade * fade * beam * (.2 + .8 * slant) * lit)), 1.);
+    }`, ['m', 'at', 'glow', 'range', 'aim', 'cone', 'soft', 'art', 'painting'])
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   for (const k of [0, 1]) {
     gl.enableVertexAttribArray(k)
@@ -316,6 +319,23 @@ function createScene(root, onPick) {
       if (roof > y + 0.4) wall([x - 0.08, z], [x + 0.08, z], y + 0.3, roof, BAR, 0.08)
       if (tile) solids.push([x - 0.5, z, x + 0.5, z])
     }
+    // Spotlights: a can, turned the way it shines, on a rod from the roof, an arm from the wall or on the floor.
+    const spotlit = done ? L.spots : []
+    for (const { x, y, z, aim, roof, wall: from, color } of spotlit) {
+      const side = Math.hypot(aim[0], aim[2]) > 0.01 ? [-aim[2], 0, aim[0]].map(v => v / Math.hypot(aim[0], aim[2])) : [1, 0, 0]
+      const over = [side[1] * aim[2] - side[2] * aim[1], side[2] * aim[0] - side[0] * aim[2], side[0] * aim[1] - side[1] * aim[0]]
+      const on = (k, r, d) => [x, y, z].map((v, c) => v + aim[c] * d + (side[c] * Math.cos(k * Math.PI / 5) + over[c] * Math.sin(k * Math.PI / 5)) * r)
+      const end = (d, r, color, front) => { for (let k = 1; k < 9; k++) for (const n of front ? [0, k + 1, k] : [0, k, k + 1]) vertex(on(n, r, d), color) }
+      for (let k = 0; k < 10; k++) {
+        const [a, b, c, d] = [on(k, 0.3, -1.1), on(k + 1, 0.3, -1.1), on(k + 1, 0.42, 0), on(k, 0.42, 0)]
+        for (const v of [a, c, b, a, d, c]) vertex(v, CAN.map(v => v * (0.8 + 0.2 * Math.cos(k * Math.PI / 5))))
+      }
+      end(-1.1, 0.3, CAN, false)
+      end(0, 0.42, CAN, true)
+      bulbs.push(() => end(0.03, 0.32, mix(color, [1, 1, 1], 0.5), true))
+      if (roof > y + 0.4) wall([x - 0.06, z], [x + 0.06, z], y + 0.2, roof, BAR, 0.06)
+      if (from) wall([x, z], from, y + 0.25, y + 0.4, BAR, 0.08)
+    }
     const matte = size / 6
     for (const draw of bulbs) draw()
 
@@ -383,8 +403,12 @@ function createScene(root, onPick) {
     }
     parts.push(size / 6)
     // Light gizmos: lines, then dots.
-    const marks = done && gizmos ? L.lights : []
-    for (const { room, x, y, z, color, range } of marks) {
+    const marks = done && gizmos ? [...L.lights, ...L.spots] : []
+    for (const { room, x, y, z, color, range, at } of marks) {
+      if (at) { // a spotlight: a line to what it lights
+        for (const v of [[x, y, z], at]) vertex(v, color)
+        continue
+      }
       const floor = heightAt(x, z) + 0.1
       for (const v of [[x, y, z], [x, floor, z]]) vertex(v, color)
       if (room !== selected) continue
@@ -512,7 +536,7 @@ function createScene(root, onPick) {
     sort(roofFrom, roofTo)
     sort(artFrom, artTo)
     const last = new Int32Array(artTo).fill(-1)
-    const found = L.lights.map((light, n) => {
+    const found = [...L.lights, ...L.spots].map((light, n) => {
       const { x, y, z, range } = light, groups = [[], [], [], []], at = [x, y, z]
       for (let i = Math.floor((x - range) / CELL); i <= Math.floor((x + range) / CELL); i++) for (let j = Math.floor((z - range) / CELL); j <= Math.floor((z + range) / CELL); j++) {
         for (const v of cells.get(key(i, j)) || []) {
@@ -577,12 +601,17 @@ function createScene(root, onPick) {
     gl.depthFunc(gl.EQUAL)
     const row = k => [m[k], m[4 + k], m[8 + k], m[12 + k]], w = row(3)
     const edges = [0, 1].flatMap(k => [1, -1].map(sign => row(k).map((v, c) => w[c] + sign * v))).concat([w])
-    shone.forEach(({ light: { x, y, z, range, color, brightness }, ends }, n) => {
+    shone.forEach(({ light: { x, y, z, range, color, brightness, aim, cone, soft }, ends }, n) => {
       if (edges.some(([a, b, c, d]) => a * x + b * y + c * z + d < -range * Math.hypot(a, b, c))) return
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubes[n])
       gl.uniform3f(lamp.at, x, y, z)
       gl.uniform3fv(lamp.glow, color.map(v => v * brightness * POWER))
       gl.uniform1f(lamp.range, range)
+      gl.uniform1f(lamp.cone, aim ? cone : -2)
+      if (aim) {
+        gl.uniform1f(lamp.soft, soft)
+        gl.uniform3fv(lamp.aim, aim)
+      }
       gl.uniform1i(lamp.painting, 0)
       some(ends[0], ends[roofed ? 3 : 2])
       if (ends[4] === ends[3]) return

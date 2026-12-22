@@ -10,7 +10,7 @@ When a rule changes in the code, change it here too. Ideas for new rules go in [
 | 1 to 8 | The plan: rooms, corridors, loops | `generate.py` |
 | 9 | Doors | `../grid_plan.py` |
 | 10 | Floor heights and stairs | `levels.py` |
-| 11 to 19 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
+| 11 to 20 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
 
 ## The grid
 
@@ -241,6 +241,15 @@ The downloaded art goes into the grid from step 18. It is what the art review (`
    - sometimes a linen, velvet or cream liner, a row of beads, a crest on top, a brass name plate
    - a width from 0.22 to 0.9 studs, more for bigger pictures; the slot has to hold all of it, crest included
 
+### Step 20: Aim the spotlights
+At most 2 a room, none in corridors, so the dark gaps stay.
+1. **The centrepiece**, if the room has one. The Boiler Room's boiler and the Planetarium's projector need none.
+2. **The star painting:** the biggest one hung there, the more so where much of the ways sees it.
+3. A room without a lit centrepiece gets one on its most seen exhibit instead, such as a statue or a glass case.
+4. No painting or exhibit within 10 studs of a hiding place gets one.
+5. Each hangs from the roof, 14 studs up or more, a little to the side, where nothing blocks its beam. Where nothing hangs (all-glass roofs, the Planetarium), paintings get a lamp on an arm from the wall, and other things one on the floor shining up, off the ways.
+6. The beam is just wide enough for what it lights, in warm white.
+
 ## Always true, or only aimed for
 
 **Always true for a generated level**
@@ -251,6 +260,7 @@ The downloaded art goes into the grid from step 18. It is what the art review (`
 - No artwork hangs twice, none is stretched or cropped, and no two frames are the same.
 - No painting is behind a prop against its wall, a standing lamp or a window.
 - Every room and corridor has a roof with no gaps in it.
+- No spotlight's beam is blocked by a prop.
 - Every room has a light, and no standing lamp blocks a way.
 
 **Aimed for, but not promised**

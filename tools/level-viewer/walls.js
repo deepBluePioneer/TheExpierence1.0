@@ -1422,4 +1422,86 @@ function hangArt(L, art) {
   return hung
 }
 
-if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, HANG, CREST, hangArt, framesFor, frameFaces } // for checks in Node
+// ---------------------------------------------------------------- Spotlights
+const SPOT = { color: [1, 0.88, 0.7], brightness: 1.5, most: 2, lean: 0.55, shy: 10 } // most: in a room; lean: how far to the side it hangs, by its height over what it lights; shy: studs from a hiding place
+const UNLIT = new Set(['boiler', 'projector']) // centrepieces that need none
+
+// The spotlights of a layout with .walls, .floors, .roofs, .lights, .examples, .sight and .hung
+//   -> [{ room, on (what it lights), x, y, z, at, aim, cone, soft, color, brightness, range, and roof, wall or up }]
+// at: the point it is aimed at; aim: the way, 1 long; cone, soft: the cosines where its light ends and is full.
+// It hangs from the roof (roof: its height there), or where nothing hangs, from an arm on the wall (wall: [x, z]) or lights up from the floor.
+function spotlights(L) {
+  const T = L.tile, grid = studs(L, L.examples), { block, floor, W, x0, z0 } = grid, spots = []
+  const roofs = new Map(L.roofs.map(r => [r.space.name, r])), clear = new Set(L.way.map(t => `${t.i},${t.j}`))
+  const stud = (x, z) => Math.floor(z - z0) * W + Math.floor(x - x0), tile = (x, z) => `${Math.floor(x / T)},${Math.floor(z / T)}`
+  // Does nothing stand between a lamp and what it lights, up to near it?
+  const open = (from, to, near) => {
+    const long = Math.hypot(...to.map((v, k) => v - from[k]))
+    for (let d = 0.5; d < long - near; d += 0.5) {
+      const [x, y, z] = from.map((v, k) => v + (to[k] - v) * d / long)
+      if (block[stud(x, z)] > y) return false
+    }
+    return true
+  }
+  // One at from, for something this many studs round at the point to.
+  const lamp = (room, on, from, to, size, more) => {
+    const way = to.map((v, k) => v - from[k]), long = Math.hypot(...way), half = Math.max(0.2, Math.min(0.75, Math.atan((size + 0.8) / long)))
+    return { room, on, x: from[0], y: from[1], z: from[2], at: to, aim: way.map(v => v / long), cone: Math.cos(half * 1.2), soft: Math.cos(half * 0.8),
+      color: SPOT.color, brightness: SPOT.brightness, range: (long + size) * 1.8, ...more }
+  }
+  for (const s of L.spaces) {
+    const roof = roofs.get(s.name)
+    if (s.kind !== 'Room' || !roof) continue
+    const ceiling = s.top ?? s.height, hangs = !STANDS.has(roof.kind), mine = []
+    const things = L.examples.filter(p => p.room === s.name), hides = things.filter(p => PROPS[p.kind].role === 'hide')
+    const shy = (x, z) => hides.some(p => Math.hypot(p.x - x, p.z - z) < SPOT.shy)
+    const inside = (x, z) => L.walls.owner.get(tile(x, z)) === s.name && block[stud(x, z)] < Infinity
+    // Hung over a point, to the side given.
+    const over = (on, to, size, [dx, dz], near) => {
+      const y = Math.min(ceiling - 1, Math.max(to[1] + size + 5, s.floor + 14)), out = (y - to[1]) * SPOT.lean + (near ? 0 : size * 0.5)
+      const from = [to[0] + dx * out, y, to[2] + dz * out]
+      if (y - to[1] < 3 || !inside(from[0], from[2]) || !open(from, to, near || size + 0.5)) return
+      return lamp(s.name, on, from, to, size, { roof: undersideAt(roof, from[0], from[2]) ?? ceiling })
+    }
+    const thing = p => {
+      const [w, d, , high] = PROPS[p.kind].parts[0], size = Math.hypot(w, d, high) / 2, [fx, fz] = p.face
+      for (const side of [p.face, [-fx, -fz], [fz, fx], [-fz, -fx]]) {
+        if (hangs) {
+          const found = over(p.kind, [p.x, p.y + high * 0.55, p.z], size, side)
+          if (found) return found
+          continue
+        }
+        // From the floor, a stud and a half off it, clear of the ways.
+        const out = 1.5 + ((side[0] !== 0) === p.turned ? d : w) / 2, x = p.x + side[0] * out, z = p.z + side[1] * out
+        if (inside(x, z) && !clear.has(tile(x, z))) return lamp(s.name, p.kind, [x, p.y + 0.8, z], [p.x, p.y + high * 0.75, p.z], high * 0.6, { up: true })
+      }
+    }
+    const painting = p => {
+      const mid = (p.a0 + p.a1) / 2, x = p.o[0] + p.u[0] * mid, z = p.o[1] + p.u[1] * mid, to = [x, (p.y0 + p.y1) / 2, z], size = Math.hypot(p.a1 - p.a0, p.y1 - p.y0) / 2
+      if (hangs) return over(p.art.title, to, size, p.n, 1.3)
+      const out = Math.max(3, (p.y1 - p.y0) * 0.45), y = Math.min(ceiling - 1, p.y1 + 2.5), from = [x + p.n[0] * out, y, z + p.n[1] * out]
+      if (y > p.y1 + 0.5 && inside(from[0], from[2]) && open(from, to, 1.3)) return lamp(s.name, p.art.title, from, to, size, { wall: [x, z] })
+    }
+    // The best of a list that a spotlight can light.
+    const best = (list, worth, light) => {
+      for (const [item] of list.map(item => [item, worth(item)]).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1])) {
+        const found = light(item)
+        if (found) return mine.push(found)
+      }
+    }
+    const seen = (x, z) => 1 + Math.min(1, L.sight.full.seen(Math.floor(x / T), Math.floor(z / T)) / 200)
+    best(things.filter(p => PROPS[p.kind].role === 'star' && !UNLIT.has(p.kind)), () => 1, thing)
+    // The star painting: the biggest, the more so where much of the ways sees it, not over a hiding place.
+    best(L.hung.filter(p => p.room === s.name), p => {
+      const mid = (p.a0 + p.a1) / 2, [x, z] = [0, 1].map(k => p.o[k] + p.u[k] * mid + p.n[k] * 6)
+      return shy(x, z) ? 0 : (p.a1 - p.a0) * (p.y1 - p.y0) * seen(x, z)
+    }, painting)
+    if (mine.length < SPOT.most && !mine.some(l => things.some(p => p.kind === l.on))) {
+      best(things.filter(p => PROPS[p.kind].role === 'exhibit'), p => shy(p.x, p.z) ? 0 : seen(p.x + p.face[0] * T, p.z + p.face[1] * T), thing)
+    }
+    spots.push(...mine.slice(0, SPOT.most))
+  }
+  return spots
+}
+
+if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, HANG, CREST, hangArt, framesFor, frameFaces, spotlights } // for checks in Node

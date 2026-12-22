@@ -23,7 +23,6 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 - **Choose a room's roof by hand.** The seed picks it now; a menu in the side panel would let you change it. (2026-12-21)
 
 ### Lights
-- **Spotlights.** On centrepieces, statues, glass cases and one star painting per room. Set aside to do room lights first. (2026-12-21)
 - **Stair lights.** A small light at the foot and top of each flight. (2026-12-21)
 - **Moonlight and lightning.** Pale light on the floor through windows and glass roofs, and the storm's flashes that the game already has; the game is set at night, so this replaces the daylight idea. (2026-12-21)
 - **Flickering lamps and light switches.** The game has a switch per room, and rooms start dark; the viewer shows every light on. (2026-12-21)
@@ -38,11 +37,12 @@ The game's level builder can't make these yet:
 - Floor heights and stairs
 - Roofs
 - Props placed the way the viewer places them
-- Room lights
+- Room lights and spotlights
 - A generated frame for each painting (planned as `FrameGen.lua`; the design rules in `walls.js` can be carried over)
 - Windows in a new layout (the old level builder has them)
 
 ## Done
+- **Spotlights.** On each room's centrepiece and star painting, 2 a room at most. (2026-12-21)
 - **A unique frame for every painting.** From the "Frame concepts" plan. (2026-12-21)
 - **The downloaded paintings.** Hung in the 3D view by room, from the art review's list, with titles when you walk up to them. (2026-12-21)
 - **Themed props and arrangement.** Named placeholder blocks for every kind of room; galleries mirrored round a centrepiece, work rooms in rows. Covers most of the groupings idea. (2026-12-21)
