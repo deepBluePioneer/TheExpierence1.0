@@ -441,6 +441,22 @@ A ball has no front, so any side can lead, but it is heavy. All of these are in 
 
 What the check says of the level as it is: see "Ball monster proving grounds" in [SUGGESTIONS.md](SUGGESTIONS.md).
 
+## The night simulator
+"Night simulator" in the museum's header plays the crew's night in the open museum as numbers, on the map and as a Machinations diagram. `night.mjs` is the night, `night_view.mjs` the page. It changes nothing in the level or the game.
+
+**Where its numbers come from**
+- **Read from the game's settings:** fees by size, the shine after wiping, when the monster wakes, how far lights flicker, and all of Hunt's timing (sweeps, hints, menace, time away), for each preset.
+- **From the open museum:** its paintings, hiding places and doorways. People walk in straight lines from doorway to doorway, which came out within 2% of the walking routes.
+- **Easels:** as many to a room as the game stands there, 1 for every 25 paintings and 3 at most, spread along the room. The viewer has no easels of its own.
+- **Counted in the real Hunt** by `measure_night.mjs`, in six museums with someone doing the night's work: how often it sees someone, by where they are and what they do, how often it then catches them, and how long that takes. They go in `night_monster.json`. Run it again (about a minute and a half) after changing the monster.
+- **Guesses about people:** how long wiping takes, lifting and looking for the next, how long they play. They are marked in the panel.
+
+**What it leaves out:** sound (beyond footsteps), stairs, throwing paintings, players helping each other, and what a real player learns. The pretend player in Hunt runs for the nearest hiding place and is caught about two times in three; people may do better or worse. So trust it to compare rules, not to say what a night will really pay.
+
+**Checks:** `check_night.mjs` (about 20 seconds): no painting or dollar goes missing, each rule does what it says, and a night alone comes out near the real Hunt. It is on the low side: up to 30% fewer chases on Normal.
+
+**Adding a rule to try:** a line in `RULES` (0 is the game as it is), what it does in `createNight`, and a check in `check_night.mjs`.
+
 ## Always true, or only aimed for
 
 **Always true for a generated level**

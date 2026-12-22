@@ -5,11 +5,9 @@
 // cabinet, and three minutes of hunting a player who walks about, without going through anything or getting stuck.
 // Then it grabs someone on the stairs, and no arm goes through a step.
 import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { execFile } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads'
+import { makeLevel, fitOut } from './make_level.mjs'
 import { createMonster, FILES } from './monster.mjs'
 import { museumLevel } from './museum.mjs'
 import * as rules from './proving_rules.mjs'
@@ -18,16 +16,6 @@ import { V } from './roblox.mjs'
 const here = new URL('.', import.meta.url), W = createRequire(import.meta.url)('./walls.js')
 const read = file => { const changed = new URL(`monster/${file}`, here); return fs.readFileSync(fs.existsSync(changed) ? changed : new URL(`../../src/${file}`, here), 'utf8') }
 const TICK = 1 / 60, SECONDS = 180, flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2])
-// A museum as the server would send it, from its own draft file, so the open level is not touched.
-const MAKE = `import sys, json
-sys.dont_write_bytecode = True
-sys.path.insert(0, sys.argv[1])
-import server, generate, levels
-server.DRAFT, seed, rooms = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
-flat = generate.to_lua(open(server.GAME).read(), seed, rooms)
-server.write_draft(flat)
-server.write_draft(levels.write(flat, levels.Levels(server.plan()).choose(seed, generate.ZONE)))
-print(json.dumps(server.layout()))`
 
 // Someone half way up the first stairs, and the ball on the floor by either end: its arms go over the steps.
 function onStairs(L, data, solid, floors) {
@@ -50,11 +38,7 @@ function onStairs(L, data, solid, floors) {
 }
 
 function check({ L, stairs }) {
-  L.walls = W.wallsOf(L); L.windows = W.windowsOf(L); L.floors = W.floorsOf(L.walls); L.roofs = W.roofsOf(L)
-  const { spots, way } = W.propGrid(L, L.walls, L.floors)
-  Object.assign(L, { props: spots, way, signs: W.signsOf(L) })
-  L.lights = W.roomLights(L, true)
-  L.examples = W.exampleProps(L).props
+  fitOut(L, W)
   const data = museumLevel(L, W.PROPS, W.CRAFTS), solid = [...data.parts.filter(p => !p.hanging), ...data.cabinets], floors = data.parts.filter(p => p.floor), wrong = [], T = L.tile
   const say = (bad, text) => { if (bad) wrong.push(text) }
 
@@ -119,8 +103,8 @@ function check({ L, stairs }) {
 }
 
 if (isMainThread) {
-  const files = process.argv.slice(2), started = performance.now(), temp = files.length ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'museum-'))
-  const jobs = files.length ? files.map(f => ({ name: f, get: async () => fs.readFileSync(f, 'utf8') })) : Array.from({ length: 12 }, (_, k) => ({ name: `seed ${k + 1}, ${[30, 15, 8][k % 3]} rooms`, get: () => new Promise((done, fail) => execFile('python3', ['-c', MAKE, new URL('.', import.meta.url).pathname, path.join(temp, `${k}.lua`), k + 1, [30, 15, 8][k % 3]], { maxBuffer: 1e8 }, (e, out) => e ? fail(e) : done(out))) }))
+  const files = process.argv.slice(2), started = performance.now()
+  const jobs = files.length ? files.map(f => ({ name: f, get: async () => fs.readFileSync(f, 'utf8') })) : Array.from({ length: 12 }, (_, k) => ({ name: `seed ${k + 1}, ${[30, 15, 8][k % 3]} rooms`, get: () => makeLevel(k + 1, [30, 15, 8][k % 3]) }))
   let bad = 0
   await Promise.all(Array.from({ length: 7 }, async () => {
     for (let job; job = jobs.shift();) try {
@@ -131,7 +115,6 @@ if (isMainThread) {
       console.log(`${wrong.length ? 'WRONG' : 'ok   '} ${job.name}: ${text}${wrong.map(w => `\n        ${w}`).join('')}`)
     } catch (e) { bad++; console.log(`WRONG ${job.name}: ${e.stack}`) }
   }))
-  if (temp) fs.rmSync(temp, { recursive: true })
   console.log(bad ? `${bad} wrong` : 'it hunts in every museum', `(${Math.round((performance.now() - started) / 1000)} s)`)
   process.exitCode = bad ? 1 : 0
 } else parentPort.postMessage(check({ L: JSON.parse(workerData.layout), stairs: workerData.stairs }))

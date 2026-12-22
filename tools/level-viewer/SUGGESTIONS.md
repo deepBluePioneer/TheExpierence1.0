@@ -85,6 +85,15 @@ For the monster in the museum:
 - **The other behaviors in the museum.** Only Hunt runs there now. (2026-12-22)
 - **Check the 7 stud doorways on Roblox's navmesh.** They leave the ball no room to spare; if the navmesh refuses them, two-tile doorways need widening. (2026-12-22)
 
+### Simulating a whole night
+After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-notebook-machinations-a-new-way-to-design-game-mechanics): the game as things that flow between pools, played thousands of times at once. In this order:
+- **Lose part of the fees when caught, with a bolder monster.** The simulator says this gives a real choice of when to leave: at 10% lost each time and a monster 10% bolder for every 10 paintings, two players do best leaving after about 80 paintings, and staying costs them. As the game is now, staying always pays more. (2026-12-22, suggested next)
+- **Fewer webbed paintings a night.** The open museum has 498; two players would need over two hours. Web only some of them, or choose how many by crew size. (2026-12-22)
+- **Something to buy with cash.** Cash is saved but never spent; upgrades would link one night to the next. The simulator plays single nights only so far. (2026-12-22)
+- **Big paintings that make noise.** Only slowing you down can be tried so far. (2026-12-22)
+- **Time a few real players.** Wiping a web, finding the next painting and how long they play are guesses in the simulator. (2026-12-22)
+- **The whole night played out in the 3D museum.** Pretend players that carry and clean, with the real monster after them, to check the simulator against. (2026-12-22)
+
 ### Bringing a level into the game
 The game's level builder can't make these yet:
 - Shaped rooms (cut corners)
@@ -102,6 +111,9 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **A night simulator.** A live map and a Machinations diagram of the night, with 200 nights of each plan played at once. (2026-12-22)
+- **Pretend players with a plan.** Greedy, careful, and one who leaves after a set number of paintings. (2026-12-22)
+- **Rules to try before building them.** Fees lost when caught, out after being caught so many times, a monster that gets bolder, big paintings that slow you down. (2026-12-22)
 - **Dangling like a jellyfish.** From a ceiling it lets a few limbs hang to just above the floor and waits for someone to walk into them. (2026-12-22)
 - **Ceilings.** It hauls itself up to one, goes along it, and drops to carry on below; it passes through lamps and hanging models. (2026-12-22)
 - **Hauling itself along walls.** Now and then it stops at a long straight, grapples the walls and pulls itself down it. (2026-12-22)

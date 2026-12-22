@@ -26,7 +26,7 @@
   aside input, aside select { width: 100%; box-sizing: border-box; padding: 4px; margin-bottom: 6px; }
   #error, #issues, #levelError { color: #a33a22; white-space: pre-wrap; overflow-wrap: anywhere; }
   svg { flex: 1; min-height: 0; width: 100%; touch-action: none; }
-  svg text { pointer-events: none; text-anchor: middle; font-size: 1.5px; fill: #2b2a28; }
+  #map text { pointer-events: none; text-anchor: middle; font-size: 1.5px; fill: #2b2a28; }
   .space { cursor: move; }
   .space:hover { filter: brightness(.94); }
   .drawing, .drawing * { cursor: crosshair; }
@@ -51,10 +51,33 @@
   .mind { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; font-size: 13px; }
   .mind progress { width: 100%; height: 10px; accent-color: #c9372c; }
   .mind output { text-align: right; min-width: 5.5em; }
-  body.proving .museum, body:not(.proving) .proving { display: none !important; }
+  body.proving .museum, body:not(.proving) .proving, body.night .edit, body:not(.night) .night { display: none !important; }
+  body.night #map .space, body.night #map { pointer-events: none; }
+  body.night #map text { opacity: .55; }
+  #night { flex: 1.15; min-width: 0; overflow-y: auto; box-sizing: border-box; padding: 10px 16px 24px; border-left: 1px solid #d2cdc3; }
+  #night svg { flex: none; display: block; width: 100%; max-width: 760px; height: auto; touch-action: auto; }
+  .nightbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 10px; }
+  #night .legend, #night figcaption + .keys { color: #55524c; }
+  #night p { margin: 6px 0; max-width: 70ch; }
+  #night .verdict { font-weight: 700; }
+  #night .wide { overflow-x: auto; }
+  #night table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  #night th, #night td { padding: 4px 14px 4px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #ddd6c9; }
+  #night tbody th { font-weight: 400; color: #55524c; }
+  #night small { color: #55524c; }
+  #night figure { position: relative; margin: 18px 0 0; max-width: 760px; }
+  #night figcaption { font-weight: 700; margin-bottom: 4px; }
+  #night th i, #night .keys i, #night .tip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  #night .keys span { margin-right: 14px; }
+  #night .tip { position: absolute; pointer-events: none; padding: 6px 9px; border-radius: 4px; background: #fff; border: 1px solid #d2cdc3; font-size: 13px; white-space: nowrap; }
+  #night .tip i { height: 3px; vertical-align: middle; }
+  .rule { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 8px 0; }
+  .rule input { grid-column: 1 / 3; margin: 0; padding: 0; accent-color: #2e8b57; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
     main { flex-direction: column; }
+    body.night main { overflow-y: auto; display: block; }
+    body.night #view { height: 45vh; }
     #view { flex: 3; min-height: 0; }
     aside { flex: 2; width: auto; border-left: 0; border-top: 1px solid #d2cdc3; }
   }
@@ -65,18 +88,19 @@
     <option value="proving">Ball monster proving grounds</option>
   </select>
   <div id="levelError" class="proving" role="alert"></div>
-  <button class="museum" id="play">Play</button>
-  <button class="museum" id="prev" aria-label="Previous step">&lt;</button>
-  <button class="museum" id="next" aria-label="Next step">&gt;</button>
-  <input class="museum" id="step" type="range" min="0" value="0" aria-label="Generation step">
-  <button class="museum" id="mode">3D view</button>
-  <button class="museum" id="undo">Undo</button>
-  <button class="museum" id="reset" title="Drop the draft and show the game's layout">Reset to game</button>
+  <button class="museum edit" id="play">Play</button>
+  <button class="museum edit" id="prev" aria-label="Previous step">&lt;</button>
+  <button class="museum edit" id="next" aria-label="Next step">&gt;</button>
+  <input class="museum edit" id="step" type="range" min="0" value="0" aria-label="Generation step">
+  <button class="museum edit" id="mode">3D view</button>
+  <button class="museum" id="nightMode" title="Play the crew's night in this museum as numbers">Night simulator</button>
+  <button class="museum edit" id="undo">Undo</button>
+  <button class="museum edit" id="reset" title="Drop the draft and show the game's layout">Reset to game</button>
   <button class="museum" id="reload" title="Read the layout file again">Reload</button>
 </header>
 <main>
   <div id="view">
-    <div id="caption" class="museum"></div>
+    <div id="caption" class="museum edit"></div>
     <svg id="map" class="museum" xmlns="http://www.w3.org/2000/svg"></svg>
     <div id="scene" class="scene museum" hidden>
       <canvas></canvas>
@@ -117,8 +141,10 @@
       </div>
     </div>
   </div>
+  <div id="night" class="museum night"></div>
+  <aside id="nightPanel" class="museum night"></aside>
   <aside id="groundPanel" class="proving"></aside>
-  <aside class="museum">
+  <aside class="museum edit">
     <div id="guests" hidden></div>
     <h2 id="source"></h2>
     <div id="error" role="alert"></div>
@@ -295,6 +321,34 @@ $('mode').onclick = async () => {
 $('panes').append('Glass:', ...Object.values(GLASS).flatMap(({ label, color }) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), label]))
 $('roles').append('Props:', ...Object.entries(ROLES).flatMap(([role, color]) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), role]))
 
+// ---------------------------------------------------------------- A night's work, as numbers (night_view.mjs)
+let night
+$('nightMode').onclick = async () => {
+  const on = !document.body.classList.contains('night')
+  $('nightMode').blur()
+  $('levelError').textContent = ''
+  if (on && !night) {
+    $('nightMode').disabled = true
+    try {
+      night = await (await import('/night_view.mjs')).createNightView({ map: $('map'), box: $('night'), panel: $('nightPanel') }, PROPS)
+      if (L) night.level(L)
+    } catch (e) {
+      console.error(e)
+      $('error').textContent = "Couldn't load the night simulator. If the viewer was just updated, restart its server and reload."
+      return
+    } finally { $('nightMode').disabled = false }
+  }
+  if (on) { // it is played on the 2D map
+    if (!$('scene').hidden) $('mode').click()
+    setDrawing(null)
+    select(null)
+    go(steps.length - 1)
+  }
+  document.body.classList.toggle('night', on)
+  $('nightMode').textContent = on ? 'Back to the level' : 'Night simulator'
+  night.on(on)
+}
+
 // ---------------------------------------------------------------- The proving grounds (proving.mjs)
 let ground, flat = true // flat: the museum was left on its map
 async function openLevel(name) {
@@ -304,6 +358,7 @@ async function openLevel(name) {
   history.replaceState(null, '', proving ? '#proving' : location.pathname)
   document.body.classList.toggle('proving', proving)
   if (proving) {
+    if (document.body.classList.contains('night')) $('nightMode').click()
     stop()
     if (drawing) { setDrawing(null); show(at()) }
     flat = $('scene').hidden
@@ -384,6 +439,7 @@ function receive(data) {
   $('issuesTitle').textContent = issues.length ? `${issues.length} to fix` : 'No problems'
   $('issues').textContent = issues.join('\n\n')
   select(selected)
+  night?.level(L)
 }
 async function request(url, options) {
   try {
@@ -562,7 +618,7 @@ $('rooms').onchange = $('seed').onchange = () => { if ($('seed').value) generate
 $('addRoom').onclick = () => startDrawing('Room')
 $('addCorridor').onclick = () => startDrawing('Corridor')
 onkeydown = e => {
-  if (document.body.classList.contains('proving')) return
+  if (document.body.classList.contains('proving') || document.body.classList.contains('night')) return
   if (e.key === 'Escape' && drawing) { setDrawing(null); show(at()) }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === 'z' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('undo').click() }
 }
