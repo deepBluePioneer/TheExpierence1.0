@@ -17,6 +17,10 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 - **Pacing.** Make some rooms dense and tense, others open and calm. (2026-12-21)
 - **Cover in small rooms with several doors.** 63% of cabinets can still be seen from a doorway, and a few rooms have no cover at all, such as the Security Room in seed 225599. (2026-12-21)
 
+### 3D view
+- **Real models in place of the placeholders.** Three.js can load glTF files, so a prop's own model could stand where its box is now. The lights would need to reach the models too. (2026-12-21)
+- **Faster redraw with Lighting on.** Making the shadows again takes about 0.3 s after each edit; only the lights near the change need it. (2026-12-21)
+
 ### Frames
 - **Frames that suit the art.** Lean each set towards fitting families, such as gilt for the Old Masters and plain oak or lacquer for Hiroshige; any painting can get any frame now. (2026-12-21)
 
@@ -45,6 +49,7 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Three.js.** The 3D view is drawn with it, on the `level-viewer-threejs` branch; it looks the same as before. (2026-12-21)
 - **Glass labels.** Every window and glass roof, with the tag and Kind the game's storm uses. (2026-12-21)
 - **Floodlights.** On the Flight Hall's floor, one aimed up at each plane and spacecraft. (2026-12-21)
 - **Hanging planes and spacecraft.** Placeholders on wires in the Flight Hall. (2026-12-21)

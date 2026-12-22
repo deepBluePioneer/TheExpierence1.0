@@ -25,7 +25,9 @@ DRAFT = os.path.join(HERE, "draft.lua")
 REVIEW = os.path.join(TOOLS, "art-review/server.py")  # knows every artwork and which may hang
 PORT = 8766
 PAGES = {"/": ("index.html", "text/html"), "/scene.js": ("scene.js", "text/javascript"),
-         "/walls.js": ("walls.js", "text/javascript")}
+         "/walls.js": ("walls.js", "text/javascript"),
+         **{f"/vendor/three/{name}": (f"vendor/three/{name}", "text/javascript")  # Three.js 0.188.0, from npm
+            for name in ("three.module.js", "three.core.js")}}
 
 # New rooms' colours by zone (grid_plan.py colours the game's own).
 ZONE_COLOR = {"gallery": "#f1d9b0", "front": "#f4e3a1", "staff": "#ccd3d8"}

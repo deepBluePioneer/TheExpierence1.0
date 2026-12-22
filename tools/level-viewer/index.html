@@ -99,7 +99,6 @@
   </aside>
 </main>
 <script src="/walls.js"></script>
-<script src="/scene.js"></script>
 <script>
 const $ = id => document.getElementById(id)
 let L, steps = [], timer, selected, drawing, view, overlay, scene
@@ -214,9 +213,15 @@ for (const grid of ['roofs', 'lighting', 'gizmos', 'glazing', 'art', 'paintings'
   render3D()
   $(grid).blur()
 }
-$('mode').onclick = () => {
+$('mode').onclick = async () => {
   const on = $('scene').hidden
-  if (on && !scene) scene = createScene($('scene'), name => select(name))
+  if (on && !scene) { // Three.js loads the first time it is needed
+    $('mode').disabled = true
+    try { scene = (await import('/scene.js')).createScene($('scene'), name => select(name)) } catch (e) {
+      console.error(e)
+      return $('error').textContent = "Couldn't load the 3D view. If the viewer was just updated, restart its server and reload."
+    } finally { $('mode').disabled = false }
+  }
   if (!scene) return $('error').textContent = "This browser can't show 3D (no WebGL)."
   $('scene').hidden = !on
   $('map').toggleAttribute('hidden', on)

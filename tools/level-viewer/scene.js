@@ -1,7 +1,7 @@
 // The 3D view: the parts GridBuilder makes (floors, walls, lintels, posts,
-// ceilings), with stepped walls made flat and roofs of many kinds, drawn with plain WebGL. Studs, y up, north = -z.
+// ceilings), with stepped walls made flat and roofs of many kinds, drawn with Three.js (vendor/three). Studs, y up, north = -z.
 //
-// Needs walls.js.
+// A module; needs walls.js on the page.
 //
 //   const scene = createScene(element, onPick)
 //   scene.update(layout, step, selected) // layout with .walls, .floors, .roofs, .props, .examples, .lights, .hung, .spots, .crafts and .sight (walls.js)
@@ -19,16 +19,21 @@
 //   scene.roofs(on)       and the roofs; when walking they always show, as the ceilings
 //
 // The camera looks at a pivot from a distance; walking is a distance of 0.
-function createScene(root, onPick) {
+import * as THREE from '/vendor/three/three.module.js'
+
+THREE.ColorManagement.enabled = false // colours are shown as they are written
+
+export function createScene(root, onPick) {
   const canvas = root.querySelector('canvas'), labels = root.querySelector('.labels')
-  const gl = canvas.getContext('webgl2', { alpha: false })
-  if (!gl) return null
+  let renderer
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) } catch { return null } // no WebGL
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace
   const WALL = 1, EYE = 5.5, REACH = 1.2 // studs: wall thickness, eye height, how close to a wall's middle you can walk
   const FRAME = [0.15, 0.14, 0.13], SILL = [0.75, 0.72, 0.67] // windows
   const STAIR = [0.8, 0.78, 0.74]
   const NIGHT_SKY = [0.03, 0.04, 0.08], MOON = [0.09, 0.11, 0.17], NIGHT_GLASS = [0.2, 0.24, 0.32], NIGHT_BRASS = [0.4, 0.38, 0.35]
   const CAN = [0.2, 0.19, 0.18] // spotlights
-  const POWER = 2.4, NEAR = '0.5', SHARP = 256 // of the lights: how strong, where shadows start (studs), a shadow map's size
+  const POWER = 2.4, NEAR = 0.5, SHARP = 256 // of the lights: how strong, where shadows start (studs), a shadow map's size
   const PANE = [0.6, 0.78, 0.88], BAR = [0.3, 0.34, 0.38], PAPER = [0.969, 0.957, 0.933], SKY = [0.72, 0.84, 0.93]
   // Sightlines: from seen by nearly nothing to seen from 400 studs of way and more.
   const HEAT = [[0.3, 0.66, 0.36], [0.96, 0.84, 0.32], [0.86, 0.26, 0.2]], HIDDEN = [0.27, 0.45, 0.85]
@@ -37,62 +42,49 @@ function createScene(root, onPick) {
 
   const CORNERS = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1] // a face's two triangles
 
-  // A program and where its uniforms are. All place a corner alike, so they can draw over each other.
-  const program = (fragment, uniforms) => {
-    const made = gl.createProgram()
-    for (const [type, source] of [[gl.VERTEX_SHADER, `
-      layout(location = 0) in vec3 p;
-      layout(location = 1) in vec3 c;
-      uniform mat4 m;
-      out vec3 v, w;
-      invariant gl_Position;
-      void main() { v = c; w = p; gl_Position = m * vec4(p, 1.); gl_PointSize = clamp(1400. / gl_Position.w, 14., 34.); }`], [gl.FRAGMENT_SHADER, fragment]]) {
-      const shader = gl.createShader(type)
-      gl.shaderSource(shader, '#version 300 es\nprecision highp float;\nprecision highp samplerCubeShadow;\nprecision highp sampler2DArray;\n' + source)
-      gl.compileShader(shader)
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
-      gl.attachShader(made, shader)
-    }
-    gl.linkProgram(made)
-    return { made, ...Object.fromEntries(uniforms.map(name => [name, gl.getUniformLocation(made, name)])) }
-  }
-  // Every color as it is, times tint. mode 1: a round dot with a dark rim.
-  const plain = program(`
-    in vec3 v, w;
-    uniform vec4 tint;
-    uniform int mode;
-    out vec4 color;
-    void main() {
-      color = vec4(v, 1.) * tint;
-      if (mode == 0) return;
-      float off = length(gl_PointCoord - .5);
-      if (off > .5) discard;
-      if (off > .34) color.rgb = vec3(.1);
-    }`, ['m', 'tint', 'mode'])
+  // ---------------------------------------------------------------- Materials
+  // Surfaces all place a corner alike, so the lights can draw over them.
+  const VERTEX = `
+    attribute vec3 color;
+    varying vec3 v, w;
+    invariant gl_Position;
+    void main() { v = color; w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`
   // A painting: v is where on which image. Bare canvas until that one has loaded.
   const PICTURE = `
     uniform sampler2DArray art;
-    vec3 picture(vec3 v) {
+    vec3 base() {
       vec4 image = texture(art, vec3(v.xy, floor(v.z + .5)));
       return mix(vec3(.8, .77, .7), image.rgb, image.a);
-    }`
-  const canvases = program(PICTURE + `
-    in vec3 v, w;
-    uniform vec4 tint;
-    out vec4 color;
-    void main() { color = vec4(picture(v), 1.) * tint; }`, ['m', 'tint', 'art'])
-  // How far things are from a light.
-  const caster = program('void main() {}', ['m'])
+    }`, COLORED = 'vec3 base() { return v; }'
+  const sheets = { value: null } // the paintings' images
+  const surface = look => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { tint: { value: new THREE.Color(1, 1, 1) }, art: sheets },
+    fragmentShader: `varying vec3 v, w; uniform vec3 tint; ${look}
+    void main() { gl_FragColor = vec4(base() * tint, 1.); }` })
+  const matter = surface(COLORED), brass = surface(COLORED), canvases = surface(PICTURE)
+  const colored = { vertexColors: true }, over = { ...colored, transparent: true, depthTest: false, depthWrite: false } // over: seen through walls
+  const bright = new THREE.MeshBasicMaterial(colored), outline = new THREE.LineBasicMaterial(colored), bar = new THREE.LineBasicMaterial(colored)
+  const pane = new THREE.MeshBasicMaterial({ ...colored, transparent: true, depthWrite: false }), ray = new THREE.LineBasicMaterial(over)
+  const dot = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, // round, with a dark rim
+    vertexShader: `attribute vec3 color; varying vec3 v;
+    void main() { v = color; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); gl_PointSize = clamp(1400. / gl_Position.w, 14., 34.); }`,
+    fragmentShader: `varying vec3 v;
+    void main() {
+      float off = length(gl_PointCoord - .5);
+      if (off > .5) discard;
+      gl_FragColor = vec4(off > .34 ? vec3(.1) : v, 1.);
+    }` })
   // What one light adds: less with distance, as a Roblox PointLight, and at a slant, and none in shadow.
-  const lamp = program(PICTURE + `
-    in vec3 v, w;
+  // Three's own lights can't do this many: each surface takes about 16 shadows at most, and a level has 200 lights and more.
+  const lamp = (look, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { ...uniforms, art: sheets },
+    transparent: true, depthWrite: false, depthFunc: THREE.EqualDepth,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, // where lights meet, nearer to full brightness, never past it
+    fragmentShader: `
+    varying vec3 v, w;
     uniform vec3 at, glow, aim;
     uniform float range, cone, soft; // a spotlight's; cone -2: it shines all round
     uniform samplerCubeShadow shadow;
-    uniform bool painting;
-    out vec4 color;
+    ${look}
     void main() {
-      vec3 base = painting ? picture(v) : v;
       vec3 n = normalize(cross(dFdx(w), dFdy(w))), to = at - w; // the way the surface faces, and to the light
       float far = length(to), slant = dot(n, to) / far;
       if (far >= range || slant <= 0.) discard;
@@ -100,28 +92,39 @@ function createScene(root, onPick) {
       if (beam <= 0.) discard;
       vec3 from = w + n * (.12 + far * .012) - at; // a little off the surface, or it would shade itself
       vec3 side = normalize(cross(from, vec3(.31, .87, .39))), up = normalize(cross(side, from));
+      const float near = ${NEAR.toFixed(2)};
       float lit = 0.;
       for (int k = 0; k < 4; k++) { // softer edges
         vec3 ray = from + (side * (k < 2 ? -1. : 1.) + up * (k % 2 == 0 ? -1. : 1.)) * far * .006;
         vec3 a = abs(ray);
         float deep = max(a.x, max(a.y, a.z)) * .985;
-        lit += texture(shadow, vec4(ray, (range + ${NEAR} - 2. * range * ${NEAR} / deep) / (range - ${NEAR}) * .5 + .5)) * .25;
+        lit += texture(shadow, vec4(ray, (range + near - 2. * range * near / deep) / (range - near) * .5 + .5)) * .25;
       }
       float fade = 1. - far * far / (range * range);
-      color = vec4(base * (1. - exp(-glow * fade * fade * beam * (.2 + .8 * slant) * lit)), 1.);
-    }`, ['m', 'at', 'glow', 'range', 'aim', 'cone', 'soft', 'art', 'painting'])
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  for (const k of [0, 1]) {
-    gl.enableVertexAttribArray(k)
-    gl.vertexAttribPointer(k, 3, gl.FLOAT, false, 24, k * 12)
-  }
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
-  const frame = gl.createFramebuffer(), cubes = [] // a shadow map for each light: how far things are, all round it
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-  gl.enable(gl.DEPTH_TEST)
-  gl.enable(gl.CULL_FACE)
+      gl_FragColor = vec4(base() * (1. - exp(-glow * fade * fade * beam * (.2 + .8 * slant) * lit)), 1.);
+    }` })
 
-  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = true, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, shone = [], stale = false, parts = [], // parts: where each kind of thing ends in the buffer
+  const world = new THREE.Scene(), eye = new THREE.PerspectiveCamera()
+  eye.rotation.order = 'YXZ'
+  // Every kind of thing is a stretch of one buffer: x, y, z, r, g, b for each corner.
+  let position, color
+  const shape = (from, to, index = null) => {
+    const made = new THREE.BufferGeometry()
+    made.setAttribute('position', position)
+    made.setAttribute('color', color)
+    made.setIndex(index)
+    made.setDrawRange(from, to - from)
+    return made
+  }
+  const add = (Kind, material, from, to, order = 0, index = null) => {
+    const thing = new Kind(shape(from, to, index), material)
+    thing.frustumCulled = false
+    thing.renderOrder = order
+    if (to > from) world.add(thing)
+    return thing
+  }
+
+  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = true, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
      tags = [], queued = false, last = 0
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
   const keys = new Set()
@@ -378,7 +381,7 @@ function createScene(root, onPick) {
       return mix(HEAT[n], HEAT[n + 1], t - n)
     }
     for (const { i, j, y, kind } of spots) face([i * T + h, y + 0.05, j * T + h], [0, 0, T - 2 * h], [T - 2 * h, 0, 0], sightlines ? heat(i, j) : PROP[kind], 1)
-    parts = [casts, matte, size / 6]
+    const parts = [casts, matte, size / 6] // where each kind of thing ends in the buffer
     for (const { i, j, y } of spots) {
       const at = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([x, z]) => [x * T, y + 0.08, z * T])
       at.forEach((p, k) => { for (const v of [p, at[(k + 1) % 4]]) vertex(v, [0.35, 0.33, 0.3]) })
@@ -444,8 +447,22 @@ function createScene(root, onPick) {
       }
     }
     parts.push(size / 6)
-    gl.bufferData(gl.ARRAY_BUFFER, out.subarray(0, size), gl.STATIC_DRAW)
-    shone = done && lighting ? reached(out, casts, matte, parts[3], parts[4], parts[9], parts[10]) : []
+    for (const thing of world.children) thing.geometry.dispose()
+    world.clear()
+    const buffer = new THREE.InterleavedBuffer(out.subarray(0, size), 6)
+    position = new THREE.InterleavedBufferAttribute(buffer, 3, 0)
+    color = new THREE.InterleavedBufferAttribute(buffer, 3, 3)
+    const [, , solid, lines, roof, glass, bars, panes, rays, dots, pictures] = parts
+    add(THREE.Mesh, matter, 0, casts)
+    add(THREE.Mesh, brass, casts, matte)
+    add(THREE.Mesh, bright, matte, solid)
+    add(THREE.LineSegments, outline, solid, lines)
+    add(THREE.Mesh, canvases, dots, pictures)
+    overhead = [add(THREE.Mesh, matter, lines, roof), add(THREE.Mesh, pane, roof, glass, 2), add(THREE.LineSegments, bar, glass, bars)]
+    add(THREE.Mesh, pane, bars, panes, 2)
+    add(THREE.LineSegments, ray, panes, rays, 3)
+    add(THREE.Points, dot, rays, dots, 4)
+    shone = done && lighting ? reached(out, casts, matte, lines, roof, dots, pictures) : []
     stale = true
 
     labels.replaceChildren()
@@ -495,30 +512,31 @@ function createScene(root, onPick) {
   // ---------------------------------------------------------------- Paintings' images
   // All in one texture, a layer each, squeezed square; a layer stays its painting's for good.
   const layers = new Map(), waiting = [], RELOAD = 60 // images between making the smaller copies seen from afar
-  let sheets = null, loading = 0, fresh = 0
+  let loading = 0, left = 0, fresh = 0, kept = null
   function layerOf(id) {
-    if (!sheets) {
-      sheets = gl.createTexture()
-      gl.activeTexture(gl.TEXTURE1)
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheets)
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(PIXELS)) + 1, gl.RGBA8, PIXELS, PIXELS, L.art.length)
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      const sharp = gl.getExtension('EXT_texture_filter_anisotropic')
-      if (sharp) gl.texParameteri(gl.TEXTURE_2D_ARRAY, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8)
-      gl.activeTexture(gl.TEXTURE0)
-      for (const p of [canvases, lamp]) {
-        gl.useProgram(p.made)
-        gl.uniform1i(p.art, 1)
-      }
+    if (!sheets.value) {
+      const all = sheets.value = new THREE.DataArrayTexture(null, PIXELS, PIXELS, L.art.length)
+      all.source.dataReady = false // room for them; the images come one by one
+      all.minFilter = THREE.LinearMipmapLinearFilter
+      all.magFilter = THREE.LinearFilter
+      all.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+      all.generateMipmaps = true
+      all.mipmapsAutoUpdate = false
+      all.needsUpdate = true
     }
     if (!layers.has(id)) {
       layers.set(id, layers.size)
       waiting.push(id)
+      left++
       if (loading < 6) load()
     }
     return layers.get(id)
+  }
+  // Puts an image in its layer; smaller: and makes the smaller copies of them all.
+  function place({ image, layer }, smaller) {
+    sheets.value.mipmapsAutoUpdate = smaller
+    renderer.copyTextureToTexture(new THREE.Texture(image), sheets.value, null, new THREE.Vector3(0, 0, layer))
+    redraw()
   }
   async function load() {
     loading++
@@ -526,26 +544,31 @@ function createScene(root, onPick) {
       const id = waiting.shift()
       try {
         const res = await fetch('/art/' + encodeURIComponent(id))
-        if (!res.ok) continue
+        if (!res.ok) throw Error(res.status)
         const image = await createImageBitmap(await res.blob(), { resizeWidth: PIXELS, resizeHeight: PIXELS, resizeQuality: 'high' })
-        gl.activeTexture(gl.TEXTURE1)
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layers.get(id), PIXELS, PIXELS, 1, gl.RGBA, gl.UNSIGNED_BYTE, image)
-        if (++fresh % RELOAD === 0) gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
-        gl.activeTexture(gl.TEXTURE0)
-        image.close()
-        redraw()
+        kept?.image.close()
+        kept = { image, layer: layers.get(id) }
+        place(kept, ++fresh % RELOAD === 0)
       } catch { } // it stays bare canvas
+      if (--left === 0 && kept) place(kept, true)
     }
-    if (--loading) return
-    gl.activeTexture(gl.TEXTURE1)
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
-    gl.activeTexture(gl.TEXTURE0)
-    redraw()
+    loading--
   }
 
   // ---------------------------------------------------------------- Lights
-  // The triangles in reach of each light -> [{ light, ends }]: in the index buffer, where its
-  // things that cast shadows start, then its fixtures, its roofs, its paintings, and where those end.
+  // The triangles in reach of each light -> [{ light, ends, lit }]: in the index, where its fixtures
+  // start, then its things that cast shadows, its roofs, its paintings, and where those end.
+  // lit: what draws its light on them.
+  const lamps = [] // each light's materials and shadow map, kept for the next layout
+  function lampOf(n) {
+    if (lamps[n]) return lamps[n]
+    const target = new THREE.WebGLCubeRenderTarget(SHARP, { format: THREE.RedFormat }) // its colour isn't used: the smallest there is
+    const depth = target.depthTexture = new THREE.CubeDepthTexture(SHARP, THREE.UnsignedShortType)
+    depth.minFilter = depth.magFilter = THREE.LinearFilter
+    depth.compareFunction = THREE.LessEqualCompare
+    const uniforms = { at: { value: new THREE.Vector3() }, glow: { value: new THREE.Color() }, aim: { value: new THREE.Vector3() }, range: { value: 0 }, cone: { value: -2 }, soft: { value: 0 }, shadow: { value: depth } }
+    return lamps[n] = { target, uniforms, matter: lamp(COLORED, uniforms), canvases: lamp(PICTURE, uniforms) }
+  }
   function reached(out, casts, matte, roofFrom, roofTo, artFrom, artTo) {
     const CELL = 16, cells = new Map(), key = (i, j) => i * 4096 + j, list = []
     const boxes = new Float32Array(artTo * 2) // by triangle: least x, y, z, most x, y, z
@@ -576,7 +599,7 @@ function createScene(root, onPick) {
           last[v] = n
           let far = 0
           for (let c = 0; c < 3; c++) far += Math.max(0, boxes[v * 2 + c] - at[c], at[c] - boxes[v * 2 + 3 + c]) ** 2
-          if (far < range * range) groups[v < casts ? 0 : v < matte ? 1 : v < roofTo ? 2 : 3].push(v)
+          if (far < range * range) groups[v < casts ? 1 : v < matte ? 0 : v < roofTo ? 2 : 3].push(v)
         }
       }
       const ends = [list.length]
@@ -586,74 +609,43 @@ function createScene(root, onPick) {
       }
       return { light, ends }
     })
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(list), gl.STATIC_DRAW)
+    const index = new THREE.BufferAttribute(new Uint32Array(list), 1)
+    casting.geometry.dispose()
+    casting.geometry = shape(0, 0, index)
+    found.forEach((one, n) => {
+      const { light: { x, y, z, range, color, brightness, aim, cone, soft }, ends } = one, { uniforms, matter, canvases } = lampOf(n)
+      uniforms.at.value.set(x, y, z)
+      uniforms.glow.value.setRGB(...color.map(v => v * brightness * POWER))
+      uniforms.range.value = range
+      uniforms.cone.value = aim ? cone : -2
+      if (aim) {
+        uniforms.soft.value = soft
+        uniforms.aim.value.set(...aim)
+      }
+      one.lit = [add(THREE.Mesh, matter, ends[0], ends[3], 1, index), add(THREE.Mesh, canvases, ends[3], ends[4], 1, index)]
+      for (const thing of one.lit) { // left out when its light is out of view
+        thing.frustumCulled = true
+        thing.geometry.boundingSphere = new THREE.Sphere(uniforms.at.value, range)
+      }
+    })
     return found
   }
-  const some = (from, to) => { if (to > from) gl.drawElements(gl.TRIANGLES, to - from, gl.UNSIGNED_INT, from * 4) }
   // Looks out from every light, all six ways, and keeps how far it sees.
+  const casting = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false }))
+  const dark = new THREE.Scene().add(casting), around = new THREE.CubeCamera(NEAR, 1, null)
+  casting.frustumCulled = false
   function castShadows() {
     stale = false
-    gl.useProgram(caster.made)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
-    gl.drawBuffers([gl.NONE])
-    gl.viewport(0, 0, SHARP, SHARP)
     shone.forEach(({ light: { x, y, z, range }, ends }, n) => {
-      const fresh = !cubes[n]
-      if (fresh) cubes[n] = gl.createTexture()
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubes[n])
-      if (fresh) {
-        gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.DEPTH_COMPONENT16, SHARP, SHARP)
-        for (const [name, value] of [['MIN_FILTER', gl.LINEAR], ['MAG_FILTER', gl.LINEAR], ['COMPARE_MODE', gl.COMPARE_REF_TO_TEXTURE], ['COMPARE_FUNC', gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl['TEXTURE_' + name], value)
+      around.position.set(x, y, z)
+      around.renderTarget = lamps[n].target
+      for (const way of around.children) {
+        way.far = range
+        way.updateProjectionMatrix()
       }
-      const near = +NEAR, k = (range + near) / (near - range), by = 2 * range * near / (near - range)
-      // Each way: right, up, ahead, as WebGL lays out a cube map.
-      ;[[[0, 0, -1], [0, -1, 0], [1, 0, 0]], [[0, 0, 1], [0, -1, 0], [-1, 0, 0]], [[1, 0, 0], [0, 0, 1], [0, 1, 0]],
-        [[1, 0, 0], [0, 0, -1], [0, -1, 0]], [[1, 0, 0], [0, -1, 0], [0, 0, 1]], [[-1, 0, 0], [0, -1, 0], [0, 0, -1]]].forEach(([r, u, f], side) => {
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_CUBE_MAP_POSITIVE_X + side, cubes[n], 0)
-        gl.clear(gl.DEPTH_BUFFER_BIT)
-        const m = []
-        for (let c = 0; c < 4; c++) {
-          const of = v => c < 3 ? v[c] : -(v[0] * x + v[1] * y + v[2] * z)
-          m.push(of(r), of(u), -of(f) * k + (c === 3 ? by : 0), of(f))
-        }
-        gl.uniformMatrix4fv(caster.m, false, m)
-        some(ends[0], ends[1])
-        some(ends[2], ends[3])
-      })
+      casting.geometry.setDrawRange(ends[1], ends[3] - ends[1])
+      around.update(renderer, dark)
     })
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  }
-  // Adds every light in view to what is drawn.
-  function shine(m, roofed) {
-    gl.useProgram(lamp.made)
-    gl.uniformMatrix4fv(lamp.m, false, m)
-    gl.enable(gl.BLEND)
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR) // where lights meet, nearer to full brightness, never past it
-    gl.depthMask(false)
-    gl.depthFunc(gl.EQUAL)
-    const row = k => [m[k], m[4 + k], m[8 + k], m[12 + k]], w = row(3)
-    const edges = [0, 1].flatMap(k => [1, -1].map(sign => row(k).map((v, c) => w[c] + sign * v))).concat([w])
-    shone.forEach(({ light: { x, y, z, range, color, brightness, aim, cone, soft }, ends }, n) => {
-      if (edges.some(([a, b, c, d]) => a * x + b * y + c * z + d < -range * Math.hypot(a, b, c))) return
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubes[n])
-      gl.uniform3f(lamp.at, x, y, z)
-      gl.uniform3fv(lamp.glow, color.map(v => v * brightness * POWER))
-      gl.uniform1f(lamp.range, range)
-      gl.uniform1f(lamp.cone, aim ? cone : -2)
-      if (aim) {
-        gl.uniform1f(lamp.soft, soft)
-        gl.uniform3fv(lamp.aim, aim)
-      }
-      gl.uniform1i(lamp.painting, 0)
-      some(ends[0], ends[roofed ? 3 : 2])
-      if (ends[4] === ends[3]) return
-      gl.uniform1i(lamp.painting, 1)
-      some(ends[3], ends[4])
-    })
-    gl.depthFunc(gl.LESS)
-    gl.depthMask(true)
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-    gl.disable(gl.BLEND)
   }
 
   // ---------------------------------------------------------------- Camera
@@ -725,6 +717,7 @@ function createScene(root, onPick) {
   function redraw() {
     if (!queued) { queued = true; requestAnimationFrame(draw) }
   }
+  const spot = new THREE.Vector3()
   function draw(now) {
     queued = false
     if (root.hidden || !L) return
@@ -734,73 +727,32 @@ function createScene(root, onPick) {
       redraw()
     } else last = 0
     const w = canvas.clientWidth, h = canvas.clientHeight, ratio = devicePixelRatio || 1
-    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
-      canvas.width = Math.round(w * ratio)
-      canvas.height = Math.round(h * ratio)
-    }
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
+    if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) renderer.setSize(w, h, false)
     const night = lighting && shone.length > 0, roofed = roofs || walking()
     if (night && stale) castShadows()
-    gl.viewport(0, 0, canvas.width, canvas.height)
-    gl.clearColor(...night ? NIGHT_SKY : walking() ? SKY : PAPER, 1)
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    const [sy, cy, sp, cp] = [Math.sin(cam.yaw), Math.cos(cam.yaw), Math.sin(cam.pitch), Math.cos(cam.pitch)]
-    const f = [sy * cp, -sp, -cy * cp], r = [cy, 0, sy], u = [sy * sp, cp, -cy * sp]
-    const eye = [cam.x - f[0] * cam.dist, cam.y - f[1] * cam.dist, cam.z - f[2] * cam.dist]
-    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-    const near = walking() ? 0.3 : Math.max(1, cam.dist / 100), far = cam.dist * 4 + 2000
-    const zoom = 1 / Math.tan((walking() ? 70 : 50) * Math.PI / 360), k = (far + near) / (near - far)
-    // View then projection, by columns.
-    const m = []
-    for (let c = 0; c < 4; c++) {
-      const of = v => c < 3 ? v[c] : -dot(v, eye), deep = -of(f)
-      m.push(of(r) * zoom * h / w, of(u) * zoom, deep * k + (c === 3 ? 2 * far * near / (near - far) : 0), -deep)
-    }
-    const [casts, matte, solid, lines, roof, glass, bars, panes, rays, dots, pictures] = parts
-    const tint = (color, a = 1) => gl.uniform4f(plain.tint, ...color, a), DAY = [1, 1, 1], dim = night ? MOON : DAY
-    gl.useProgram(plain.made)
-    gl.uniformMatrix4fv(plain.m, false, m)
-    gl.uniform1i(plain.mode, 0)
-    tint(dim)
-    gl.drawArrays(gl.TRIANGLES, 0, casts)
-    tint(night ? NIGHT_BRASS : DAY)
-    gl.drawArrays(gl.TRIANGLES, casts, matte - casts)
-    tint(dim)
-    if (roofed) {
-      gl.drawArrays(gl.TRIANGLES, lines, roof - lines)
-      gl.drawArrays(gl.LINES, glass, bars - glass)
-    }
-    if (pictures > dots) {
-      gl.useProgram(canvases.made)
-      gl.uniformMatrix4fv(canvases.m, false, m)
-      gl.uniform4f(canvases.tint, ...dim, 1)
-      gl.drawArrays(gl.TRIANGLES, dots, pictures - dots)
-    }
-    if (night) shine(m, roofed)
-    gl.useProgram(plain.made)
-    tint(DAY)
-    gl.drawArrays(gl.TRIANGLES, matte, solid - matte)
-    gl.drawArrays(gl.LINES, solid, lines - solid)
-    gl.enable(gl.BLEND)
-    gl.depthMask(false)
-    tint(night ? NIGHT_GLASS : DAY, night ? 0.25 : 0.35)
-    if (roofed) gl.drawArrays(gl.TRIANGLES, roof, glass - roof)
-    gl.drawArrays(gl.TRIANGLES, bars, panes - bars)
-    gl.depthMask(true)
-    gl.disable(gl.BLEND)
-    if (dots > panes) {
-      gl.disable(gl.DEPTH_TEST)
-      tint(DAY)
-      gl.drawArrays(gl.LINES, panes, rays - panes)
-      gl.uniform1i(plain.mode, 1)
-      gl.drawArrays(gl.POINTS, rays, dots - rays)
-      gl.enable(gl.DEPTH_TEST)
-    }
+    const DAY = [1, 1, 1], dim = night ? MOON : DAY
+    renderer.setClearColor(new THREE.Color(...night ? NIGHT_SKY : walking() ? SKY : PAPER))
+    for (const { uniforms: { tint } } of [matter, canvases]) tint.value.setRGB(...dim)
+    brass.uniforms.tint.value.setRGB(...night ? NIGHT_BRASS : DAY)
+    bar.color.setRGB(...dim)
+    pane.color.setRGB(...night ? NIGHT_GLASS : DAY)
+    pane.opacity = night ? 0.25 : 0.35
+    for (const thing of overhead) thing.visible = roofed
+    for (const { lit: [thing], ends } of shone) thing.geometry.setDrawRange(ends[0], ends[roofed ? 3 : 2] - ends[0])
+    // The camera: away from its pivot, looking at it.
+    eye.rotation.set(-cam.pitch, -cam.yaw, 0)
+    eye.position.set(0, 0, cam.dist).applyEuler(eye.rotation).add(cam)
+    Object.assign(eye, { fov: walking() ? 70 : 50, aspect: w / h, near: walking() ? 0.3 : Math.max(1, cam.dist / 100), far: cam.dist * 4 + 2000 })
+    eye.updateProjectionMatrix()
+    renderer.render(world, eye)
     const inside = walking() && walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`)
     for (const { el, room, home, far = 60, n, x, y, z } of tags) {
-      const at = row => m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row], deep = at(3)
+      const at = spot.set(x, y, z).applyMatrix4(eye.matrixWorldInverse), deep = -at.z
       el.hidden = deep <= 0 || (room ? walking() : n ? !walking() || deep > 22 || (cam.x - x) * n[0] + (cam.z - z) * n[1] < 0 : walking() ? home !== inside || deep > far : deep > 260)
       if (el.hidden) continue
-      el.style.transform = `translate(${(at(0) / deep + 1) / 2 * w}px, ${(1 - at(1) / deep) / 2 * h}px) translate(-50%, -50%)`
+      at.applyMatrix4(eye.projectionMatrix)
+      el.style.transform = `translate(${(at.x + 1) / 2 * w}px, ${(1 - at.y) / 2 * h}px) translate(-50%, -50%)`
     }
   }
 
