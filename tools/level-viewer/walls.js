@@ -1218,4 +1218,208 @@ function lightMap(L, props) {
   return { W, x0, z0, level }
 }
 
-if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps } // for checks in Node
+// ---------------------------------------------------------------- Frames
+// Every painting has a frame of its own: a family (color), 2 to 5 mouldings from the outside in, corners,
+// and sometimes a liner, a row of beads, a crest or a name plate. Its artwork's id decides, so it keeps
+// its frame wherever it hangs. From the "Frame concepts" plan for the game.
+const FAMILIES = [ // name, hue, saturation, lightness, how common
+  ['gilt', 43, 62, 50, 3], ['carved walnut', 24, 38, 26, 2], ['black lacquer', 220, 6, 12, 2],
+  ['painted green', 152, 24, 30, 0.7], ['painted oxblood', 356, 46, 30, 0.7], ['painted cream', 42, 34, 80, 0.6],
+  ['aged silver', 210, 7, 62, 1], ['raw oak', 34, 36, 54, 2],
+]
+const MOULDINGS = { lip: 10, flat: 0, cove: -9, bead: 14, groove: -4, sight: -18 } // how much lighter than the family
+const LINERS = { linen: [42, 33, 78], 'red velvet': [356, 55, 23], 'green velvet': [150, 33, 18], 'navy velvet': [225, 40, 18], 'cream mat': [42, 41, 88] }
+
+function frameDesign(seed) {
+  const random = () => {
+    seed = (seed + 0x6D2B79F5) | 0
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    return ((t ^ t >>> 14) >>> 0) / 4294967296
+  }
+  const pick = list => list[Math.floor(random() * list.length)]
+  let roll = random() * FAMILIES.reduce((sum, f) => sum + f[4], 0)
+  const [family, h, s, l] = FAMILIES.find(f => (roll -= f[4]) < 0) || FAMILIES[0]
+  const count = 2 + Math.floor(random() * 4), layers = [pick(['lip', 'lip', 'flat', 'cove'])]
+  while (layers.length < count - 1) layers.push(pick(['cove', 'flat', 'bead', 'groove', 'lip']))
+  layers.push(pick(['sight', 'sight', 'bead']))
+  const d = {
+    family, base: [h + random() * 8 - 4, s, l + random() * 6 - 3], layers, shares: layers.map(kind => kind === 'sight' ? 0.35 : 0.5 + random()),
+    wide: 0.6 + random() * 1.1, deep: 0.4 + random() * 0.35, wear: 0.4 + random() * 0.6,
+    corner: pick(['mitred', 'mitred', 'blocks', 'rosettes', 'notched']),
+    liner: pick([null, null, null, ...Object.keys(LINERS)]), lining: 0.3 + random() * 0.3,
+    beads: random() < 0.35 ? 1 + Math.floor(random() * Math.max(1, count - 2)) : 0, // on which layer; 0: none
+    crest: random() < 0.25 ? pick(['keystone', 'cartouche']) : null, plate: random() < 0.5,
+  }
+  // What tells it apart, in steps coarse enough to see.
+  d.signature = [family, layers.join('-'), d.corner, d.liner, d.beads && 'beads' + d.beads, d.crest, 'wide' + d.wide.toFixed(1), 'wear' + d.wear.toFixed(1)].filter(Boolean).join('|')
+  return d
+}
+
+// A design for each artwork, no two alike -> Map by id.
+function framesFor(art) {
+  const used = new Set(), frames = new Map()
+  for (const id of art.map(a => a.id).sort()) {
+    let seed = 7, d
+    for (const ch of id) seed = Math.imul(seed, 31) + ch.charCodeAt(0) | 0
+    do { d = frameDesign(seed); seed = seed + 7919 | 0 } while (used.has(d.signature))
+    used.add(d.signature)
+    frames.set(id, d)
+  }
+  return frames
+}
+
+// The frame round one hung picture, as flat faces -> [{ points: [[across, up, out], ...], color }], from the
+// frame's bottom left as seen from the room, counterclockwise from its front.
+function frameFaces({ frame: d, a0, a1, y0, y1, rail, bar }) {
+  const W = a1 - a0, H = y1 - y0, faces = []
+  const tone = (more, [h, s, l] = d.base) => { // hsl to rgb
+    const light = Math.max(4, Math.min(94, l + more * d.wear)) / 100, c = s / 100 * Math.min(light, 1 - light)
+    return [0, 8, 4].map(n => { const k = (n + h / 30 + 12) % 12; return light - c * Math.max(-1, Math.min(k - 3, 9 - k, 1)) })
+  }
+  // The outline this far in: a notch at each corner fades out towards the picture.
+  const outline = inset => {
+    const n = d.corner === 'notched' ? rail * 0.55 * (1 - inset / bar) : 0, [l, r, b, t] = [inset, W - inset, inset, H - inset]
+    if (d.corner !== 'notched') return [[l, b], [r, b], [r, t], [l, t]]
+    return [[l + n, b], [r - n, b], [r - n, b + n], [r, b + n], [r, t - n], [r - n, t - n], [r - n, t], [l + n, t], [l + n, t - n], [l, t - n], [l, b + n], [l + n, b + n]]
+  }
+  // The moulding, cut across: points [inset, out], each line up to one with its color.
+  const cut = [[0, 0]], out = share => Math.max(HANG.deep + 0.06, d.deep * share), tops = []
+  const line = (points, color) => { for (const [x, y] of points) cut.push([x, y, color]) }
+  const total = d.shares.reduce((a, b) => a + b, 0)
+  let x = 0
+  d.layers.forEach((kind, n) => {
+    const w = rail * d.shares[n] / total, color = tone(MOULDINGS[kind]), before = n ? cut.at(-1)[1] : out(0.95), on = (t, y) => [x + w * t, y]
+    if (kind === 'lip') line([on(0, out(0.85)), on(0.25, out(1)), on(0.75, out(1)), on(1, out(0.85))], color)
+    if (kind === 'flat') line([on(0, out(0.62)), on(1, out(0.62))], color)
+    if (kind === 'groove') line([on(0, out(0.65)), on(0.3, out(0.45)), on(0.7, out(0.45)), on(1, out(0.65))], color)
+    if (kind === 'sight') line([on(0, out(0.52)), on(1, out(0.45))], color)
+    if (kind === 'bead') line([0, 1, 2, 3, 4].map(k => on(k / 4, out(0.5) + Math.sin(k * Math.PI / 4) * Math.min(w / 2, d.deep * 0.4))), color)
+    if (kind === 'cove') {
+      const low = out(0.45), high = Math.max(before, low + d.deep * 0.3)
+      line([0, 1, 2, 3, 4].map(k => on(k / 4, low + (high - low) * (1 - Math.sin(k * Math.PI / 8)))), color)
+    }
+    tops.push([x + w / 2, { lip: out(1), flat: out(0.62), groove: out(0.45), sight: out(0.5), bead: out(0.5) + Math.min(w / 2, d.deep * 0.4), cove: out(0.6) }[kind], w])
+    x += w
+  })
+  if (d.liner) line([[rail, out(0.42)], [bar, out(0.36)]], tone(0, LINERS[d.liner]))
+  cut.push([bar, HANG.deep, cut.at(-1)[2]])
+  for (let k = 1; k < cut.length; k++) {
+    const [p, q] = [cut[k - 1], cut[k]], [from, to] = [outline(p[0]), outline(q[0])]
+    from.forEach((a, n) => {
+      const m = (n + 1) % from.length
+      faces.push({ points: [[...a, p[1]], [...from[m], p[1]], [...to[m], q[1]], [...to[n], q[1]]], color: q[2] })
+    })
+  }
+  // A raised piece: its outline counterclockwise, up to out; then in to a smaller, higher top.
+  const raised = (shape, base, high, color, shrink = 1, top = high) => {
+    const mid = [0, 1].map(c => shape.reduce((sum, p) => sum + p[c], 0) / shape.length), small = shape.map(p => p.map((v, c) => mid[c] + (v - mid[c]) * shrink))
+    shape.forEach((a, n) => {
+      const m = (n + 1) % shape.length
+      faces.push({ points: [[...a, base], [...shape[m], base], [...shape[m], high], [...a, high]], color })
+      if (shrink < 1) faces.push({ points: [[...a, high], [...shape[m], high], [...small[m], top], [...small[n], top]], color })
+    })
+    faces.push({ points: small.map(p => [...p, top]), color })
+  }
+  const box = (l, r, b, t) => [[l, b], [r, b], [r, t], [l, t]]
+  const oval = (cx, cy, rx, ry, n) => [...Array(n).keys()].map(k => [cx + rx * Math.cos(k * 2 * Math.PI / n), cy + ry * Math.sin(k * 2 * Math.PI / n)])
+  const face = d.deep * 1.04 // just over the highest moulding
+  const blocks = d.corner === 'blocks' || d.corner === 'rosettes'
+  if (blocks) for (const [l, b] of [[0, 0], [W - rail, 0], [0, H - rail], [W - rail, H - rail]]) {
+    raised(box(l, l + rail, b, b + rail), 0, face, tone(4), 0.86, face + 0.03)
+    if (d.corner === 'rosettes') raised(oval(l + rail / 2, b + rail / 2, rail * 0.3, rail * 0.3, 10), face + 0.03, face + 0.05, tone(16), 0.5, face + 0.1)
+  }
+  if (d.beads) {
+    const [inset, on, w] = tops[Math.min(d.beads, tops.length - 1)], r = Math.min(0.11, w * 0.4), color = tone(22)
+    const clear = blocks ? rail + r : d.corner === 'notched' ? inset + rail * 0.55 + r : inset + r
+    for (const [long, at] of [[W, k => [k, inset]], [W, k => [k, H - inset]], [H, k => [inset, k]], [H, k => [W - inset, k]]]) {
+      const run = long - 2 * clear, many = Math.min(24, Math.floor(run / (r * 2.6)))
+      for (let k = 0; k <= many && many > 0; k++) {
+        const [cx, cy] = at(clear + run * k / many), ring = oval(cx, cy, r, r, 4)
+        ring.forEach((p, n) => faces.push({ points: [[...p, on], [...ring[(n + 1) % 4], on], [cx, cy, on + r]], color }))
+      }
+    }
+  }
+  if (d.crest === 'keystone') raised([[W / 2 - rail * 0.55, H - rail * 0.95], [W / 2 + rail * 0.55, H - rail * 0.95], [W / 2 + rail * 0.9, H + rail * CREST], [W / 2 - rail * 0.9, H + rail * CREST]], 0, face + 0.04, tone(8), 0.8, face + 0.09)
+  if (d.crest === 'cartouche') raised(oval(W / 2, H - rail * 0.3, rail * 1.3, rail * (0.3 + CREST), 14), 0, face + 0.03, tone(8), 0.6, face + 0.13)
+  if (d.plate) {
+    const half = Math.min(0.8, W * 0.15)
+    raised(box(W / 2 - half, W / 2 + half, rail * 0.22, rail * 0.78), 0, face + 0.03, [0.72, 0.59, 0.31])
+  }
+  return faces
+}
+
+// Where each set of art hangs: in the first of these rooms the level has, and what doesn't fit there
+// in the next. Without any of them, or room in them, in the corridors.
+const HOMES = {
+  OldMasters: ['GreatHall', 'Library'], Portraits: ['Lobby', 'GreatHall', 'Offices'], Landscapes: ['Atrium', 'Lobby'],
+  Nature: ['HallOfFossils', 'SpecimenRoom', 'DiscoveryRoom'], Medieval: ['ArmsArmour'], EastAsian: ['EastAsianGallery'], Hiroshige: ['EastAsianGallery'],
+  Greek: ['GreekRooms'], Egyptian: ['EgyptianHall'], Assyrian: ['AssyrianRooms'], Flight: ['FlightHall'],
+  Waterfront: ['Warehouse', 'LoadingDock'], StillLife: ['Offices', 'Cafeteria'],
+  Monet: ['SculptureGarden', 'Cafeteria'], VanGogh: ['Cafeteria', 'Theater'], Cezanne: ['Library', 'RestorationLab'],
+  Homer: ['Theater', 'StorageVault'], Cats: ['DiscoveryRoom', 'GiftShop'], Turner: ['StorageVault'],
+}
+const HANG = { fill: 0.6, most: 12, least: 4.5, eye: 7, deep: 0.2 } // the share of a room's painting slots used at most; studs: a frame's longest and shortest long side, the middle's best height, how far off the wall the picture is
+const CREST = 0.4 // how far a crest stands above its frame, by the frame's width
+
+// Hangs each artwork once, whole and in proportion, in a slot of the painting grid.
+//   art: [{ id, set, title, artist, aspect }]
+//   -> [{ art, frame, room, o, u, n, a0, a1, y0, y1, rail, bar }]: the frame, as the grid's slots; rail: how wide it is; bar: with its liner
+function hangArt(L, art) {
+  const spaces = new Map(L.spaces.map(s => [s.name, s])), free = new Map(), hung = []
+  for (const slot of paintingGrid(L, L.walls).slots) free.set(slot.room, [...free.get(slot.room) || [], slot])
+  const left = new Map([...free].map(([room, slots]) => [room, Math.floor(slots.length * HANG.fill)]))
+  let seed = (L.seed || 0) + 1
+  const random = () => {
+    seed = (seed + 0x6D2B79F5) | 0
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    return ((t ^ t >>> 14) >>> 0) / 4294967296
+  }
+  // The biggest frame round a picture of this shape in a slot.
+  const frames = framesFor(art)
+  const fit = ({ a0, a1, y0, y1 }, { id, aspect }) => {
+    const d = frames.get(id), lined = d.liner ? 1 + d.lining : 1
+    let rail = 0.3, w = 0
+    for (let k = 0; k < 5; k++) {
+      const bar = rail * lined
+      w = Math.min(a1 - a0 - 2 * bar, (y1 - y0 - 2 * bar - (d.crest ? CREST * rail : 0)) * aspect, HANG.most * Math.min(1, aspect) - 2 * bar)
+      if (k < 4) rail = Math.max(0.22, Math.min(0.9, Math.min(w, w / aspect) * 0.08 * d.wide))
+    }
+    const bar = rail * lined
+    return { w: w + 2 * bar, h: w / aspect + 2 * bar, rail, bar, crest: d.crest ? CREST * rail : 0 }
+  }
+  const point = ({ o, u, a0, a1, y0, y1 }) => [o[0] + u[0] * (a0 + a1) / 2, (y0 + y1) / 2, o[1] + u[1] * (a0 + a1) / 2]
+  const inRoom = new Map() // room -> the middles of what hangs there
+  const hang = (piece, rooms) => {
+    let best = null
+    for (const room of rooms) {
+      if (!(left.get(room) > 0)) continue
+      const others = inRoom.get(room) || []
+      for (const slot of free.get(room)) {
+        const size = fit(slot, piece), long = Math.max(size.w, size.h)
+        if (long < HANG.least) continue
+        // Big, filling its slot, near eye height and away from the rest, with some chance.
+        const at = point(slot), near = Math.min(16, ...others.map(p => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2])))
+        const score = Math.sqrt(size.w * size.h) * Math.sqrt(size.w * size.h / ((slot.a1 - slot.a0) * (slot.y1 - slot.y0)))
+          * (0.4 + 0.6 * near / 16) * (1 - 0.05 * Math.abs(at[1] - spaces.get(room).floor - HANG.eye)) * (0.8 + 0.4 * random())
+        if (!best || score > best.score) best = { room, slot, size, at, score }
+      }
+    }
+    if (!best) return false
+    const { room, slot, size: { w, h, rail, bar, crest }, at } = best, mid = (slot.a0 + slot.a1) / 2
+    free.get(room).splice(free.get(room).indexOf(slot), 1)
+    left.set(room, left.get(room) - 1)
+    inRoom.set(room, [...inRoom.get(room) || [], at])
+    hung.push({ art: piece, frame: frames.get(piece.id), room, o: slot.o, u: slot.u, n: slot.n, a0: mid - w / 2, a1: mid + w / 2, y0: at[1] - (h + crest) / 2, y1: at[1] + (h - crest) / 2, rail, bar })
+    return true
+  }
+  const corridors = L.spaces.filter(s => s.kind === 'Corridor').map(s => s.name)
+  // The hardest shapes choose first.
+  for (const piece of [...art].sort((a, b) => Math.abs(Math.log(b.aspect)) - Math.abs(Math.log(a.aspect)))) {
+    if (!(HOMES[piece.set] || []).some(room => hang(piece, [room]))) hang(piece, corridors)
+  }
+  return hung
+}
+
+if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, HANG, CREST, hangArt, framesFor, frameFaces } // for checks in Node

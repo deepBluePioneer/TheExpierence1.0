@@ -8,9 +8,10 @@ same Lua module, so it can be compared with, or copied over, the game's by hand.
 
 Runs tools/grid_plan.py (GridMap's Python twin) on every request for the
 walls, doorways, posts and problems. New levels come from generate.py; floor
-heights and stairs are levels.py's.
+heights and stairs are levels.py's. The paintings are those the art review
+(tools/art-review) lets hang, from assets/art; without them the walls stay bare.
 """
-import contextlib, importlib, io, json, os, re, runpy, sys, traceback
+import contextlib, importlib, importlib.util, io, json, os, re, runpy, sys, traceback, urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import generate, levels
@@ -21,6 +22,7 @@ PLAN = os.path.join(TOOLS, "grid_plan.py")
 GAME = os.path.join(os.path.dirname(TOOLS), "src/ReplicatedStorage/Shared/GridLevel/GridLayout.lua")  # only ever read
 CONFIG = os.path.join(os.path.dirname(TOOLS), "src/ReplicatedStorage/Shared/GridConfig.lua")  # only ever read
 DRAFT = os.path.join(HERE, "draft.lua")
+REVIEW = os.path.join(TOOLS, "art-review/server.py")  # knows every artwork and which may hang
 PORT = 8766
 PAGES = {"/": ("index.html", "text/html"), "/scene.js": ("scene.js", "text/javascript"),
          "/walls.js": ("walls.js", "text/javascript")}
@@ -94,6 +96,47 @@ def layout():
                      for a, b, axis, line, s0, s1 in g["openings"]],
         "posts": g["posts"], "problems": g["problems"], "warnings": g["warnings"] + warnings,
     }
+
+
+# ---------------------------------------------------------------- Paintings
+def jpeg_size(path):
+    """(width, height), or None if it isn't a JPEG."""
+    with open(path, "rb") as f:
+        if f.read(2) != b"\xff\xd8":
+            return None
+        while True:
+            mark = f.read(4)
+            if len(mark) < 4 or mark[0] != 0xFF:
+                return None
+            if 0xC0 <= mark[1] <= 0xCF and mark[1] not in (0xC4, 0xC8, 0xCC):  # the frame's header
+                size = f.read(5)
+                return int.from_bytes(size[3:5], "big"), int.from_bytes(size[1:3], "big")
+            f.seek(int.from_bytes(mark[2:4], "big") - 2, 1)
+
+
+files = {}  # artwork id -> its image file
+
+
+def art():
+    """The artworks that may hang, as the art review has them now, each once."""
+    files.clear()
+    if not os.path.isdir(os.path.join(os.path.dirname(TOOLS), "assets/art/review")):
+        return []
+    spec = importlib.util.spec_from_file_location("art_review", REVIEW)
+    review = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(review)
+    found, seen = [], set()
+    for item in review.ITEMS:
+        path, work = os.path.join(review.ROOT, item["image"]), (item["title"], item["artist"])
+        if not item["hang"] or not os.path.isfile(path) or item["title"] and work in seen:
+            continue
+        size = jpeg_size(path)
+        if size:
+            seen.add(work)
+            files[item["id"]] = path
+            found.append({"id": item["id"], "set": item["set"], "title": item["title"] or item["name"],
+                          "artist": item["artist"], "aspect": size[0] / size[1]})
+    return found
 
 
 # ---------------------------------------------------------------- Edits to the Lua text
@@ -295,6 +338,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, f.read(), kind + "; charset=utf-8")
         elif self.path == "/layout.json":
             self.run(layout)
+        elif self.path == "/art.json":
+            self.run(art)
+        elif self.path.startswith("/art/") and urllib.parse.unquote(self.path[5:]) in files:
+            with open(files[urllib.parse.unquote(self.path[5:])], "rb") as f:
+                self.reply(200, f.read(), "image/jpeg")
         else:
             self.reply(404, {"error": "Not found"})
 

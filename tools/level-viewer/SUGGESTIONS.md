@@ -16,6 +16,9 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 - **Pacing.** Make some rooms dense and tense, others open and calm. (2026-12-21)
 - **Cover in small rooms with several doors.** 63% of cabinets can still be seen from a doorway, and a few rooms have no cover at all, such as the Security Room in seed 225599. (2026-12-21)
 
+### Frames
+- **Frames that suit the art.** Lean each set towards fitting families, such as gilt for the Old Masters and plain oak or lacquer for Hiroshige; any painting can get any frame now. (2026-12-21)
+
 ### Roofs
 - **Choose a room's roof by hand.** The seed picks it now; a menu in the side panel would let you change it. (2026-12-21)
 
@@ -36,9 +39,12 @@ The game's level builder can't make these yet:
 - Roofs
 - Props placed the way the viewer places them
 - Room lights
+- A generated frame for each painting (planned as `FrameGen.lua`; the design rules in `walls.js` can be carried over)
 - Windows in a new layout (the old level builder has them)
 
 ## Done
+- **A unique frame for every painting.** From the "Frame concepts" plan. (2026-12-21)
+- **The downloaded paintings.** Hung in the 3D view by room, from the art review's list, with titles when you walk up to them. (2026-12-21)
 - **Themed props and arrangement.** Named placeholder blocks for every kind of room; galleries mirrored round a centrepiece, work rooms in rows. Covers most of the groupings idea. (2026-12-21)
 - **Painting views.** Paintings fit round cabinets, shelves and standing lamps, which keep to the ends of walls. (2026-12-21)
 - **Windows.** The game's sash windows in outside walls with a clear view, paintings and tall props kept off them. (2026-12-21)

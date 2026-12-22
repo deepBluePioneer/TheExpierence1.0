@@ -29,7 +29,7 @@
   .drawing, .drawing * { cursor: crosshair; }
   #scene { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   #scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-  #scene .labels span { position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 3px; background: #2b2a28cc; color: #fff; font-size: 10px; white-space: nowrap; pointer-events: none; }
+  #scene .labels span { position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 3px; background: #2b2a28cc; color: #fff; font-size: 10px; white-space: nowrap; pointer-events: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
   #scene .labels button { position: absolute; left: 0; top: 0; padding: 1px 5px; border: 0; border-radius: 3px; background: #fffc; color: #2b2a28; font-size: 11px; white-space: nowrap; }
   #scene .tools { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
   #scene .tools > * { pointer-events: auto; }
@@ -67,7 +67,8 @@
         <label><input id="roofs" type="checkbox" checked> Roofs</label>
         <label><input id="lighting" type="checkbox"> Lighting</label>
         <label><input id="gizmos" type="checkbox"> Light gizmos</label>
-        <label><input id="paintings" type="checkbox" checked> Painting grid</label>
+        <label><input id="art" type="checkbox" checked> Paintings</label>
+        <label><input id="paintings" type="checkbox"> Painting grid</label>
         <label><input id="sightlines" type="checkbox" checked> Sightlines</label>
         <label><input id="props" type="checkbox"> Prop grid</label>
         <label><input id="examples" type="checkbox" checked> Example props</label>
@@ -199,7 +200,7 @@ $('walk').onclick = () => {
   $('keys').textContent = 'Drag to look around, WASD to walk, Shift to run'
   $('walk').blur()
 }
-for (const grid of ['roofs', 'lighting', 'gizmos', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
+for (const grid of ['roofs', 'lighting', 'gizmos', 'art', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
   // Sightlines and the prop grid colour the same tiles: one at a time.
   const other = { sightlines: 'props', props: 'sightlines' }[grid]
   if (other && $(grid).checked) $(other).checked = false
@@ -244,6 +245,8 @@ function receive(data) {
   Object.assign(L, { examples: props, sight: { bare, full } })
   L.lights.push(...roomLights(L, false))
   L.glow = lightMap(L, props)
+  L.art = art
+  L.hung = hangArt(L, art)
   const fresh = !view // a new plan, not an edit
   if (!find(selected)) selected = null
   stop()
@@ -274,7 +277,11 @@ async function request(url, options) {
     if (L) select(selected) // drop what the failed edit left on screen
   }
 }
-const load = () => request('/layout.json')
+let art = [] // the paintings there are to hang
+const load = async () => {
+  if (!art.length) art = await fetch('/art.json').then(res => res.ok ? res.json() : []).catch(() => [])
+  return request('/layout.json')
+}
 const edit = op => request('/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op) })
 
 // ---------------------------------------------------------------- Selection
@@ -306,6 +313,8 @@ function select(name) {
   const panes = L.windows.filter(w => w.room === name).length
   if (panes) html(panel, 'p', { textContent: `${panes} window${panes > 1 ? 's' : ''}` })
   html(panel, 'p', { textContent: `${slots.length} painting slots on ${slots.reduce((n, p) => n + p.w * p.h, 0)} wall cells` })
+  const pictures = L.hung.filter(p => p.room === name)
+  if (pictures.length) html(panel, 'p', { textContent: `${pictures.length} painting${pictures.length > 1 ? 's' : ''} hung: ${[...new Set(pictures.map(p => spaced(p.art.set)))].join(', ')}` })
   const spots = kind => L.props.filter(p => p.room === name && p.kind === kind).length
   html(panel, 'p', { textContent: `Prop tiles: ${spots('wall')} by a wall, ${spots('open')} on open floor` })
   const placed = {}

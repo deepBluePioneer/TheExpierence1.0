@@ -6,6 +6,7 @@
 //   const scene = createScene(element, onPick)
 //   scene.update(layout, step, selected) // layout with .walls, .floors, .roofs, .props, .examples, .lights and .sight (walls.js)
 //     scene.fit()   scene.walk(name)
+//   scene.art(on)         shows or hides the paintings hung on the walls (layout.hung), their images from /art/<id>
 //   scene.paintings(on)   shows or hides the painting grid on the walls
 //   scene.props(on)       and the prop grid on the floors
 //   scene.sightlines(on)  and how much of the ways can see each tile, in its place
@@ -29,6 +30,7 @@ function createScene(root, onPick) {
   const PANE = [0.6, 0.78, 0.88], BAR = [0.3, 0.34, 0.38], PAPER = [0.969, 0.957, 0.933], SKY = [0.72, 0.84, 0.93]
   // Sightlines: from seen by nearly nothing to seen from 400 studs of way and more.
   const HEAT = [[0.3, 0.66, 0.36], [0.96, 0.84, 0.32], [0.86, 0.26, 0.2]], HIDDEN = [0.27, 0.45, 0.85]
+  const PIXELS = 384 // each painting's image is kept this many each way
   const PROP = { wall: [0.25, 0.68, 0.38], open: [0.24, 0.5, 0.86], clear: [0.93, 0.66, 0.27] }
 
   const CORNERS = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1] // a face's two triangles
@@ -44,7 +46,7 @@ function createScene(root, onPick) {
       invariant gl_Position;
       void main() { v = c; w = p; gl_Position = m * vec4(p, 1.); gl_PointSize = clamp(1400. / gl_Position.w, 14., 34.); }`], [gl.FRAGMENT_SHADER, fragment]]) {
       const shader = gl.createShader(type)
-      gl.shaderSource(shader, '#version 300 es\nprecision highp float;\nprecision highp samplerCubeShadow;\n' + source)
+      gl.shaderSource(shader, '#version 300 es\nprecision highp float;\nprecision highp samplerCubeShadow;\nprecision highp sampler2DArray;\n' + source)
       gl.compileShader(shader)
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
       gl.attachShader(made, shader)
@@ -65,16 +67,30 @@ function createScene(root, onPick) {
       if (off > .5) discard;
       if (off > .34) color.rgb = vec3(.1);
     }`, ['m', 'tint', 'mode'])
+  // A painting: v is where on which image. Bare canvas until that one has loaded.
+  const PICTURE = `
+    uniform sampler2DArray art;
+    vec3 picture(vec3 v) {
+      vec4 image = texture(art, vec3(v.xy, floor(v.z + .5)));
+      return mix(vec3(.8, .77, .7), image.rgb, image.a);
+    }`
+  const canvases = program(PICTURE + `
+    in vec3 v, w;
+    uniform vec4 tint;
+    out vec4 color;
+    void main() { color = vec4(picture(v), 1.) * tint; }`, ['m', 'tint', 'art'])
   // How far things are from a light.
   const caster = program('void main() {}', ['m'])
   // What one light adds: less with distance, as a Roblox PointLight, and at a slant, and none in shadow.
-  const lamp = program(`
+  const lamp = program(PICTURE + `
     in vec3 v, w;
     uniform vec3 at, glow;
     uniform float range;
     uniform samplerCubeShadow shadow;
+    uniform bool painting;
     out vec4 color;
     void main() {
+      vec3 base = painting ? picture(v) : v;
       vec3 n = normalize(cross(dFdx(w), dFdy(w))), to = at - w; // the way the surface faces, and to the light
       float far = length(to), slant = dot(n, to) / far;
       if (far >= range || slant <= 0.) discard;
@@ -88,8 +104,8 @@ function createScene(root, onPick) {
         lit += texture(shadow, vec4(ray, (range + ${NEAR} - 2. * range * ${NEAR} / deep) / (range - ${NEAR}) * .5 + .5)) * .25;
       }
       float fade = 1. - far * far / (range * range);
-      color = vec4(v * (1. - exp(-glow * fade * fade * (.2 + .8 * slant) * lit)), 1.);
-    }`, ['m', 'at', 'glow', 'range'])
+      color = vec4(base * (1. - exp(-glow * fade * fade * (.2 + .8 * slant) * lit)), 1.);
+    }`, ['m', 'at', 'glow', 'range', 'art', 'painting'])
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   for (const k of [0, 1]) {
     gl.enableVertexAttribArray(k)
@@ -101,7 +117,7 @@ function createScene(root, onPick) {
   gl.enable(gl.DEPTH_TEST)
   gl.enable(gl.CULL_FACE)
 
-  let L, T, walls, solids = [], ground = new Map(), paintings = true, props = false, sightlines = true, examples = true, roofs = true, lighting = false, gizmos = false, shone = [], stale = false, parts = [], // parts: where each kind of thing ends in the buffer
+  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = true, examples = true, roofs = true, lighting = false, gizmos = false, shone = [], stale = false, parts = [], // parts: where each kind of thing ends in the buffer
      tags = [], queued = false, last = 0
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
   const keys = new Set()
@@ -267,6 +283,20 @@ function createScene(root, onPick) {
       })
     }
 
+    // Paintings: each a frame on the wall; the pictures themselves come last.
+    const hung = done && art ? L.hung : []
+    const along = ({ o, u, n }, a, out) => [o[0] + u[0] * a + n[0] * out, o[1] + u[1] * a + n[1] * out]
+    for (const p of hung) {
+      const right = p.u[0] * p.n[1] > p.u[1] * p.n[0] // which way is right, seen from the room
+      for (const { points, color } of frameFaces(p)) {
+        const [a, b, c] = points, e = b.map((v, k) => v - a[k]), f = c.map((v, k) => v - a[k])
+        const up = e[2] * f[0] - e[0] * f[2], out = e[0] * f[1] - e[1] * f[0], long = Math.hypot(e[1] * f[2] - e[2] * f[1], up, out)
+        const lit = color.map(v => v * (0.76 + (0.2 * up + 0.16 * out) / (long || 1))) // as if from above
+        const at = points.map(([x, y, off]) => { const [px, pz] = along(p, right ? p.a0 + x : p.a1 - x, off); return [px, p.y0 + y, pz] })
+        for (let k = 2; k < at.length; k++) for (const v of [at[0], at[k - 1], at[k]]) vertex(v, lit)
+      }
+    }
+
     const casts = size / 6 // fixtures don't shade the light they hold
     // Room lights, each on a cord from the roof; their glowing parts come after, with all that isn't lit.
     const bulbs = []
@@ -364,8 +394,17 @@ function createScene(root, onPick) {
     parts.push(size / 6)
     for (const { x, y, z, color } of marks) vertex([x, y, z], color)
     parts.push(size / 6)
+    for (const p of hung) {
+      const right = p.u[0] * p.n[1] > p.u[1] * p.n[0], from = p.a0 + p.bar, to = p.a1 - p.bar // which end is on the right, seen from the room
+      const [a, b] = [from, to].sort((x, y) => right ? x - y : y - x).map(at => along(p, at, HANG.deep)), layer = layerOf(p.art.id)
+      for (let k = 0; k < 6; k++) {
+        const [s, t] = [CORNERS[k * 2], CORNERS[k * 2 + 1]]
+        vertex([a[0] + (b[0] - a[0]) * s, t ? p.y1 - p.bar : p.y0 + p.bar, a[1] + (b[1] - a[1]) * s], [s, 1 - t, layer])
+      }
+    }
+    parts.push(size / 6)
     gl.bufferData(gl.ARRAY_BUFFER, out.subarray(0, size), gl.STATIC_DRAW)
-    shone = done && lighting ? reached(out, casts, matte, parts[3], parts[4]) : []
+    shone = done && lighting ? reached(out, casts, matte, parts[3], parts[4], parts[9], parts[10]) : []
     stale = true
 
     labels.replaceChildren()
@@ -379,22 +418,81 @@ function createScene(root, onPick) {
       return { el, room: true, x: (x0 + x1) / 2 * T, y: s.top + 4 + (roofs && done ? L.roofs.find(r => r.space === s)?.peak || 0 : 0), z: (holds ? z0 + 3 : (z0 + z1) / 2) * T }
     })
     // The names of the props, shown from near by.
-    if (done && examples) for (const { kind, x, y, z } of L.examples) {
+    if (done && examples) for (const { kind, room: home, x, y, z } of L.examples) {
       const el = document.createElement('span')
       el.textContent = kind
       el.hidden = true
       labels.appendChild(el)
-      tags.push({ el, x, y: y + PROPS[kind].parts[0][3] + 0.8, z })
+      tags.push({ el, home, x, y: y + PROPS[kind].parts[0][3] + 0.8, z })
     }
+    // The titles of the paintings, shown from close by when walking.
+    for (const p of hung) {
+      const el = document.createElement('span'), [x, z] = along(p, (p.a0 + p.a1) / 2, HANG.deep)
+      el.textContent = p.art.artist ? `${p.art.title}, ${p.art.artist}` : p.art.title
+      el.hidden = true
+      labels.appendChild(el)
+      tags.push({ el, n: p.n, x, y: p.y0 - 0.5, z })
+    }
+    redraw()
+  }
+
+  // ---------------------------------------------------------------- Paintings' images
+  // All in one texture, a layer each, squeezed square; a layer stays its painting's for good.
+  const layers = new Map(), waiting = [], RELOAD = 60 // images between making the smaller copies seen from afar
+  let sheets = null, loading = 0, fresh = 0
+  function layerOf(id) {
+    if (!sheets) {
+      sheets = gl.createTexture()
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheets)
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(PIXELS)) + 1, gl.RGBA8, PIXELS, PIXELS, L.art.length)
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      const sharp = gl.getExtension('EXT_texture_filter_anisotropic')
+      if (sharp) gl.texParameteri(gl.TEXTURE_2D_ARRAY, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8)
+      gl.activeTexture(gl.TEXTURE0)
+      for (const p of [canvases, lamp]) {
+        gl.useProgram(p.made)
+        gl.uniform1i(p.art, 1)
+      }
+    }
+    if (!layers.has(id)) {
+      layers.set(id, layers.size)
+      waiting.push(id)
+      if (loading < 6) load()
+    }
+    return layers.get(id)
+  }
+  async function load() {
+    loading++
+    while (waiting.length) {
+      const id = waiting.shift()
+      try {
+        const res = await fetch('/art/' + encodeURIComponent(id))
+        if (!res.ok) continue
+        const image = await createImageBitmap(await res.blob(), { resizeWidth: PIXELS, resizeHeight: PIXELS, resizeQuality: 'high' })
+        gl.activeTexture(gl.TEXTURE1)
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layers.get(id), PIXELS, PIXELS, 1, gl.RGBA, gl.UNSIGNED_BYTE, image)
+        if (++fresh % RELOAD === 0) gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
+        gl.activeTexture(gl.TEXTURE0)
+        image.close()
+        redraw()
+      } catch { } // it stays bare canvas
+    }
+    if (--loading) return
+    gl.activeTexture(gl.TEXTURE1)
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
+    gl.activeTexture(gl.TEXTURE0)
     redraw()
   }
 
   // ---------------------------------------------------------------- Lights
   // The triangles in reach of each light -> [{ light, ends }]: in the index buffer, where its
-  // things that cast shadows start, then its fixtures, its roofs, and where those end.
-  function reached(out, casts, matte, roofFrom, roofTo) {
+  // things that cast shadows start, then its fixtures, its roofs, its paintings, and where those end.
+  function reached(out, casts, matte, roofFrom, roofTo, artFrom, artTo) {
     const CELL = 16, cells = new Map(), key = (i, j) => i * 4096 + j, list = []
-    const boxes = new Float32Array(roofTo * 2) // by triangle: least x, y, z, most x, y, z
+    const boxes = new Float32Array(artTo * 2) // by triangle: least x, y, z, most x, y, z
     const sort = (from, to) => {
       for (let v = from; v < to; v += 3) {
         const b = v * 2
@@ -412,16 +510,17 @@ function createScene(root, onPick) {
     }
     sort(0, matte)
     sort(roofFrom, roofTo)
-    const last = new Int32Array(roofTo).fill(-1)
+    sort(artFrom, artTo)
+    const last = new Int32Array(artTo).fill(-1)
     const found = L.lights.map((light, n) => {
-      const { x, y, z, range } = light, groups = [[], [], []], at = [x, y, z]
+      const { x, y, z, range } = light, groups = [[], [], [], []], at = [x, y, z]
       for (let i = Math.floor((x - range) / CELL); i <= Math.floor((x + range) / CELL); i++) for (let j = Math.floor((z - range) / CELL); j <= Math.floor((z + range) / CELL); j++) {
         for (const v of cells.get(key(i, j)) || []) {
           if (last[v] === n) continue
           last[v] = n
           let far = 0
           for (let c = 0; c < 3; c++) far += Math.max(0, boxes[v * 2 + c] - at[c], at[c] - boxes[v * 2 + 3 + c]) ** 2
-          if (far < range * range) groups[v < casts ? 0 : v < matte ? 1 : 2].push(v)
+          if (far < range * range) groups[v < casts ? 0 : v < matte ? 1 : v < roofTo ? 2 : 3].push(v)
         }
       }
       const ends = [list.length]
@@ -484,7 +583,11 @@ function createScene(root, onPick) {
       gl.uniform3f(lamp.at, x, y, z)
       gl.uniform3fv(lamp.glow, color.map(v => v * brightness * POWER))
       gl.uniform1f(lamp.range, range)
+      gl.uniform1i(lamp.painting, 0)
       some(ends[0], ends[roofed ? 3 : 2])
+      if (ends[4] === ends[3]) return
+      gl.uniform1i(lamp.painting, 1)
+      some(ends[3], ends[4])
     })
     gl.depthFunc(gl.LESS)
     gl.depthMask(true)
@@ -591,7 +694,7 @@ function createScene(root, onPick) {
       const of = v => c < 3 ? v[c] : -dot(v, eye), deep = -of(f)
       m.push(of(r) * zoom * h / w, of(u) * zoom, deep * k + (c === 3 ? 2 * far * near / (near - far) : 0), -deep)
     }
-    const [casts, matte, solid, lines, roof, glass, bars, panes, rays, dots] = parts
+    const [casts, matte, solid, lines, roof, glass, bars, panes, rays, dots, pictures] = parts
     const tint = (color, a = 1) => gl.uniform4f(plain.tint, ...color, a), DAY = [1, 1, 1], dim = night ? MOON : DAY
     gl.useProgram(plain.made)
     gl.uniformMatrix4fv(plain.m, false, m)
@@ -604,6 +707,12 @@ function createScene(root, onPick) {
     if (roofed) {
       gl.drawArrays(gl.TRIANGLES, lines, roof - lines)
       gl.drawArrays(gl.LINES, glass, bars - glass)
+    }
+    if (pictures > dots) {
+      gl.useProgram(canvases.made)
+      gl.uniformMatrix4fv(canvases.m, false, m)
+      gl.uniform4f(canvases.tint, ...dim, 1)
+      gl.drawArrays(gl.TRIANGLES, dots, pictures - dots)
     }
     if (night) shine(m, roofed)
     gl.useProgram(plain.made)
@@ -625,9 +734,10 @@ function createScene(root, onPick) {
       gl.drawArrays(gl.POINTS, rays, dots - rays)
       gl.enable(gl.DEPTH_TEST)
     }
-    for (const { el, room, x, y, z } of tags) {
+    const inside = walking() && walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`)
+    for (const { el, room, home, n, x, y, z } of tags) {
       const at = row => m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row], deep = at(3)
-      el.hidden = deep <= 0 || (room ? walking() : deep > (walking() ? 60 : 260))
+      el.hidden = deep <= 0 || (room ? walking() : n ? !walking() || deep > 22 || (cam.x - x) * n[0] + (cam.z - z) * n[1] < 0 : walking() ? home !== inside || deep > 60 : deep > 260)
       if (el.hidden) continue
       el.style.transform = `translate(${(at(0) / deep + 1) / 2 * w}px, ${(1 - at(1) / deep) / 2 * h}px) translate(-50%, -50%)`
     }
@@ -672,5 +782,5 @@ function createScene(root, onPick) {
   addEventListener('blur', () => keys.clear())
   new ResizeObserver(redraw).observe(canvas)
 
-  return { update, fit, walk, heightAt, cam, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on } }
+  return { update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on } }
 }

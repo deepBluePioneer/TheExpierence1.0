@@ -10,7 +10,7 @@ When a rule changes in the code, change it here too. Ideas for new rules go in [
 | 1 to 8 | The plan: rooms, corridors, loops | `generate.py` |
 | 9 | Doors | `../grid_plan.py` |
 | 10 | Floor heights and stairs | `levels.py` |
-| 11 to 16 | Walls, paintings, props, roofs | `walls.js` |
+| 11 to 19 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
 
 ## The grid
 
@@ -227,6 +227,20 @@ Pools of light with dark gaps: the ways between doors are lit, the floor off the
 3. None in the lift, on stairs, or in corridors shorter than 32 studs.
 4. They come last, so they fit round what is there. None goes on the 4-stud stretches of wall that have a window, or anything taller than 4 studs within 6 studs of the wall: a cabinet, a shelf, a standing lamp. Benches and counters are low enough to stand under one.
 
+### Step 19: Hang the art
+The downloaded art goes into the grid from step 18. It is what the art review (`tools/art-review`) lets hang, read again each time the page loads: marking something "don't hang" there takes it off the walls here.
+1. Each artwork hangs once, whole and in proportion, inside one slot of the grid.
+2. Each set has its own rooms, in `HOMES` in `walls.js`: Egyptian art in the Egyptian Hall, Hiroshige in the East Asian Gallery, Monet in the Sculpture Garden. If the level has none of a set's rooms, or they are full, it hangs in the corridors.
+3. At most 60% of a room's slots are used, so walls keep some empty space.
+4. The widest and tallest pictures choose first. Each takes the slot where it is biggest, fills it best, is nearest 7 studs up and furthest from the others, with some chance.
+5. A frame's long side is from 4.5 to 12 studs. What finds no slot that size stays down: small levels can't hold all of it.
+6. **Every painting has its own frame**, and no two match. The artwork's id decides its design, so it keeps its frame in every level:
+   - a family: gilt, carved walnut, black lacquer, painted (green, oxblood, cream), aged silver or raw oak
+   - 2 to 5 mouldings from the outside in: lip, flat, cove, bead, groove, sight edge
+   - corners: mitred, blocks, rosettes or notched
+   - sometimes a linen, velvet or cream liner, a row of beads, a crest on top, a brass name plate
+   - a width from 0.22 to 0.9 studs, more for bigger pictures; the slot has to hold all of it, crest included
+
 ## Always true, or only aimed for
 
 **Always true for a generated level**
@@ -234,6 +248,7 @@ Pools of light with dark gaps: the ways between doors are lit, the floor off the
 - Every room can be reached from the Lobby.
 - One corridor at most on each side of a room.
 - No prop blocks the ways between doors.
+- No artwork hangs twice, none is stretched or cropped, and no two frames are the same.
 - No painting is behind a prop against its wall, a standing lamp or a window.
 - Every room and corridor has a roof with no gaps in it.
 - Every room has a light, and no standing lamp blocks a way.
