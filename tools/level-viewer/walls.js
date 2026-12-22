@@ -287,6 +287,7 @@ function divide(shape, value, level) {
 //   pieces  { points: [[x, y, z]], glass }, in order as seen from above
 //   sides   { a, b, low: [at a, at b], high, glass, edge }: upright, between two heights or, edge, over a wall
 //   bars    the glass's frame: [from, to]
+// An upright glass side also has out: the way it faces, [x, z].
 // The round room's roof is under the court's, which covers both.
 function roofsOf(L) {
   const T = L.tile, out = []
@@ -346,7 +347,7 @@ function roofsOf(L) {
         peak = Math.max(peak, p[1] - top)
         if (names[0] === names[1]) return
         const turned = names[0] > names[1], key = turned ? names[1] + ' ' + names[0] : names[0] + ' ' + names[1]
-        edges.set(key, [...edges.get(key) || [], { a: turned ? q : p, b: turned ? p : q, glass }])
+        edges.set(key, [...edges.get(key) || [], { a: turned ? q : p, b: turned ? p : q, glass, mid }])
       })
       // Bars along the tiles, and across them for a lattice.
       if (glass && roof.lattice && points.length === 4) {
@@ -362,7 +363,13 @@ function roofsOf(L) {
       const other = second ? [second.a[1], second.b[1]] : [top, top], own = [a[1], b[1]]
       if (Math.abs(own[0] - other[0]) + Math.abs(own[1] - other[1]) < 0.02) continue
       const low = own.map((y, k) => Math.min(y, other[k])), high = own.map((y, k) => Math.max(y, other[k]))
-      sides.push({ a: at, b: to, low, high, glass: !!second && roof.sides === 'glass', edge: !second })
+      const side = { a: at, b: to, low, high, glass: !!second && roof.sides === 'glass', edge: !second }
+      if (side.glass) { // faces out over the lower of the two
+        const under = own[0] + own[1] < other[0] + other[1] ? first : second, n = [to[1] - at[1], at[0] - to[0]], long = Math.hypot(...n)
+        const to0 = Math.sign((under.mid[0] - at[0]) * n[0] + (under.mid[1] - at[1]) * n[1])
+        side.out = n.map(v => v * to0 / long)
+      }
+      sides.push(side)
     }
     out.push({ space, kind, label: roof.label, colors: roof.colors, peak, pieces, sides, bars })
   }
@@ -1695,4 +1702,76 @@ function floodlights(L) {
   return all
 }
 
-if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, spotlights, CRAFTS, hangCrafts, floodlights } // for checks in Node
+// ---------------------------------------------------------------- Glass
+// The kinds of glass, with the game's own tag and Kind (Tags.StormWindow, StormController):
+// rain and lightning go on what has the tag. kind: 'Window', rain falls past it; 'Roof', on it.
+const GLASS = {
+  WindowGlass: { label: 'window', tag: 'StormWindow', kind: 'Window', color: [0.2, 0.7, 1] },
+  RoofGlass: { label: 'roof glass', tag: 'StormWindow', kind: 'Roof', color: [0.95, 0.3, 0.8] },
+  RoofSideGlass: { label: 'upright roof glass', tag: 'StormWindow', kind: 'Window', color: [1, 0.62, 0.15] },
+  IndoorGlass: { label: 'indoor glass', tag: null, kind: 'Roof', color: [0.6, 0.6, 0.6] }, // under another roof: no rain
+}
+
+// All the glass of a layout with .windows and .roofs, a label for each window and each stretch of roof glass
+//   -> [{ name, type (from GLASS), tag, kind, room, at (its middle), out (the way it faces, 1 long), area, size, panes }]
+// size: [across, up] of upright glass, [x, z] of a roof's. panes: each one's corners, [[x, y, z]].
+// Marks the windows, pieces and sides it is made of with .label.
+function glassOf(L) {
+  const all = [], counts = new Map()
+  const add = (type, room, parts) => { // parts: { from (what it is), points, out }
+    let area = 0
+    const middle = [0, 0, 0], out = [0, 0, 0], sized = parts.map(({ from, points }) => {
+      const n = [0, 0, 0] // twice its area, square to it
+      for (let k = 2; k < points.length; k++) {
+        const u = points[k - 1].map((v, c) => v - points[0][c]), v = points[k].map((w, c) => w - points[0][c])
+        for (let c = 0; c < 3; c++) n[c] += u[(c + 1) % 3] * v[(c + 2) % 3] - u[(c + 2) % 3] * v[(c + 1) % 3]
+      }
+      return { from, size: Math.hypot(...n) / 2, n, mid: [0, 1, 2].map(c => points.reduce((sum, p) => sum + p[c], 0) / points.length) }
+    })
+    sized.forEach(({ size, n, mid }, k) => {
+      const facing = parts[k].out || n.map(v => v * Math.sign(n[1]) / (2 * size)) // up, unless it is told
+      area += size
+      for (let c = 0; c < 3; c++) { middle[c] += mid[c] * size; out[c] += facing[c] * size }
+    })
+    const near = p => Math.hypot(...p.mid.map((v, c) => v - middle[c] / area)), at = sized.reduce((a, b) => near(b) < near(a) - 1e-6 ? b : a).mid // on the glass, whatever its shape
+    const long = Math.hypot(...out) || 1, corners = parts.flatMap(p => p.points), span = c => Math.max(...corners.map(p => p[c])) - Math.min(...corners.map(p => p[c]))
+    const key = `${room}_${type}`, { tag, kind } = GLASS[type]
+    counts.set(key, (counts.get(key) || 0) + 1)
+    const label = { name: `${key}_${counts.get(key)}`, type, tag, kind, room, at, out: out.map(v => v / long), area,
+      size: type === 'WindowGlass' || type === 'RoofSideGlass' ? [Math.hypot(span(0), span(2)), span(1)] : [span(0), span(2)], panes: parts.map(p => p.points) }
+    for (const { from } of parts) from.label = label
+    all.push(label)
+  }
+  // Those that share a corner line, together.
+  const joined = (list, keys) => {
+    const at = new Map(), groups = [], seen = new Set()
+    for (const item of list) for (const key of keys(item)) at.set(key, [...at.get(key) || [], item])
+    for (const first of list) {
+      if (seen.has(first)) continue
+      const group = [first]
+      seen.add(first)
+      for (let k = 0; k < group.length; k++) for (const key of keys(group[k])) for (const next of at.get(key)) if (!seen.has(next)) { seen.add(next); group.push(next) }
+      groups.push(group)
+    }
+    return groups
+  }
+  const spot = (x, z) => `${Math.round(x * 1e3)},${Math.round(z * 1e3)}`
+  for (const w of L.windows) {
+    const { x, z, u, n, low, high, room } = w, end = (side, y) => [x + u[0] * side * WINDOW.width / 2, y, z + u[1] * side * WINDOW.width / 2]
+    add('WindowGlass', room, [{ from: w, points: [end(-1, low), end(1, low), end(1, high), end(-1, high)], out: [-n[0], 0, -n[1]] }])
+  }
+  for (const { space, pieces, sides } of L.roofs) {
+    const indoor = !!space.inside
+    for (const group of joined(pieces.filter(p => p.glass), ({ points }) => points.map((p, k) => [p, points[(k + 1) % points.length]].map(q => spot(q[0], q[2])).sort().join(' ')))) {
+      add(indoor ? 'IndoorGlass' : 'RoofGlass', space.name, group.map(p => ({ from: p, points: p.points })))
+    }
+    const ways = ({ out }) => Math.round(Math.atan2(out[1], out[0]) / Math.PI * 4 + 8) % 8 // the eight ways it can face
+    for (const group of joined(sides.filter(s => s.glass), s => [s.a, s.b].map(p => `${spot(...p)} ${ways(s)}`))) {
+      add(indoor ? 'IndoorGlass' : 'RoofSideGlass', space.name, group.map(s => ({ from: s, out: [s.out[0], 0, s.out[1]],
+        points: [[s.a[0], s.low[0], s.a[1]], [s.b[0], s.low[1], s.b[1]], [s.b[0], s.high[1], s.b[1]], [s.a[0], s.high[0], s.a[1]]] })))
+    }
+  }
+  return all
+}
+
+if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, spotlights, CRAFTS, hangCrafts, floodlights, GLASS, glassOf } // for checks in Node

@@ -42,9 +42,10 @@ The game's level builder can't make these yet:
 - Room lights, spotlights and floodlights
 - Planes and spacecraft hanging from the ceiling
 - A generated frame for each painting (planned as `FrameGen.lua`; the design rules in `walls.js` can be carried over)
-- Windows in a new layout (the old level builder has them)
+- Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Glass labels.** Every window and glass roof, with the tag and Kind the game's storm uses. (2026-12-21)
 - **Floodlights.** On the Flight Hall's floor, one aimed up at each plane and spacecraft. (2026-12-21)
 - **Hanging planes and spacecraft.** Placeholders on wires in the Flight Hall. (2026-12-21)
 - **Themed light layouts.** Rows, pairs, rings, lines and more, to suit each room, with 5 new hanging lights. (2026-12-21)

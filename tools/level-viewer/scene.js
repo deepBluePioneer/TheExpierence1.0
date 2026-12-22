@@ -13,6 +13,7 @@
 //   scene.examples(on)    and the example props standing on it
 //
 //   scene.lighting(on)    lights the scene with its room lights alone, at night, each casting shadows
+//   scene.glazing(on)     colours the glass by its kind, with its label
 //   scene.gizmos(on)      marks every light, seen through walls: a dot, a line down to the floor,
 //                         and a ring as far as it reaches there for those of the selected space
 //   scene.roofs(on)       and the roofs; when walking they always show, as the ceilings
@@ -120,7 +121,7 @@ function createScene(root, onPick) {
   gl.enable(gl.DEPTH_TEST)
   gl.enable(gl.CULL_FACE)
 
-  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = true, examples = true, roofs = true, lighting = false, gizmos = false, shone = [], stale = false, parts = [], // parts: where each kind of thing ends in the buffer
+  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = true, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, shone = [], stale = false, parts = [], // parts: where each kind of thing ends in the buffer
      tags = [], queued = false, last = 0
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
   const keys = new Set()
@@ -396,13 +397,14 @@ function createScene(root, onPick) {
         for (const at of order) vertex(points[at], color.map(v => v * lit))
       }
     }
-    const tops = done ? L.roofs : []
+    const tops = done ? L.roofs : [], tint = ({ label }) => glazing ? GLASS[label.type].color : PANE
     for (const glass of [false, true]) {
       for (const { space, colors, pieces, sides } of tops) {
-        const shades = glass ? [PANE, PANE] : colors
-        for (const piece of pieces) if (piece.glass === glass) sheet(piece.points, shades)
-        for (const { a, b, low, high, glass: pane, edge } of sides) if (pane === glass) {
-          sheet([[a[0], low[0], a[1]], [b[0], low[1], b[1]], [b[0], high[1], b[1]], [a[0], high[0], a[1]]], edge ? [colorOf(space), colorOf(space)] : shades)
+        const shades = from => glass ? [tint(from), tint(from)] : colors
+        for (const piece of pieces) if (piece.glass === glass) sheet(piece.points, shades(piece))
+        for (const side of sides) if (side.glass === glass) {
+          const { a, b, low, high, edge } = side
+          sheet([[a[0], low[0], a[1]], [b[0], low[1], b[1]], [b[0], high[1], b[1]], [a[0], high[0], a[1]]], edge ? [colorOf(space), colorOf(space)] : shades(side))
         }
       }
       parts.push(size / 6)
@@ -410,10 +412,11 @@ function createScene(root, onPick) {
     for (const { bars } of tops) for (const ends of bars) for (const v of ends) vertex(v, BAR)
     parts.push(size / 6)
     // Window glass, seen from both sides.
-    for (const { x, z, u, low, high } of windows) {
+    for (const w of windows) {
+      const { x, z, u, low, high } = w
       const p = [x - u[0] * W2, low, z - u[1] * W2], across = [u[0] * WINDOW.width, 0, u[1] * WINDOW.width], up = [0, high - low, 0]
-      face(p, across, up, PANE, 1)
-      face(p, up, across, PANE, 1)
+      face(p, across, up, tint(w), 1)
+      face(p, up, across, tint(w), 1)
     }
     parts.push(size / 6)
     // Light gizmos: lines, then dots.
@@ -469,6 +472,14 @@ function createScene(root, onPick) {
       el.hidden = true
       labels.appendChild(el)
       tags.push({ el, home, x, y: y - 0.8, z })
+    }
+    if (done && glazing) for (const { name, type, room: home, at: [x, y, z] } of L.glass) {
+      if (!roofs && type !== 'WindowGlass') continue
+      const el = document.createElement('span')
+      el.textContent = name
+      el.hidden = true
+      labels.appendChild(el)
+      tags.push({ el, home, far: 200, x, y, z })
     }
     // The titles of the paintings, shown from close by when walking.
     for (const p of hung) {
@@ -785,9 +796,9 @@ function createScene(root, onPick) {
       gl.enable(gl.DEPTH_TEST)
     }
     const inside = walking() && walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`)
-    for (const { el, room, home, n, x, y, z } of tags) {
+    for (const { el, room, home, far = 60, n, x, y, z } of tags) {
       const at = row => m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row], deep = at(3)
-      el.hidden = deep <= 0 || (room ? walking() : n ? !walking() || deep > 22 || (cam.x - x) * n[0] + (cam.z - z) * n[1] < 0 : walking() ? home !== inside || deep > 60 : deep > 260)
+      el.hidden = deep <= 0 || (room ? walking() : n ? !walking() || deep > 22 || (cam.x - x) * n[0] + (cam.z - z) * n[1] < 0 : walking() ? home !== inside || deep > far : deep > 260)
       if (el.hidden) continue
       el.style.transform = `translate(${(at(0) / deep + 1) / 2 * w}px, ${(1 - at(1) / deep) / 2 * h}px) translate(-50%, -50%)`
     }
@@ -832,5 +843,5 @@ function createScene(root, onPick) {
   addEventListener('blur', () => keys.clear())
   new ResizeObserver(redraw).observe(canvas)
 
-  return { update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on } }
+  return { update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on } }
 }

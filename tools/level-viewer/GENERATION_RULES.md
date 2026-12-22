@@ -10,7 +10,7 @@ When a rule changes in the code, change it here too. Ideas for new rules go in [
 | 1 to 8 | The plan: rooms, corridors, loops | `generate.py` |
 | 9 | Doors | `../grid_plan.py` |
 | 10 | Floor heights and stairs | `levels.py` |
-| 11 to 22 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
+| 11 to 23 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
 
 ## The grid
 
@@ -275,6 +275,20 @@ One on the floor for each thing that hangs, aimed up at it, in cool white.
 2. Nothing on the floor or hanging blocks its beam. With no such place, that one goes without.
 3. Floodlights keep 6 studs from each other, and 10 from a hiding place where they can.
 
+### Step 23: Label the glass
+Every window, and every stretch of glass in a roof, gets a label for the rain and lightning to use in Studio. The tag, `Room` and `Kind` are the ones the game's storm already reads (`Tags.StormWindow`, `StormController`).
+
+| Label | What it is | Tag | Kind |
+|---|---|---|---|
+| `WindowGlass` | A window in a wall | `StormWindow` | `Window`: rain falls past it, the flash comes in from the side |
+| `RoofGlass` | Glass in a roof, flat or sloping | `StormWindow` | `Roof`: rain lands on it, the flash comes down |
+| `RoofSideGlass` | Upright glass in a roof: lanterns and sawtooths | `StormWindow` | `Window` |
+| `IndoorGlass` | Glass under another roof: the Hall of Legends' eye, inside the Atrium | None | No rain or lightning of its own |
+
+1. Names are the room, the label and a number, such as `Atrium_RoofGlass_1`.
+2. Roof panes that touch share a label; each coffer has its own. Upright glass gets one for each way it faces, out of eight.
+3. Each label also has its middle, the way it faces (outwards), its size, its area and the corners of its panes: `glassOf` in `walls.js`.
+
 ## Always true, or only aimed for
 
 **Always true for a generated level**
@@ -286,6 +300,7 @@ One on the floor for each thing that hangs, aimed up at it, in cool white.
 - No painting is behind a prop against its wall, a standing lamp or a window.
 - Every room and corridor has a roof with no gaps in it.
 - No spotlight's beam is blocked by a prop, or by anything hanging.
+- Every pane of glass has one label, and no two labels share a name.
 - No floodlight stands on a way or in a prop.
 - Nothing that hangs in the Flight Hall is lower than 16 studs above its floor, or within 8 studs of a wall.
 - Every room has a light, and no standing lamp blocks a way.

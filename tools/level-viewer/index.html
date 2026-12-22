@@ -35,7 +35,7 @@
   #scene .tools > * { pointer-events: auto; }
   #walk { flex: none; }
   #scene .tools label { flex: none; }
-  #key i, #heat i, #roles i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
+  #key i, #heat i, #roles i, #panes i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
   #scene .tools input { width: auto; margin: 0 3px 0 0; }
   #scene .tools span, #scene .tools label { padding: 4px 8px; border-radius: 3px; background: #fffc; }
   [hidden] { display: none !important; }
@@ -67,6 +67,7 @@
         <label><input id="roofs" type="checkbox" checked> Roofs</label>
         <label><input id="lighting" type="checkbox"> Lighting</label>
         <label><input id="gizmos" type="checkbox"> Light gizmos</label>
+        <label><input id="glazing" type="checkbox"> Glass labels</label>
         <label><input id="art" type="checkbox" checked> Paintings</label>
         <label><input id="paintings" type="checkbox"> Painting grid</label>
         <label><input id="sightlines" type="checkbox" checked> Sightlines</label>
@@ -75,6 +76,7 @@
         <span id="roles"></span>
         <span id="heat"><i style="background:#4573d9"></i>no door sees it <i style="background:#4da85c"></i>little seen <i style="background:#f5d652"></i><i style="background:#db4233"></i>exposed</span>
         <span id="key" hidden><i style="background:#40ad61"></i>by a wall <i style="background:#3d80db"></i>open floor <i style="background:#eda845"></i>keep clear</span>
+        <span id="panes" hidden></span>
         <span id="keys"></span>
       </div>
     </div>
@@ -200,7 +202,7 @@ $('walk').onclick = () => {
   $('keys').textContent = 'Drag to look around, WASD to walk, Shift to run'
   $('walk').blur()
 }
-for (const grid of ['roofs', 'lighting', 'gizmos', 'art', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
+for (const grid of ['roofs', 'lighting', 'gizmos', 'glazing', 'art', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
   // Sightlines and the prop grid colour the same tiles: one at a time.
   const other = { sightlines: 'props', props: 'sightlines' }[grid]
   if (other && $(grid).checked) $(other).checked = false
@@ -208,6 +210,7 @@ for (const grid of ['roofs', 'lighting', 'gizmos', 'art', 'paintings', 'sightlin
   $('key').hidden = !$('props').checked
   $('heat').hidden = !$('sightlines').checked
   $('roles').hidden = !$('examples').checked
+  $('panes').hidden = !$('glazing').checked
   render3D()
   $(grid).blur()
 }
@@ -225,6 +228,7 @@ $('mode').onclick = () => {
   overview()
 }
 
+$('panes').append('Glass:', ...Object.values(GLASS).flatMap(({ label, color }) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), label]))
 $('roles').append('Props:', ...Object.entries(ROLES).flatMap(([role, color]) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), role]))
 
 function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play' }
@@ -238,6 +242,7 @@ function receive(data) {
   L.windows = windowsOf(L)
   L.floors = floorsOf(L.walls)
   L.roofs = roofsOf(L)
+  L.glass = glassOf(L)
   const { spots, way } = propGrid(L, L.walls, L.floors)
   Object.assign(L, { props: spots, way })
   L.lights = roomLights(L, true) // those that stand, which the props keep clear of
@@ -313,8 +318,8 @@ function select(name) {
   html(panel, 'h2', { textContent: spaced(name) })
   html(panel, 'p', { textContent: sizeOf(s.box) })
   const slots = paintingGrid(L, L.walls).slots.filter(p => p.room === name)
-  const panes = L.windows.filter(w => w.room === name).length
-  if (panes) html(panel, 'p', { textContent: `${panes} window${panes > 1 ? 's' : ''}` })
+  const panes = Object.entries(GLASS).map(([type, { label }]) => [L.glass.filter(g => g.room === name && g.type === type).length, label]).filter(([n]) => n)
+  if (panes.length) html(panel, 'p', { textContent: `Glass: ${panes.map(([n, label]) => `${n} ${label}${label === 'window' && n > 1 ? 's' : ''}`).join(', ')}` })
   html(panel, 'p', { textContent: `${slots.length} painting slots on ${slots.reduce((n, p) => n + p.w * p.h, 0)} wall cells` })
   const pictures = L.hung.filter(p => p.room === name)
   if (pictures.length) html(panel, 'p', { textContent: `${pictures.length} painting${pictures.length > 1 ? 's' : ''} hung: ${[...new Set(pictures.map(p => spaced(p.art.set)))].join(', ')}` })
