@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Level viewer</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #f7f4ee; color: #2b2a28; font: 14px Helvetica, Arial, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #d2cdc3; }
+  #step { flex: 1; min-width: 160px; accent-color: #2e8b57; }
+  button, input, select { font: inherit; }
+  button { padding: 5px 12px; }
+  #play { width: 70px; }
+  main { flex: 1; min-height: 0; display: flex; }
+  #view { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #caption { padding: 10px 16px; font-weight: 700; }
+  aside { width: 250px; box-sizing: border-box; overflow-y: auto; padding: 12px 16px; border-left: 1px solid #d2cdc3; }
+  aside h2 { font-size: 14px; margin: 18px 0 6px; }
+  aside h2:first-child { margin-top: 0; }
+  aside p { margin: 6px 0; color: #55524c; }
+  aside ul { list-style: none; margin: 0; padding: 0; }
+  aside li { display: flex; justify-content: space-between; align-items: center; margin: 4px 0; }
+  aside li button { padding: 1px 7px; }
+  aside input, aside select { width: 100%; box-sizing: border-box; padding: 4px; margin-bottom: 6px; }
+  #error, #issues { color: #a33a22; white-space: pre-wrap; overflow-wrap: anywhere; }
+  svg { flex: 1; min-height: 0; width: 100%; touch-action: none; }
+  svg text { pointer-events: none; text-anchor: middle; font-size: 1.5px; fill: #2b2a28; }
+  .space { cursor: move; }
+  .space:hover { filter: brightness(.94); }
+  .drawing, .drawing * { cursor: crosshair; }
+  #scene { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  #scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #scene .labels button { position: absolute; left: 0; top: 0; padding: 1px 5px; border: 0; border-radius: 3px; background: #fffc; color: #2b2a28; font-size: 11px; white-space: nowrap; }
+  #scene .tools { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
+  #scene .tools > * { pointer-events: auto; }
+  #walk { flex: none; }
+  #scene .tools label { flex: none; }
+  #key i, #heat i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
+  #scene .tools input { width: auto; margin: 0 3px 0 0; }
+  #scene .tools span, #scene .tools label { padding: 4px 8px; border-radius: 3px; background: #fffc; }
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    main { flex-direction: column; }
+    #view { flex: 3; min-height: 0; }
+    aside { flex: 2; width: auto; border-left: 0; border-top: 1px solid #d2cdc3; }
+  }
+</style>
+<header>
+  <button id="play">Play</button>
+  <button id="prev" aria-label="Previous step">&lt;</button>
+  <button id="next" aria-label="Next step">&gt;</button>
+  <input id="step" type="range" min="0" value="0" aria-label="Generation step">
+  <button id="mode">3D view</button>
+  <button id="undo">Undo</button>
+  <button id="reset" title="Drop the draft and show the game's layout">Reset to game</button>
+  <button id="reload" title="Read the layout file again">Reload</button>
+</header>
+<main>
+  <div id="view">
+    <div id="caption"></div>
+    <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="scene" hidden>
+      <canvas></canvas>
+      <div class="labels"></div>
+      <div class="tools">
+        <button id="walk">Walk inside</button>
+        <label><input id="roofs" type="checkbox" checked> Roofs</label>
+        <label><input id="lighting" type="checkbox"> Lighting</label>
+        <label><input id="gizmos" type="checkbox"> Light gizmos</label>
+        <label><input id="paintings" type="checkbox" checked> Painting grid</label>
+        <label><input id="sightlines" type="checkbox" checked> Sightlines</label>
+        <label><input id="props" type="checkbox"> Prop grid</label>
+        <label><input id="examples" type="checkbox" checked> Example props</label>
+        <span id="heat"><i style="background:#4573d9"></i>no door sees it <i style="background:#4da85c"></i>little seen <i style="background:#f5d652"></i><i style="background:#db4233"></i>exposed</span>
+        <span id="key" hidden><i style="background:#40ad61"></i>by a wall <i style="background:#3d80db"></i>open floor <i style="background:#eda845"></i>keep clear</span>
+        <span id="keys"></span>
+      </div>
+    </div>
+  </div>
+  <aside>
+    <h2 id="source"></h2>
+    <div id="error" role="alert"></div>
+    <div id="selected"></div>
+    <h2>Generate</h2>
+    <label>Rooms (8 to 30) <input id="rooms" type="number" min="8" max="30" step="1" value="15"></label>
+    <label>Seed <input id="seed" type="number" min="0" step="1"></label>
+    <button id="generate">New level</button>
+    <button id="floors">New floor heights</button>
+    <h2>Add a space</h2>
+    <input id="newName" placeholder="Name, e.g. SculptureHall" aria-label="New space name">
+    <button id="addRoom">Room</button>
+    <button id="addCorridor">Corridor</button>
+    <h2 id="issuesTitle"></h2>
+    <div id="issues"></div>
+  </aside>
+</main>
+<script src="/walls.js"></script>
+<script src="/scene.js"></script>
+<script>
+const $ = id => document.getElementById(id)
+let L, steps = [], timer, selected, drawing, view, overlay, scene
+
+const add = (parent, tag, attrs, text) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const k in attrs) el.setAttribute(k, attrs[k])
+  if (text) el.textContent = text
+  return parent.appendChild(el)
+}
+const html = (parent, tag, props) => parent.appendChild(Object.assign(document.createElement(tag), props))
+const edgePath = ({ axis, i, j }) => `M${i} ${j}${axis === 'x' ? 'h' : 'v'}1`
+const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2')
+const signed = y => (y > 0 ? '+' : '') + y
+const find = name => L.spaces.find(s => s.name === name)
+const sizeOf = ([x0, x1, z0, z1]) => `${x1 - x0} x ${z1 - z0} tiles, ${(x1 - x0) * L.tile} x ${(z1 - z0) * L.tile} studs`
+const rectOf = ([x0, x1, z0, z1]) => ({ x: x0, y: z0, width: x1 - x0, height: z1 - z0 })
+
+// Each step is a caption and the elements that appear with it.
+function build() {
+  const svg = $('map'), T = L.tile, pad = 8
+  svg.replaceChildren()
+  // The view only grows, so the map doesn't jump about while editing.
+  const all = L.spaces.map(s => s.box).concat(view ? [view] : [])
+  const need = [0, 1, 2, 3].map(k => Math[k % 2 ? 'max' : 'min'](...all.map(b => b[k])))
+  if (!view) view = need.map((n, k) => n + (k % 2 ? pad : -pad))
+  else view = need
+  const box = rectOf(view)
+  svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.width} ${box.height}`)
+  const floors = add(svg, 'g', {})
+  let grid = ''
+  for (let x = box.x; x <= box.x + box.width; x++) grid += `M${x} ${box.y}v${box.height}`
+  for (let y = box.y; y <= box.y + box.height; y++) grid += `M${box.x} ${y}h${box.width}`
+  add(svg, 'path', { d: grid, stroke: '#2b2a28', 'stroke-width': .03, opacity: .3, 'pointer-events': 'none' })
+  const lines = add(svg, 'g', { fill: 'none', 'pointer-events': 'none' })
+  // On top of the posts: a post inside a doorway only starts above the door.
+  const doorways = add(svg, 'g', { fill: 'none', 'pointer-events': 'none' }), labels = add(svg, 'g', {})
+  overlay = add(svg, 'g', { fill: 'none', stroke: '#1d5fbf', 'stroke-width': .35 })
+
+  steps = [{ text: `Empty grid: one square is a ${T} x ${T} stud tile`, els: [] }]
+  for (const s of L.spaces) {
+    const [x0, x1, z0, z1] = s.box
+    const floor = add(floors, 'path', { d: (L.floors.get(s.name) || [])
+      .map(({ i, j, shape }) => shape ? `M${shape.map(p => p.join(' ')).join('L')}z` : `M${i} ${j}h1v1h-1z`).join('') })
+    floor.setAttribute('class', 'space')
+    floor.setAttribute('fill', s.color)
+    floor.dataset.name = s.name
+    const els = [floor]
+    // A round room fills the middle of the space it stands in: that label goes near the top.
+    const holdsRoom = L.spaces.some(o => o.inside === s.name)
+    // A shaped room's label sits on the middle of its tiles, which its box's middle may not be.
+    const mean = k => s.tiles.reduce((sum, t) => sum + t[k] + .5, 0) / s.tiles.length
+    const [cx, cz] = s.tiles?.length ? [mean(0), mean(1)] : [(x0 + x1) / 2, (z0 + z1) / 2]
+    if (s.kind === 'Room') els.push(add(labels, 'text', { x: cx, y: holdsRoom ? z0 + 4 : cz }, spaced(s.name) + (s.floor ? ` ${signed(s.floor)}` : '')))
+    // Stairs: a line for every step, and an arrow pointing up.
+    for (const { axis, a0, a1, b0, b1, y0, y1 } of L.stairs.filter(f => f.name === s.name)) {
+      const steps = Math.abs(y1 - y0), mid = (b0 + b1) / 2, [low, high] = y1 > y0 ? [a0, a1] : [a1, a0], back = Math.sign(low - high) * .8
+      const at = (a, b) => axis === 'x' ? `${a} ${b}` : `${b} ${a}`
+      let d = ''
+      for (let n = 0; n <= steps; n++) d += `M${at(a0 + (a1 - a0) * n / steps, b0)}L${at(a0 + (a1 - a0) * n / steps, b1)}`
+      els.push(add(lines, 'path', { d, stroke: '#2f2d2a', 'stroke-width': .1 }))
+      els.push(add(lines, 'path', { d: `M${at(low, mid)}L${at(high, mid)}M${at(high + back, mid - .7)}L${at(high, mid)}L${at(high + back, mid + .7)}`, stroke: '#b3402a', 'stroke-width': .25 }))
+    }
+    steps.push({ text: `Paint ${s.kind.toLowerCase()} ${spaced(s.name)}: ${sizeOf(s.box)}, ${s.height} high`, els })
+  }
+  const { edges, slants, posts } = L.walls
+  steps.push({ text: `Walls: where two spaces, or a space and outside, meet. ${slants.length} flat angled walls stand in for steps`,
+    els: [add(lines, 'path', { d: [...edges.values()].map(edgePath).join('') + slants.map(({ a, b }) => `M${a}L${b}`).join(''), stroke: '#2f2d2a', 'stroke-width': .3, 'stroke-linecap': 'square' })] })
+  for (const o of L.openings) {
+    const n = o.s1 - o.s0, d = o.axis === 'x' ? `M${o.s0} ${o.line}h${n}` : `M${o.line} ${o.s0}v${n}`
+    const g = add(doorways, 'g', {})
+    add(g, 'path', { d, stroke: '#f7f4ee', 'stroke-width': .4 })
+    add(g, 'path', { d, stroke: '#2e8b57', 'stroke-width': .4, 'stroke-dasharray': '.6 .2' })
+    steps.push({ text: `Open ${spaced(o.a)} to ${spaced(o.b)}: ${n} tiles wide`, els: [g] })
+  }
+  const dots = L.lights.map(({ x, z, color }) => add(lines, 'circle', { cx: x / T, cy: z / T, r: .6, fill: `rgb(${color.map(v => Math.round(v * 255))})`, stroke: '#2f2d2a', 'stroke-width': .15 }))
+  steps.push({ text: `Posts: ${posts.size}, one on every grid point a wall reaches. ${L.lights.length} room lights. Layout done.`,
+    els: [...dots, add(lines, 'path', { fill: '#2f2d2a', d: [...posts.keys()].map(p => p.split(',')).map(([i, j]) => `M${i - .2} ${j - .2}h.4v.4h-.4z`).join('') })] })
+}
+
+function show(n) {
+  n = Math.max(0, Math.min(steps.length - 1, n))
+  $('step').value = n
+  steps.forEach((s, k) => s.els.forEach(el => el.style.display = k <= n ? '' : 'none'))
+  render3D()
+  $('caption').textContent = `Step ${n} of ${steps.length - 1}. ${steps[n].text}`
+}
+// ---------------------------------------------------------------- 3D view (scene.js)
+function render3D() { if (scene && !$('scene').hidden) scene.update(L, at(), selected) }
+function overview() {
+  scene.fit()
+  $('walk').textContent = 'Walk inside'
+  $('keys').textContent = 'Drag to turn, scroll to zoom, right-drag or WASD to move, Q and E for down and up'
+}
+$('walk').onclick = () => {
+  if (scene.cam.dist === 0) return overview()
+  scene.walk(selected || 'Lobby')
+  $('walk').textContent = 'Back to overview'
+  $('keys').textContent = 'Drag to look around, WASD to walk, Shift to run'
+  $('walk').blur()
+}
+for (const grid of ['roofs', 'lighting', 'gizmos', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
+  // Sightlines and the prop grid colour the same tiles: one at a time.
+  const other = { sightlines: 'props', props: 'sightlines' }[grid]
+  if (other && $(grid).checked) $(other).checked = false
+  for (const g of [other || grid, grid]) scene[g]($(g).checked)
+  $('key').hidden = !$('props').checked
+  $('heat').hidden = !$('sightlines').checked
+  render3D()
+  $(grid).blur()
+}
+$('mode').onclick = () => {
+  const on = $('scene').hidden
+  if (on && !scene) scene = createScene($('scene'), name => select(name))
+  if (!scene) return $('error').textContent = "This browser can't show 3D (no WebGL)."
+  $('scene').hidden = !on
+  $('map').toggleAttribute('hidden', on)
+  $('mode').textContent = on ? '2D map' : '3D view'
+  $('mode').blur()
+  if (!on) return
+  setDrawing(null)
+  render3D()
+  overview()
+}
+
+function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play' }
+function go(n) { stop(); show(n) }
+const at = () => +$('step').value
+
+// ---------------------------------------------------------------- Layout in, edits out
+function receive(data) {
+  L = data
+  L.walls = wallsOf(L)
+  L.floors = floorsOf(L.walls)
+  L.roofs = roofsOf(L)
+  const { spots, way } = propGrid(L, L.walls, L.floors)
+  Object.assign(L, { props: spots, way })
+  L.lights = roomLights(L, true) // those that stand, which the props keep clear of
+  const { props, bare, full } = exampleProps(L)
+  Object.assign(L, { examples: props, sight: { bare, full } })
+  L.lights.push(...roomLights(L, false))
+  L.glow = lightMap(L, props)
+  const fresh = !view // a new plan, not an edit
+  if (!find(selected)) selected = null
+  stop()
+  build()
+  $('step').max = steps.length - 1
+  show(steps.length - 1)
+  if (fresh && scene && !$('scene').hidden) overview()
+  $('source').textContent = L.draft ? 'Editing your draft' : "The game's layout"
+  $('seed').value = L.seed ?? ''
+  if (L.rooms) $('rooms').value = L.rooms
+  $('undo').disabled = !L.canUndo
+  $('reset').disabled = !L.draft
+  // One line per overlap, not one per tile.
+  const issues = [...new Set([...L.problems.map(p => p.replace(/( at)? tile -?\d+,-?\d+/, '')), ...L.warnings])]
+  $('issuesTitle').textContent = issues.length ? `${issues.length} to fix` : 'No problems'
+  $('issues').textContent = issues.join('\n\n')
+  select(selected)
+}
+async function request(url, options) {
+  try {
+    const res = await fetch(url, options), data = await res.json()
+    if (!res.ok) throw new Error(data.error)
+    $('error').textContent = ''
+    receive(data)
+    return true
+  } catch (e) {
+    $('error').textContent = e.message
+    if (L) select(selected) // drop what the failed edit left on screen
+  }
+}
+const load = () => request('/layout.json')
+const edit = op => request('/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op) })
+
+// ---------------------------------------------------------------- Selection
+function outline(box, handles) {
+  overlay.replaceChildren()
+  add(overlay, 'rect', { ...rectOf(box), 'pointer-events': 'none' })
+  if (!handles) return
+  const [x0, x1, z0, z1] = box, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2
+  // side: which number of the box this handle moves.
+  ;[[x0, mz], [x1, mz], [mx, z0], [mx, z1]].forEach(([x, y], side) => {
+    const h = add(overlay, 'circle', { cx: x, cy: y, r: .8, fill: '#fff', style: `cursor:${side < 2 ? 'ew' : 'ns'}-resize` })
+    h.dataset.side = side
+  })
+}
+function select(name) {
+  selected = name
+  const panel = $('selected'), s = find(name)
+  render3D()
+  panel.replaceChildren()
+  overlay.replaceChildren()
+  if (!s) {
+    html(panel, 'p', { textContent: 'Drag a space to move it. Click one to resize it, change its height or edit its connections.' })
+    return
+  }
+  outline(s.box, !s.inside)
+  html(panel, 'h2', { textContent: spaced(name) })
+  html(panel, 'p', { textContent: sizeOf(s.box) })
+  const slots = paintingGrid(L, L.walls).slots.filter(p => p.room === name)
+  html(panel, 'p', { textContent: `${slots.length} painting slots on ${slots.reduce((n, p) => n + p.w * p.h, 0)} wall cells` })
+  const spots = kind => L.props.filter(p => p.room === name && p.kind === kind).length
+  html(panel, 'p', { textContent: `Prop tiles: ${spots('wall')} by a wall, ${spots('open')} on open floor` })
+  const placed = {}
+  for (const p of L.examples) if (p.room === name) placed[p.kind] = (placed[p.kind] || 0) + 1
+  if (Object.keys(placed).length) html(panel, 'p', { textContent: `Example props: ${Object.entries(placed).map(([kind, n]) => `${n} ${kind}`).join(', ')}` })
+  const lamps = L.lights.filter(l => l.room === name), { way, dark } = litShare(L, L.glow, name)
+  const percent = share => `${Math.round(share * 100)}%`
+  html(panel, 'p', { textContent: `Lights: ${lamps.length ? `${lamps.length} ${FIXTURES[lamps[0].kind].label}${lamps.length > 1 ? 's' : ''}` : 'none of its own'}, ${percent(way)} of the routes lit, ${percent(dark)} of the floor dark` })
+  const roof = L.roofs.find(r => r.space === s)
+  if (roof) html(panel, 'p', { textContent: `Roof: ${roof.label}${roof.peak >= 0.5 ? `, ${Math.round(roof.peak)} studs above the walls` : ''}` })
+  if (L.way.some(t => t.room === name && t.door)) {
+    const [empty, filled] = [L.sight.bare, L.sight.full].map(view => Math.round(coverDistance(L, view, name)))
+    html(panel, 'p', { textContent: `Nearest cover: ${filled} studs on average with someone in a doorway (${empty === 60 ? '60 or more' : empty} with no props)` })
+    html(panel, 'p', { textContent: `Longest view: ${L.sight.full.longest(name)}${L.sight.full.longest(name) >= 160 ? ' or more' : ''} studs` })
+  }
+  if (s.kind === 'Room') {
+    const label = html(panel, 'label', { textContent: 'Height (studs)' })
+    const height = html(label, 'input', { type: 'number', min: 4, step: 4, value: s.height })
+    height.onchange = () => edit({ op: 'height', name, height: Math.round(+height.value) })
+    const level = html(html(panel, 'label', { textContent: 'Floor level (studs, 0 = Lobby)' }), 'input', { type: 'number', step: 4, value: s.floor })
+    level.onchange = () => edit({ op: 'floor', name, floor: Math.round(+level.value) })
+  }
+  for (const { y0, y1 } of L.stairs.filter(f => f.name === name)) html(panel, 'p', { textContent: `Stairs: ${Math.abs(y1 - y0)} studs up, from ${Math.min(y0, y1)} to ${Math.max(y0, y1)}` })
+  html(panel, 'p', { textContent: 'Connects to' })
+  const list = html(panel, 'ul', {})
+  L.links.forEach(([a, b], index) => {
+    if (a !== name && b !== name) return
+    const other = spaced(a === name ? b : a), li = html(list, 'li', { textContent: other })
+    html(li, 'button', { textContent: 'x', ariaLabel: `Remove connection to ${other}`, onclick: () => edit({ op: 'unlink', index }) })
+  })
+  const to = html(panel, 'select', { ariaLabel: 'Add a connection' })
+  html(to, 'option', { value: '', textContent: 'Add a connection...' })
+  for (const o of L.spaces) if (o !== s) html(to, 'option', { value: o.name, textContent: spaced(o.name) })
+  to.onchange = () => edit({ op: 'link', a: name, b: to.value })
+  html(panel, 'button', { textContent: 'Delete space', onclick: () => edit({ op: 'delete', name }) })
+}
+
+// ---------------------------------------------------------------- Dragging: move, resize, draw
+const tileAt = e => {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('map').getScreenCTM().inverse())
+  return [p.x, p.y]
+}
+$('map').onpointerdown = e => {
+  if (!L || e.button) return
+  const svg = $('map'), start = tileAt(e), side = e.target.dataset.side, name = e.target.dataset.name
+  const draw = drawing
+  if (!draw && side === undefined) {
+    select(name)
+    if (!name) return
+  }
+  if (timer) stop()
+  const from = draw ? null : find(selected).box
+  let box = from, op
+  svg.setPointerCapture(e.pointerId)
+  svg.onpointermove = e => {
+    const now = tileAt(e), dx = Math.round(now[0] - start[0]), dz = Math.round(now[1] - start[1])
+    if (draw) {
+      const [xs, zs] = [0, 1].map(k => [start[k], now[k]].sort((a, b) => a - b))
+      box = [Math.floor(xs[0]), Math.ceil(xs[1]), Math.floor(zs[0]), Math.ceil(zs[1])]
+      op = { op: 'add', ...draw, box }
+    } else if (side !== undefined) {
+      box = [...from]
+      const k = +side, moved = from[k] + (k < 2 ? dx : dz)
+      box[k] = k % 2 ? Math.max(moved, from[k - 1] + 1) : Math.min(moved, from[k + 1] - 1)
+      op = box[k] === from[k] ? null : { op: 'box', name: selected, box }
+    } else {
+      box = [from[0] + dx, from[1] + dx, from[2] + dz, from[3] + dz]
+      op = dx || dz ? { op: 'move', name: selected, dx, dz } : null
+    }
+    outline(box)
+    $('caption').textContent = sizeOf(box)
+  }
+  const end = async cancelled => {
+    svg.onpointermove = svg.onpointerup = svg.onpointercancel = null
+    if (draw) setDrawing(null)
+    if (op && !cancelled) {
+      if (await edit(op) && draw) { select(draw.name); $('newName').value = '' }
+    } else select(selected)
+    show(at())
+  }
+  svg.onpointerup = () => end(false)
+  svg.onpointercancel = () => end(true)
+}
+function setDrawing(space) {
+  drawing = space
+  $('map').classList.toggle('drawing', !!space)
+}
+function startDrawing(kind) {
+  const name = $('newName').value.trim().replace(/\s+/g, '')
+  if (!name) { $('error').textContent = 'Type a name first.'; return $('newName').focus() }
+  $('error').textContent = ''
+  if (!$('scene').hidden) $('mode').click() // drawing is done on the 2D map
+  go(steps.length - 1)
+  setDrawing({ name, kind })
+  $('caption').textContent = `Drag on the map to draw ${name}. Esc cancels.`
+}
+
+$('play').onclick = () => {
+  if (timer) return stop()
+  if (at() === steps.length - 1) show(0)
+  $('play').textContent = 'Pause'
+  timer = setInterval(() => { show(at() + 1); if (at() === steps.length - 1) stop() }, 250)
+}
+$('prev').onclick = () => go(at() - 1)
+$('next').onclick = () => go(at() + 1)
+$('step').oninput = () => go(at())
+$('reload').onclick = load
+$('undo').onclick = () => edit({ op: 'undo' })
+$('reset').onclick = () => edit({ op: 'reset' })
+function generate(seed) {
+  view = null // a new plan: fit the map to it
+  edit({ op: 'generate', seed, rooms: Math.round(+$('rooms').value) })
+}
+$('generate').onclick = () => generate(Math.floor(Math.random() * 1e6))
+$('floors').onclick = () => edit({ op: 'floors', seed: Math.floor(Math.random() * 1e6) })
+$('rooms').onchange = $('seed').onchange = () => { if ($('seed').value) generate(Math.abs(Math.round(+$('seed').value))) }
+$('addRoom').onclick = () => startDrawing('Room')
+$('addCorridor').onclick = () => startDrawing('Corridor')
+onkeydown = e => {
+  if (e.key === 'Escape' && drawing) { setDrawing(null); show(at()) }
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === 'z' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('undo').click() }
+}
+load()
+</script>
+</html>

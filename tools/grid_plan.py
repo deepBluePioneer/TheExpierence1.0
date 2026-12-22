@@ -15,8 +15,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TILE = 4
 OUT = sys.argv[1] if len(sys.argv) > 1 else ROOT + "/docs/GridPlan.svg"
 
-# The layout, read from the Lua module the game builds from.
-LUA = open(ROOT + "/src/ReplicatedStorage/Shared/GridLevel/GridLayout.lua").read()
+# The layout, read from the Lua module the game builds from (or another copy of it: the level viewer's draft).
+LUA = open(sys.argv[2] if len(sys.argv) > 2 else ROOT + "/src/ReplicatedStorage/Shared/GridLevel/GridLayout.lua").read()
 ROOMS = []
 for kind, name, x0, x1, z0, z1, h in re.findall(r'\b(room|corridor)\("(\w+)", (-?\d+), (-?\d+), (-?\d+), (-?\d+)(?:, (\d+))?', LUA):
     ROOMS.append((name, int(x0), int(x1), int(z0), int(z1), int(h or 24), "Room" if kind == "room" else "Corridor"))
@@ -27,6 +27,10 @@ for name, body in re.findall(r'name = "(\w+)",(.*?)\n\t\}', LUA, re.S):
         h = int(re.search(r"height = (\d+)", body).group(1))
         inside = re.search(r'inside = "(\w+)"', body).group(1)
         CIRCLES.append((name, (int(m.group(1)), int(m.group(2))), int(m.group(3)), h, inside))
+# Shaped rooms (the level viewer's generated drafts): boxes of tiles taken out of a room.
+CUTS = {}
+for name, *box in re.findall(r'\bcut\("(\w+)", (-?\d+), (-?\d+), (-?\d+), (-?\d+)\)', LUA):
+    CUTS.setdefault(name, []).append(tuple(map(int, box)))
 LINKS = []
 for args in re.findall(r'\blink\(([^)]*)\)', LUA[LUA.index("Layout.Links"):]):
     parts = [p.strip() for p in args.split(",")]
@@ -40,6 +44,7 @@ info = {r[0]: dict(name=r[0], h=r[5], kind=r[6], inside=None) for r in ROOMS}
 for name, x0, x1, z0, z1, h, kind in ROOMS:
     for i in range(x0, x1):
         for j in range(z0, z1):
+            if any(a <= i < b and c <= j < d for a, b, c, d in CUTS.get(name, ())): continue
             if (i, j) in tiles:
                 problems.append(f"overlap {name} / {tiles[i, j]} at tile {i},{j}")
             tiles[i, j] = name
@@ -71,6 +76,7 @@ def wall_of(name, axis, line):
     """A box space's full side on this grid line: (start, end) along it, or None."""
     r = BOX.get(name)
     if not r: return None
+    if any(line in (cut[2:] if axis == "x" else cut[:2]) for cut in CUTS.get(name, ())): return None  # not a full side
     _, x0, x1, z0, z1 = r[:5]
     if axis == "x" and line in (z0, z1): return (x0, x1)
     if axis == "z" and line in (x0, x1): return (z0, z1)

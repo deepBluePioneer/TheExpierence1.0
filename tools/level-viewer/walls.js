@@ -1,0 +1,997 @@
+// What stands on the grid lines, and the painting grid on it: the browser's
+// twin of GridMap (wall heights, posts) and GridSurfaces (faceGrid, fillFace).
+// Two things the game doesn't do: stepped walls become flat angled ones, and
+// floors have different heights with stairs between (levels.py).
+
+// layout -> { owner: "i,j" -> space name, floorAt, edges, posts: "i,j" -> post, slants }
+// floorAt(name, i, j): the height of a space's floor there, null on stairs.
+// slants: { a, b, left, right, floors, space, base, top }, walls from grid point a to b that
+// replace the stepped edges and posts there. flat = false keeps the steps.
+function wallsOf(L, flat = true) {
+  const spaces = new Map(L.spaces.map(s => [s.name, s]))
+  // Boxes first, then the round room on top (as GridMap paints them).
+  const owner = new Map()
+  for (const s of L.spaces) {
+    if (s.tiles) for (const [i, j] of s.tiles) owner.set(i + ',' + j, s.name)
+    else for (let i = s.box[0]; i < s.box[1]; i++) for (let j = s.box[2]; j < s.box[3]; j++) {
+      if (!owner.has(i + ',' + j)) owner.set(i + ',' + j, s.name)
+    }
+  }
+  // A corridor with stairs has two levels.
+  const levels = new Map()
+  for (const { name, axis, a0, a1, b0, b1, beyond, past } of L.stairs || []) {
+    const level = new Map(beyond.map(t => [t.join(), past]))
+    for (let a = a0; a < a1; a++) for (let b = b0; b < b1; b++) level.set(axis === 'x' ? `${a},${b}` : `${b},${a}`, null)
+    levels.set(name, level)
+  }
+  const floorAt = (name, i, j) => {
+    const level = levels.get(name), key = `${i},${j}`, flat = spaces.get(name).floor || 0
+    if (!level) return flat
+    if (owner.get(key) === name) return level.has(key) ? level.get(key) : flat
+    // Beside an angled wall, a tile it gained: as the corridor's own next to it.
+    for (const [x, z] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1], [i - 1, j - 1], [i + 1, j - 1], [i - 1, j + 1], [i + 1, j + 1]]) {
+      if (owner.get(`${x},${z}`) === name) return floorAt(name, x, z)
+    }
+    return flat
+  }
+  const foot = new Map((L.stairs || []).map(s => [s.name, Math.min(s.y0, s.y1)]))
+  const topOf = s => s.top ?? s.height // its ceiling
+  const doorOf = new Map()
+  L.openings.forEach((o, index) => {
+    for (let t = o.s0; t < o.s1; t++) doorOf.set(o.axis === 'x' ? `x,${t},${o.line}` : `z,${o.line},${t}`, { index, height: o.height })
+  })
+  // A room inside another walls itself in; else the taller space's wall (GridMap's wallFor).
+  const wallFor = (p, q) => {
+    const a = spaces.get(p), b = spaces.get(q)
+    if (!a || !b) return a || b
+    if (a.inside === q) return a
+    if (b.inside === p) return b
+    return topOf(a) > topOf(b) || topOf(a) === topOf(b) && p < q ? a : b
+  }
+  const edges = new Map(), posts = new Map()
+  for (const [axis, i, j] of L.edges) {
+    const before = axis === 'x' ? [i, j - 1] : [i - 1, j], p = owner.get(before.join()), q = owner.get(`${i},${j}`)
+    const space = wallFor(p, q)
+    if (!space) continue
+    // From the lower floor beside it up past the ceiling.
+    const floors = [p && floorAt(p, ...before), q && floorAt(q, i, j)], top = topOf(space) + 1
+    const base = Math.min(...[p, q].map((name, k) => name ? floors[k] ?? foot.get(name) : Infinity))
+    const key = `${axis},${i},${j}`, opening = doorOf.get(key), door = opening && { ...opening, height: base + opening.height }
+    const bottom = door ? door.height : base
+    edges.set(key, { key, axis, i, j, p, q, floors, space, door, base, bottom, top })
+    for (const at of [`${i},${j}`, axis === 'x' ? `${i + 1},${j}` : `${i},${j + 1}`]) {
+      const post = posts.get(at) || { bottom: Infinity, top: -Infinity }
+      post.bottom = Math.min(post.bottom, bottom)
+      if (top > post.top) Object.assign(post, { top, space })
+      posts.set(at, post)
+    }
+  }
+  const walls = { owner, floorAt, edges, posts, slants: [] }
+  if (flat) flatten(walls)
+  return walls
+}
+
+// Follows each wall from door or junction to the next, and swaps its stepped
+// stretches for straight ones. Doors, corners, lone jogs and walls beside
+// stairs stay as they are.
+function flatten({ edges, posts, slants }) {
+  const NEAR = 0.99 // tiles: how far a flat wall may pass from the steps it replaces
+  const at = new Map() // grid point -> its edges
+  const ends = e => [`${e.i},${e.j}`, e.axis === 'x' ? `${e.i + 1},${e.j}` : `${e.i},${e.j + 1}`]
+  for (const e of edges.values()) for (const point of ends(e)) at.set(point, [...at.get(point) || [], e])
+  const pair = e => [e.p + ' ' + e.floors[0], e.q + ' ' + e.floors[1]].sort().join() // the same all along a flat wall
+  const through = point => {
+    const [e, f, more] = at.get(point)
+    return f && !more && !e.door && !f.door && pair(e) === pair(f)
+  }
+  const seen = new Set()
+  const follow = (start, first) => {
+    const points = [start], path = []
+    for (let e = first, point = start; e && !seen.has(e);) {
+      seen.add(e)
+      path.push(e)
+      const [a, b] = ends(e)
+      point = point === a ? b : a
+      points.push(point)
+      e = through(point) && at.get(point).find(f => f !== e)
+    }
+    if (!path[0].floors.includes(null)) straighten(points.map(p => p.split(',').map(Number)), path)
+  }
+  const straighten = (points, path) => {
+    // The corners: where it turns, and which way.
+    const last = points.length - 1, corners = [{ k: 0 }]
+    for (let k = 1; k < last; k++) {
+      const [a, b, c] = [points[k - 1], points[k], points[k + 1]]
+      const turn = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+      if (turn) corners.push({ k, turn })
+    }
+    corners.push({ k: last })
+    // Steps turn left, right, left...; two turns the same way end a stretch.
+    for (let n = 1; n < corners.length - 1;) {
+      let m = n
+      while (corners[m + 1].turn === -corners[m].turn) m++
+      const stretch = corners.slice(n, m + 1).map(c => c.k)
+      if (n === 1 && stretch[0] <= 2) stretch.unshift(0) // a short bit left at a door joins in
+      if (m === corners.length - 2 && last - corners[m].k <= 2) stretch.push(last)
+      const runs = stretch.slice(1).map((k, x) => k - stretch[x])
+      if (runs.length > 2 || runs.length === 2 && Math.max(...runs) <= 3) split(points, path, stretch)
+      n = m + 1
+    }
+  }
+  // One straight wall if every corner is near enough to it, else two, split at the furthest.
+  const split = (points, path, stretch) => {
+    const from = stretch[0], to = stretch[stretch.length - 1], a = points[from], b = points[to]
+    const dx = b[0] - a[0], dz = b[1] - a[1], long = Math.hypot(dx, dz)
+    if (!dx || !dz) if (stretch.length === 2) return // already straight
+    let far = 0, furthest
+    for (let n = 1; n < stretch.length - 1; n++) {
+      const [x, z] = points[stretch[n]]
+      const off = long ? Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / long : Math.hypot(x - a[0], z - a[1])
+      if (off > far) { far = off; furthest = n }
+    }
+    if (far >= NEAR || !dx || !dz) {
+      split(points, path, stretch.slice(0, furthest + 1))
+      split(points, path, stretch.slice(furthest))
+      return
+    }
+    const e = path[from], next = points[from + 1]
+    // Going +x, p (north) is on the left; going +z, q (east) is.
+    const pLeft = e.axis === 'x' ? next[0] > a[0] : next[1] < a[1]
+    slants.push({ a, b, left: pLeft ? e.p : e.q, right: pLeft ? e.q : e.p, floors: pLeft ? e.floors : [e.floors[1], e.floors[0]],
+      space: e.space, base: e.base, top: e.top })
+    for (let k = from; k < to; k++) {
+      edges.delete(path[k].key)
+      if (k > from) posts.delete(points[k].join())
+    }
+    for (const point of [a, b]) posts.get(point.join()).round = true
+  }
+  for (const [point, here] of at) if (!through(point)) for (const e of here) if (!e.door && !seen.has(e)) follow(point, e)
+  for (const e of [...edges.values()]) if (!e.door && !seen.has(e)) follow(ends(e)[0], e) // closed loops
+}
+
+// The floor of every space, cut along its walls -> name -> [{ i, j, y, shape }]:
+// the part of tile i, j that is the space's, as points; no shape = all of it.
+// y is its height, null on stairs.
+function floorsOf({ edges, slants, floorAt }) {
+  const rows = new Map() // name -> row j -> the walls crossing it, as x at its top and bottom
+  const cross = (names, j, x0, x1) => {
+    for (const name of names) {
+      if (!name) continue
+      if (!rows.has(name)) rows.set(name, new Map())
+      const row = rows.get(name)
+      row.set(j, [...row.get(j) || [], [x0, x1]])
+    }
+  }
+  for (const e of edges.values()) if (e.axis === 'z') cross([e.p, e.q], e.j, e.i, e.i)
+  for (const { a, b, left, right } of slants) {
+    const [n, s] = a[1] < b[1] ? [a, b] : [b, a], by = (s[0] - n[0]) / (s[1] - n[1])
+    for (let j = n[1]; j < s[1]; j++) cross([left, right], j, n[0] + (j - n[1]) * by, n[0] + (j + 1 - n[1]) * by)
+  }
+  const cut = (shape, x, keep) => shape.flatMap((p, k) => { // the part left (-1) or right (1) of x
+    const q = shape[(k + 1) % shape.length], out = (p[0] - x) * keep >= 0 ? [p] : []
+    if ((p[0] - x) * (q[0] - x) < 0) out.push([x, p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])])
+    return out
+  })
+  const floors = new Map()
+  for (const [name, row] of rows) {
+    const tiles = []
+    for (const [j, walls] of row) {
+      walls.sort((a, b) => a[0] + a[1] - b[0] - b[1])
+      for (let k = 0; k + 1 < walls.length; k += 2) { // in through one wall, out through the next
+        const [[a0, a1], [b0, b1]] = [walls[k], walls[k + 1]]
+        for (let i = Math.floor(Math.min(a0, a1)); i < Math.max(b0, b1); i++) {
+          if (i >= Math.max(a0, a1) && i + 1 <= Math.min(b0, b1)) { tiles.push({ i, j, y: floorAt(name, i, j) }); continue }
+          const shape = cut(cut([[a0, j], [b0, j], [b1, j + 1], [a1, j + 1]], i, 1), i + 1, -1)
+          if (shape.length > 2) tiles.push({ i, j, y: floorAt(name, i, j), shape })
+        }
+      }
+    }
+    floors.set(name, tiles)
+  }
+  return floors
+}
+
+// Roofs. Each is a height over every point of a room, from its ceiling height up.
+// It may use how far the point is from the nearest wall, so it follows any shape.
+//   cuts(R)          [value, levels]: lines the roof is cut along, where it folds, jumps or turns to glass
+//   rise(R, v, mid)  studs above the ceiling height at v; mid is the middle of the piece it's in
+//   glass(R, mid)    is that piece glass?
+// v: [x, z, d] in studs, d from the wall. R: { deep (the biggest d), mid, half, across (0: x, 1: z),
+// headroom (to the roof of the room it stands in) }.
+// sides: 'glass' if the upright parts between two heights are. colors: [outside, inside].
+const D = v => v[2], off = (R, v) => Math.abs(v[R.across] - R.mid[R.across])
+const arc = t => Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, t)) ** 2))
+const every = (step, R, k) => { // lines a step apart, from the middle out
+  const n = Math.ceil(R.half[k] / step)
+  return [...Array(2 * n + 1).keys()].map(m => R.mid[k] + (m - n) * step)
+}
+const none = () => [], never = () => false, always = () => true
+const COPPER = [0.43, 0.63, 0.55], SLATE = [0.4, 0.44, 0.5], LEAD = [0.6, 0.62, 0.64], CLAY = [0.7, 0.42, 0.32], SAND = [0.8, 0.7, 0.52]
+const PLASTER = [0.9, 0.88, 0.83], STEEL = [0.55, 0.57, 0.6], OAK = [0.5, 0.36, 0.25], NIGHT = [0.13, 0.15, 0.3]
+const domeHeight = R => Math.min(30, R.deep * 0.7, R.headroom), lantern = R => Math.max(6, R.deep * 0.45), COFFER = 12
+const ROOFS = {
+  court: { label: 'Glass court roof', colors: [LEAD, LEAD], cuts: none, glass: always, lattice: true,
+    rise: (R, v) => 14 * (1 - (1 - v[2] / R.deep) ** 2) },
+  dome: { label: 'Dome with a glass eye', colors: [COPPER, PLASTER], cuts: R => [[D, [R.deep * 0.72]]],
+    rise: (R, v) => domeHeight(R) * arc(v[2] / R.deep), glass: (R, mid) => mid[2] > R.deep * 0.72 },
+  planetarium: { label: 'Closed dome', colors: [LEAD, NIGHT], cuts: none, glass: never,
+    rise: (R, v) => domeHeight(R) * arc(v[2] / R.deep) },
+  vault: { label: 'Barrel vault with a glass crown', axis: 'cove', colors: [LEAD, PLASTER], cuts: R => [[v => off(R, v), [R.half[R.across] * 0.25]]],
+    rise: (R, v) => Math.min(18, R.half[R.across] * 0.6) * arc(1 - off(R, v) / R.half[R.across]), glass: (R, mid) => off(R, mid) < R.half[R.across] * 0.25 },
+  cove: { label: 'Coved vault with a glass crown', colors: [LEAD, PLASTER], cuts: R => [[D, [R.deep * 0.65]]],
+    rise: (R, v) => Math.min(16, R.deep * 0.6) * arc(v[2] / R.deep), glass: (R, mid) => mid[2] > R.deep * 0.65 },
+  glasshouse: { label: 'Glasshouse ridge', axis: 'glasship', colors: [LEAD, LEAD], cuts: none, glass: always,
+    rise: (R, v) => Math.min(0.6, 22 / R.half[R.across]) * (R.half[R.across] - off(R, v)) },
+  glasship: { label: 'Hipped glasshouse', colors: [LEAD, LEAD], cuts: none, glass: always, rise: (R, v) => Math.min(0.7, 22 / R.deep) * v[2] },
+  gable: { label: 'Timber gable', axis: 'hip', colors: [CLAY, OAK], cuts: none, glass: never,
+    rise: (R, v) => Math.min(0.55, 18 / R.half[R.across]) * (R.half[R.across] - off(R, v)) },
+  hip: { label: 'Hipped roof with a flat top', colors: [CLAY, OAK], cuts: R => [[D, [Math.min(14, R.deep * 0.7)]]], glass: never,
+    rise: (R, v) => 0.6 * Math.min(v[2], 14, R.deep * 0.7) },
+  lantern: { label: 'Raised glass lantern', colors: [SLATE, PLASTER], sides: 'glass', cuts: R => [[D, [lantern(R)]]],
+    rise: (R, v, mid) => mid[2] < lantern(R) ? 0 : 6 + 0.35 * (v[2] - lantern(R)), glass: (R, mid) => mid[2] > lantern(R) },
+  steps: { label: 'Stepped stone', colors: [SAND, SAND], cuts: R => [[D, [1, 2, 3, 4, 5].map(n => n * R.deep / 6)]], sides: 'stone',
+    rise: (R, v, mid) => Math.min(4, R.deep / 8) * Math.floor(mid[2] / (R.deep / 6)), glass: (R, mid) => mid[2] > R.deep * 5 / 6 },
+  sawtooth: { label: 'Sawtooth with north light', colors: [STEEL, LEAD], sides: 'glass', cuts: R => [[v => v[1], every(16, R, 1)]], glass: never,
+    // Highest at the north of each tooth, where the glass is.
+    rise: (R, v, mid) => 8 * (1 - (v[1] - (R.mid[1] + Math.floor((mid[1] - R.mid[1]) / 16) * 16)) / 16) },
+  coffers: { label: 'Coffers, glass in the middle', colors: [SLATE, OAK],
+    cuts: R => [0, 1].map(k => [v => v[k], every(COFFER, R, k).flatMap(x => [x - 1, x + 1])]),
+    rise: (R, v, mid) => [0, 1].every(k => inCoffer(R, mid, k)) ? 3 : 0,
+    glass: (R, mid) => [0, 1].every(k => inCoffer(R, mid, k)) && [0, 1].every(k => Math.abs(mid[k] - R.mid[k]) < Math.max(COFFER, R.half[k] * 0.5)) },
+  waves: { label: 'Acoustic waves', colors: [SLATE, OAK], cuts: none, glass: never, rise: (R, v) => 2.5 * (1 - Math.cos((v[1] - R.mid[1]) * Math.PI / 12)) },
+  hall: { label: 'Low vault', colors: [LEAD, PLASTER], cuts: none, glass: never, rise: (R, v) => 3.5 * arc(v[2] / 8) },
+  skylit: { label: 'Low vault with a skylight strip', colors: [LEAD, PLASTER], cuts: () => [[D, [6]]], rise: (R, v) => 3.5 * arc(v[2] / 8), glass: (R, mid) => mid[2] > 6 },
+}
+const inCoffer = (R, v, k) => { const at = v[k] - R.mid[k], n = at - Math.floor(at / COFFER) * COFFER; return n > 1 && n < COFFER - 1 }
+// What each room may get; the seed picks.
+const ROOF_OF = {
+  Atrium: ['court'], HallOfLegends: ['dome'], Lobby: ['dome', 'lantern'], Elevator: ['flat'],
+  EgyptianHall: ['steps'], AssyrianRooms: ['steps'], GreekRooms: ['coffers', 'lantern'], GreatHall: ['vault', 'coffers'],
+  EastAsianGallery: ['hip', 'gable'], FlightHall: ['vault'], HallOfFossils: ['vault', 'lantern'], ArmsArmour: ['gable', 'coffers'],
+  Greenhouse: ['glasshouse'], Theater: ['waves'], Planetarium: ['planetarium'], Library: ['dome', 'coffers'],
+  DiscoveryRoom: ['lantern', 'sawtooth'], SculptureGarden: ['glasshouse', 'lantern'],
+  Cafeteria: ['sawtooth', 'vault'], GiftShop: ['lantern', 'gable'],
+  Warehouse: ['sawtooth'], LoadingDock: ['sawtooth'], RestorationLab: ['sawtooth'], Offices: ['lantern', 'sawtooth'],
+}
+ROOFS.flat = { label: 'Flat', colors: [LEAD, [0.42, 0.42, 0.45]], cuts: none, glass: never, rise: () => 0 }
+
+// The part of a shape where value is under a level, and the part over it. Points: [x, z, d], d along with them.
+function divide(shape, value, level) {
+  const parts = [[], []], over = shape.map(p => { const a = value(p) - level; return Math.abs(a) < 1e-6 ? 0 : a })
+  const sides = over.filter(a => a)
+  // Over and under by turns, round a pass between two hills: as two triangles.
+  if (shape.length > 3 && sides.filter((a, k) => a * sides[(k + 1) % sides.length] < 0).length > 2) {
+    return shape.slice(2).flatMap((q, k) => divide([shape[0], shape[k + 1], q], value, level))
+  }
+  shape.forEach((p, k) => {
+    const q = shape[(k + 1) % shape.length], a = over[k], b = over[(k + 1) % shape.length]
+    // A point on the line belongs with those beside it; a stretch of the line, over it.
+    const near = a ? [a] : [over.at(k - 1) || 1, b || 1]
+    if (near.some(v => v < 0)) parts[0].push(p)
+    if (near.some(v => v > 0)) parts[1].push(p)
+    if (a * b < 0) {
+      // Worked out the same way from either side, so neighbours meet exactly.
+      const [from, to, t] = p[0] < q[0] || p[0] === q[0] && p[1] < q[1] ? [p, q, a / (a - b)] : [q, p, b / (b - a)]
+      const cut = from.map((v, n) => v + (to[n] - v) * t)
+      for (const part of parts) part.push(cut)
+    }
+  })
+  return parts.filter(part => part.length > 2 && Math.abs(part.reduce((sum, p, k) => {
+    const q = part[(k + 1) % part.length]
+    return sum + p[0] * q[1] - q[0] * p[1]
+  }, 0)) > 1e-4)
+}
+
+// Every space's roof, for a layout with .walls and .floors -> [{ space, label, colors, peak, pieces, sides, bars }]
+//   peak    studs from the ceiling height to the highest point
+//   pieces  { points: [[x, y, z]], glass }, in order as seen from above
+//   sides   { a, b, low: [at a, at b], high, glass, edge }: upright, between two heights or, edge, over a wall
+//   bars    the glass's frame: [from, to]
+// The round room's roof is under the court's, which covers both.
+function roofsOf(L) {
+  const T = L.tile, out = []
+  for (const space of L.spaces) {
+    const names = new Set([space.name, ...L.spaces.filter(s => s.inside === space.name).map(s => s.name)])
+    const tiles = [...names].flatMap(name => L.floors.get(name) || [])
+    if (!tiles.length) continue
+    // The walls round it.
+    const walls = []
+    for (const e of L.walls.edges.values()) if (names.has(e.p) !== names.has(e.q)) {
+      walls.push([e.i * T, e.j * T, (e.i + (e.axis === 'x')) * T, (e.j + (e.axis === 'z')) * T])
+    }
+    for (const { a, b, left, right } of L.walls.slants) if (names.has(left) !== names.has(right)) walls.push([...a, ...b].map(v => v * T))
+    const known = new Map()
+    const point = (x, z) => {
+      const key = Math.round(x * 1e3) * 1e7 + Math.round(z * 1e3)
+      if (known.has(key)) return known.get(key)
+      let least = Infinity
+      for (const [ax, az, bx, bz] of walls) {
+        const ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz)))
+        const dx = x - ax - ux * t, dz = z - az - uz * t
+        least = Math.min(least, dx * dx + dz * dz)
+      }
+      const found = [x, z, Math.sqrt(least)]
+      known.set(key, found)
+      return found
+    }
+    // Pieces half a tile wide.
+    let cells = tiles.flatMap(({ i, j, shape }) => {
+      const whole = shape || [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]
+      return divide(whole.map(p => p.map(v => Math.round(v * T * 1e4) / 1e4)), v => v[0], (i + 0.5) * T).flatMap(part => divide(part, v => v[1], (j + 0.5) * T))
+    }).map(cell => cell.map(([x, z]) => point(x, z)))
+    const [x0, x1, z0, z1] = space.box.map(v => v * T)
+    const host = L.spaces.find(s => s.name === space.inside)
+    const R = { headroom: host ? host.top - space.top - 2 : Infinity, deep: Math.max(...cells.flat().map(D)), mid: [(x0 + x1) / 2, (z0 + z1) / 2], half: [(x1 - x0) / 2, (z1 - z0) / 2], across: x1 - x0 <= z1 - z0 ? 0 : 1 }
+    // The seed's pick. A ridge needs a room that nearly fills its box; others get a roof that follows the walls.
+    let hash = L.seed || 1
+    for (const ch of space.name) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619)
+    hash = (hash ^ hash >>> 13) >>> 0
+    const list = space.kind === 'Corridor' ? ['hall', 'hall', 'skylit'] : ROOF_OF[space.name] || ['hip', 'lantern']
+    let kind = list[hash % list.length]
+    if (ROOFS[kind].axis && tiles.length * T * T < 0.8 * (x1 - x0) * (z1 - z0)) kind = ROOFS[kind].axis
+    const roof = ROOFS[kind]
+    for (const [value, levels] of roof.cuts(R)) for (const level of levels) {
+      cells = cells.flatMap(cell => {
+        const at = cell.map(value)
+        return Math.min(...at) < level - 1e-6 && Math.max(...at) > level + 1e-6 ? divide(cell, value, level) : [cell]
+      })
+    }
+    const top = space.top ?? space.height, edges = new Map(), sides = [], bars = []
+    let peak = 0
+    const pieces = cells.map(cell => {
+      const mid = [0, 1, 2].map(k => cell.reduce((sum, v) => sum + v[k], 0) / cell.length), glass = roof.glass(R, mid)
+      const points = cell.map(v => [v[0], top + Math.max(0, roof.rise(R, v, mid)), v[1]])
+      points.forEach((p, k) => {
+        const q = points[(k + 1) % points.length], names = [p, q].map(v => Math.round(v[0] * 1e3) * 1e7 + Math.round(v[2] * 1e3))
+        peak = Math.max(peak, p[1] - top)
+        if (names[0] === names[1]) return
+        const turned = names[0] > names[1], key = turned ? names[1] + ' ' + names[0] : names[0] + ' ' + names[1]
+        edges.set(key, [...edges.get(key) || [], { a: turned ? q : p, b: turned ? p : q, glass }])
+      })
+      // Bars along the tiles, and across them for a lattice.
+      if (glass && roof.lattice && points.length === 4) {
+        const byCorner = [...points].sort((p, q) => p[0] + p[2] - q[0] - q[2])
+        bars.push([byCorner[0], byCorner[3]])
+      }
+      return { points, glass }
+    })
+    for (const [first, second] of edges.values()) {
+      const { a, b } = first, at = [a[0], a[2]], to = [b[0], b[2]]
+      const onTile = [0, 1].some(k => at[k] === to[k] && at[k] % T === 0)
+      if ((first.glass || second?.glass) && (onTile || first.glass !== second?.glass)) bars.push([a, b])
+      const other = second ? [second.a[1], second.b[1]] : [top, top], own = [a[1], b[1]]
+      if (Math.abs(own[0] - other[0]) + Math.abs(own[1] - other[1]) < 0.02) continue
+      const low = own.map((y, k) => Math.min(y, other[k])), high = own.map((y, k) => Math.max(y, other[k]))
+      sides.push({ a: at, b: to, low, high, glass: !!second && roof.sides === 'glass', edge: !second })
+    }
+    out.push({ space, kind, label: roof.label, colors: roof.colors, peak, pieces, sides, bars })
+  }
+  return out
+}
+
+// layout, wallsOf(layout) -> { cells, slots }: rectangles on wall faces, each
+// { room, o, u, n, a0, a1, y0, y1 } in studs: from a0 to a1 along u from o, on
+// the face that looks towards n. Slots also have w, h (cells) and hue.
+// An angled wall has no grid lines, so its cells are centred along it.
+function paintingGrid(L, walls) {
+  const T = L.tile, HALF = 0.5, P = L.paint
+  const covers = (piece, y0, y1) => piece && piece.bottom <= y0 && piece.top >= y1
+  const touches = (piece, y0, y1) => piece && piece.bottom < y1 && piece.top > y0
+  const spaces = new Map(L.spaces.map(s => [s.name, s])), cells = [], slots = []
+  const hangs = room => {
+    const s = spaces.get(room)
+    if (!s || P.none.includes(room)) return false
+    return s.kind !== 'Corridor' || Math.max(s.box[1] - s.box[0], s.box[3] - s.box[2]) * T >= P.minCorridor
+  }
+
+  // Shares one face's cells out into slots of random sizes.
+  // cell(r, k): is it on the face? runs(r, k): does the face run on past the start of column k?
+  const fill = ({ room, floor, o, u, n }, ks, cell, runs, seed) => {
+    const place = { room, o, u, n }
+    // Rows of cells inside the band and under the ceiling.
+    const s = spaces.get(room), r0 = Math.ceil((floor + P.bottom) / T)
+    const r1 = Math.floor(Math.min(floor + P.topEdge, s.top ?? s.height) / T) - 1
+    const rect = (r, k, w, h, gap) => {
+      let a0 = -Infinity, a1 = Infinity
+      for (let rr = r; rr < r + h; rr++) {
+        a0 = Math.max(a0, k * T + (runs(rr, k) ? 0 : HALF))
+        a1 = Math.min(a1, (k + w) * T - (runs(rr, k + w) ? 0 : HALF))
+      }
+      return { ...place, a0: a0 + gap, a1: a1 - gap, y0: r * T + gap, y1: (r + h) * T - gap }
+    }
+    const used = new Set()
+    const free = (r, k, w, h) => {
+      if (r + h - 1 > r1) return false
+      for (let rr = r; rr < r + h; rr++) for (let kk = k; kk < k + w; kk++) {
+        if (!cell(rr, kk) || used.has(rr + ',' + kk) || kk < k + w - 1 && !runs(rr, kk + 1)) return false
+      }
+      return true
+    }
+    // The game's own seed for this face; its random numbers can't be repeated here, so sizes differ.
+    for (const ch of room) seed = (((seed * 31 + ch.charCodeAt(0)) % 2147483647) + 2147483647) % 2147483647
+    const random = () => {
+      seed = (seed + 0x6D2B79F5) | 0
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+      return ((t ^ t >>> 14) >>> 0) / 4294967296
+    }
+    for (let r = r0; r <= r1; r++) for (const k of ks) {
+      if (!cell(r, k)) continue
+      cells.push(rect(r, k, 1, 1, 0))
+      if (used.has(r + ',' + k)) continue
+      // A random size, shrunk to the biggest that fits (1 x 1 always does).
+      const wantW = 1 + Math.floor(random() * P.maxWide), wantH = 1 + Math.floor(random() * P.maxHigh)
+      let [w, h] = [1, 1]
+      for (let hh = wantH; hh >= 1; hh--) for (let ww = wantW; ww >= 1; ww--) {
+        if (ww * hh > w * h && free(r, k, ww, hh)) [w, h] = [ww, hh]
+      }
+      for (let rr = r; rr < r + h; rr++) for (let kk = k; kk < k + w; kk++) used.add(rr + ',' + kk)
+      slots.push({ ...rect(r, k, w, h, P.gap), w, h, hue: random() })
+    }
+  }
+
+  // Each room's faces on the grid: the walls it stands beside, by grid line and side.
+  const faces = new Map()
+  for (const e of walls.edges.values()) {
+    for (const [room, side, floor] of [[e.p, -1, e.floors[0]], [e.q, 1, e.floors[1]]]) {
+      if (!hangs(room) || floor === null) continue // none on stairs
+      const line = e.axis === 'x' ? e.j : e.i, k = e.axis === 'x' ? e.i : e.j, key = `${room},${e.axis},${line},${side},${floor}`
+      if (!faces.has(key)) faces.set(key, { room, floor, axis: e.axis, line, side, columns: new Map() })
+      faces.get(key).columns.set(k, e)
+    }
+  }
+  for (const { room, floor, axis, line, side, columns } of faces.values()) {
+    const c = line * T + side * HALF, x = axis === 'x'
+    const face = x ? { room, floor, o: [0, c], u: [1, 0], n: [0, side] } : { room, floor, o: [c, 0], u: [0, 1], n: [side, 0] }
+    const cell = (r, k) => covers(columns.get(k), r * T, (r + 1) * T)
+    // Past grid point k: a post in the wall, and no wall coming out of it into the room?
+    const runs = (r, k) => {
+      const out = side > 0 ? line : line - 1, post = walls.posts.get(x ? `${k},${line}` : `${line},${k}`)
+      return covers(post, r * T, (r + 1) * T) && !post.round
+        && !touches(walls.edges.get(x ? `z,${k},${out}` : `x,${out},${k}`), r * T, (r + 1) * T)
+    }
+    fill(face, [...columns.keys()].sort((a, b) => a - b), cell, runs,
+      P.seed * 7919 + (x ? 1 : 2) * 131 + side * 17 + Math.floor(c * 2) * 101)
+  }
+  // The angled ones: as many whole cells as fit clear of both ends.
+  for (const { a, b, left, right, floors } of walls.slants) {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) * T, u = [(b[0] - a[0]) * T / long, (b[1] - a[1]) * T / long]
+    const count = Math.floor((long - 2 * HALF) / T), start = (long - count * T) / 2
+    for (const [room, side, floor] of [[left, 1, floors[0]], [right, -1, floors[1]]]) {
+      if (!hangs(room) || floor === null) continue
+      const n = [u[1] * side, -u[0] * side], o = [0, 1].map(k => a[k] * T + u[k] * start + n[k] * HALF)
+      fill({ room, floor, o, u, n }, [...Array(count).keys()], (r, k) => k >= 0 && k < count, () => true,
+        P.seed * 7919 + a[0] * 131 + a[1] * 17 + side)
+    }
+  }
+  return { cells, slots }
+}
+
+// Where props can stand (the game has no rule for this yet) -> { spots: [{ room, i, j, y, kind }], way }
+//   wall:  against a wall          open: out on the floor
+//   clear: keep free, so a way 3 tiles wide always joins every door of the room
+// Tiles cut by an angled wall aren't listed, nor are stairs or spaces with no paintings (the lift).
+// way: the tiles along the middle of those ways, { room, i, j, door }.
+function propGrid(L, walls, floors) {
+  const spots = [], ways = []
+  for (const s of L.spaces) {
+    if (L.paint.none.includes(s.name)) continue
+    const own = floors.get(s.name) || []
+    const whole = new Map(own.filter(t => !t.shape && t.y !== null).map(t => [`${t.i},${t.j}`, t.y]))
+    const around = (i, j) => [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y => `${i + x},${j + y}`))
+    // The tiles just inside each doorway.
+    const doors = new Map(), clear = new Set()
+    for (const { axis, i, j, p, q, door } of walls.edges.values()) {
+      if (!door || p !== s.name && q !== s.name) continue
+      const tile = q === s.name ? [i, j] : axis === 'x' ? [i, j - 1] : [i - 1, j]
+      doors.set(door.index, [...doors.get(door.index) || [], tile])
+      clear.add(tile.join())
+    }
+    const starts = [...doors.values()].map(t => t.sort((a, b) => a[0] - b[0] || a[1] - b[1])[t.length >> 1].join())
+    // The shortest ways between them, keeping off the walls and sharing where they can.
+    const middle = new Set([...whole.keys()].filter(t => around(...t.split(',').map(Number)).every(n => whole.has(n))))
+    const tiles = new Set(own.map(t => `${t.i},${t.j}`))
+    for (const { i, j, y } of own) if (y === null) for (const n of around(i, j)) clear.add(n) // the foot and top of stairs
+    const way = new Set(starts)
+    starts.forEach((start, n) => {
+      const cost = new Map([[start, 0]]), from = new Map(), queue = [[0, start]]
+      while (queue.length) {
+        const [c, tile] = queue.pop() // the nearest is last
+        if (c > cost.get(tile)) continue
+        const [i, j] = tile.split(',').map(Number)
+        for (const next of around(i, j)) {
+          if (next === tile || !tiles.has(next)) continue
+          const [x, y] = next.split(',').map(Number)
+          if (x !== i && y !== j && !(tiles.has(`${x},${j}`) && tiles.has(`${i},${y}`))) continue
+          const to = c + Math.hypot(x - i, y - j) * (middle.has(next) ? 1 : 4) * (way.has(next) ? 0.7 : 1)
+          if (to >= (cost.get(next) ?? Infinity)) continue
+          cost.set(next, to)
+          from.set(next, tile)
+          let lo = 0, hi = queue.length
+          while (lo < hi) { const mid = lo + hi >> 1; if (queue[mid][0] > to) lo = mid + 1; else hi = mid }
+          queue.splice(lo, 0, [to, next])
+        }
+      }
+      for (const end of starts.slice(n + 1)) for (let t = end; t; t = from.get(t)) way.add(t)
+    })
+    for (const t of way) ways.push({ room: s.name, i: +t.split(',')[0], j: +t.split(',')[1], door: starts.includes(t) })
+    for (const t of way) for (const n of around(...t.split(',').map(Number))) clear.add(n)
+    for (const [t, y] of whole) {
+      const [i, j] = t.split(',').map(Number)
+      const inside = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]].every(n => whole.has(n.join()))
+      spots.push({ room: s.name, i, j, y, kind: clear.has(t) ? 'clear' : inside ? 'open' : 'wall' })
+    }
+  }
+  return { spots, way: ways }
+}
+
+// Every square stud of a layout with .walls and .floors, these props standing in it
+//   -> { block, floor, roof: arrays by z * W + x, W, H, x0, z0: the first one's corner, wide, low, high: the same in tiles }
+// block: how high it blocks the view (Infinity for walls), roof: the ceiling or door top.
+function studs(L, props) {
+  const T = L.tile
+  const low = [0, 2].map(k => Math.min(...L.spaces.map(s => s.box[k])) - 2), high = [1, 3].map(k => Math.max(...L.spaces.map(s => s.box[k])) + 2)
+  const wide = high[0] - low[0], W = wide * T, H = (high[1] - low[1]) * T, x0 = low[0] * T, z0 = low[1] * T
+  const block = new Float32Array(W * H).fill(Infinity), floor = new Float32Array(W * H), roof = new Float32Array(W * H).fill(Infinity)
+  const spaces = new Map(L.spaces.map(s => [s.name, s])), stairs = new Map(L.stairs.map(s => [s.name, s]))
+  const each = (ax, bx, az, bz, set) => {
+    for (let z = Math.floor(az); z < bz; z++) for (let x = Math.floor(ax); x < bx; x++) set((z - z0) * W + x - x0, x + 0.5, z + 0.5)
+  }
+  for (const [name, tiles] of L.floors) for (const { i, j, y, shape } of tiles) {
+    const s = spaces.get(name), f = stairs.get(name)
+    each(i * T, i * T + T, j * T, j * T + T, (at, x, z) => {
+      if (shape && !within(shape, x / T, z / T)) return
+      const up = y ?? f.y0 + (f.y1 - f.y0) * ((f.axis === 'x' ? x : z) / T - f.a0) / (f.a1 - f.a0)
+      block[at] = floor[at] = up
+      roof[at] = s.top ?? s.height
+    })
+  }
+  const line = (ax, az, bx, bz, set) => each(Math.min(ax, bx) - 1, Math.max(ax, bx) + 1, Math.min(az, bz) - 1, Math.max(az, bz) + 1, (at, x, z) => {
+    const ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz)))
+    if (Math.hypot(x - ax - ux * t, z - az - uz * t) <= 0.71) set(at) // no way through between two studs
+  })
+  for (const e of L.walls.edges.values()) if (e.door) {
+    line(e.i * T, e.j * T, (e.i + (e.axis === 'x')) * T, (e.j + (e.axis === 'z')) * T, at => { roof[at] = Math.min(roof[at], e.door.height) })
+  }
+  for (const e of L.walls.edges.values()) if (!e.door) {
+    line(e.i * T, e.j * T, (e.i + (e.axis === 'x')) * T, (e.j + (e.axis === 'z')) * T, at => { block[at] = Infinity })
+  }
+  for (const { a, b } of L.walls.slants) line(a[0] * T, a[1] * T, b[0] * T, b[1] * T, at => { block[at] = Infinity })
+  for (const { kind, x, y, z, turned } of props) for (const [across, deep, , top, color] of PROPS[kind].parts) {
+    if (color === GLASS) continue
+    const w = (turned ? deep : across) / 2, d = (turned ? across : deep) / 2
+    each(Math.round(x - w), Math.round(x + w), Math.round(z - d), Math.round(z + d), at => { block[at] = Math.max(block[at], y + top) })
+  }
+  return { block, floor, roof, W, H, x0, z0, wide, low, high }
+}
+
+// What can be seen from the ways through the level, for a layout with .walls,
+// .floors and .way, past these props -> { seen, doors, side, longest }:
+//   seen(i, j)     studs of way that a body standing on the tile can be seen from
+//   doors(i, j)    which of its room's own doorways see it, as bits (in the order of .way)
+//   side(i, j)     over 0: it is seen mostly from the east or west, under 0: north or south
+//   longest(name)  the longest open view from a space's ways, studs
+// Looks all round from every tile of way at eye height, a stud at a time. Walls
+// stop it; props, stairs and the tops of doorways hide what is behind them.
+function sight(L, props) {
+  const T = L.tile, EYE = 5.5, FAR = 160, RAYS = 256, { block, floor, roof, W, x0, z0, wide, low, high } = studs(L, props)
+
+  const count = wide * (high[1] - low[1]), seen = new Uint16Array(count), doors = new Uint32Array(count), nth = new Map(), side = new Float32Array(count)
+  const stamp = new Int32Array(count).fill(-1), roomAt = new Array(count), longest = new Map()
+  const tileAt = (i, j) => (j - low[1]) * wide + i - low[0]
+  for (const [key, name] of L.walls.owner) roomAt[tileAt(...key.split(',').map(Number))] = name
+  L.way.forEach(({ room, i, j, door }, n) => {
+    const x = (i + 0.5) * T - x0, z = (j + 0.5) * T - z0, eye = floor[Math.floor(z) * W + Math.floor(x)] + EYE
+    let far = longest.get(room) || 0
+    if (door) nth.set(room, (nth.get(room) ?? -1) + 1)
+    for (let r = 0; r < RAYS; r++) {
+      const dx = Math.cos(r / RAYS * 2 * Math.PI), dz = Math.sin(r / RAYS * 2 * Math.PI)
+      let under = -Infinity, over = Infinity // the slopes still open between what's hidden below and above
+      for (let d = 1; d <= FAR; d++) {
+        const px = Math.floor(x + dx * d), pz = Math.floor(z + dz * d), at = pz * W + px
+        if (block[at] === Infinity) break
+        over = Math.min(over, (roof[at] - eye) / d)
+        if ((floor[at] + 5 - eye) / d > under && (floor[at] + 1 - eye) / d < over) {
+          const tile = Math.floor(pz / T) * wide + Math.floor(px / T)
+          if (d > far) far = d
+          if (stamp[tile] !== n) {
+            stamp[tile] = n
+            seen[tile]++
+            side[tile] += Math.abs(dx) - Math.abs(dz)
+            if (door && roomAt[tile] === room) doors[tile] |= 1 << nth.get(room)
+          }
+        }
+        under = Math.max(under, (block[at] - eye) / d)
+        if (under >= over) break
+      }
+    }
+    longest.set(room, far)
+  })
+  return { seen: (i, j) => seen[tileAt(i, j)] * T, doors: (i, j) => doors[tileAt(i, j)], side: (i, j) => side[tileAt(i, j)], longest: name => longest.get(name) || 0 }
+}
+// How far a room's cover is, by sight() results: with someone in one of its doorways,
+// the mean distance (studs) from where they can see you on a way to the nearest floor
+// they can't see. FAR where there is none.
+function coverDistance(L, view, name) {
+  const FAR = 60, spots = L.props.filter(p => p.room === name), n = L.way.filter(t => t.room === name && t.door).length
+  let sum = 0, count = 0
+  for (let door = 0; door < n; door++) {
+    const seen = t => view.doors(t.i, t.j) >> door & 1, hidden = spots.filter(t => !seen(t))
+    for (const t of L.way) if (t.room === name && seen(t)) {
+      let best = FAR
+      for (const h of hidden) best = Math.min(best, Math.hypot(h.i - t.i, h.j - t.j) * L.tile)
+      sum += best
+      count++
+    }
+  }
+  return count ? sum / count : 0
+}
+// Does the line between two points cross this box, [x0, x1, z0, z1]?
+function crosses([ax, az], [bx, bz], [x0, x1, z0, z1]) {
+  let from = 0, to = 1
+  for (const [a, d, lo, hi] of [[ax, bx - ax, x0, x1], [az, bz - az, z0, z1]]) {
+    if (!d) { if (a < lo || a > hi) return false; continue }
+    const s = (lo - a) / d, t = (hi - a) / d
+    from = Math.max(from, Math.min(s, t))
+    to = Math.min(to, Math.max(s, t))
+  }
+  return from <= to
+}
+// Is x, z in this shape (its points in order, so always on the same side)?
+function within(shape, x, z) {
+  return shape.every((p, k) => {
+    const q = shape[(k + 1) % shape.length]
+    return (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]) >= -1e-6
+  })
+}
+
+// Example props, as plain blocks. tiles: across (along the wall, for those that
+// stand against one) and deep. parts: [width, depth, bottom, top, color], studs.
+const WOOD = [0.45, 0.3, 0.2], STONE = [0.86, 0.84, 0.8], GLASS = [0.7, 0.85, 0.9], METAL = [0.5, 0.53, 0.57]
+const PROPS = {
+  bench: { tiles: [2, 1], parts: [[7, 2, 1.3, 2, WOOD], [1, 1.6, 0, 1.3, METAL]] },
+  cabinet: { tiles: [1, 1], parts: [[3, 2.8, 0, 8, WOOD]] }, // big enough to hide in
+  shelf: { tiles: [2, 1], parts: [[7, 2, 0, 7.5, METAL]] },
+  bookcase: { tiles: [2, 1], parts: [[7, 2, 0, 9, WOOD]] },
+  counter: { tiles: [2, 1], parts: [[7, 2.4, 0, 3.4, STONE]] },
+  case: { tiles: [2, 1], parts: [[7, 3, 0, 2.6, WOOD], [6.6, 2.6, 2.6, 5.6, GLASS]] },
+  screen: { tiles: [2, 1], parts: [[7.6, 1, 0, 9, [0.9, 0.88, 0.84]]] }, // a wall to hang things on: cover
+  statue: { tiles: [1, 1], parts: [[2.8, 2.8, 0, 2.5, STONE], [1.4, 1.2, 2.5, 8, STONE]] },
+  table: { tiles: [1, 1], parts: [[3, 3, 2.4, 2.8, WOOD], [0.6, 0.6, 0, 2.4, METAL]] },
+  desk: { tiles: [2, 1], parts: [[6, 3, 0, 2.8, WOOD]] },
+  crate: { tiles: [1, 1], parts: [[3, 3, 0, 3, [0.68, 0.52, 0.33]]] },
+  crates: { tiles: [2, 2], parts: [[7, 7, 0, 4, [0.68, 0.52, 0.33]], [4, 4, 4, 8, [0.62, 0.47, 0.3]]] },
+  planter: { tiles: [2, 2], parts: [[7, 7, 0, 2, STONE], [5, 5, 2, 7, [0.36, 0.56, 0.32]]] },
+  exhibit: { tiles: [4, 3], parts: [[15, 11, 0, 1.5, STONE], [11, 5, 1.5, 10, [0.62, 0.57, 0.48]]] },
+}
+// What each room gets: [centrepiece, tall cover, rows on the open floor, against the walls].
+const STORE = [null, 'crates', ['crate', 'crate', 'crates'], ['shelf', 'cabinet']]
+const WORK = [null, 'shelf', ['desk'], ['shelf', 'cabinet']]
+const FURNISH = {
+  Lobby: [null, 'planter', ['bench'], ['bench', 'counter']],
+  Cafeteria: [null, 'planter', ['table'], ['counter', 'bench', 'cabinet']], Kitchen: [null, 'shelf', ['counter'], ['counter', 'shelf', 'cabinet']],
+  GiftShop: [null, 'shelf', ['case', 'table'], ['shelf', 'cabinet']], CoatCheck: [null, 'shelf', ['counter'], ['bench', 'cabinet']],
+  Restrooms: [null, 'screen', [], ['counter', 'cabinet']], Library: [null, 'bookcase', ['bookcase', 'desk'], ['bookcase', 'cabinet']],
+  Theater: [null, 'screen', ['bench'], ['bench', 'cabinet']], Planetarium: ['exhibit', 'screen', ['bench'], ['bench', 'cabinet']],
+  Greenhouse: ['planter', 'planter', ['bench', 'planter'], ['bench', 'cabinet']],
+  SculptureGarden: ['exhibit', 'planter', ['statue'], ['bench', 'cabinet']], ArmsArmour: ['exhibit', 'screen', ['case'], ['bench', 'cabinet']],
+  Warehouse: STORE, StorageVault: STORE, LoadingDock: STORE, BoilerRoom: STORE, Archives: [null, 'shelf', ['desk', 'shelf'], ['shelf', 'cabinet']],
+  Offices: WORK, RestorationLab: WORK, SpecimenRoom: WORK, SecurityRoom: WORK,
+}
+const GALLERY = ['exhibit', 'screen', ['case', 'case', 'statue'], ['bench', 'cabinet']]
+
+// Example props for a layout with .walls, .floors, .props and .way
+//   -> { props: [{ room, kind, x, y, z, turned, tiles }], bare, full }
+// x, z: the middle in studs. bare, full: sight() without and with them. Two tiles
+// stay free round every one, so you can always get past; those against a wall
+// stand flush with it. Placed by what can be seen from the ways:
+//   centrepieces where the most doorways see them,
+//   cabinets to hide in near a way, with tall cover between them and the doorways,
+//   more tall cover on the most exposed floor, across the view; nothing on the least.
+function exampleProps(L) {
+  const T = L.tile, HALF = 0.5, GAP = 2, props = []
+  const rooms = new Map(L.spaces.map(s => [s.name, { s, spots: new Map(), taken: new Set(), way: [] }]))
+  for (const spot of L.props) rooms.get(spot.room).spots.set(`${spot.i},${spot.j}`, spot)
+  for (const t of L.way) rooms.get(t.room).way.push(t)
+  for (const { room, tile } of L.lights || []) if (tile) rooms.get(room).taken.add(tile) // standing lamps
+  const sizeOf = (kind, turned) => turned ? [...PROPS[kind].tiles].reverse() : PROPS[kind].tiles
+  // Its tiles from i, j on if they are all of this kind, and no prop is within GAP;
+  // on open floor, no wall within the room's margin either.
+  const fits = ({ spots, taken, margin }, kind, i, j, turned, where = 'open') => {
+    const [w, d] = sizeOf(kind, turned), tiles = [], round = where === 'open' ? margin : GAP
+    for (let x = i - round; x < i + w + round; x++) for (let z = j - round; z < j + d + round; z++) {
+      const key = `${x},${z}`, own = x >= i && x < i + w && z >= j && z < j + d
+      const near = x >= i - GAP && x < i + w + GAP && z >= j - GAP && z < j + d + GAP
+      if (near && taken.has(key) || (own ? spots.get(key)?.kind !== where : where === 'open' && !spots.has(key))) return null
+      if (own) tiles.push(key)
+    }
+    return tiles
+  }
+  const place = (room, kind, i, j, turned, where = 'open', dx = 0, dz = 0) => {
+    const tiles = fits(room, kind, i, j, turned, where), [w, d] = sizeOf(kind, turned)
+    if (!tiles) return false
+    for (const key of tiles) room.taken.add(key)
+    props.push({ room: room.s.name, kind, x: (i + w / 2) * T + dx, y: room.spots.get(`${i},${j}`).y, z: (j + d / 2) * T + dz, turned, tiles })
+    return true
+  }
+  // GAP between two pieces not placed yet: { i, j, w, d } each.
+  const apart = (a, b) => a.i + a.w + GAP <= b.i || b.i + b.w + GAP <= a.i || a.j + a.d + GAP <= b.j || b.j + b.d + GAP <= a.j
+  const walled = key => L.walls.edges.has(key) && !L.walls.edges.get(key).door
+  // The same against the wall beside tile i, j.
+  const stand = (room, kind, i, j) => {
+    const { tiles: [w], parts } = PROPS[kind], back = T / 2 - HALF - parts[0][1] / 2
+    const along = (axis, at) => [...Array(w).keys()].every(n => walled(axis === 'x' ? `x,${i + n},${at}` : `z,${at},${j + n}`))
+    if (along('x', j)) return place(room, kind, i, j, false, 'wall', 0, -back)
+    if (along('x', j + 1)) return place(room, kind, i, j, false, 'wall', 0, back)
+    if (along('z', i)) return place(room, kind, i, j, true, 'wall', -back)
+    return along('z', i + 1) && place(room, kind, i, j, true, 'wall', back)
+  }
+
+  const bare = sight(L, [])
+  // Cabinets, each where the fewest doorways can see you step in, once up to three
+  // pieces of tall cover stand in the way of the ones that do.
+  const hide = (room, cover) => {
+    const { spots, way, taken } = room, doors = way.filter(t => t.door)
+    const wall = [...spots.values()].filter(t => t.kind === 'wall'), open = [...spots.values()].filter(t => t.kind === 'open')
+    const boxOf = (kind, i, j, turned) => { // its tallest part, in tiles
+      const [w, d] = PROPS[kind].tiles, [across, deep] = PROPS[kind].parts.at(-1), [hw, hd] = turned ? [deep, across] : [across, deep]
+      const [x, z] = turned ? [i + d / 2, j + w / 2] : [i + w / 2, j + d / 2]
+      return [x - hw / 2 / T, x + hw / 2 / T, z - hd / 2 / T, z + hd / 2 / T]
+    }
+    let left = Math.max(1, Math.min(3, Math.round(wall.length / 40)))
+    const ranked = []
+    for (const t of wall) {
+      if (Math.min(...way.map(w => Math.hypot(w.i - t.i, w.j - t.j))) > 10) continue
+      // You step in from the tile in front of it.
+      const front = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => [t.i + x, t.j + z])
+        .find(([x, z]) => spots.has(`${x},${z}`) && walled(x !== t.i ? `z,${Math.min(x, t.i) === t.i ? t.i : t.i + 1},${t.j}` : `x,${t.i},${Math.min(z, t.j) === t.j ? t.j : t.j + 1}`))
+      if (front) ranked.push({ ...t, front, seen: bare.seen(...front) })
+    }
+    const tried = ranked.sort((a, b) => a.seen - b.seen).filter((t, n) => n % Math.ceil(ranked.length / 24) === 0)
+    const plans = tried.map(t => {
+      const [fx, fz] = t.front, corners = [[fx, fz], [fx + 1, fz], [fx, fz + 1], [fx + 1, fz + 1]]
+      const blocks = (door, box) => corners.every(c => crosses([door.i + 0.5, door.j + 0.5], c, box))
+      let watching = doors.filter((d, n) => bare.doors(fx, fz) >> n & 1)
+      const covers = []
+      const near = open.filter(o => Math.hypot(o.i - fx, o.j - fz) < 8)
+      while (watching.length && covers.length < 3) {
+        let best, most = 0
+        for (const { i, j } of near) for (const turned of [false, true]) {
+          const box = boxOf(cover, i, j, turned), count = watching.filter(d => blocks(d, box)).length
+          if (count <= most || !fits(room, cover, i, j, turned)) continue
+          const [w, d] = sizeOf(cover, turned), piece = { i, j, w, d, turned, box }
+          if ([{ i: t.i, j: t.j, w: 1, d: 1 }, ...covers].every(other => apart(other, piece))) { best = piece; most = count }
+        }
+        if (!best) break
+        covers.push(best)
+        watching = watching.filter(d => !blocks(d, best.box))
+      }
+      return { t, covers, watching: watching.length }
+    })
+    plans.sort((a, b) => a.watching - b.watching || a.covers.length - b.covers.length || a.t.seen - b.t.seen)
+    for (const { t, covers } of plans) {
+      if (!left) break
+      if (taken.has(`${t.i},${t.j}`) || !covers.every(c => fits(room, cover, c.i, c.j, c.turned))) continue
+      if (!stand(room, 'cabinet', t.i, t.j)) continue
+      for (const c of covers) place(room, cover, c.i, c.j, c.turned)
+      left--
+    }
+  }
+  for (const room of rooms.values()) {
+    const { s, spots } = room, [x0, x1, z0, z1] = s.box, midX = (x0 + x1) / 2, midZ = (z0 + z1) / 2
+    let seed = L.seed || 1
+    for (const ch of s.name) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619)
+    room.random = () => {
+      seed = (seed + 0x6D2B79F5) | 0
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+      return ((t ^ t >>> 14) >>> 0) / 4294967296
+    }
+    room.pick = list => list[Math.floor(room.random() * list.length)]
+    room.gets = s.kind === 'Corridor' ? [null, null, [], ['bench']] : FURNISH[s.name] || GALLERY
+    room.margin = Math.min(x1 - x0, z1 - z0) < 16 ? GAP : GAP + 1 // leaves room for things along the walls, too
+    const [centre, cover, rows] = room.gets
+    if (centre) {
+      const [w, d] = PROPS[centre].tiles, turned = z1 - z0 > x1 - x0, [across, deep] = turned ? [d, w] : [w, d]
+      const size = Math.max(x1 - x0, z1 - z0), far = ({ i, j }) => Math.hypot(i + across / 2 - midX, j + deep / 2 - midZ) / size
+      const bits = n => n ? (n & 1) + bits(n >>> 1) : 0
+      const score = t => bits(bare.doors(t.i + (across >> 1), t.j + (deep >> 1))) - far(t) * 3
+      const near = [...spots.values()].filter(t => t.kind === 'open' && far(t) < 0.35)
+      near.sort((a, b) => score(b) - score(a)).some(({ i, j }) => place(room, centre, i, j, turned))
+    }
+    if (!cover) continue
+    if (room.gets[3].includes('cabinet')) hide(room, cover)
+    // Sites in rows, lined up on the room's middle; the most exposed first.
+    const step = Math.max(...[cover, ...rows].flatMap(r => PROPS[r].tiles)) + GAP
+    const first = (from, mid) => Math.round(mid - step / 2) - Math.ceil((mid - from) / step) * step, sites = []
+    for (let j = first(z0, midZ); j < z1; j += step) for (let i = first(x0, midX); i < x1; i += step) {
+      if (spots.get(`${i},${j}`)?.kind === 'open') sites.push({ i, j, seen: bare.seen(i, j) })
+    }
+    sites.sort((a, b) => b.seen - a.seen).forEach(({ i, j }, n) => {
+      const share = (n + 0.5) / sites.length
+      if (share < 0.5 && place(room, cover, i, j, bare.side(i, j) > 0)) return
+      if (rows.length && share < 0.85) place(room, room.pick(rows), i, j, false)
+    })
+  }
+
+  for (const room of rooms.values()) {
+    const wall = [...room.spots.values()].filter(t => t.kind === 'wall'), against = room.gets[3]
+    const others = against.filter(k => k !== 'cabinet')
+    for (const { i, j } of wall) if (room.random() < 0.4) stand(room, room.pick(others), i, j)
+  }
+  return { props, bare, full: sight(L, props) }
+}
+
+// Room lights. The game's own fixtures, colors, brightness and range (LevelBuilder's
+// ROOM_LIGHTING) where it has the room. hang: studs from the floor to the bulb.
+const WARM = [1, 0.81, 0.59], AMBER = [1, 0.67, 0.36], FLAME = [1, 0.55, 0.24], PAPERRED = [1, 0.41, 0.22], COOL = [0.8, 0.87, 1]
+const SODIUM = [1, 0.69, 0.33], TUBE = [0.89, 0.94, 1], COLD = [0.73, 0.78, 0.91]
+const BRASS = [0.69, 0.55, 0.28], IRON = [0.16, 0.15, 0.14], BRONZE = [0.55, 0.38, 0.19], ENAMEL = [0.67, 0.67, 0.66]
+// parts: [radius, bottom, top, color], studs from the bulb, or [[width, depth], ...] for a box;
+// color null: it glows. ring: [how many, how far out] of the glowing part.
+const FIXTURES = {
+  chandelier: { label: 'brass chandelier', ring: [8, 2.7], parts: [[3, -0.6, -0.3, BRASS], [0.45, -1, 1.6, BRASS], [0.28, -0.3, 0.7, null]] },
+  dome: { label: 'ceiling dome', parts: [[1.4, 0, 0.3, BRASS], [1.15, -0.7, 0, null]] },
+  oil: { label: 'oil lamp', parts: [[1.3, -0.8, -0.2, BRONZE], [0.35, -0.2, 0.7, null]] },
+  lantern: { label: 'paper lantern', parts: [[0.75, 1.2, 1.5, IRON], [1.2, -1.2, 1.2, null], [0.75, -1.5, -1.2, IRON]] },
+  candles: { label: 'candle ring', ring: [6, 1.7], parts: [[2.1, -0.5, -0.25, IRON], [0.2, -0.25, 0.6, null]] },
+  track: { label: 'track light', parts: [[[0.5, 8], 0, 0.35, IRON], [0.45, -0.7, 0, null]] },
+  caged: { label: 'caged pendant', parts: [[1, 0.5, 1, IRON], [0.75, -0.9, 0.5, null]] },
+  tube: { label: 'fluorescent tube', parts: [[[1.4, 5.2], 0.1, 0.5, ENAMEL], [[0.5, 4.8], -0.2, 0.1, null]] },
+  standing: { label: 'standing lamp', parts: [[1, -10, -9.6, BRASS], [0.18, -9.6, -0.8, BRASS], [0.85, -0.8, 0.8, null]] },
+}
+const GALLERY_DOME = { kind: 'dome', color: WARM, brightness: 0.5, range: 34 }, STORE_LAMP = { kind: 'caged', color: SODIUM, brightness: 0.8, range: 34 }
+const WORK_LAMP = { kind: 'tube', color: TUBE, brightness: 0.7, range: 30 }, COOL_TRACK = { kind: 'track', color: COOL, brightness: 0.6, range: 40, hang: 17 }
+const CHANDELIER = { kind: 'chandelier', color: WARM, brightness: 0.7, range: 46, hang: 17 }, OIL = { kind: 'oil', color: FLAME, brightness: 0.85, range: 34 }
+const CORRIDOR_LAMP = { kind: 'dome', color: COLD, brightness: 0.4, range: 30 }
+const STANDING = { kind: 'standing', color: WARM, brightness: 0.6, range: 40, hang: 10 } // over the planters
+const LIGHT_OF = {
+  Lobby: CHANDELIER, GreatHall: CHANDELIER, EgyptianHall: OIL, AssyrianRooms: OIL,
+  EastAsianGallery: { kind: 'lantern', color: PAPERRED, brightness: 0.9, range: 32 }, ArmsArmour: { kind: 'candles', color: AMBER, brightness: 0.8, range: 32 },
+  HallOfFossils: COOL_TRACK, DiscoveryRoom: COOL_TRACK, FlightHall: { ...COOL_TRACK, range: 50, hang: 22 },
+  HallOfLegends: { kind: 'caged', color: [1, 0.27, 0.24], brightness: 0.5, range: 28 },
+  Warehouse: STORE_LAMP, LoadingDock: STORE_LAMP, BoilerRoom: STORE_LAMP, StorageVault: STORE_LAMP,
+  Offices: WORK_LAMP, RestorationLab: WORK_LAMP, SpecimenRoom: WORK_LAMP, Archives: WORK_LAMP, Kitchen: WORK_LAMP, Restrooms: WORK_LAMP, SecurityRoom: WORK_LAMP,
+}
+// Nothing hangs from an all-glass roof, or the planetarium's dome: lamps stand by the walls there.
+const STANDS = new Set(['court', 'glasshouse', 'glasship', 'planetarium'])
+const LIT = 0.1 // the least light a way needs, of a lamp's most: about 83% of its range away
+const AROUND = [...Array(600).keys()].map(r => [Math.cos(r / 300 * Math.PI), Math.sin(r / 300 * Math.PI)])
+
+// Everything a lamp shines on, over a grid from studs(): visit(stud, level, x, z), level 0 to 1.
+// It lights the floor and the tops of props; walls stop it, tall props and door tops cast shadows.
+// quick: every fourth ray, enough to tell which tiles it reaches.
+function shine({ block, roof, W, x0, z0 }, { x, y, z, range }, visit, quick) {
+  const at = (px, pz, d) => {
+    const far = d * d + (y - block[pz * W + px]) ** 2
+    if (far < range * range) visit(pz * W + px, (1 - far / range ** 2) ** 2, px, pz)
+  }
+  if (block[Math.floor(z - z0) * W + Math.floor(x - x0)] < Infinity) at(Math.floor(x - x0), Math.floor(z - z0), 0)
+  for (let k = 0; k < AROUND.length; k += quick ? 4 : 1) {
+    const [dx, dz] = AROUND[k]
+    let under = -Infinity, over = Infinity
+    for (let d = 1; d < range; d++) {
+      const px = Math.floor(x - x0 + dx * d), pz = Math.floor(z - z0 + dz * d), n = pz * W + px
+      if (block[n] === Infinity) break
+      over = Math.min(over, (roof[n] - y) / d)
+      const slope = (block[n] - y) / d
+      if (slope >= under && slope < over) at(px, pz, d)
+      under = Math.max(under, slope)
+      if (under >= over) break
+    }
+  }
+}
+
+// The lights of a layout with .walls, .floors, .roofs, .props and .way
+//   -> [{ room, kind, x, y, z, color, brightness, range, roof (where it hangs from) or tile (where it stands) }]
+// Just enough of them to light the ways between doors; floor off the ways may stay dark.
+// Each is put where it lights the most of a way still in the dark, in line with the
+// middle of the room, until all of it is lit or the room has its share for its size.
+// Twice: standing = true before the props, which then keep clear of them, then false
+// with .examples, for those that hang: corridors last, as they borrow light from rooms.
+function roomLights(L, standing) {
+  const T = L.tile, lights = [], grid = studs(L, standing ? [] : L.examples), { wide, low } = grid
+  const tileAt = (i, j) => (j - low[1]) * wide + i - low[0], lit = new Set()
+  const reach = lamp => {
+    const tiles = new Set()
+    shine(grid, lamp, (stud, level, px, pz) => {
+      if (level >= LIT && (px & 3) % 3 && (pz & 3) % 3) tiles.add(Math.floor(pz / T) * wide + Math.floor(px / T)) // the middle of a tile
+    }, true)
+    return tiles
+  }
+  const ways = new Map(L.spaces.map(s => [s.name, []])), cabinets = standing ? [] : L.examples.filter(p => p.kind === 'cabinet')
+  for (const t of L.way) ways.get(t.room).push(t)
+  if (!standing) for (const lamp of L.lights || []) for (const t of reach(lamp)) lit.add(t)
+  const roofs = new Map(L.roofs.map(r => [r.space.name, r])), inOrder = [...L.spaces].sort((a, b) => (a.kind === 'Corridor') - (b.kind === 'Corridor'))
+  for (const s of inOrder) {
+    const roof = roofs.get(s.name), corridor = s.kind === 'Corridor'
+    if (!roof || STANDS.has(roof.kind) !== standing) continue
+    const recipe = standing ? STANDING : corridor ? CORRIDOR_LAMP : LIGHT_OF[s.name] || GALLERY_DOME
+    const whole = new Map(L.floors.get(s.name).filter(t => !t.shape && t.y !== null).map(t => [`${t.i},${t.j}`, t]))
+    const [x0, x1, z0, z1] = s.box, midX = (x0 + x1) / 2, midZ = (z0 + z1) / 2
+    // Where one could go, in tiles: { i, j, y (the floor) }.
+    let spots = []
+    if (standing) { // by the walls, or out on the floor where those don't reach
+      spots = L.props.filter(p => p.room === s.name && (p.kind === 'wall' || p.kind === 'open' && !(p.i % 2 || p.j % 2)))
+        .map(p => ({ i: p.i + 0.5, j: p.j + 0.5, y: p.y, tile: `${p.i},${p.j}`, open: p.kind === 'open' }))
+    }
+    else if (corridor) {
+      // On the corner of a way tile with the most of the corridor round it: its middle.
+      const seen = new Set()
+      for (const t of ways.get(s.name)) {
+        if (!whole.has(`${t.i},${t.j}`)) continue
+        let best, most = -1
+        for (const [i, j] of [[t.i, t.j], [t.i + 1, t.j], [t.i, t.j + 1], [t.i + 1, t.j + 1]]) {
+          const room = [-2, -1, 0, 1].reduce((sum, u) => sum + [-2, -1, 0, 1].filter(v => whole.has(`${i + u},${j + v}`)).length, 0)
+          if (room > most) { most = room; best = { i, j, y: whole.get(`${t.i},${t.j}`).y } }
+        }
+        const key = `${best.i},${best.j}`
+        if (!seen.has(key)) spots.push(best)
+        seen.add(key)
+      }
+    } else {
+      for (let i = midX - Math.floor((midX - x0) / 2) * 2; i < x1; i += 2) for (let j = midZ - Math.floor((midZ - z0) / 2) * 2; j < z1; j += 2) {
+        const round = [[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([u, v]) => whole.get(`${Math.floor(i) + u},${Math.floor(j) + v}`))
+        if (round.every(Boolean)) spots.push({ i, j, y: round[0].y })
+      }
+    }
+    if (!spots.length && !standing) spots = [...whole.values()].map(t => ({ i: t.i + 0.5, j: t.j + 0.5, y: t.y }))
+    if (!spots.length) continue
+    const way = ways.get(s.name), goal = new Set((way.length ? way : [...whole.values()]).map(t => tileAt(t.i, t.j)))
+    const dark = new Set([...goal].filter(t => !(corridor && lit.has(t)))), lone = corridor ? Math.max(goal.size > 1 ? 1 : 0, Math.floor(goal.size * 0.08)) : goal.size * 0.08
+    const ceiling = s.top ?? s.height, off = p => Math.hypot(p.i - midX, p.j - midZ) / Math.max(x1 - x0, z1 - z0)
+    const tries = spots.map(p => {
+      const lamp = { room: s.name, ...recipe, x: p.i * T, y: Math.min(p.y + (recipe.hang || 14), ceiling - 1), z: p.j * T, tile: p.tile }
+      const shy = cabinets.some(c => c.room === s.name && Math.hypot(c.x - lamp.x, c.z - lamp.z) < 10) ? 0.6 : 1 // hiding places stay dark
+      return { p, lamp, tiles: reach(lamp), worth: shy * (standing ? p.open ? 0.5 : 1 : 1 - 0.3 * off(p)) }
+    })
+    const most = corridor ? Math.ceil(way.length / 6) : Math.ceil(whole.size * T * T / 900), mine = []
+    const must = corridor ? goal.size >= 8 : true
+    while (mine.length < most && (dark.size > lone || must && !mine.length)) {
+      let best, top = 0
+      for (const t of tries) {
+        if (mine.some(m => Math.max(Math.abs(m.p.i - t.p.i), Math.abs(m.p.j - t.p.j)) < 3)) continue
+        let gain = 0
+        for (const tile of t.tiles) if (dark.has(tile)) gain++
+        if (mine.length && gain < 2) continue
+        const across = ({ p }) => [[2 * midX - p.i, p.j], [p.i, 2 * midZ - p.j], [2 * midX - p.i, 2 * midZ - p.j]]
+        const paired = !corridor && mine.some(m => across(m).some(([i, j]) => i === t.p.i && j === t.p.j)) // opposite another
+        const score = (gain + 0.1) * t.worth * (paired ? 1.25 : 1)
+        if (score > top) { top = score; best = t }
+      }
+      if (!best) break
+      mine.push(best)
+      for (const tile of best.tiles) dark.delete(tile)
+    }
+    for (const { lamp, tiles } of mine) {
+      if (!standing) lamp.roof = undersideAt(roof, lamp.x, lamp.z) ?? ceiling
+      lights.push(lamp)
+      for (const t of tiles) lit.add(t)
+    }
+  }
+  return lights
+}
+// The underside of a roof over a point, studs; undefined where it has none.
+function undersideAt({ pieces }, x, z) {
+  for (const { points } of pieces) {
+    if (!within(points.map(p => [p[0], p[2]]), x, z)) continue
+    // On the plane through its first three corners.
+    const [a, b, c] = points, u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k])
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    if (Math.abs(n[1]) > 1e-6) return a[1] - (n[0] * (x - a[0]) + n[2] * (z - a[2])) / n[1]
+  }
+}
+// How well a space is lit -> { way, dark }: the share of its way that is, and of its floor that isn't.
+function litShare(L, map, name) {
+  const T = L.tile, level = (i, j) => map.level[(j * T + 2 - map.z0) * map.W + i * T + 2 - map.x0]
+  const share = tiles => tiles.length ? tiles.filter(t => level(t.i, t.j) >= LIT).length / tiles.length : 1
+  return { way: share(L.way.filter(t => t.room === name)), dark: 1 - share(L.props.filter(p => p.room === name)) }
+}
+// How brightly every square stud is lit by the light it gets most from, with these props in the way.
+function lightMap(L, props) {
+  const grid = studs(L, props), { W, H, x0, z0 } = grid, level = new Float32Array(W * H)
+  for (const lamp of L.lights) shine(grid, lamp, (at, much) => { level[at] = Math.max(level[at], much) })
+  return { W, x0, z0, level }
+}
+
+if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, exampleProps } // for checks in Node

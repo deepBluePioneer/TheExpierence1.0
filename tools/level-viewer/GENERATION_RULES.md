@@ -1,0 +1,211 @@
+# Level generation rules
+
+How the level viewer builds a museum, in the order it happens. The same seed and room count always give the same plan.
+
+These are the viewer's rules, not the game's: the game can't build shaped rooms, angled walls, floor heights, roofs or these props yet.
+When a rule changes in the code, change it here too. Ideas for new rules go in [SUGGESTIONS.md](SUGGESTIONS.md).
+
+| Steps | What | Code |
+|---|---|---|
+| 1 to 8 | The plan: rooms, corridors, loops | `generate.py` |
+| 9 | Doors | `../grid_plan.py` |
+| 10 | Floor heights and stairs | `levels.py` |
+| 11 to 16 | Walls, paintings, props, roofs | `walls.js` |
+
+## The grid
+
+- One tile is **4 x 4 studs**. Every room, corridor and door sits on tile edges.
+- Walls are 1 stud thick, on the tile edges.
+- North is up on the map.
+
+## The plan
+
+### Step 1: Choose the rooms
+1. The level has 8 to 30 rooms (15 by default). The **Lobby** and the **Atrium** are always two of them.
+2. The rest are drawn from three zones, in proportion to how many each has:
+
+| Zone | Rooms | Where they want to be |
+|---|---|---|
+| Gallery (14) | Egyptian Hall, Assyrian Rooms, Greek Rooms, Great Hall, East Asian Gallery, Flight Hall, Hall of Fossils, Arms & Armour, Greenhouse, Theater, Planetarium, Library, Discovery Room, Sculpture Garden | Round the Atrium |
+| Front (5) | Cafeteria, Kitchen, Gift Shop, Coat Check, Restrooms | Near the Lobby |
+| Staff (9) | Warehouse, Offices, Storage Vault, Restoration Lab, Specimen Room, Security Room, Boiler Room, Loading Dock, Archives | Together, across the Atrium from the Lobby |
+
+3. A Kitchen only comes with a Cafeteria. Drawn without one, it becomes the Cafeteria.
+4. The Hall of Legends and the lift come with every level and aren't counted.
+
+### Step 2: Size and shape each room
+1. Each room has its own range of widths and depths (`ZONES`). Sizes are even numbers of tiles, so a corridor can centre on a wall.
+2. The ceiling is the room's usual height, or 4 lower, 4 higher or 8 higher. Never under 16 studs.
+3. The shape is drawn from the room's list:
+   - **Galleries:** L, T, U, H, cross, step, pinwheel, pyramid, octagon, hexagon, diamond, round, oval, quatrefoil, apse, keyhole, or a ring round a courtyard. The Theater and Planetarium have shorter lists.
+   - **Staff rooms, Cafeteria, Kitchen, Gift Shop:** box, L, T, step, H, pinwheel, octagon.
+   - **Coat Check, Restrooms, Security Room:** octagon, diamond, apse, oval.
+4. The arms of L, T, U, H, cross and similar shapes are at least 6 tiles wide. A shape that doesn't suit the size is drawn again.
+5. Rooms may be turned a quarter, except the Lobby and Atrium.
+
+### Step 3: Place the Lobby
+1. The Lobby goes first. The **lift** is on its south side, so no corridor uses that side.
+
+### Step 4: Place the Atrium
+1. The seed picks one of three openings:
+   - **North:** the Atrium is north of the Lobby.
+   - **Beside:** it is west or east of the Lobby.
+   - **Beyond:** you go through a first gallery to reach it.
+2. The **Hall of Legends** is a round room in the middle of the Atrium, at least 7 tiles in radius. It is as big as fits with about 6 tiles left to walk round it.
+
+### Step 5: Place the other rooms
+Front rooms go first, then galleries, then staff rooms. For each one:
+1. Pick a free side of a room already placed, and put the new room at the end of a corridor from it.
+2. Straight corridors here are 2 to 7 tiles long. 45% of tries use a curved one across a gap of 8 to 12 tiles, except for the Atrium and Kitchen.
+3. Throw out spots where:
+   - the room is less than 2 tiles from anything else,
+   - the corridor is less than 1 tile from anything it doesn't join,
+   - the room reaches more than 6 tiles south of the Lobby (16 for the Atrium).
+4. Of 80 tries, keep the one nearest to where the room's zone wants it, with some randomness. The Kitchen goes to the Cafeteria.
+
+### Step 6: Draw the corridors
+1. Corridors are 4 tiles (16 studs) wide.
+2. Each side of a room has **at most one corridor**, in the middle of that side's longest straight stretch of wall. It needs 4 tiles of straight wall.
+3. Corridors can be straight, an L, a Z or an S, or bow out to one side.
+4. A curved corridor of 12 tiles or more has a 60% chance of an extra: a wider stretch, or from 16 tiles also a round hall or alcoves.
+5. A curve that doesn't fit loses its extra first, then becomes a square corridor. Where only a curve could work, the generator picks another spot.
+
+### Step 7: Add loops
+1. **Dead ends first.** While a room has only one way out, join it to another room, as long as a corridor fits.
+2. **Then shortcuts.** Try 1 to 4 more, plus one for every 10 rooms, between rooms at least 3 corridors apart.
+3. Choose the shortest corridor that saves the most walking. None is longer than 60 tiles.
+4. 90% of these try to be curved.
+
+### Step 8: Keep the best plan
+1. Build 25 whole plans, and up to 100 if none is free of weak spots.
+2. Keep the best, judged in this order:
+   1. fewest dead ends,
+   2. fewest rooms that are the only way into part of the museum,
+   3. smallest area overall.
+
+## Building it
+
+### Step 9: Cut the doors
+1. Where a corridor meets a room, its whole end is open: 4 tiles wide, 16 studs high. The pieces of a square L or Z corridor join the same way.
+2. The Hall of Legends has two doors, north and south.
+3. The lift door is 2 tiles wide and 12 studs high.
+
+### Step 10: Set floor heights and stairs
+1. Each room is flat. The Lobby, Atrium, Hall of Legends and lift are at 0.
+2. The others ask for a height, in steps of 4 studs:
+
+| Zone | Heights it may ask for |
+|---|---|
+| Gallery | -8, -4, 4, 8 (twice as likely), 12 |
+| Front | 0 (twice as likely), 4 |
+| Staff | -12, -8 (twice as likely), -4 |
+
+3. A room gets the nearest height its corridors can reach. In 28 test levels none got higher than 8.
+4. A corridor holds **one flight of stairs**, in its longest straight stretch, across its full width.
+5. Stairs climb 2 studs per tile, up to 12 studs. So 4 studs of climb needs 2 tiles of straight corridor, and 12 needs 6.
+6. Doorways are always level.
+7. Of 8 sets of heights, keep the one with the most stairs.
+
+### Step 11: Straighten the walls
+1. Stepped diagonal walls become flat angled ones, each less than 1 tile from the steps it replaces.
+2. Doors, square corners and walls beside stairs stay as they are.
+
+### Step 12: Lay out the paintings
+1. Paintings hang from 4 to 16 studs above the floor, and never above the ceiling.
+2. Each is 1 to 4 cells wide and 1 to 3 high (a cell is 4 x 4 studs), with a 0.25 stud gap at every edge.
+3. None in the lift, on stairs, or in corridors shorter than 32 studs.
+
+### Step 13: Mark where props can go
+1. Find the shortest ways between all the doors of a room, away from the walls where possible.
+2. Keep those ways clear, 3 tiles wide, and the foot and top of stairs too.
+3. Every other whole tile is **by a wall** or **open floor**. Tiles cut by an angled wall aren't used.
+
+### Step 14: Work out the sightlines
+1. From every tile along those ways, look all round at eye height (5.5 studs), up to 160 studs.
+2. Walls, tall props, stairs and the tops of doorways block the view. Glass doesn't.
+3. Each tile gets two results: how much of the ways can see it, and which of the room's doorways can.
+
+### Step 15: Place the props
+Every prop keeps 2 free tiles between it and the next. In each room, in this order:
+1. **Centrepiece:** near the middle, where the most doorways see it. Galleries and a few other rooms have one.
+2. **Cabinets to hide in:** up to 3 a room, against a wall, within 10 tiles of a way, where the fewest doorways can see you step in. Up to 3 pieces of tall cover each block the doorways that can.
+3. **Tall cover:** on the more exposed half of the open floor, turned across the view.
+4. **Smaller props:** on the middling floor, such as cases, desks and tables. The least exposed 15% gets nothing.
+5. **Along the walls:** benches, shelves and counters, tried at 40% of the free wall tiles.
+
+Corridors only get benches along the walls. The Lobby has no cabinets.
+
+### Step 16: Put on the roofs
+A roof starts at the room's ceiling height and rises from there. It follows the walls, whatever the room's shape.
+1. The seed picks one of the room's own styles (`ROOF_OF`):
+
+| Room | Roof |
+|---|---|
+| Atrium | Glass over the whole court, 14 studs up at the middle |
+| Hall of Legends | Dome with a glass eye, kept at least 2 studs under the Atrium's ceiling height |
+| Lobby | Dome or raised glass lantern |
+| Egyptian Hall, Assyrian Rooms | Stepped stone |
+| Greek Rooms | Coffers or lantern |
+| Great Hall | Barrel vault or coffers |
+| Flight Hall | Barrel vault |
+| Hall of Fossils | Barrel vault or lantern |
+| East Asian Gallery | Hipped roof or timber gable |
+| Arms & Armour | Timber gable or coffers |
+| Greenhouse | Glasshouse |
+| Sculpture Garden | Glasshouse or lantern |
+| Planetarium | Closed dome, dark inside |
+| Theater | Acoustic waves |
+| Library | Dome or coffers |
+| Discovery Room, Offices | Lantern or sawtooth |
+| Cafeteria | Sawtooth or barrel vault |
+| Gift Shop | Lantern or timber gable |
+| Warehouse, Loading Dock, Restoration Lab | Sawtooth, with the glass facing north |
+| Lift | Flat |
+| Any other room | Hipped roof or lantern |
+| Corridors | Low vault; about 1 in 3 has a glass strip along the middle |
+
+2. Barrel vaults, gables and glasshouses need a room that fills at least 80% of its box. Other shapes get the version that slopes in from every wall.
+3. Domes rise 30 studs at most.
+
+### Step 17: Hang the room lights
+Pools of light with dark gaps: the ways between doors are lit, the floor off them may stay dark.
+1. Rooms come first, then corridors, which borrow light from the rooms and corridors next to them.
+2. A light reaches as far as its range, fading with distance. Walls stop it; tall props and door tops cast shadows.
+3. Each light goes where it lights the most of a way still in the dark, preferring the middle of the room, a spot opposite another light, and 10 studs or more from a cabinet.
+4. Stop when 92% of the ways are lit, or at one light per 900 square studs of a room, or one per 6 tiles of way in a corridor.
+5. Every room gets at least one. So does every corridor with 8 tiles of way or more; shorter ones may have none.
+6. Lights hang on a cord from the roof, about 14 studs above the floor, never over stairs.
+7. Nothing hangs from an all-glass roof or the Planetarium's dome. **Standing lamps** go there, by a wall where possible, off the ways. They are placed before the props, which keep 2 free tiles from them.
+
+| Room | Light |
+|---|---|
+| Lobby, Great Hall | Brass chandelier, warm |
+| Egyptian Hall, Assyrian Rooms | Oil lamp |
+| East Asian Gallery | Red paper lantern |
+| Arms & Armour | Ring of candles |
+| Hall of Fossils, Discovery Room, Flight Hall | Track light, cool |
+| Hall of Legends | Caged pendant, red |
+| Warehouse, Loading Dock, Boiler Room, Storage Vault | Caged pendant, orange |
+| Offices, Restoration Lab, Specimen Room, Archives, Kitchen, Restrooms, Security Room | Fluorescent tube, cold |
+| Rooms with an all-glass roof, Planetarium | Standing lamp, warm |
+| Any other room | Ceiling dome, warm |
+| Corridors | Ceiling dome, dim and cold |
+
+## Always true, or only aimed for
+
+**Always true for a generated level**
+- Rooms and corridors never overlap.
+- Every room can be reached from the Lobby.
+- One corridor at most on each side of a room.
+- No prop blocks the ways between doors.
+- Every room and corridor has a roof with no gaps in it.
+- Every room has a light, and no standing lamp blocks a way.
+
+**Aimed for, but not promised**
+- No dead ends, and no room that is the only way into part of the museum.
+- Stairs: a level whose corridors are too short or curved can have few or none.
+- Cabinets that no doorway can see.
+- Every way fully lit: short corridors, and big rooms at their limit, can keep a dark stretch.
+- Short views: lined-up doorways can still give 160 studs or more.
+
+Editing a level by hand can break any of these. The viewer lists layout problems, such as overlaps, rooms you can't reach and corridors too short for their stairs, in the side panel.
