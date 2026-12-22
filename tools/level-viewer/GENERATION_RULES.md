@@ -449,11 +449,15 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 - **From the open museum:** its paintings, hiding places and doorways. People walk in straight lines from doorway to doorway, which came out within 2% of the walking routes.
 - **Easels:** as many to a room as the game stands there, 1 for every 25 paintings and 3 at most, spread along the room. The viewer has no easels of its own.
 - **Counted in the real Hunt** by `measure_night.mjs`, in six museums with someone doing the night's work: how often it sees someone, by where they are and what they do, how often it then catches them, and how long that takes. They go in `night_monster.json`. Run it again (about a minute and a half) after changing the monster.
+- **Lives:** the game has none, so 0 (no limit) is the game as it is. Each catch costs a life; out of them, a player doesn't come back, and the night ends when nobody is left. Everyone still gets their share of the fees, out or not. With lives, the careful crew goes home once someone is down to their last; the others play on.
+- **Coming back after a catch:** after 5 seconds, in the middle of a room picked at random. It must be one that player has been in themselves (rooms only, not corridors; the elevator counts from the start) and not the one the monster is in at that moment. If there is none, they wait until the monster leaves. The game itself brings everyone back in the elevator, which can be picked instead. The night starts and ends in the elevator either way.
 - **Guesses about people:** how long wiping takes, lifting and looking for the next, how long they play. They are marked in the panel.
 
 **What it leaves out:** sound (beyond footsteps), stairs, throwing paintings, players helping each other, and what a real player learns. The pretend player in Hunt runs for the nearest hiding place and is caught about two times in three; people may do better or worse. So trust it to compare rules, not to say what a night will really pay.
 
 **Checks:** `check_night.mjs` (about 20 seconds): no painting or dollar goes missing, each rule does what it says, and a night alone comes out near the real Hunt. It is on the low side: up to 30% fewer chases on Normal.
+
+**Legend:** every symbol on the map and in the diagram has a line in `legends()` in `night_view.mjs`; a new symbol needs one too. The level's lamps, windows and speakers are left off the map there.
 
 **Adding a rule to try:** a line in `RULES` (0 is the game as it is), what it does in `createNight`, and a check in `check_night.mjs`.
 

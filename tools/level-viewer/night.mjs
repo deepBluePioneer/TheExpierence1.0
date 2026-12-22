@@ -15,28 +15,31 @@ import { R } from './luau.mjs'
 
 export const PLANS = {
   greedy: { name: 'Greedy', about: 'Works until every painting is up. Only hides when chased.' },
-  careful: { name: 'Careful', about: 'Hides whenever the lights flicker, until they stop.' },
+  careful: { name: 'Careful', about: 'Hides whenever the lights flicker. With lives, the crew goes home once someone is down to their last.' },
   target: { name: 'Target', about: 'Heads home once the crew has restored a set number of paintings.' },
 }
 // from: 'game' (read from its settings), 'guess' (about people), 'new' (a rule the game doesn't have: 0 is as it is now)
 export const RULES = [
   { key: 'crew', name: 'Players', from: 'choice', value: 2, min: 1, max: 6, step: 1 },
+  { key: 'lives', name: 'Lives each', zero: 'no limit', from: 'choice', value: 0, min: 0, max: 10, step: 1 }, // each catch costs one; out of them, no respawn. The game has none
   { key: 'target', name: 'Target: paintings', from: 'choice', value: 20, min: 1, max: 500, step: 1 },
   { key: 'wipe', name: 'Wiping one web', unit: 's', from: 'guess', value: 12, min: 1, max: 60, step: 1 },
   { key: 'fumble', name: 'Lifting, aiming, looking for the next', unit: 's', from: 'guess', value: 5, min: 0, max: 30, step: 1 },
   { key: 'patience', name: 'Players stop after', unit: 'min', from: 'guess', value: 45, min: 5, max: 180, step: 5 },
   { key: 'fine', name: 'Fees lost when caught', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
-  { key: 'lives', name: 'Out for the night after being caught (0: never)', unit: 'times', from: 'new', value: 0, min: 0, max: 5, step: 1 },
   { key: 'bold', name: 'Monster bolder for every 10 paintings', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
   { key: 'heavy', name: 'Slower with a large or grand painting', unit: '%', from: 'new', value: 0, min: 0, max: 80, step: 5 },
 ]
-export const defaults = () => ({ plan: 'greedy', preset: 'Normal', ...Object.fromEntries(RULES.map(r => [r.key, r.value])) })
-export const ENDS = { done: 'Everything restored', left: 'Went home', tired: 'Stopped playing', out: 'Everyone caught' }
+// Where caught players come back. The game has only its spawn, in the elevator.
+export const RESPAWNS = { known: "A room they've been in", elevator: 'The elevator (as in the game)' }
+export const defaults = () => ({ plan: 'greedy', preset: 'Normal', respawn: 'known', ...Object.fromEntries(RULES.map(r => [r.key, r.value])) })
+export const ENDS = { done: 'Everything restored', left: 'Went home', tired: 'Stopped playing', out: 'Everyone out of lives' }
 
 const WALK = 16, RESPAWN = 5 // studs a second, seconds: Roblox's own
 const EASEL_PER = 25, EASEL_MOST = 3 // LevelBuilder's: one easel for every 25 paintings in a room, 1 to 3
 const FLICKER_MOST = 60 // seconds a careful player stays hidden for flickering lights: a guess
 const HIDE_NEAR = 60 // studs: no hiding place further off than this is run for
+const AGAIN = 30 // seconds: caught this soon after coming back counts as caught again
 const LOOK = 0.5 // seconds between the director's looks at them (HuntDirector's STEP)
 const HIDE_FOR = 10 // seconds they stay in after it lost them: a guess
 const SEARCH = 25, TRAVEL = 45, NEXT_DOOR = 70 // seconds a search takes; HuntDirector's longest way out; studs its sight reaches
@@ -99,7 +102,7 @@ export function placeOf(L, PROPS) {
     const mid = [0, 1].map(k => tiles.reduce((sum, p) => sum + p[k], 0) / tiles.length)
     return { mid: tiles.reduce((a, b) => flat(b, mid) < flat(a, mid) ? b : a, tiles[0]), tiles }
   })
-  const start = { space: index.get('Lobby') ?? 0, at: middle[index.get('Lobby') ?? 0].mid }
+  const first = index.get('Elevator') ?? index.get('Lobby') ?? 0, start = { space: first, at: middle[first].mid } // where the game's spawn is, and the way home
   const art = L.hung.map(p => {
     const mid = (p.a0 + p.a1) / 2
     return { space: index.get(p.room), at: [0, 1].map(c => p.o[c] + p.u[c] * mid + p.n[c] * 3), size: Math.max(p.a1 - p.a0, p.y1 - p.y0) }
@@ -116,7 +119,8 @@ export function placeOf(L, PROPS) {
   })
   const hides = L.examples.filter(p => PROPS[p.kind].role === 'hide').map(({ room, kind, x, z, face }) => ({ space: index.get(room), at: [x + face[0] * 3, z + face[1] * 3], kind })).filter(p => between(start, p)[0] < Infinity)
   const reach = names.map((_, k) => middle[k].tiles.length > 0 && between(start, { space: k, at: middle[k].mid })[0] < Infinity)
-  return { names, doors, art, easels, hides, start, middle, reach, between, route, spaceAt: ([x, z]) => index.get(L.walls.owner.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)) }
+  const rooms = L.spaces.flatMap((s, k) => s.kind === 'Room' && reach[k] ? [k] : [])
+  return { names, rooms, doors, art, easels, hides, start, middle, reach, between, route, spaceAt: ([x, z]) => index.get(L.walls.owner.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)) }
 }
 
 // ---------------------------------------------------------------- One night
@@ -126,11 +130,11 @@ export function createNight(place, rules, measured, seed = 1) {
   const { game, presets } = measured, odds = presets[rules.preset], c = odds.hunt, detour = measured.detour
   const feeOf = size => game.tiers.find(t => size < t.below) || game.tiers.at(-1)
   const art = place.art.map(p => ({ ...p, home: p, stage: 'webbed', by: null, spot: p, tier: feeOf(p.size) })), easels = place.easels.map(e => ({ ...e, by: null }))
-  const crew = Array.from({ length: rules.crew }, (_, k) => ({ id: k, space: place.start.space, at: [...place.start.at], doing: 'pick', wait: k * 1.5, way: null, piece: null, easel: null, hide: null, caught: 0, menace: 0, moving: false, busy: {}, warned: 0 }))
+  const crew = Array.from({ length: rules.crew }, (_, k) => ({ id: k, space: place.start.space, at: [...place.start.at], doing: 'pick', wait: k * 1.5, way: null, piece: null, easel: null, hide: null, caught: 0, menace: 0, moving: false, busy: {}, warned: 0, found: new Set([place.start.space]), back: -99 }))
   const den = place.names.map((_, k) => k).filter(k => place.reach[k]).map(k => ({ space: k, at: place.middle[k].mid }))
   const far = den.reduce((a, b) => Math.abs(place.between(a, place.start)[0] - 120) <= Math.abs(place.between(b, place.start)[0] - 120) ? a : b)
   const beast = { space: far.space, at: [...far.at], way: null, stage: 'Asleep', wait: 0, until: game.wake, pace: 1, scares: 0, trace: 0, peak: 0, after: null, chase: null, home: far, hintAt: 0, look: 0 }
-  const S = { time: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, caught: 0, chases: 0, escaped: 0, leaving: false, over: null, log: [], history: [0] }
+  const S = { time: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, log: [], history: [0] }
   const note = (kind, more) => { S.log.push({ time: S.time, kind, ...more }); if (S.log.length > 200) S.log.splice(0, 100) }
 
   // Along a way: true once it is walked.
@@ -185,14 +189,24 @@ export function createNight(place, rules, measured, seed = 1) {
     return true
   }
   const near = p => S.beast.stage !== 'Asleep' && flat(p.at, beast.at) < game.flicker // the lights flicker
+  // A room they have been in themselves (never a corridor), any but the one the monster is in.
+  function comesBack(p) {
+    if (rules.respawn === 'elevator') return place.start
+    const space = any(place.rooms.filter(k => p.found.has(k) && k !== beast.space))
+    return space === undefined ? null : { space, at: place.middle[space].mid }
+  }
   function person(p, dt) {
+    if (p.doing !== 'out') p.found.add(p.space)
     const bucket = { fetch: 'walking', carry: 'walking', hang: 'walking', leave: 'walking', pick: 'walking', wipe: 'wiping', lift: 'walking', flee: 'hiding', hidden: 'hiding', out: 'out', gone: 'out', idle: 'waiting', aboard: 'waiting' }[p.doing]
     p.busy[bucket] = (p.busy[bucket] || 0) + dt
     p.moving = false
     if (p.doing === 'gone' || p.doing === 'aboard') return
     if (p.doing === 'out') {
       if ((p.wait -= dt) > 0) return
-      Object.assign(p, { space: place.start.space, at: [...place.start.at], doing: 'pick', way: null, wait: 0 })
+      const spot = comesBack(p)
+      if (!spot) return // the monster is in the only room they know: they wait until it leaves
+      Object.assign(p, { space: spot.space, at: [...spot.at], doing: 'pick', way: null, wait: 0, back: S.time })
+      note('respawn', { who: p.id, space: spot.space, beast: beast.space })
     }
     const hunted = beast.chase?.who === p
     if (!hunted && rules.plan === 'careful' && p.doing !== 'flee' && p.doing !== 'hidden' && near(p) && S.time > p.warned) { if (!getAway(p, false)) p.warned = S.time + 5 }
@@ -272,12 +286,13 @@ export function createNight(place, rules, measured, seed = 1) {
         beast.space = who.space; beast.at = [...who.at]
         letGo(who)
         S.caught++; who.caught++
+        if (S.time - who.back < AGAIN) S.again++
         const fine = S.fees * rules.fine / 100
         S.fees -= fine; S.lost += fine
         who.hide = null
         who.doing = rules.lives && who.caught >= rules.lives ? 'gone' : 'out'
         who.wait = RESPAWN
-        note('caught', { fine })
+        note('caught', { fine, out: who.doing === 'gone' })
       } else { S.escaped++; note('escaped') }
       beast.scares++
       if (chase.caught || beast.scares >= c.Scares) goAway()
@@ -329,7 +344,8 @@ export function createNight(place, rules, measured, seed = 1) {
     S.time += dt
     for (const p of crew) person(p, dt)
     monster(dt)
-    const wants = rules.plan === 'target' && S.restored >= rules.target || S.restored === art.length
+    const last = p => rules.lives > 1 && p.caught >= rules.lives - 1
+    const wants = rules.plan === 'careful' && crew.some(last) || rules.plan === 'target' && S.restored >= rules.target || S.restored === art.length
     if (wants && !S.leaving) { S.leaving = true; note('leaving') }
     const in_ = crew.filter(p => p.doing !== 'gone')
     if (S.time >= S.history.length * 60) S.history.push(S.restored)
@@ -347,7 +363,7 @@ export function createNight(place, rules, measured, seed = 1) {
   function result() {
     const busy = {}
     for (const p of crew) for (const [k, v] of Object.entries(p.busy)) busy[k] = (busy[k] || 0) + v / crew.length / 60
-    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, paid: S.paid, caught: S.caught, chases: S.chases, escaped: S.escaped, busy, history: S.history }
+    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, paid: S.paid, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, chases: S.chases, escaped: S.escaped, busy, history: S.history }
   }
   return { state: S, rules, place, step, counts, result }
 }
@@ -364,7 +380,7 @@ export const spread = (list, share) => { const all = [...list].sort((a, b) => a 
 // ---------------------------------------------------------------- Many nights, in a web worker of the page
 // { museum: museumFor(L, PROPS), numbers, jobs: [[plan, rules, seed]] } -> each { plan, seed, result }
 export const museumFor = (L, PROPS) => ({ // only what placeOf reads, and no functions: it is sent to the workers
-  L: { tile: L.tile, spaces: L.spaces.map(({ name, box }) => ({ name, box })), openings: L.openings.map(({ a, b, axis, line, s0, s1 }) => ({ a, b, axis, line, s0, s1 })), floors: new Map([...L.floors].map(([name, tiles]) => [name, tiles.map(({ i, j, shape }) => ({ i, j, shape }))])),
+  L: { tile: L.tile, spaces: L.spaces.map(({ name, box, kind }) => ({ name, box, kind })), openings: L.openings.map(({ a, b, axis, line, s0, s1 }) => ({ a, b, axis, line, s0, s1 })), floors: new Map([...L.floors].map(([name, tiles]) => [name, tiles.map(({ i, j, shape }) => ({ i, j, shape }))])),
     hung: L.hung.map(({ room, o, u, n, a0, a1, y0, y1 }) => ({ room, o, u, n, a0, a1, y0, y1 })), examples: L.examples.map(({ room, kind, x, z, face }) => ({ room, kind, x, z, face })), walls: { owner: new Map() } },
   PROPS: Object.fromEntries(Object.entries(PROPS).map(([kind, { role }]) => [kind, { role }])),
 })

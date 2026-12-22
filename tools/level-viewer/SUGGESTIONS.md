@@ -88,6 +88,8 @@ For the monster in the museum:
 ### Simulating a whole night
 After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-notebook-machinations-a-new-way-to-design-game-mechanics): the game as things that flow between pools, played thousands of times at once. In this order:
 - **Lose part of the fees when caught, with a bolder monster.** The simulator says this gives a real choice of when to leave: at 10% lost each time and a monster 10% bolder for every 10 paintings, two players do best leaving after about 80 paintings, and staying costs them. As the game is now, staying always pays more. (2026-12-22, suggested next)
+- **Running out of lives costs something.** With lives alone, never leaving still pays best (99% of nights with three players and three lives), as those who are out are paid all the same. Pay nothing, or only part, if nobody makes it back to the elevator, or only pay those who do. (2026-12-22, suggested next)
+- **Respawn in a room you know, without the monster, in the game too.** The simulator says it cuts being caught again within 30 seconds from about 8 times to 3 for two players on Normal, and from 17 to 5 on Relentless. The game brings everyone back in the elevator now. (2026-12-22, suggested next)
 - **Fewer webbed paintings a night.** The open museum has 498; two players would need over two hours. Web only some of them, or choose how many by crew size. (2026-12-22)
 - **Something to buy with cash.** Cash is saved but never spent; upgrades would link one night to the next. The simulator plays single nights only so far. (2026-12-22)
 - **Big paintings that make noise.** Only slowing you down can be tried so far. (2026-12-22)
@@ -111,9 +113,12 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Respawn in a discovered room without the monster**, in the simulator. (2026-12-22)
+- **A legend for the simulator**, on the map and in the diagram. (2026-12-22)
+- **Player lives in the simulator.** Each catch costs one; out of lives, a player doesn't come back. (2026-12-22)
 - **A night simulator.** A live map and a Machinations diagram of the night, with 200 nights of each plan played at once. (2026-12-22)
 - **Pretend players with a plan.** Greedy, careful, and one who leaves after a set number of paintings. (2026-12-22)
-- **Rules to try before building them.** Fees lost when caught, out after being caught so many times, a monster that gets bolder, big paintings that slow you down. (2026-12-22)
+- **Rules to try before building them.** Fees lost when caught, a monster that gets bolder, big paintings that slow you down. (2026-12-22)
 - **Dangling like a jellyfish.** From a ceiling it lets a few limbs hang to just above the floor and waits for someone to walk into them. (2026-12-22)
 - **Ceilings.** It hauls itself up to one, goes along it, and drops to carry on below; it passes through lamps and hanging models. (2026-12-22)
 - **Hauling itself along walls.** Now and then it stops at a long straight, grapples the walls and pulls itself down it. (2026-12-22)

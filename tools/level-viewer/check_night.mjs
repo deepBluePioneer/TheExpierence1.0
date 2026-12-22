@@ -43,7 +43,7 @@ const CHECKS = {
   'near the real Hunt, alone for ten minutes': () => {
     const said = []
     for (const [preset, { real }] of Object.entries(odds.presets)) for (const plan of ['greedy', 'careful']) {
-      const all = nights({ preset, plan, crew: 1, patience: 10 }, 20), got = { chases: ten(all, r => r.chases), caught: ten(all, r => r.caught), done: ten(all, r => r.restored) }, want = real[plan]
+      const all = nights({ preset, plan, crew: 1, patience: 10, respawn: 'elevator' }, 20), got = { chases: ten(all, r => r.chases), caught: ten(all, r => r.caught), done: ten(all, r => r.restored) }, want = real[plan]
       said.push(`${preset} ${plan}: seen ${got.chases.toFixed(1)} (${want.chases}), caught ${got.caught.toFixed(1)} (${want.caught}), restored ${got.done.toFixed(0)} (${want.done.toFixed(0)})`)
       if (!process.argv.includes('-l')) for (const key of ['chases', 'caught', 'done']) need(got[key] > want[key] * 0.6 && got[key] < want[key] * 1.6, `${preset} ${plan}: ${key} ${got[key].toFixed(1)} in ten minutes, ${want[key]} in Hunt`)
     }
@@ -60,7 +60,33 @@ const CHECKS = {
     need(of(slow, 'restored') < of(now, 'restored') * 0.8, 'slower wiping changes nothing')
     need(of(many, 'restored') > of(now, 'restored') * 1.4, 'more players get no more done')
     need(target.every(r => r.over !== 'left' || r.restored >= 15 && r.restored < 15 + base.crew + 1) && target.filter(r => r.over === 'left').length > target.length * 0.9, 'nobody goes home at the target')
+    const lives = 3, night = createNight(places[1], { ...defaults(), crew: 3, lives }, numbers, 4), { state } = night
+    while (!state.over) { night.step(STEP); for (const p of state.crew) need((p.caught < lives) === (p.doing !== 'gone'), `caught ${p.caught} times with ${lives} lives, and ${p.doing}`) }
+    need(state.over === 'out' && state.crew.every(p => p.caught === lives && !p.piece && !p.easel), 'a crew that never leaves should run out of lives')
+    need(all({ lives: 1 }).every(r => r.caught === r.out), 'with one life the first catch is the last')
+    const shy = all({ plan: 'careful', lives: 4 }), brave = all({ lives: 4 })
+    need(of(shy, 'out') < of(brave, 'out') * 0.5 && shy.some(r => r.over === 'left'), 'a careful crew does not go home on its last life')
     return `a fine of 25% leaves ${Math.round(of(fined, 'fees') / of(now, 'fees') * 100)}% of the fees; bolder, ${(of(bold, 'chases') / of(now, 'chases')).toFixed(1)} x the chases`
+  },
+  'caught players come back in a room they know, without the monster': () => {
+    let back = 0, others = 0
+    for (const [k, place] of places.entries()) for (const preset of ['Normal', 'Relentless']) {
+      const night = createNight(place, { ...defaults(), crew: 3, preset }, numbers, k + 7), { state } = night, been = state.crew.map(() => new Set([place.start.space]))
+      while (!state.over) {
+        const was = state.crew.map(p => p.doing)
+        night.step(STEP)
+        for (const p of state.crew) if (was[p.id] === 'out' && p.doing !== 'out') { // just back; the monster moves after them
+          const e = state.log.findLast(e => e.kind === 'respawn' && e.who === p.id)
+          need(e.space !== e.beast && place.rooms.includes(e.space) && been[p.id].has(e.space), `player ${p.id + 1} came back in ${place.names[e.space]}, the monster in ${place.names[e.beast]}`)
+          back++; if (e.space !== place.start.space) others++
+        }
+        for (const p of state.crew) if (p.doing !== 'out') been[p.id].add(p.space)
+      }
+    }
+    need(back > 100 && others > back / 2, `only ${back} came back, ${others} outside the elevator`)
+    const home = createNight(places[0], { ...defaults(), respawn: 'elevator' }, numbers, 3)
+    while (!home.state.over) { home.step(STEP); for (const e of home.state.log) if (e.kind === 'respawn') need(places[0].names[e.space] === 'Elevator', 'not in the elevator') }
+    return `${back} times in ${places.length * 2} nights`
   },
   'a small museum can be finished, and they all go home': () => {
     const all = nights({ crew: 6, patience: 180 }, 4, [places[0]])
