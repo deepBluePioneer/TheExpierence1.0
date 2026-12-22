@@ -446,16 +446,30 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 
 **Where its numbers come from**
 - **Read from the game's settings:** fees by size, the shine after wiping, when the monster wakes, how far lights flicker, and all of Hunt's timing (sweeps, hints, menace, time away), for each preset.
-- **From the open museum:** its paintings, hiding places and doorways. People walk in straight lines from doorway to doorway, which came out within 2% of the walking routes.
-- **Easels:** as many to a room as the game stands there, 1 for every 25 paintings and 3 at most, spread along the room. The viewer has no easels of its own.
-- **Counted in the real Hunt** by `measure_night.mjs`, in six museums with someone doing the night's work: how often it sees someone, by where they are and what they do, how often it then catches them, and how long that takes. They go in `night_monster.json`. Run it again (about a minute and a half) after changing the monster.
+- **From the open museum:** its paintings, hiding places and doorways. Everyone, the monster too, walks on the real floor from doorway to doorway, round corners and holes, 1.2 studs clear of walls. They walk through props, which the simulator leaves out.
+- **Speeds:** players 16 studs a second, always. The monster 8 on its rounds, 12 on its way out, and in a chase its real rush (26 on Normal) if it will catch them, or its slow pace (12) if it will lose them. It grabs from 24 studs, holds them for at least 3.5 seconds, and never jumps.
+- **Easels:** as many to a room as the game stands there, 1 for every 25 paintings and 3 at most, spread along the room. None in corridors: paintings from there go to the nearest free easel. The viewer has no easels of its own.
+- **Counted in the real Hunt** by `measure_night.mjs`, in six museums with someone doing the night's work: how often it sees someone, by where they are and what they do, how often it then catches them, and how long that takes. They go in `night_monster.json`. Last, it sets `fit`, which makes the simulated monster see people as often as Hunt does. Run it again (about a minute and a half) after changing the monster, or with `--fit` (20 seconds) after changing how people move in `night.mjs`.
 - **Lives:** the game has none, so 0 (no limit) is the game as it is. Each catch costs a life; out of them, a player doesn't come back, and the night ends when nobody is left. Everyone still gets their share of the fees, out or not. With lives, the careful crew goes home once someone is down to their last; the others play on.
 - **Coming back after a catch:** after 5 seconds, in the middle of a room picked at random. It must be one that player has been in themselves (rooms only, not corridors; the elevator counts from the start) and not the one the monster is in at that moment. If there is none, they wait until the monster leaves. The game itself brings everyone back in the elevator, which can be picked instead. The night starts and ends in the elevator either way.
 - **Guesses about people:** how long wiping takes, lifting and looking for the next, how long they play. They are marked in the panel.
 
 **What it leaves out:** sound (beyond footsteps), stairs, throwing paintings, players helping each other, and what a real player learns. The pretend player in Hunt runs for the nearest hiding place and is caught about two times in three; people may do better or worse. So trust it to compare rules, not to say what a night will really pay.
 
-**Checks:** `check_night.mjs` (about 20 seconds): no painting or dollar goes missing, each rule does what it says, and a night alone comes out near the real Hunt. It is on the low side: up to 30% fewer chases on Normal.
+**Pacing** (not in the game yet, where the monster wakes after 10 seconds at full strength):
+- **Quiet start:** the monster isn't in the museum. It then comes in through the room furthest from everyone.
+- **Build-up:** it starts at a quarter of its strength and grows evenly to all of it. While weak it sees and hears less, lets more people get away, hunts for a shorter time and stays away longer.
+- **Breather:** after a catch, nobody is chased for at least this long.
+
+**Out of lives, they watch:** the players who are still in, one after the other, then the monster, 15 seconds each. In the page the arrows do the same for you: the map follows whoever you pick, and goes on to the next one if they are out too.
+
+**Between nights:** a museum is its seed, so keeping one means keeping that number and which paintings are up. The same museum comes back with its restored paintings (they don't pay twice) and the rooms each player knows. The ways to try: new every night; same while all escape; same while anyone escapes (**the chosen rule**, and what it starts with); new every day. A finished museum always makes way for a new one. When nights are played in a row for the comparison, the "new" museum is the open one again with nothing restored.
+
+**The balanced rules** (`balanced` in `night.mjs`) are what it starts with, for every crew size: 3 lives each (the most anyone gets), 2 minutes quiet, 10 minutes of build-up, a 60-second breather, 25% of the fees lost per catch, and a monster 10% bolder for every 10 paintings. Leaving in time pays best: after about 25 paintings alone, then 50, 75, 100, 110 and 140 for two to six players. "Back to the game as it is" switches them all off.
+
+**Length:** a typical night has to take 10 minutes or more for every crew size and every plan, and at least 3 in 4 players have to get 10 minutes before they run out of lives. Roblox's daily Creator Reward needs 10 minutes.
+
+**Checks:** `check_night.mjs` (about a minute and a half; add words from a check's name to run only those): no painting or dollar goes missing, everyone stays on the floor at the right speeds, no plan wins more than 80% of nights under the balanced rules, the pacing and the 10 minutes hold, each rule does what it says, and a night alone comes out near the real Hunt. How often people are seen is set to match; how often they are caught and how much they get done is not, and comes out up to about 15% lower.
 
 **Legend:** every symbol on the map and in the diagram has a line in `legends()` in `night_view.mjs`; a new symbol needs one too. The level's lamps, windows and speakers are left off the map there.
 

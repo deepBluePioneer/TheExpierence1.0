@@ -1,7 +1,7 @@
 // The night simulator in the page: the map with everyone on it, the night as a Machinations diagram, its rules, and
 // what hundreds of nights come to. The night itself is night.mjs.
-//   const view = await createNightView({ map, box, panel, legend }, PROPS)   view.on(true)   view.level(L)
-import { ENDS, FROM, PLANS, RESPAWNS, RULES, STEP, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, spread } from './night.mjs'
+//   const view = await createNightView({ map, box, panel, legend, renew }, PROPS)   view.on(true)   view.level(L)
+import { ENDS, FROM, MUSEUMS, PLANS, RESPAWNS, RULES, STEP, balanced, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, spread, stays } from './night.mjs'
 
 const NS = 'http://www.w3.org/2000/svg'
 const svg = (parent, tag, attrs = {}, text) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); if (text !== undefined) el.textContent = text; return parent.appendChild(el) }
@@ -11,7 +11,8 @@ const times = v => Math.round(v) === 1 ? 'once' : `${whole(v)} times`
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const COLOR = { greedy: '#257de0', careful: '#f47230', target: '#00b894' } // the plans', always
 const STAGE = { webbed: '#8d877b', wiping: '#f2a600', clean: '#257de0', restored: '#008a17' }, INK = '#2b2a28', SOFT = '#55524c', RED = '#c9372c'
-const SPEEDS = [1, 5, 20, 60, 200], NIGHTS = 200
+const SPEEDS = [1, 5, 20, 60, 200], NIGHTS = 200, ROWS = 12, ROW = 30 // of nights in a row: how many, and how long
+const WATCH = 15 // seconds someone who is out watches one of the others, before the next
 
 // The small symbols on the map, drawn the same in its legend.
 const MARKS = {
@@ -19,12 +20,14 @@ const MARKS = {
   easel: (g, x, y) => svg(g, 'path', { d: `M${x - 0.6} ${y + 0.5}h1.2l-.6 -1.2z`, fill: STAGE.wiping, stroke: '#fff', 'stroke-width': 0.15 }),
 }
 
-export async function createNightView({ map, box, panel, legend }, PROPS) {
+// renew(): makes a new museum, which then comes in through level(L)
+export async function createNightView({ map, box, panel, legend, renew }, PROPS) {
   const get = async url => { const res = await fetch(url); if (!res.ok) throw Error(`${url}: ${res.status}`); return res }
   const sources = Object.fromEntries(await Promise.all(FROM.map(async f => [f, await (await get(`/game/${f}`)).text()])))
   const numbers = numbersOf(sources, await (await get('/night_monster.json')).json())
-  const rules = defaults()
+  const rules = { ...defaults(), ...balanced(2) }, still = matchMedia('(prefers-reduced-motion: reduce)').matches
   let place, night, shown = false, playing = false, speed = 20, seed = 1, last = 0, owed = 0, results, before, level, T = 4
+  let kept, nights = 1 // what earlier nights left in this museum, and which night in it this is
 
   // ---------------------------------------------------------------- The rules
   html(panel, 'h2', { textContent: 'The crew' })
@@ -40,40 +43,107 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
   const inputs = {}
   function slider(r) {
     const label = html(panel, 'label', { className: 'rule' }), said = html(label, 'span', { textContent: r.name }), out = html(label, 'output')
-    const input = html(label, 'input', { type: 'range', min: r.min, max: r.max, step: r.step, value: r.value })
+    const input = html(label, 'input', { type: 'range', min: r.min, max: r.max, step: r.step, value: rules[r.key] })
     const say = () => { out.textContent = !rules[r.key] && r.zero || `${rules[r.key]}${r.unit ? (r.unit === '%' ? '%' : ` ${r.unit}`) : ''}` }
-    input.oninput = () => { rules[r.key] = +input.value; say(); if (r.key === 'crew') restart(); stale(); draw() }
+    input.oninput = () => {
+      const even = Object.entries(balanced(rules.crew)).every(([key, value]) => rules[key] === value)
+      rules[r.key] = +input.value
+      say()
+      if (r.key === 'crew' && even) set(balanced(rules.crew)) // balanced rules follow the crew
+      if (r.key === 'crew') restart()
+      stale()
+      draw()
+    }
     inputs[r.key] = { input, say }
     say()
-    said.title = { guess: 'A guess about people, not from the game', new: 'Not in the game yet' }[r.from] || ''
+    said.title = { guess: 'A guess about people, not from the game', new: 'Not in the game yet', pace: 'Not in the game yet' }[r.from] || ''
   }
+  const set = values => { Object.assign(rules, values); for (const [key, { input, say }] of Object.entries(inputs)) { input.value = rules[key]; say() } }
   for (const r of RULES.filter(r => r.from === 'choice')) slider(r)
   const comeBack = choose('Caught players come back in', Object.entries(RESPAWNS), 'respawn')
   html(panel, 'p', { textContent: 'A room that player has been in, never the one with the monster in it.' })
+  html(panel, 'h2', { textContent: 'Between nights' })
+  const museum = choose('The museum', Object.entries(MUSEUMS), 'museum')
+  html(panel, 'p', { textContent: 'The same museum keeps its restored paintings. Once all are restored, there is a new one.' })
   html(panel, 'h2', { textContent: 'Monster' })
   choose('How hard it hunts', Object.keys(numbers.presets).map(k => [k, k]), 'preset')
+  html(panel, 'h2', { textContent: 'Pacing' })
+  html(panel, 'p', { textContent: `Not in the game yet, where the monster wakes after ${numbers.game.wake} seconds at full strength.` })
+  for (const r of RULES.filter(r => r.from === 'pace')) slider(r)
   html(panel, 'h2', { textContent: 'Rules to try' })
   html(panel, 'p', { textContent: "Not in the game yet. At 0 it's the game as it is now." })
   for (const r of RULES.filter(r => r.from === 'new')) slider(r)
   html(panel, 'h2', { textContent: 'Guesses about players' })
   for (const r of RULES.filter(r => r.from === 'guess')) slider(r)
-  html(panel, 'button', { textContent: 'Back to the game as it is', onclick: () => {
-    Object.assign(rules, defaults(), { plan: rules.plan, preset: rules.preset, crew: rules.crew, respawn: 'elevator' })
+  html(panel, 'button', { textContent: 'Balanced rules', title: 'The rules it starts with: 3 lives, a quiet start, and a reason to leave in time', onclick: () => {
+    set({ ...defaults(), plan: rules.plan, preset: rules.preset, crew: rules.crew, ...balanced(rules.crew) })
     comeBack.value = rules.respawn
-    for (const [key, { input, say }] of Object.entries(inputs)) { input.value = rules[key]; say() }
+    museum.value = rules.museum
+    stale(); draw()
+  } })
+  html(panel, 'button', { textContent: 'Back to the game as it is', onclick: () => {
+    set({ ...defaults(), plan: rules.plan, preset: rules.preset, crew: rules.crew, respawn: 'elevator' })
+    comeBack.value = rules.respawn
+    museum.value = rules.museum
     stale(); draw()
   } })
   const sources_ = html(panel, 'p')
 
   // ---------------------------------------------------------------- The controls and the diagram
   const bar = html(box, 'div', { className: 'nightbar' })
-  const play = html(bar, 'button', { textContent: 'Play the night', onclick: () => { if (night.state.over) restart(); setPlaying(!playing) } })
-  html(bar, 'button', { textContent: 'New night', onclick: () => { seed++; restart(); draw() } })
+  const play = html(bar, 'button', { textContent: 'Play the night', onclick: () => {
+    if (!night.state.over) return setPlaying(!playing)
+    if (!stays(rules, night.result(), nights)) return renew()
+    kept = night.keep(); nights++; seed++
+    restart(); setPlaying(true)
+  } })
+  html(bar, 'button', { textContent: 'Start over', title: 'This museum with nothing restored yet, and another night', onclick: () => { seed++; kept = undefined; nights = 1; restart(); setPlaying(playing); draw() } })
   const fast = html(html(bar, 'label', { textContent: 'Speed ' }), 'select')
   for (const s of SPEEDS) html(fast, 'option', { value: s, textContent: `${s} x` })
   fast.value = speed
   fast.onchange = () => { speed = +fast.value }
   const status = html(bar, 'span', { role: 'status' })
+  // Watching: the map follows a player who is still in, or the monster, as someone who is out would.
+  const eyes = html(box, 'div', { className: 'nightbar' })
+  let watched = 'all', home, view
+  const prev = html(eyes, 'button', { textContent: '‹', title: 'Watch the one before', onclick: () => turn(-1) })
+  prev.setAttribute('aria-label', 'Watch the one before')
+  const who = html(eyes, 'select')
+  who.setAttribute('aria-label', 'Who to watch')
+  const next = html(eyes, 'button', { textContent: '›', title: 'Watch the next one', onclick: () => turn(1) })
+  next.setAttribute('aria-label', 'Watch the next one')
+  const outs = html(eyes, 'span')
+  who.onchange = () => { watch(who.value); draw() }
+  const stillIn = () => night.state.crew.filter(p => p.doing !== 'gone' && p.doing !== 'aboard')
+  const watchable = () => [...stillIn().map(p => String(p.id)), 'monster']
+  const nameOf = key => key === 'all' ? 'The whole museum' : key === 'monster' ? 'The monster' : `Player ${+key + 1}`
+  const subject = key => key === 'monster' ? night.state.beast : night.state.crew[key]
+  const turn = by => { const list = ['all', ...watchable()]; watch(list[(list.indexOf(watched) + by + list.length) % list.length]); draw() }
+  function watch(key) {
+    if (key !== 'all' && watched === 'all') { home = map.getAttribute('viewBox'); view = home.split(' ').map(Number) }
+    if (key === 'all' && home) { map.setAttribute('viewBox', home); home = undefined }
+    watched = key
+  }
+  // Whom someone who is out watches now: the others one by one, then the monster.
+  const watches = p => { const list = watchable(); return list[Math.floor((night.state.time - p.left) / WATCH) % list.length] }
+  function follow() {
+    const S = night.state, gone = S.crew.filter(p => p.doing === 'gone')
+    if (S.over && watched !== 'all') watch('all')
+    if (watched !== 'all' && !watchable().includes(watched)) watch(watchable().find(k => k > watched) || watchable()[0]) // they are out, or home: on to the next
+    const options = ['all', ...watchable()]
+    if (who.dataset.has !== options.join()) { who.dataset.has = options.join(); who.replaceChildren(); for (const value of options) html(who, 'option', { value, textContent: nameOf(value) }) }
+    who.value = watched
+    const text = S.over || !gone.length ? '' : gone.map(p => `Player ${p.id + 1} is out, watching ${nameOf(watches(p)).replace('The', 'the')}`).join('. ') + '.'
+    if (outs.textContent !== text) outs.textContent = text
+    let zoom = 1
+    if (watched !== 'all') {
+      const [, , w, h] = home.split(' ').map(Number), { at } = subject(watched), wide = Math.min(w, 48), high = wide * h / w, to = [at[0] / T - wide / 2, at[1] / T - high / 2, wide, high]
+      view = playing && !still && speed <= 60 ? view.map((v, k) => v + (to[k] - v) * 0.15) : to // glides to them
+      map.setAttribute('viewBox', view.join(' '))
+      zoom = view[2] / w
+    }
+    return Math.max(0.45, zoom)
+  }
   const drawn = html(box, 'div', { className: 'explained' })
   const D = svg(drawn, 'svg', { viewBox: '0 0 740 420', class: 'diagram', role: 'img', 'aria-label': 'The night as a Machinations diagram: paintings, fees, the crew and the monster' })
   const defs = svg(D, 'defs')
@@ -169,8 +239,8 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
     legend.className = 'legendbox museum night'
     html(legend, 'h2', { textContent: 'On the map' })
     list(legend, '', [
-      ['Player', person(), () => 'One of the crew, by number. Goes a bit pale while in a hiding place, and very pale after being caught.'],
-      ['Hearts', g => { svg(g, 'text', { y: 0.7, 'text-anchor': 'middle' }, '♥').style.cssText = `font-size:2.2px;fill:${RED}` }, () => rules.lives ? 'Lives that player has left. Each catch costs one; with none left, they don\'t come back.' : 'Lives a player has left. Hidden now, as there is no limit: set "Lives each" to use them.'],
+      ['Player', person(), () => 'One of the crew, by number. Goes a bit pale while in a hiding place, and very pale after being caught. Out of lives, they go along small and pale with whoever they are watching.'],
+      ['Hearts', g => { svg(g, 'text', { y: 0.7, 'text-anchor': 'middle' }, '♥').style.cssText = `font-size:2.2px;fill:${RED}` }, () => rules.lives ? 'Lives that player has left: a number, or a heart each for the last three. Each catch costs one; with none left, they don\'t come back.' : 'Lives a player has left. Hidden now, as there is no limit: set "Lives each" to use them.'],
       ['Monster', disc(RED, 1), () => 'The ball monster. Solid while it hunts, pale while it sleeps or keeps away.'],
       ['Flickering lights', g => svg(g, 'circle', { r: 1.1, fill: RED, 'fill-opacity': 0.12, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.4 .3' }), () => `Lights flicker inside this ring, ${game.flicker} studs around the monster. A careful player hides when it reaches them.`],
       ['Webbed painting', disc(STAGE.webbed), () => 'Still covered in web: on its wall, being carried to an easel, or dropped where someone was chased.'],
@@ -216,12 +286,12 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
         ['Working', pool(INK), () => 'Players fetching, carrying, wiping or hanging paintings, or walking to the elevator.', 25, 292, 70, 76],
         ['Running, hiding', pool(INK), () => `Players the monster is after, or who are lying low. They come out about 10 seconds after it loses them.`, 150, 292, 100, 76],
         ['Caught', pool(INK), () => `Players who were just caught. They come back after 5 seconds, if they have a life left, ${rules.respawn === 'known' ? "in a room they have been in before and the monster isn't in. If there is none, they wait until it leaves" : 'in the elevator'}.`, 322, 292, 56, 76],
-        ['Out', shape(DRAINS, RED), () => rules.lives ? `Players who have used all ${rules.lives} of their lives. They don't come back tonight, and the night ends if everyone is here.` : 'Players with no lives left. Nobody ends up here now, as there is no limit: set "Lives each" to use it.', 402, 300, 46, 66],
+        ['Out', shape(DRAINS, RED), () => rules.lives ? `Players who have used all ${rules.lives} of their lives. They don't come back tonight, but watch the others, one after the other, and the monster. The night ends if everyone is here.` : 'Players with no lives left. Nobody ends up here now, as there is no limit: set "Lives each" to use it.', 402, 300, 46, 66],
         ['In the elevator', pool(INK), () => 'Players ready to go home. The night ends when everyone who is still in has come aboard.', 10, 143, 104, 76],
       ],
       'The monster': [
         ['Hunting', pool(RED), () => `It walks the museum, listens for steps, and chases whoever it sees. After ${c().HintAfter} seconds without a trace it gets a vague hint where to look.`, 615, 292, 70, 76],
-        ['Monster away', pool(RED), () => `It keeps its distance for ${c().AwayMin} to ${c().AwayMax} seconds: after a catch, after ${c().Scares} chases, when menace is full, or once it has hunted for ${c().SweepMin} to ${c().SweepMax} seconds. It also sleeps here until ${game.wake} seconds into the night.`, 455, 292, 90, 76],
+        ['Monster away', pool(RED), () => `It keeps its distance for ${c().AwayMin} to ${c().AwayMax} seconds: after a catch, after ${c().Scares} chases, when menace is full, or once it has hunted for ${c().SweepMin} to ${c().SweepMax} seconds. It also sleeps here until ${clock(Math.max(game.wake, rules.quiet * 60))} into the night.${rules.build ? ` Then it takes ${rules.build} minutes to reach full strength: at first it notices people less and stays away longer.` : ''}${rules.breather ? ` After a catch it leaves everyone alone for at least ${rules.breather} seconds.` : ''}`, 455, 292, 90, 76],
         ['Menace', g => { svg(g, 'rect', { x: -1.2, y: -0.25, width: 2.4, height: 0.5, rx: 0.2, fill: '#ddd6c9' }); svg(g, 'rect', { x: -1.2, y: -0.25, width: 1.4, height: 0.5, rx: 0.2, fill: RED }) }, () => `How much the most hunted player has had to bear. It fills while the monster is close, sees them or chases them, and drains when it isn't. If it stays full for ${c().PeakTime} seconds, the monster lets up.`, 530, 238, 90, 34],
       ],
     }
@@ -247,19 +317,20 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
     return explain
   }
 
-  const flying = [], still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const flying = []
   function send(name, color = INK) {
     if (still || speed > 60 || flying.length > 30) return
     flying.push({ path: paths[name], long: paths[name].getTotalLength(), at: performance.now(), dot: svg(tokens, 'circle', { cx: -20, r: 4.5, fill: color, stroke: '#fff', 'stroke-width': 1.5 }) })
   }
 
   // ---------------------------------------------------------------- The map
-  let layer, floors = [], dots = [], people = [], beast, flicker
+  let layer, floors = [], dots = [], people = [], beast, flicker, big = 1
   function drawMap() {
     layer?.remove()
     layer = svg(map, 'g', { class: 'nightmap' })
     floors = [...map.querySelectorAll('.space')].map(el => ({ el, space: place.names.indexOf(el.dataset.name) }))
-    const S = night.state, big = Math.max(1, map.viewBox.baseVal.width / 110), at = p => ({ cx: p[0] / T, cy: p[1] / T })
+    big = Math.max(1, +(home || map.getAttribute('viewBox')).split(' ')[2] / 110)
+    const S = night.state, at = p => ({ cx: p[0] / T, cy: p[1] / T })
     for (const h of place.hides) MARKS.hide(layer, h.at[0] / T, h.at[1] / T)
     for (const e of place.easels) MARKS.easel(layer, e.at[0] / T, e.at[1] / T)
     dots = S.art.map(a => ({ stage: '', el: svg(layer, 'circle', { ...at(a.home.at), r: 0.45, stroke: '#fff', 'stroke-width': 0.12 }) }))
@@ -270,6 +341,7 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
 
   // ---------------------------------------------------------------- Now
   const DOING = { working: ['fetch', 'lift', 'carry', 'wipe', 'hang', 'pick', 'idle', 'leave'], hiding: ['flee', 'hidden'], caught: ['out'], gone: ['gone'], aboard: ['aboard'] }
+  const lifeOf = p => { const left = Math.max(0, rules.lives - p.caught); return !rules.lives ? '' : left > 3 ? `♥ ${left}` : '♥'.repeat(left) }
   function draw() {
     if (!shown || !night) return
     const S = night.state, n = night.counts(), who = kind => S.crew.filter(p => DOING[kind].includes(p.doing)).length
@@ -293,25 +365,37 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
     })
     for (const { el, space } of floors) el.classList.toggle('unseen', !S.crew.some(p => p.found.has(space))) // nobody has been there tonight
     for (const el of [beast, flicker]) { el.setAttribute('cx', S.beast.at[0] / T); el.setAttribute('cy', S.beast.at[1] / T) }
+    const zoom = follow()
+    beast.setAttribute('r', 1.7 * big * zoom)
     beast.setAttribute('fill-opacity', S.beast.stage === 'Front' ? 1 : 0.45)
-    S.crew.forEach((p, k) => { people[k].querySelector('.lives').textContent = rules.lives ? '♥'.repeat(Math.max(0, rules.lives - p.caught)) : ''; people[k].setAttribute('transform', `translate(${p.at[0] / T} ${p.at[1] / T})`); people[k].style.opacity = p.doing === 'gone' || p.doing === 'out' ? 0.3 : p.doing === 'hidden' ? 0.6 : 1 })
+    for (const el of [beast, flicker]) el.style.display = rules.quiet && S.beast.stage === 'Asleep' ? 'none' : '' // not in the museum yet
+    S.crew.forEach((p, k) => {
+      const by = p.doing === 'gone' && !S.over && subject(watches(p)), [x, y] = (by || p).at // who is out goes along with whom they watch
+      people[k].querySelector('.lives').textContent = lifeOf(p)
+      people[k].setAttribute('transform', `translate(${x / T + (by ? (2.4 + k * 0.6) * big * zoom : 0)} ${y / T - (by ? 1.6 * big * zoom : 0)})`)
+      people[k].firstChild.setAttribute('transform', `scale(${big * zoom * (by ? 0.7 : 1)})`)
+      people[k].style.opacity = p.doing === 'gone' || p.doing === 'out' ? 0.3 : p.doing === 'hidden' ? 0.6 : 1
+    })
     const it = S.beast.chase ? 'chasing someone' : { Asleep: 'asleep', Front: 'hunting', Away: 'keeping away' }[S.beast.stage]
-    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} of ${S.art.length} restored, ${money(S.paid)} each, caught ${times(S.caught)}.` : `${clock(S.time)} · monster ${it} · caught ${times(S.caught)}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
+    const same = S.over && stays(rules, night.result(), nights), up = `${S.before + S.restored} of ${S.art.length}`
+    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${money(S.paid)} each, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · caught ${times(S.caught)}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
   }
   function restart() {
     if (!place) return
-    night = createNight(place, rules, numbers, seed)
+    night = createNight(place, rules, numbers, seed, kept)
     seen = 0
     owed = 0
-    if (shown) { drawMap(); draw() }
+    if (shown) { drawMap(); draw(); setPlaying(playing) }
   }
   function setPlaying(on) {
     playing = on
-    play.textContent = on ? 'Pause' : night.state.time && !night.state.over ? 'Go on' : 'Play the night'
-    if (on) { last = performance.now(); requestAnimationFrame(frame) }
+    play.textContent = on ? 'Pause' : night.state.over ? stays(rules, night.result(), nights) ? 'Next night' : 'Make a new museum' : night.state.time ? 'Go on' : 'Play the night'
+    play.title = play.textContent === 'Make a new museum' ? 'Like "New level": it takes the place of this one. Undo, back in the level, brings this one back' : ''
+    if (on && !running) { last = performance.now(); running = requestAnimationFrame(frame) }
   }
-  let seen = 0 // the last event a token was sent for
+  let seen = 0, running = 0 // the last event a token was sent for; the frame that is asked for
   function frame(now) {
+    running = 0
     for (const f of [...flying]) {
       const share = (now - f.at) / 600
       if (share >= 1) { f.dot.remove(); flying.splice(flying.indexOf(f), 1); continue }
@@ -338,14 +422,15 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
       if (S.over) setPlaying(false)
     }
     last = now
-    if (playing && shown || flying.length) requestAnimationFrame(frame)
+    if ((playing && shown || flying.length) && !running) running = requestAnimationFrame(frame)
   }
 
   // ---------------------------------------------------------------- Hundreds of nights
   const many = html(box, 'div', { className: 'nightbar' })
   const run = html(many, 'button', { textContent: `Play ${NIGHTS} nights with each plan`, onclick: () => hands.length ? stop('Stopped.') : runAll() })
+  const row_ = html(many, 'button', { textContent: 'Compare ways to keep the museum', title: `${ROW} nights in a row, ${ROWS} times, with each way`, onclick: () => hands.length ? stop('Stopped.') : runRows() })
   const told = html(many, 'span', { role: 'status' })
-  const report = html(box, 'div', { className: 'report' })
+  const rows = html(box, 'div', { className: 'report' }), report = html(box, 'div', { className: 'report' })
   const explain = legends()
   const stale = () => { explain(); if (results && !hands.length) told.textContent = 'The rules have changed since: play them again to compare.' }
   const HANDS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2))
@@ -354,28 +439,55 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
     for (const w of hands) w.terminate()
     hands = []
     run.textContent = `Play ${NIGHTS} nights with each plan`
+    row_.hidden = false
     told.textContent = text
   }
-  function runAll() {
-    const these = { ...rules }, found = Object.fromEntries(Object.keys(PLANS).map(p => [p, []])), museum = museumFor(level, PROPS), all = NIGHTS * Object.keys(PLANS).length
+  // Shares jobs out over the workers: each [name, rules, seed, nights in a row] -> then({ name: [results by seed, from 1000] })
+  function farm(names, jobs, then) {
+    const found = Object.fromEntries(names.map(p => [p, []])), museum = museumFor(level, PROPS), all = jobs.length
     let done = 0
     run.textContent = 'Stop'
+    row_.hidden = true
     told.textContent = '0%'
     hands = Array.from({ length: HANDS }, (_, h) => {
       const w = new Worker('/night.mjs', { type: 'module' })
       w.onerror = e => { e.preventDefault(); console.error(e.message); stop("Couldn't play them. Reload the page and try again.") }
-      w.onmessage = ({ data: { plan, seed, result } }) => {
-        found[plan][seed - 1000] = result
+      w.onmessage = ({ data: { name, seed, result } }) => {
+        found[name][seed - 1000] = result
         told.textContent = `${Math.round(++done / all * 100)}%`
         if (done < all) return
         stop()
-        before = results
-        results = { rules: these, found }
-        show()
+        then(found)
       }
-      w.postMessage({ museum, numbers, jobs: Array.from({ length: NIGHTS }, (_, k) => k).filter(k => k % HANDS === h).flatMap(k => Object.keys(PLANS).map(plan => [plan, these, 1000 + k])) })
+      w.postMessage({ museum, numbers, jobs: jobs.filter((_, k) => k % HANDS === h) })
       return w
     })
+  }
+  const upTo = n => Array.from({ length: n }, (_, k) => 1000 + k)
+  function runAll() {
+    const these = { ...rules }, plans = Object.keys(PLANS)
+    farm(plans, upTo(NIGHTS).flatMap(seed => plans.map(plan => [plan, { ...these, plan }, seed])), found => { before = results; results = { rules: these, found }; show() })
+  }
+  function runRows() {
+    const these = { ...rules }, ways = Object.keys(MUSEUMS)
+    farm(ways, upTo(ROWS).flatMap(seed => ways.map(museum => [museum, { ...these, museum }, seed, ROW])), found => showRows(these, found))
+  }
+  // What each way to keep the museum comes to.
+  function showRows(r, found) {
+    rows.replaceChildren()
+    const ways = Object.keys(MUSEUMS), mean = list => list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0, percent = v => `${Math.round(v * 100)}%`
+    html(rows, 'p', { className: 'verdict', textContent: `${ROW} nights in a row for ${r.crew === 1 ? 'one player' : `${r.crew} players`}, playing ${PLANS[r.plan].name.toLowerCase()}` })
+    const table = html(html(rows, 'div', { className: 'wide' }), 'table'), head = html(html(table, 'thead'), 'tr'), body = html(table, 'tbody')
+    html(head, 'th', { textContent: 'The museum', scope: 'col' })
+    for (const w of ways) html(head, 'th', { textContent: MUSEUMS[w], scope: 'col' })
+    const row = (name, of) => { const tr = html(body, 'tr'); html(tr, 'th', { textContent: name, scope: 'row' }); for (const w of ways) html(tr, 'td', { textContent: of(found[w].flatMap(x => x.museums.filter(m => m.over)), found[w].flatMap(x => x.nights)) }) }
+    row('Nights in one museum', all => all.length ? mean(all.map(m => m.nights)).toFixed(1) : `over ${ROW}`)
+    row('Museums they finish', all => percent(mean(all.map(m => m.done === 1))))
+    row('How much is restored by the end', all => percent(middleOf(all.map(m => m.done))))
+    row('Nights everyone escapes', (_, nights) => percent(mean(nights.map(n => (n.over === 'left' || n.over === 'done') && !n.out))))
+    row('Nights anyone escapes', (_, nights) => percent(mean(nights.map(n => n.over === 'left' || n.over === 'done'))))
+    row('Each takes home, a night', (_, nights) => money(middleOf(nights.map(n => n.paid))))
+    row('Length of a night', (_, nights) => `${whole(middleOf(nights.map(n => n.minutes)))} min`)
   }
   const CHANGED = r => [...RULES.filter(({ from }) => from !== 'choice'), { key: 'crew', name: 'Players' }, { key: 'lives', name: 'Lives' }, { key: 'target', name: 'Target' }, { key: 'preset', name: 'Monster' }, { key: 'respawn', name: 'Caught players come back in' }].filter(({ key }) => before.rules[key] !== r[key])
   function show() {
@@ -393,16 +505,27 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
     const body = html(table, 'tbody')
     const row = (name, of, say) => { const tr = html(body, 'tr'); html(tr, 'th', { textContent: name, scope: 'row' }); for (const p of plans) { const td = html(tr, 'td', { textContent: say(of(found[p])) }); if (before) html(td, 'small', { textContent: ` (${say(of(before.found[p]))})` }) } }
     row('Length', l => take(l, r => r.minutes), v => `${whole(v)} min`)
+    row('Players who get to play 10 minutes', l => { const all = l.flatMap(r => r.stays); return all.filter(m => m >= 10).length / all.length }, v => `${Math.round(v * 100)}%`)
+    row('First catch, of nights with one', l => { const all = l.filter(r => r.first !== undefined); return all.length ? take(all, r => r.first) : NaN }, v => Number.isNaN(v) ? 'none' : `${v.toFixed(1)} min`)
     row(`Restored, of ${found.greedy[0].total}`, l => take(l, r => r.restored), whole)
     row('Each takes home', l => take(l, r => r.paid), money)
     row('...for every minute', l => take(l, r => r.paid / r.minutes), money)
     row('Caught, the whole crew', l => take(l, r => r.caught), times)
     row('...within 30 s of coming back', l => take(l, r => r.again), times)
+    if (r.lives || before?.rules.lives) row('Out, then watching the others for', l => take(l.flatMap(r => r.stays.filter(m => m < r.minutes - 0.01).map(m => r.minutes - m)), m => m), v => v ? `${v.toFixed(1)} min` : 'nobody')
     if (r.lives || before?.rules.lives) row('Out of lives, of the crew', l => l.reduce((a, r) => a + r.out, 0) / l.length, v => v.toFixed(1))
     row('Seen, then got away', l => l.reduce((a, r) => a + r.escaped, 0) / Math.max(1, l.reduce((a, r) => a + r.chases, 0)), v => `${Math.round(v * 100)}%`)
     row('Time running, hiding or out', l => take(l, r => ((r.busy.hiding || 0) + (r.busy.out || 0)) / r.minutes), v => `${Math.round(v * 100)}%`)
     row('How it ends', l => Object.entries(l.reduce((o, r) => ({ ...o, [r.over]: (o[r.over] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${ENDS[k]} ${Math.round(n / l.length * 100)}%`).join(', '), v => v)
-    linesChart(plans, found)
+    // The middle night at every minute; a night that is over keeps what it had.
+    const long = Math.max(...plans.flatMap(p => found[p].map(r => r.history.length)))
+    linesChart(plans, 'Paintings restored, minute by minute', p => Array.from({ length: long }, (_, m) => middleOf(found[p].map(r => r.history[m] ?? r.restored))), whole)
+    // Chases in each minute, over the nights still going (1 in 5 at least), evened out over three minutes.
+    linesChart(plans, 'How the night builds: chases a minute', p => {
+      const each = []
+      for (let m = 0; m < long; m++) { const on = found[p].filter(r => r.minutes >= m + 1); if (on.length < found[p].length / 5) break; each.push(on.reduce((a, r) => a + (r.hunts[m] || 0), 0) / on.length) }
+      return each.map((_, m) => { const near = each.slice(Math.max(0, m - 1), m + 2); return near.reduce((a, b) => a + b, 0) / near.length })
+    }, v => v.toFixed(1))
     rangeChart(plans, found)
   }
   // Round steps for an axis.
@@ -421,18 +544,17 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
     } }
   }
   const words = (g, x, y, text, attrs = {}) => svg(g, 'text', { x, y, 'font-size': 12, fill: SOFT, ...attrs }, text)
-  function linesChart(plans, found) {
-    // The middle night at every minute; a night that is over keeps what it had.
-    const long = Math.max(...plans.flatMap(p => found[p].map(r => r.history.length))), rows = Object.fromEntries(plans.map(p => [p, Array.from({ length: long }, (_, m) => middleOf(found[p].map(r => r.history[m] ?? r.restored)))]))
-    const most = Math.max(1, ...Object.values(rows).flat()), { g, tip, move } = chart('Paintings restored, minute by minute', 230, plans), X = m => 44 + m / Math.max(1, long - 1) * 500, Y = v => 196 - v / most * 170
-    for (const v of ticks(most)) { svg(g, 'path', { d: `M44 ${Y(v)}H544`, stroke: '#ddd6c9' }); words(g, 38, Y(v) + 4, whole(v), { 'text-anchor': 'end' }) }
+  function linesChart(plans, title, of, say) {
+    const rows = Object.fromEntries(plans.map(p => [p, of(p)])), long = Math.max(2, ...plans.map(p => rows[p].length))
+    const most = Math.max(0.5, ...Object.values(rows).flat()), { g, tip, move } = chart(title, 230, plans), X = m => 44 + m / Math.max(1, long - 1) * 500, Y = v => 196 - v / most * 170
+    for (const v of ticks(most)) { svg(g, 'path', { d: `M44 ${Y(v)}H544`, stroke: '#ddd6c9' }); words(g, 38, Y(v) + 4, most < 4 ? +v.toFixed(2) : whole(v), { 'text-anchor': 'end' }) }
     for (const m of ticks(long - 1)) if (Number.isInteger(m)) words(g, X(m), 214, `${m} min`, { 'text-anchor': 'middle' })
-    const ends = plans.map(p => ({ p, v: rows[p].at(-1) })).sort((a, b) => b.v - a.v)
+    const ends = plans.map(p => ({ p, v: rows[p].at(-1) ?? 0 })).sort((a, b) => b.v - a.v)
     let low = -Infinity
-    for (const { p, v } of ends) { const y = low = Math.max(Y(v) + 4, low + 14); words(g, 556, y, `${PLANS[p].name} ${whole(v)}`, { fill: INK }) }
-    for (const p of plans) { svg(g, 'path', { d: rows[p].map((v, m) => `${m ? 'L' : 'M'}${X(m)} ${Y(v)}`).join(''), fill: 'none', stroke: COLOR[p], 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }); svg(g, 'circle', { cx: X(long - 1), cy: Y(rows[p].at(-1)), r: 4, fill: COLOR[p], stroke: '#f7f4ee', 'stroke-width': 2 }) }
+    for (const { p, v } of ends) { const y = low = Math.max(Y(v) + 4, low + 14); words(g, 556, y, `${PLANS[p].name} ${say(v)}`, { fill: INK }) }
+    for (const p of plans) { svg(g, 'path', { d: rows[p].map((v, m) => `${m ? 'L' : 'M'}${X(m)} ${Y(v)}`).join(''), fill: 'none', stroke: COLOR[p], 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }); svg(g, 'circle', { cx: X(rows[p].length - 1), cy: Y(rows[p].at(-1)), r: 4, fill: COLOR[p], stroke: '#f7f4ee', 'stroke-width': 2 }) }
     const hair = svg(g, 'path', { stroke: SOFT, visibility: 'hidden' })
-    g.onpointermove = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(g.getScreenCTM().inverse()), m = Math.max(0, Math.min(long - 1, Math.round((p.x - 44) / 500 * (long - 1)))); hair.setAttribute('d', `M${X(m)} 20V196`); hair.setAttribute('visibility', 'visible'); move(e, plans.map(q => [COLOR[q], whole(rows[q][m]), PLANS[q].name]), `Minute ${m}`) }
+    g.onpointermove = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(g.getScreenCTM().inverse()), m = Math.max(0, Math.min(long - 1, Math.round((p.x - 44) / 500 * (long - 1)))); hair.setAttribute('d', `M${X(m)} 20V196`); hair.setAttribute('visibility', 'visible'); move(e, plans.filter(q => rows[q][m] !== undefined).map(q => [COLOR[q], say(rows[q][m]), PLANS[q].name]), `Minute ${m}`) }
     g.onpointerleave = () => { tip.hidden = true; hair.setAttribute('visibility', 'hidden') }
   }
   function rangeChart(plans, found) {
@@ -458,13 +580,15 @@ export async function createNightView({ map, box, panel, legend }, PROPS) {
       T = L.tile
       place = placeOf(L, PROPS)
       results = before = undefined
-      report.replaceChildren()
+      report.replaceChildren(); rows.replaceChildren()
+      kept = undefined; nights = 1
+      watched = 'all'; home = undefined // the map was drawn anew, whole
       sources_.textContent = `${place.art.length} paintings, ${place.easels.length} easels and ${place.hides.length} hiding places in this museum. Easels stand as many to a room as the game would put there. Fees, speeds and the monster's timing are read from the game's settings; how often it sees and catches people was counted in Hunt.`
       inputs.target.input.max = Math.max(1, place.art.length)
       restart()
       if (playing) setPlaying(false)
     },
-    on(yes) { shown = yes; if (!yes) { if (playing) setPlaying(false); layer?.remove() } else if (place) { drawMap(); draw() } },
+    on(yes) { shown = yes; if (!yes) { if (playing) setPlaying(false); watch('all'); layer?.remove() } else if (place) { drawMap(); draw() } },
     get night() { return night }, rules, runAll, results: () => results,
   }
 }

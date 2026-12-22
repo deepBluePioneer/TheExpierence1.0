@@ -351,7 +351,7 @@ $('nightMode').onclick = async () => {
   if (on && !night) {
     $('nightMode').disabled = true
     try {
-      night = await (await import('/night_view.mjs')).createNightView({ map: $('map'), box: $('night'), panel: $('nightPanel'), legend: $('mapLegend') }, PROPS)
+      night = await (await import('/night_view.mjs')).createNightView({ map: $('map'), box: $('night'), panel: $('nightPanel'), legend: $('mapLegend'), renew: () => $('generate').click() }, PROPS)
       if (L) night.level(L)
     } catch (e) {
       console.error(e)

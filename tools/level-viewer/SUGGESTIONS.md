@@ -87,7 +87,19 @@ For the monster in the museum:
 
 ### Simulating a whole night
 After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-notebook-machinations-a-new-way-to-design-game-mechanics): the game as things that flow between pools, played thousands of times at once. In this order:
-- **Lose part of the fees when caught, with a bolder monster.** The simulator says this gives a real choice of when to leave: at 10% lost each time and a monster 10% bolder for every 10 paintings, two players do best leaving after about 80 paintings, and staying costs them. As the game is now, staying always pays more. (2026-12-22, suggested next)
+- **Put the balanced rules in the game.** 3 lives, 2 minutes quiet, 10 minutes of build-up, a 60-second breather, 25% of the fees lost per catch, a monster 10% bolder for every 10 paintings. (2026-12-22, suggested next)
+- **Keep the museum while anyone escapes.** Save the seed and the restored paintings for the crew. In the simulator four players then need about 5 nights for a museum and nearly always finish it. If everyone has to escape, they lose 6 in 10 museums, mostly to one player running out of lives. With a new one every day (2 nights a day) they never finish one. (2026-12-22, decided: this is the rule; not in the game yet)
+- **A museum of the day as an extra**, next to the crew's own: the same seed for everybody for 24 hours, with a bonus and a list of the best crews. (2026-12-22)
+- **Everyone escapes: a bonus** on the pay, so it still matters to bring the last one home. (2026-12-22)
+- **The generator in Luau.** The game's layout is fixed now; `generate.py` has to be rewritten for the server to make a museum from a seed. (2026-12-22)
+- **Watching in 3D, from behind the player or the monster**, as it would be in the game. The simulator does it on the map. (2026-12-22)
+- **Signs of the monster before its first chase.** Chases start around minute 7: distant sounds, a flicker, a limb going round a corner from minute 2 on, so the calm feels tense and not empty. (2026-12-22)
+- **For Roblox's Creator Rewards** (https://create.roblox.com/docs/creator-rewards, read 2026-12-22). It pays 5 Robux a day for each active spender who plays 10 minutes or more in total that day, if this is one of their first three games. For new and returning players it pays 35% of their first $100 spent on Roblox in 60 days, if they came by a share link, a direct link or a search for the name, and stayed 10 minutes that first time.
+  - A reason to come back every day: a new museum each day, a daily job. More minutes on the same day earn nothing more.
+  - Something to do when out of lives, besides watching: help the others a little. And "play again together" at the end.
+  - Invite friends with a Roblox share link, from the elevator before a night.
+  - An easier first night for someone new: a longer quiet start and the Calm monster.
+  - Never pad the night with waiting, and nothing that rewards standing idle.
 - **Running out of lives costs something.** With lives alone, never leaving still pays best (99% of nights with three players and three lives), as those who are out are paid all the same. Pay nothing, or only part, if nobody makes it back to the elevator, or only pay those who do. (2026-12-22, suggested next)
 - **Respawn in a room you know, without the monster, in the game too.** The simulator says it cuts being caught again within 30 seconds from about 8 times to 3 for two players on Normal, and from 17 to 5 on Relentless. The game brings everyone back in the elevator now. (2026-12-22, suggested next)
 - **Fewer webbed paintings a night.** The open museum has 498; two players would need over two hours. Web only some of them, or choose how many by crew size. (2026-12-22)
@@ -113,6 +125,9 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Watching the others when out of lives, and rules for keeping the museum**, in the simulator. (2026-12-22)
+- **3 lives at most, pacing and 10-minute nights in the simulator**, with a chart of how the night builds. (2026-12-22)
+- **Balanced rules in the simulator**, by crew size, and everyone kept to the floor at the game's speeds. (2026-12-22)
 - **Respawn in a discovered room without the monster**, in the simulator. (2026-12-22)
 - **A legend for the simulator**, on the map and in the diagram. (2026-12-22)
 - **Player lives in the simulator.** Each catch costs one; out of lives, a player doesn't come back. (2026-12-22)
