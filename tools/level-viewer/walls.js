@@ -776,7 +776,8 @@ const KINDS = {
   'art rack': ['cover', 2, 1, 7.6, 2.6, 10], safe: ['storage', 1, 1, 3.2, 2.8, 5],
 }
 // A stud less than its tiles at most, to clear a wall on either side.
-const PROPS = Object.fromEntries(Object.entries(KINDS).map(([kind, [role, across, deep, w, d, high]]) => [kind, { role, tiles: [across, deep], parts: [[Math.min(w, across * 4 - 1), Math.min(d, deep * 4 - 1), 0, high, ROLES[role]]] }]))
+const WALL_ROOM = 1.15 // studs from a wall's middle to the back of a prop: clear of the skirting, pilasters and curtains on it
+const PROPS = Object.fromEntries(Object.entries(KINDS).map(([kind, [role, across, deep, w, d, high]]) => [kind, { role, tiles: [across, deep], parts: [[Math.min(w, across * 4 - 2), Math.min(d, deep * 4 - WALL_ROOM), 0, high, ROLES[role]]] }]))
 
 // What each room gets. centre: the one thing it is about. front: the same against a wall, that the rest faces.
 // around: on two sides of the centre, facing it. flank: a pair beside up to two doorways.
@@ -829,7 +830,7 @@ const ANY_ROOM = gallery('grand statue', 'screen', ['case', 'case', 'statue'], [
 //   cabinets to hide in near a way, with tall cover between them and the doorways,
 //   more tall cover on the most exposed floor, across the view; nothing on the least.
 function exampleProps(L) {
-  const T = L.tile, HALF = 0.5, GAP = 2, props = []
+  const T = L.tile, GAP = 2, props = []
   const rooms = new Map(L.spaces.map(s => [s.name, { s, spots: new Map(), taken: new Set(), way: [] }]))
   for (const spot of L.props) rooms.get(spot.room).spots.set(`${spot.i},${spot.j}`, spot)
   for (const t of L.way) rooms.get(t.room).way.push(t)
@@ -865,7 +866,7 @@ function exampleProps(L) {
   const stand = (room, kind, i, j) => {
     // Nothing tall before a window.
     const free = key => walled(key) && !(L.walls.edges.get(key).hole && Math.max(...PROPS[kind].parts.map(p => p[3])) > WINDOW.sill)
-    const { tiles: [w], parts } = PROPS[kind], back = T / 2 - HALF - parts[0][1] / 2
+    const { tiles: [w], parts } = PROPS[kind], back = T / 2 - WALL_ROOM - parts[0][1] / 2
     const along = (axis, at) => [...Array(w).keys()].every(n => free(axis === 'x' ? `x,${i + n},${at}` : `z,${at},${j + n}`))
     if (along('x', j)) return place(room, kind, i, j, false, 'wall', 0, -back, [0, 1])
     if (along('x', j + 1)) return place(room, kind, i, j, false, 'wall', 0, back, [0, -1])
@@ -980,7 +981,10 @@ function exampleProps(L) {
         const mid = [i + w / 2, j + d / 2], off = turned ? Math.abs(mid[1] - midZ) : Math.abs(mid[0] - midX)
         options.push({ i, j, turned, face, mid, score: Math.min(12, ...doors.map(t => Math.hypot(t.i - mid[0], t.j - mid[1]))) - off })
       }
-      const at = options.sort((a, b) => b.score - a.score).find(o => place(room, front, o.i, o.j, o.turned, null, 0, 0, o.face))
+      const at = options.sort((a, b) => b.score - a.score).find(o => {
+        const out = WALL_ROOM - (PROPS[front].tiles[1] * T - PROPS[front].parts[0][1]) / 2 // off the wall
+        return place(room, front, o.i, o.j, o.turned, null, o.face[0] * out, o.face[1] * out, o.face)
+      })
       if (at) { focus = at.mid; ahead = at.face.map(v => -v || 0) }
     }
     if (flank) { // a pair beside a doorway, as near to it as the way in leaves free
@@ -1118,6 +1122,7 @@ const LAYS = {
 const LAY_NAMES = { grand: 'round a great one in the middle', ring: 'in a ring', pairs: 'in pairs down its length', rows: 'in rows', line: 'in a line', sides: 'down the sides', scatter: 'scattered, high and low' }
 // Nothing hangs from an all-glass roof, or the planetarium's dome: lamps stand by the walls there.
 const STANDS = new Set(['court', 'glasshouse', 'glasship', 'planetarium'])
+const LAMP_ROOM = 1.3 // studs from a lamp's rim to a wall's middle: clear of the paintings on it
 const LIT = 0.1 // the least light a way needs, of a lamp's most: about 83% of its range away
 const AROUND = [...Array(600).keys()].map(r => [Math.cos(r / 300 * Math.PI), Math.sin(r / 300 * Math.PI)])
 
@@ -1152,7 +1157,39 @@ function shine({ block, roof, W, x0, z0 }, { x, y, z, range }, visit, quick) {
 // middle of the room, until all of it is lit or the room has its share for its size.
 // Twice: standing = true before the props, which then keep clear of them, then false
 // with .examples, for those that hang: corridors last, as they borrow light from rooms.
+// Whatever hangs is over the sight of every door sign, or clear of it to the side: how far it must go up from y for that, studs.
+//   sides: from signSights, those of its room
+const HUNG = { spot: { parts: [[0.6, -1.1, 0.5]] }, speaker: { parts: [[1.3, -0.54, 0]] } } // what else hangs: [radius, bottom, top]
+const OVER_SIGN = 0.6 // studs between a sign's top and what hangs near it
+function overSigns(sides, { kind, x, y, z, turned }) {
+  const { parts, ring } = FIXTURES[kind] || HUNG[kind], low = y + Math.min(...parts.map(p => p[1])), high = y + Math.max(...parts.map(p => p[2]))
+  let up = 0
+  for (const { s, n, eye, beyond } of sides) {
+    if (beyond && !FIXTURES[kind]) continue
+    const out = (x - s.x) * n[0] + (z - s.z) * n[1], over = Math.abs((x - s.x) * s.u[0] + (z - s.z) * s.u[1])
+    const reach = Math.max(...parts.map(([size, , , , own = ring]) => (size.length ? size[turned === (s.u[1] !== 0) ? 1 : 0] / 2 : size) + (own?.[1] || 0)))
+    if (beyond) { // just inside a doorway: up behind the wall over it, for whoever is a dozen studs from it in the next room
+      if (out < 0 && out > -10 && over < s.wide / 2 + reach) up = Math.max(up, s.y1 + (s.y1 - eye) * -out / 12 - low)
+      continue
+    }
+    if (out < -reach || out > SIGN.seen || over > s.wide / 2 + reach + 0.3) continue
+    // The lowest it is seen past, from the farthest a sign is read; beyond the board's own depth, a person's eye is under it.
+    const t = Math.max(0, out) / SIGN.seen
+    if (high > s.y0 + (eye - s.y0) * Math.min(1, Math.max(0, out) / 8) && low < s.y1 + (eye - s.y1) * t + OVER_SIGN) up = Math.max(up, s.y1 + (eye - s.y1) * t + OVER_SIGN - low)
+  }
+  return up
+}
+// Each room's signs, as seen from in it, and from beyond their doorways.
+function signSights(L) {
+  const sights = new Map()
+  for (const s of L.signs) for (const { n, room } of s.sides) {
+    const at = [s.x, s.z].map((v, c) => Math.floor((v + n[c] * 2) / L.tile)), floor = L.walls.floorAt(room, ...at) ?? L.spaces.find(o => o.name === room).floor ?? 0
+    for (const { room: to } of s.sides) sights.set(to, [...sights.get(to) || [], { s, n, eye: floor + 5.5, beyond: to !== room }])
+  }
+  return sights
+}
 function roomLights(L, standing) {
+  const sights = signSights(L)
   const T = L.tile, lights = [], grid = studs(L, standing ? [] : L.examples), { wide, low } = grid
   const tileAt = (i, j) => (j - low[1]) * wide + i - low[0], lit = new Set()
   const reach = lamp => {
@@ -1183,8 +1220,9 @@ function roomLights(L, standing) {
       const seen = new Set()
       for (const t of ways.get(s.name)) {
         if (!whole.has(`${t.i},${t.j}`)) continue
-        let best, most = -1
+        let best = { i: t.i + 0.5, j: t.j + 0.5, y: whole.get(`${t.i},${t.j}`).y }, most = -1 // the tile's own middle, where no corner is clear of the walls
         for (const [i, j] of [[t.i, t.j], [t.i + 1, t.j], [t.i, t.j + 1], [t.i + 1, t.j + 1]]) {
+          if (![-1, 0].every(u => [-1, 0].every(v => whole.has(`${i + u},${j + v}`)))) continue
           const room = [-2, -1, 0, 1].reduce((sum, u) => sum + [-2, -1, 0, 1].filter(v => whole.has(`${i + u},${j + v}`)).length, 0)
           if (room > most) { most = room; best = { i, j, y: whole.get(`${t.i},${t.j}`).y } }
         }
@@ -1202,11 +1240,26 @@ function roomLights(L, standing) {
     if (!spots.length) continue
     const way = ways.get(s.name), goal = new Set((way.length ? way : [...whole.values()]).map(t => tileAt(t.i, t.j)))
     const dark = new Set([...goal].filter(t => !(corridor && lit.has(t)))), lone = corridor ? Math.max(goal.size > 1 ? 1 : 0, Math.floor(goal.size * 0.08)) : goal.size * 0.08
+    // Would a lamp there be clear of the walls, and what hangs on them?
+    const roomy = (kind, i, j, turned) => {
+      const { parts, ring } = FIXTURES[kind]
+      return parts.every(([size, , , , own = ring]) => {
+        const [w, d] = size.length ? turned ? [size[1], size[0]] : size : [0, 0], rim = LAMP_ROOM + (size.length ? 0 : size + (own?.[1] || 0))
+        return [0, 1, 2, 3, 4, 5, 6, 7].every(k => {
+          const [c, n] = [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]
+          return whole.has(`${Math.floor(i + (Math.sign(Math.round(c * 9)) * w / 2 + rim * c) / T)},${Math.floor(j + (Math.sign(Math.round(n * 9)) * d / 2 + rim * n) / T)}`)
+        })
+      })
+    }
+    if (!standing && !corridor && spots.some(p => roomy(recipe.kind, p.i, p.j, false))) spots = spots.filter(p => roomy(recipe.kind, p.i, p.j, false))
     const ceiling = s.top ?? s.height, off = p => Math.hypot(p.i - midX, p.j - midZ) / Math.max(x1 - x0, z1 - z0)
     const tries = spots.map(p => {
       const { main, lay, ...small } = recipe, lamp = { room: s.name, ...small, x: p.i * T, y: Math.min(p.y + (recipe.hang || 14), ceiling - 1), z: p.j * T, tile: p.tile }
       const shy = cabinets.some(c => c.room === s.name && Math.hypot(c.x - lamp.x, c.z - lamp.z) < 10) ? 0.6 : 1 // hiding places stay dark
-      return { p, lamp, tiles: reach(lamp), worth: shy * (standing ? p.open ? 0.5 : 1 : 1 - 0.3 * off(p)) }
+      const up = standing ? 0 : overSigns(sights.get(s.name) || [], lamp), raised = Math.min(lamp.y + up, ceiling - 1)
+      const hides = up > 0 && raised < lamp.y + up - 0.05 ? 0.2 : 1 // no room to go over: rather elsewhere
+      if (up) Object.assign(lamp, { y: raised, range: lamp.range + Math.round((raised - lamp.y) / 2) })
+      return { p, lamp, tiles: reach(lamp), worth: hides * shy * (standing ? p.open ? 0.5 : 1 : 1 - 0.3 * off(p)) }
     })
     const mine = corridor || standing ? [] : arranged()
     const most = corridor ? Math.ceil(way.length / 6) : standing ? Math.ceil(whole.size * T * T / 900) : mine.length + 2
@@ -1221,6 +1274,7 @@ function roomLights(L, standing) {
         for (const [a, b, up = 0] of option) {
           const { main, lay, ...small } = recipe, [i, j] = along ? [midX + half(a), midZ + half(b)] : [midX + half(b), midZ + half(a)]
           const out = bar ? 1 : 0.01, round = [-1, 1].flatMap(u => [-1, 1].map(v => whole.get(`${Math.floor(i + u * (along ? out : 0.01))},${Math.floor(j + v * (along ? 0.01 : out))}`)))
+          if (!roomy((!a && !b && main || small).kind || small.kind, i, j, !along)) continue
           if (!round.every(Boolean) || found.some(m => Math.hypot(m.p.i - i, m.p.j - j) < 2.5)) continue
           if (stage && Math.hypot(i * T - stage.x, j * T - stage.z) < 14) continue // the stage has its spotlight
           const lamp = { room: s.name, ...small, ...(main && !a && !b ? main : {}), x: i * T, z: j * T, turned: !along, lay: recipe.lay }
@@ -1232,13 +1286,18 @@ function roomLights(L, standing) {
           }
           lamp.y = Math.min(round[0].y + Math.max((lamp.hang || 14) + up, over + 3), ceiling - 1)
           if (lamp.y - round[0].y < over + 1.5) continue
-          found.push({ p: { i, j }, lamp, tiles: reach(lamp) })
+          found.push({ p: { i, j }, lamp })
         }
         if (!found.length) continue
+        // All go up together, over the signs; one that can't get over is worth less.
+        const seen = sights.get(s.name) || [], ups = found.map(m => overSigns(seen, m.lamp)), up = Math.max(...ups)
+        if (up) for (const { lamp } of found) lamp.y = Math.min(lamp.y + up, ceiling - 1)
+        const hiding = up ? found.filter(m => overSigns(seen, m.lamp) > 0.05).length : 0
+        for (const m of found) m.tiles = reach(m.lamp)
         const all = new Set(found.flatMap(m => [...m.tiles])), lit = [...goal].filter(t => all.has(t)).length / goal.size
         const near = found.filter(m => cabinets.some(c => c.room === s.name && Math.hypot(c.x - m.lamp.x, c.z - m.lamp.z) < 10)).length
         const bright = [...whole.values()].filter(t => all.has(tileAt(t.i, t.j))).length / whole.size // no more than it needs, so the dark gaps stay
-        const score = Math.min(lit, 0.92) + 0.4 * found.length / option.length - 0.015 * found.length - 0.03 * near - 0.6 * Math.max(0, bright - 0.65)
+        const score = Math.min(lit, 0.92) + 0.4 * found.length / option.length - 0.015 * found.length - 0.03 * near - 0.35 * hiding - 0.6 * Math.max(0, bright - 0.65)
         if (score > top) { top = score; best = found }
       }
       for (const { tiles } of best) for (const t of tiles) dark.delete(t)
@@ -1304,6 +1363,27 @@ const FAMILIES = [ // name, hue, saturation, lightness, how common
 const MOULDINGS = { lip: 10, flat: 0, cove: -9, bead: 14, groove: -4, sight: -18 } // how much lighter than the family
 const LINERS = { linen: [42, 33, 78], 'red velvet': [356, 55, 23], 'green velvet': [150, 33, 18], 'navy velvet': [225, 40, 18], 'cream mat': [42, 41, 88] }
 
+// What is on a frame's surface, over its colour: a finish that suits its family, and a carved pattern along part of its width.
+const FINISHES = ['leaf', 'rubbed', 'crackle', 'grain', 'burl', 'striped', 'chipped', 'brushed', 'speckled'] // in the order of FRAMING in scene.js, as are the carvings
+const CARVINGS = ['none', 'rope', 'flutes', 'dentils', 'checks', 'leaves', 'eggs', 'scroll', 'zigzag']
+const PAINTED = [['chipped', 'brushed', 'crackle', 'speckled'], ['#6b4a2e', '#3b2a1e', '#b59b6a']]
+const FINISHED = { // each family's finishes, and what shows through where it has worn
+  gilt: [['leaf', 'rubbed', 'crackle', 'brushed'], ['#7d2f20', '#5a3a1c', '#3d2c1a']], 'aged silver': [['leaf', 'rubbed', 'brushed', 'speckled'], ['#3a3d42', '#5a4a3a', '#24282e']],
+  'carved walnut': [['grain', 'burl', 'striped'], ['#24140b', '#3a2010', '#5b2f17']], 'raw oak': [['grain', 'striped', 'burl', 'brushed'], ['#6e5230', '#4a3620', '#8a6f4a']],
+  'black lacquer': [['crackle', 'speckled', 'rubbed', 'brushed'], ['#7a1f1a', '#8d7136', '#3a3f4a']],
+  'painted green': PAINTED, 'painted oxblood': PAINTED, 'painted cream': PAINTED,
+}
+function frameTexture(family, random) {
+  const pick = list => list[Math.floor(random() * list.length)], [finishes, unders] = FINISHED[family]
+  const t = {
+    finish: pick(finishes), under: pick(unders), scale: pick([0.7, 0.85, 1, 1.2, 1.45]), much: pick([0.45, 0.7, 1]), // much: how strong, or how worn
+    carving: pick([...CARVINGS, ...CARVINGS.slice(1)]), every: pick([0.22, 0.3, 0.4, 0.52, 0.66]), // studs
+    band: pick([[0.08, 0.42], [0.3, 0.7], [0.55, 0.92], [0.1, 0.9]]), // the share of the rail it runs along
+  }
+  t.signature = [family, t.finish, t.under, t.scale, t.much, t.carving, t.carving === 'none' ? '' : [t.every, t.band]].join('|')
+  return { ...t, at: [random() * 90, random() * 90] } // where on the finish's own noise
+}
+
 function frameDesign(seed) {
   const random = () => {
     seed = (seed + 0x6D2B79F5) | 0
@@ -1330,14 +1410,24 @@ function frameDesign(seed) {
   return d
 }
 
-// A design for each artwork, no two alike -> Map by id.
+// A design for each artwork, no two alike in shape or in surface -> Map by id.
 function framesFor(art) {
-  const used = new Set(), frames = new Map()
+  const used = new Set(), frames = new Map(), surfaces = new Set()
   for (const id of art.map(a => a.id).sort()) {
     let seed = 7, d
     for (const ch of id) seed = Math.imul(seed, 31) + ch.charCodeAt(0) | 0
     do { d = frameDesign(seed); seed = seed + 7919 | 0 } while (used.has(d.signature))
     used.add(d.signature)
+    // From a seed of its own, so the shapes stay as they were.
+    let state = Math.imul(seed, 0x2545F491) | 0
+    const random = () => {
+      state = (state + 0x6D2B79F5) | 0
+      let t = Math.imul(state ^ state >>> 15, 1 | state)
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+      return ((t ^ t >>> 14) >>> 0) / 4294967296
+    }
+    do d.texture = frameTexture(d.family, random); while (surfaces.has(d.texture.signature))
+    surfaces.add(d.texture.signature)
     frames.set(id, d)
   }
   return frames
@@ -1382,7 +1472,7 @@ function frameFaces({ frame: d, a0, a1, y0, y1, rail, bar }) {
     const [p, q] = [cut[k - 1], cut[k]], [from, to] = [outline(p[0]), outline(q[0])]
     from.forEach((a, n) => {
       const m = (n + 1) % from.length
-      faces.push({ points: [[...a, p[1]], [...from[m], p[1]], [...to[m], q[1]], [...to[n], q[1]]], color: q[2] })
+      faces.push({ points: [[...a, p[1]], [...from[m], p[1]], [...to[m], q[1]], [...to[n], q[1]]], color: q[2], plain: p[0] >= rail - 0.001 }) // plain: the liner has no texture
     })
   }
   // A raised piece: its outline counterclockwise, up to out; then in to a smaller, higher top.
@@ -1399,8 +1489,9 @@ function frameFaces({ frame: d, a0, a1, y0, y1, rail, bar }) {
   const oval = (cx, cy, rx, ry, n) => [...Array(n).keys()].map(k => [cx + rx * Math.cos(k * 2 * Math.PI / n), cy + ry * Math.sin(k * 2 * Math.PI / n)])
   const face = d.deep * 1.04 // just over the highest moulding
   const blocks = d.corner === 'blocks' || d.corner === 'rosettes'
+  // A little proud of the frame's outer faces, or the two would flicker.
   if (blocks) for (const [l, b] of [[0, 0], [W - rail, 0], [0, H - rail], [W - rail, H - rail]]) {
-    raised(box(l, l + rail, b, b + rail), 0, face, tone(4), 0.86, face + 0.03)
+    raised(box(l - (l ? 0 : 0.02), l + rail + (l ? 0.02 : 0), b - (b ? 0 : 0.02), b + rail + (b ? 0.02 : 0)), 0, face, tone(4), 0.86, face + 0.03)
     if (d.corner === 'rosettes') raised(oval(l + rail / 2, b + rail / 2, rail * 0.3, rail * 0.3, 10), face + 0.03, face + 0.05, tone(16), 0.5, face + 0.1)
   }
   if (d.beads) {
@@ -1417,8 +1508,11 @@ function frameFaces({ frame: d, a0, a1, y0, y1, rail, bar }) {
   if (d.crest === 'keystone') raised([[W / 2 - rail * 0.55, H - rail * 0.95], [W / 2 + rail * 0.55, H - rail * 0.95], [W / 2 + rail * 0.9, H + rail * CREST], [W / 2 - rail * 0.9, H + rail * CREST]], 0, face + 0.04, tone(8), 0.8, face + 0.09)
   if (d.crest === 'cartouche') raised(oval(W / 2, H - rail * 0.3, rail * 1.3, rail * (0.3 + CREST), 14), 0, face + 0.03, tone(8), 0.6, face + 0.13)
   if (d.plate) {
-    const half = Math.min(0.8, W * 0.15)
-    raised(box(W / 2 - half, W / 2 + half, rail * 0.22, rail * 0.78), 0, face + 0.03, [0.72, 0.59, 0.31])
+    const half = Math.min(0.8, W * 0.15), from = faces.length
+    // Its long edges stay clear of the moulding's steps, or the two would flicker.
+    const clear = (at, by) => { while (cut.some(p => Math.abs(p[0] - at) < 0.015)) at += by; return at }
+    raised(box(W / 2 - half, W / 2 + half, clear(rail * 0.22, 0.01), clear(rail * 0.78, -0.01)), 0, face + 0.03, [0.72, 0.59, 0.31])
+    for (const f of faces.slice(from)) f.plain = true
   }
   return faces
 }
@@ -1433,7 +1527,7 @@ const HOMES = {
   Monet: ['SculptureGarden', 'Cafeteria'], VanGogh: ['Cafeteria', 'Theater'], Cezanne: ['Library', 'RestorationLab'],
   Homer: ['Theater', 'StorageVault'], Cats: ['DiscoveryRoom', 'GiftShop'], Turner: ['StorageVault'],
 }
-const HANG = { fill: 0.6, most: 12, least: 4.5, eye: 7, deep: 0.2 } // the share of a room's painting slots used at most; studs: a frame's longest and shortest long side, the middle's best height, how far off the wall the picture is
+const HANG = { fill: 0.6, most: 12, least: 4.5, eye: 7, deep: 0.2, corner: 1 } // the share of a room's painting slots used at most; studs: a frame's longest and shortest long side, the middle's best height, how far off the wall the picture is
 const CREST = 0.4 // how far a crest stands above its frame, by the frame's width
 
 // Hangs each artwork once, whole and in proportion, in a slot of the painting grid.
@@ -1441,7 +1535,40 @@ const CREST = 0.4 // how far a crest stands above its frame, by the frame's widt
 //   -> [{ art, frame, room, o, u, n, a0, a1, y0, y1, rail, bar }]: the frame, as the grid's slots; rail: how wide it is; bar: with its liner
 function hangArt(L, art) {
   const spaces = new Map(L.spaces.map(s => [s.name, s])), free = new Map(), hung = []
-  for (const slot of paintingGrid(L, L.walls).slots) free.set(slot.room, [...free.get(slot.room) || [], slot])
+  for (const slot of paintingGrid(L, L.walls).slots) {
+    const s = spaces.get(slot.room), under = (s.top ?? s.height) - CORNICE_ROOM
+    // Clear of the door frames beside it, too.
+    const { o, u, n } = slot, room = { ...slot, y1: Math.min(slot.y1, under) }
+    for (const { axis, line, s0, s1 } of L.openings) {
+      const ends = [s0, s1].map(t => (axis === 'x' ? [t, line] : [line, t]).map((v, c) => v * L.tile - o[c]))
+      if (ends.some(e => Math.abs(e[0] * n[0] + e[1] * n[1] + 0.5) > 0.1)) {
+        // On another wall: clear of the frame where the two walls meet. By is the part of this one beside the doorway.
+        const c = axis === 'x' ? 0 : 1, by = [room.a0, room.a1]
+        for (const [k, low, high] of [[c, Math.min(s0, s1) * L.tile - DOOR_SIDE, Math.max(s0, s1) * L.tile + DOOR_SIDE], [1 - c, line * L.tile - DOOR_SIDE, line * L.tile + DOOR_SIDE]]) {
+          if (Math.abs(u[k]) < 1e-6) { if (o[k] <= low || o[k] >= high) by[1] = -Infinity; continue }
+          const cuts = [low, high].map(v => (v - o[k]) / u[k]).sort((p, q) => p - q)
+          by[0] = Math.max(by[0], cuts[0])
+          by[1] = Math.min(by[1], cuts[1])
+        }
+        if (by[0] >= by[1]) continue
+        if (by[0] - room.a0 > room.a1 - by[1]) room.a1 = by[0]
+        else room.a0 = by[1]
+        continue
+      }
+      const [from, to] = ends.map(e => e[0] * u[0] + e[1] * u[1]).sort((a, b) => a - b)
+      if (from > room.a0) room.a1 = Math.min(room.a1, from - DOOR_ROOM)
+      else room.a0 = Math.max(room.a0, to + DOOR_ROOM)
+    }
+    if (room.a1 - room.a0 > 1) free.set(slot.room, [...free.get(slot.room) || [], room])
+  }
+  // Two frames in a corner don't meet.
+  for (const slots of free.values()) for (const slot of slots) for (const { o, u, n, a0, a1 } of slots) {
+    if (Math.abs(n[0] * slot.n[0] + n[1] * slot.n[1]) > 0.98) continue
+    for (const [end, way] of [['a0', 1], ['a1', -1]]) {
+      const [x, z] = [0, 1].map(c => slot.o[c] + slot.u[c] * slot[end] - o[c]), off = x * n[0] + z * n[1], along = x * u[0] + z * u[1]
+      if (off > -0.1 && off < HANG.corner && along > a0 - HANG.corner && along < a1 + HANG.corner) slot[end] += way * (HANG.corner - off)
+    }
+  }
   const left = new Map([...free].map(([room, slots]) => [room, Math.floor(slots.length * HANG.fill)]))
   let seed = (L.seed || 0) + 1
   const random = () => {
@@ -1506,6 +1633,7 @@ const UNLIT = new Set(['boiler', 'projector']) // centrepieces that need none
 // It hangs from the roof (roof: its height there), or where nothing hangs, from an arm on the wall (wall: [x, z]) or lights up from the floor.
 function spotlights(L) {
   const T = L.tile, grid = studs(L, L.examples), { block, floor, W, x0, z0 } = grid, spots = []
+  const sights = signSights(L), covers = (room, [x, y, z]) => overSigns(sights.get(room) || [], { kind: 'spot', x, y, z }) > 0 // a sign
   const roofs = new Map(L.roofs.map(r => [r.space.name, r])), clear = new Set(L.way.map(t => `${t.i},${t.j}`))
   const stud = (x, z) => Math.floor(z - z0) * W + Math.floor(x - x0), tile = (x, z) => `${Math.floor(x / T)},${Math.floor(z / T)}`
   // Does nothing stand between a lamp and what it lights, up to near it?
@@ -1530,12 +1658,19 @@ function spotlights(L) {
     const things = L.examples.filter(p => p.room === s.name), hides = things.filter(p => PROPS[p.kind].role === 'hide')
     const shy = (x, z) => hides.some(p => Math.hypot(p.x - x, p.z - z) < SPOT.shy)
     const inside = (x, z) => L.walls.owner.get(tile(x, z)) === s.name && block[stud(x, z)] < Infinity
+    // Would its rod touch the side of a step in the roof?
+    const step = (x, z) => roof.sides.some(({ a, b, edge }) => {
+      const [ux, uz] = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz)))
+      return !edge && Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t) < 0.2
+    })
     // Hung over a point, to the side given.
     const over = (on, to, size, [dx, dz], near) => {
-      const y = Math.min(ceiling - 1, Math.max(to[1] + size + 5, s.floor + 14)), out = (y - to[1]) * SPOT.lean + (near ? 0 : size * 0.5)
+      const y = Math.min(ceiling - 1, Math.max(to[1] + size + 5, s.floor + 14))
+      let out = (y - to[1]) * SPOT.lean + (near ? 0 : size * 0.5)
+      while (step(to[0] + dx * out, to[2] + dz * out) && out < 40) out += 0.1
       const from = [to[0] + dx * out, y, to[2] + dz * out]
-      if (L.lights.some(l => Math.hypot(l.x - from[0], l.z - from[2]) < ({ grand: 7, chandelier: 5, track: 5 }[l.kind] || 3))) return
-      if (y - to[1] < 3 || !inside(from[0], from[2]) || !open(from, to, near || size + 0.5)) return
+      if (L.lights.some(l => Math.hypot(l.x - from[0], l.z - from[2]) < ({ grand: 7, chandelier: 5, track: 5, candles: 3.6 }[l.kind] || 3))) return
+      if (y - to[1] < 3 || covers(s.name, from) || ![[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].every(([u, v]) => inside(from[0] + u, from[2] + v)) || !open(from, to, near || size + 0.5)) return
       return lamp(s.name, on, from, to, size, { roof: undersideAt(roof, from[0], from[2]) ?? ceiling })
     }
     const thing = p => {
@@ -1555,7 +1690,7 @@ function spotlights(L) {
       const mid = (p.a0 + p.a1) / 2, x = p.o[0] + p.u[0] * mid, z = p.o[1] + p.u[1] * mid, to = [x, (p.y0 + p.y1) / 2, z], size = Math.hypot(p.a1 - p.a0, p.y1 - p.y0) / 2
       if (hangs) return over(p.art.title, to, size, p.n, 1.3)
       const out = Math.max(3, (p.y1 - p.y0) * 0.45), y = Math.min(ceiling - 1, p.y1 + 2.5), from = [x + p.n[0] * out, y, z + p.n[1] * out]
-      if (y > p.y1 + 0.5 && inside(from[0], from[2]) && open(from, to, 1.3)) return lamp(s.name, p.art.title, from, to, size, { wall: [x, z] })
+      if (y > p.y1 + 0.5 && !covers(s.name, from) && inside(from[0], from[2]) && open(from, to, 1.3)) return lamp(s.name, p.art.title, from, to, size, { wall: [x, z] })
     }
     // The best of a list that a spotlight can light.
     const best = (list, worth, light) => {
@@ -1585,7 +1720,7 @@ function spotlights(L) {
 const CRAFTS = {
   'propeller plane': [[0, 0, 3, 18, 1, 4], [0, -9.5, 2, 1, 1.6, 3.4], [0, -10.2, 8, 0.4, 2.2, 2.8], [0, -2, 26, 5, 3.2, 3.8], [0, 8, 9, 3, 3, 3.5], [0, 8, 0.6, 3, 4, 7]],
   'space shuttle': [[0, 0, 5, 22, 1, 6], [0, -12.5, 3.4, 3, 1, 4.4], [0, 6, 18, 9, 0.6, 1.2], [0, -2, 9, 8, 0.6, 1.2], [0, 8.5, 0.8, 5, 6, 10.5], [-1.4, 11.7, 1.6, 1.4, 1.6, 3.2], [1.4, 11.7, 1.6, 1.4, 1.6, 3.2], [0, 11.7, 1.6, 1.4, 3.8, 5.4]],
-  biplane: [[0, 0, 2.6, 15, 1, 3.8], [0, -8, 7, 0.4, 2, 2.6], [0, -3, 20, 4, 1, 1.4], [0, -3, 22, 4, 5.8, 6.2], ...[-7, -1, 1, 7].map(x => [x, -3, 0.4, 2.5, 1.4, 5.8]), [0, 6.5, 8, 2.6, 2.8, 3.2], [0, 6.5, 0.5, 2.6, 3.8, 6]],
+  biplane: [[0, 0, 2.6, 15, 1, 3.8], [0, -8, 7, 0.4, 2, 2.6], [0, -3, 20, 4, 0.9, 1.4], [0, -3, 22, 4, 5.8, 6.2], ...[-7, -1, 1, 7].map(x => [x, -3, 0.4, 2.5, 1.4, 5.8]), [0, 6.5, 8, 2.6, 2.8, 3.2], [0, 6.5, 0.5, 2.6, 3.8, 6]],
   satellite: [[0, 0, 4, 5, 0, 5.5], [-9, 0, 12, 4.5, 2.4, 2.8], [9, 0, 12, 4.5, 2.4, 2.8], [0, 0, 6, 0.5, 2.3, 2.9], [0, -3, 5, 1, 0.5, 5], [0, -4.4, 0.6, 2, 2.4, 3]],
   jet: [[0, 0, 3.4, 22, 1, 4.2], [0, -12.5, 1.8, 3, 1.7, 3.4], [0, -5, 2, 5, 4.2, 5.2], [0, 3, 20, 7, 2, 2.5], [0, 10, 11, 3.5, 2, 2.4], [-1.6, 9.5, 0.5, 4, 4.2, 7.5], [1.6, 9.5, 0.5, 4, 4.2, 7.5]],
   'lunar lander': [[0, 0, 8, 8, 2.4, 5], [0, 0, 5.6, 5.6, 5, 9], [0, -3.1, 2, 0.6, 5.4, 7.6], [0, 0, 2.4, 2.4, 1.2, 2.4], ...[[-5, -5], [5, -5], [-5, 5], [5, 5]].flatMap(([x, z]) => [[x, z, 0.5, 0.5, 0.3, 4.6], [x, z, 2, 2, 0, 0.3], [x * 0.85, z * 0.85, 2, 2, 4.2, 4.6]])],
@@ -1774,4 +1909,458 @@ function glassOf(L) {
   return all
 }
 
-if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, spotlights, CRAFTS, hangCrafts, floodlights, GLASS, glassOf } // for checks in Node
+// ---------------------------------------------------------------- Textures
+// Colour images only: textures/<name>.jpg (textures/CREDITS.md). The number is how many studs one copy goes
+// across, as in the game (LevelBuilder's MATERIALS) for those it has. Glass is drawn in scene.js.
+const SKINS = {
+  MarbleFloor: 12, StoneFloor: 10, Tatami: 10, Parquet: 8, Concrete: 14, SteelPlate: 10, Plaster: 12,
+  CheckerTile: 16, WallTile: 12, FloorTile: 10, WallCloth: 9, Carpet: 4, WoodPanel: 10, Cedar: 8, RedBrick: 8, SandBlocks: 10, PaleBrick: 12,
+  RoofSlate: 16, RoofClay: 14, Corrugated: 10, PatternedPaving: 10, ConcreteWall: 14, Granite: 14, WoodFloor: 10, TreadPlate: 4, Rubber: 10,
+  Glass: 12,
+}
+const GREY = new Set(['WallCloth', 'Carpet', 'Rubber', 'Cedar', 'WoodPanel']) // only the pattern counts, so they take any colour well
+// Each room's floor and walls: [texture, the colour it has there].
+const FINISH_OF = {
+  Lobby: [['CheckerTile', '#b5ada2'], ['Plaster', '#e2d6be']], Atrium: [['MarbleFloor', '#b4b3b8'], ['PaleBrick', '#d3c8b2']],
+  Elevator: [['TreadPlate', '#74767a'], ['WoodPanel', '#7d5138']], HallOfLegends: [['Granite', '#5d5b5f'], ['StoneFloor', '#696567']],
+  EgyptianHall: [['Granite', '#bfa477'], ['SandBlocks', '#cfae78']], AssyrianRooms: [['Granite', '#a98763'], ['PaleBrick', '#bd8c60']],
+  GreekRooms: [['CheckerTile', '#c2bdb4'], ['Plaster', '#8aa0b0']], GreatHall: [['MarbleFloor', '#b9b3a8'], ['WallCloth', '#963f3a']],
+  EastAsianGallery: [['Tatami', '#a3966c'], ['Cedar', '#b98a56']], FlightHall: [['SteelPlate', '#868a90'], ['Corrugated', '#a4acb4']],
+  HallOfFossils: [['WoodFloor', '#8b6d50'], ['Plaster', '#8f9c86']], ArmsArmour: [['StoneFloor', '#9a9184'], ['StoneFloor', '#a39a8c']],
+  Greenhouse: [['PatternedPaving', '#a09a8c'], ['PaleBrick', '#cdd0be']], Theater: [['Carpet', '#74303a'], ['WoodPanel', '#75462f']],
+  Planetarium: [['Carpet', '#343c62'], ['Plaster', '#4a5583']], Library: [['Parquet', '#946f4e'], ['WallCloth', '#4f6e58']],
+  DiscoveryRoom: [['Rubber', '#5f7f94'], ['Plaster', '#e0c477']], SculptureGarden: [['PatternedPaving', '#b0a793'], ['PaleBrick', '#d6cdb8']],
+  Cafeteria: [['FloorTile', '#c9ba9f'], ['Plaster', '#e4d2aa']], Kitchen: [['FloorTile', '#a9a59c'], ['WallTile', '#e4e4de']],
+  GiftShop: [['WoodFloor', '#b08a62'], ['Plaster', '#b5cdc8']], CoatCheck: [['Carpet', '#5d4a48'], ['WoodPanel', '#80543a']],
+  Restrooms: [['CheckerTile', '#a9b0b2'], ['WallTile', '#dfe6e4']], Warehouse: [['Concrete', '#8f8a82'], ['RedBrick', '#9c6450']],
+  Offices: [['Carpet', '#74787c'], ['Plaster', '#d5d2c8']], StorageVault: [['Concrete', '#87847e'], ['ConcreteWall', '#9a958c']],
+  RestorationLab: [['Rubber', '#aab2b0'], ['Plaster', '#dfe0da']], SpecimenRoom: [['WoodFloor', '#7e5f43'], ['Plaster', '#9aada2']],
+  SecurityRoom: [['Rubber', '#55585c'], ['ConcreteWall', '#a2a8ae']], BoilerRoom: [['TreadPlate', '#77736e'], ['RedBrick', '#8f5444']],
+  LoadingDock: [['Concrete', '#8c8a84'], ['ConcreteWall', '#a8a298']], Archives: [['WoodFloor', '#86684a'], ['Plaster', '#cbbf9f']],
+}
+const FINISH = { Room: [['Parquet', '#946f4e'], ['Plaster', '#ddd6c8']], Corridor: [['Granite', '#8a867e'], ['Plaster', '#c9c3b6']], outside: ['PaleBrick', '#c4b699'] }
+// Roofs: the texture on each colour a roof has (ROOFS), from outside and from below. Any other colour stays plain, as the planetarium's night.
+const ROOF_SKINS = [
+  new Map([[SLATE, 'RoofSlate'], [CLAY, 'RoofClay'], [STEEL, 'Corrugated'], [SAND, 'SandBlocks']]),
+  new Map([[PLASTER, 'Plaster'], [OAK, 'Cedar'], [SAND, 'SandBlocks'], [LEAD, 'Corrugated']]),
+]
+
+// ---------------------------------------------------------------- Trim
+// What finishes a room off: skirting, cornices, panelling, door and window frames, inlaid floors, rugs,
+// beams. Tones: a colour, or [texture, colour].
+const CREAM = '#e9e1cf', WHITE = '#f0eee8', WALNUT = ['Cedar', '#5f4029'], OLD_OAK = ['Cedar', '#6d4c30'], GILT = '#b8924a', DARK_IRON = '#36383b', STEEL_GREY = '#6f757b'
+const STONE = ['Granite', '#aaa598'], MARBLE = ['MarbleFloor', '#dedad2'], SANDSTONE = ['Granite', '#d3b581'], INK = '#33302d'
+// skirt, cornice: [height, how far it stands out, tone]. panel: [height, tone, its cap's], raised boards round the foot of the
+// walls; paint: [height, tone, the line's], the same only painted. rail: a line over the paintings. bands: painted stripes, [from, to, tone].
+// door: a style (DOORS) and its tone. frame: round the windows. curtains, border (inlaid round the floor), rug: tones; rug: [field, edge].
+// medal: tones of a round inlay in the middle, star first. pilasters: tone. beams: under a timber roof. pipes: round the top of the walls.
+const HOUSE = { skirt: [0.9, 0.22, CREAM], cornice: [0.9, 0.55, CREAM], door: ['cased', CREAM], frame: CREAM }
+const PLANT = { skirt: [0.6, 0.25, ['Concrete', '#77736c']], cornice: [0.6, 0.3, STEEL_GREY], door: ['steel', STEEL_GREY], frame: STEEL_GREY, pipes: [STEEL_GREY, '#8c4a36'] }
+const WOODEN = { skirt: [1, 0.25, WALNUT], cornice: [1.1, 0.65, WALNUT], panel: [3.4, ['WoodPanel', '#6b452c'], WALNUT], door: ['grand', WALNUT], frame: WALNUT }
+const TILED = { skirt: [0.5, 0.12, '#4b5a60'], cornice: [0.5, 0.25, WHITE], bands: [[3.3, 3.7, '#4b6a73']], door: ['cased', WHITE], frame: WHITE }
+const TRIM_OF = {
+  Lobby: { ...HOUSE, skirt: [1.1, 0.28, MARBLE], cornice: [1.3, 0.8, CREAM], panel: [3.4, '#d2c4a6', CREAM], rail: GILT, door: ['grand', CREAM], border: INK, medal: [GILT, INK, ['MarbleFloor', '#cfc8ba']], curtains: '#7a2b2b' },
+  Atrium: { skirt: [1.6, 0.35, STONE], cornice: [1.4, 0.8, STONE], door: ['grand', STONE], frame: STONE, border: ['Granite', '#6a6870'], pilasters: STONE },
+  Elevator: { skirt: [0.8, 0.15, GILT], cornice: [0.6, 0.3, GILT], door: ['cased', GILT] },
+  HallOfLegends: { skirt: [1.6, 0.35, ['Granite', '#3f3c42']], cornice: [1.4, 0.8, ['Granite', '#3f3c42']], door: ['pylon', ['Granite', '#4b474e']], medal: ['#7d2222', '#26242a', ['Granite', '#4a464f']], pilasters: ['Granite', '#4b474e'] },
+  EgyptianHall: { skirt: [1.4, 0.3, SANDSTONE], cornice: [1.6, 0.9, SANDSTONE], bands: [[2.7, 3.0, '#a5502f'], [3.0, 3.4, '#2f6c80'], [3.4, 3.7, '#c79a3a']], door: ['pylon', SANDSTONE], frame: SANDSTONE, border: '#2f6c80' },
+  AssyrianRooms: { skirt: [1.4, 0.3, ['Granite', '#8d6c4a']], cornice: [1.2, 0.6, ['Granite', '#8d6c4a']], bands: [[2.8, 3.6, '#2c5f86'], [3.6, 3.8, '#d0a748']], door: ['pylon', ['Granite', '#a07c55']], frame: ['Granite', '#a07c55'], border: '#2c5f86' },
+  GreekRooms: { skirt: [1.2, 0.3, MARBLE], cornice: [1.4, 0.9, MARBLE], rail: MARBLE, door: ['temple', MARBLE], frame: MARBLE, border: '#47545e', pilasters: MARBLE },
+  GreatHall: { ...WOODEN, cornice: [1.4, 0.9, GILT], rail: GILT, border: ['Granite', '#4d4540'], rug: ['#7b2a2c', GILT], curtains: '#6a2327' },
+  EastAsianGallery: { skirt: [0.7, 0.18, WALNUT], cornice: [0.9, 0.4, WALNUT], rail: WALNUT, door: ['beam', WALNUT], frame: WALNUT, pilasters: WALNUT, beams: WALNUT },
+  FlightHall: { skirt: [0.8, 0.2, STEEL_GREY], cornice: [0.8, 0.4, STEEL_GREY], bands: [[3.0, 3.6, '#2e5877']], door: ['steel', STEEL_GREY], frame: STEEL_GREY, border: '#d0a233' },
+  HallOfFossils: { ...WOODEN, panel: [3.4, ['WoodPanel', '#7a5638'], OLD_OAK], skirt: [1, 0.25, OLD_OAK], cornice: [1.1, 0.65, CREAM], rail: OLD_OAK, border: '#51402f' },
+  ArmsArmour: { skirt: [1.4, 0.35, STONE], cornice: [1, 0.5, OLD_OAK], door: ['beam', OLD_OAK], frame: STONE, beams: OLD_OAK, rug: ['#4b2326', '#8f7a4c'] },
+  Greenhouse: { skirt: [1.8, 0.4, STONE], cornice: [0.8, 0.5, '#44594c'], door: ['cased', '#44594c'], border: STONE },
+  Theater: { ...WOODEN, panel: undefined, rail: GILT, bands: [[3.3, 3.6, GILT]], door: ['grand', WALNUT] },
+  Planetarium: { skirt: [1, 0.22, '#20264a'], cornice: [1, 0.6, '#20264a'], rail: GILT, door: ['cased', GILT], medal: [GILT, '#1c2146', '#46507f'] },
+  Library: { ...WOODEN, rail: WALNUT, border: '#3e2a1c', rug: ['#2f5442', GILT], curtains: '#2f4a3b' },
+  DiscoveryRoom: { ...HOUSE, bands: [[2.8, 3.2, '#c8553d'], [3.2, 3.6, '#3d7ea6']], door: ['cased', '#3d7ea6'], medal: ['#e0b13c', '#3d7ea6', '#c8553d'] },
+  SculptureGarden: { skirt: [1.6, 0.35, STONE], cornice: [1.2, 0.7, STONE], door: ['temple', STONE], frame: STONE, border: STONE },
+  Cafeteria: { ...HOUSE, paint: [3.6, '#b5654a', CREAM], rail: CREAM, border: '#7c5a45' }, Kitchen: TILED, Restrooms: TILED,
+  GiftShop: { ...HOUSE, skirt: [0.9, 0.22, WHITE], cornice: [1, 0.6, WHITE], rail: WHITE, frame: WHITE, door: ['cased', WHITE], rug: ['#4d7c82', WHITE], curtains: '#4d7c82' },
+  CoatCheck: { ...WOODEN, panel: undefined, rail: WALNUT, door: ['cased', WALNUT] },
+  Warehouse: PLANT, StorageVault: PLANT, BoilerRoom: { ...PLANT, paint: [3.6, '#5d3a30', INK] },
+  LoadingDock: { ...PLANT, door: ['hazard', '#d6a92e'], border: '#d6a92e' }, SecurityRoom: { ...PLANT, paint: [3.6, '#5c6870', INK] },
+  Offices: { ...HOUSE, paint: [3.6, '#8fa09a', WHITE] }, RestorationLab: { ...HOUSE, bands: [[3.3, 3.6, '#5d8a88']], skirt: [0.7, 0.15, '#7d8a88'] },
+  SpecimenRoom: { ...WOODEN, panel: undefined, rail: WALNUT, door: ['cased', WALNUT], beams: WALNUT }, Archives: { ...WOODEN, door: ['cased', WALNUT], beams: WALNUT },
+}
+const TRIM = { Room: HOUSE, Corridor: { ...HOUSE, paint: [3.6, '#7f8d86', '#5c5348'], rail: '#8d8676' },
+  outside: { skirt: [2, 0.35, ['Granite', '#9a9282']], cornice: [1.1, 0.6, ['Granite', '#cfc4aa']], frame: ['Granite', '#cfc4aa'] } }
+const CASING = 0.8 // studs: how wide a door's frame is
+const DOOR_ROOM = 1 // studs from a doorway that they leave to its frame
+const DOOR_SIDE = 2 // and from the middle of a doorway's wall, for a painting on a wall that meets it there
+const CORNICE_ROOM = 1.7 // studs under the ceiling that paintings leave to it
+
+// The walls as each space sees them, going round it with the space on the left -> [{ room (none: outside), a, b, u, n, long,
+// floor (null on stairs), top, doors: [{ from, to, high }], windows: [{ mid, low, high }], at(d, end) }], all in studs.
+// at(d, 0 or 1): the corner at its start or end, d studs out from the middle of the wall: where two mouldings meet.
+function wallRuns(L) {
+  const T = L.tile, { edges, slants } = L.walls, spaces = new Map(L.spaces.map(s => [s.name, s])), faces = []
+  const face = (room, a, b, floor, e) => {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long], s = spaces.get(room)
+    faces.push({ room, a, b, u, n: [u[1], -u[0]], long, floor, door: e.door, top: Math.min(e.top, s ? s.top ?? s.height : Infinity) })
+  }
+  for (const e of edges.values()) {
+    const a = [e.i * T, e.j * T], b = e.axis === 'x' ? [a[0] + T, a[1]] : [a[0], a[1] + T], [first, second] = e.axis === 'x' ? [0, 1] : [1, 0]
+    const rooms = [e.p, e.q], floors = rooms.map((r, k) => r ? e.floors[k] : e.base)
+    face(rooms[first], a, b, floors[first], e)
+    face(rooms[second], b, a, floors[second], e)
+  }
+  for (const s of slants) {
+    const [a, b] = [s.a, s.b].map(p => p.map(v => v * T))
+    face(s.left, a, b, s.left ? s.floors[0] : s.base, s)
+    face(s.right, b, a, s.right ? s.floors[1] : s.base, s)
+  }
+  // Each one's next: the first met, turning through the space.
+  const from = new Map(), key = (f, p) => `${f.room || ''}|${p}`
+  for (const f of faces) from.set(key(f, f.a), [...from.get(key(f, f.a)) || [], f])
+  for (const f of faces) {
+    const turn = ({ u }) => (Math.atan2(u[0] * f.n[0] + u[1] * f.n[1], -u[0] * f.u[0] - u[1] * f.u[1]) + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI
+    f.next = (from.get(key(f, f.b)) || []).reduce((a, b) => !a || turn(b) < turn(a) ? b : a, null)
+    if (f.next) f.next.last = f
+  }
+  const corner = (f, g, p) => d => { // d out from both
+    const bend = f && g ? 1 + f.n[0] * g.n[0] + f.n[1] * g.n[1] : 2, k = d / Math.max(bend, 0.25), n = f && g ? [f.n[0] + g.n[0], f.n[1] + g.n[1]] : (f || g).n.map(v => 2 * v)
+    return [p[0] + n[0] * k, p[1] + n[1] * k]
+  }
+  const same = (f, g) => g && f.u[0] * g.u[0] + f.u[1] * g.u[1] > 1 - 1e-9 && f.floor === g.floor && f.top === g.top
+  const runs = [], used = new Set()
+  for (const any of faces) {
+    if (used.has(any)) continue
+    let first = any
+    while (same(first, first.last) && first.last !== any) first = first.last
+    const run = { ...first, long: 0, doors: [], windows: [] }
+    let f = first
+    for (;;) {
+      used.add(f)
+      if (f.door) {
+        const open = run.doors[run.doors.length - 1]
+        if (open?.index === f.door.index) open.to = run.long + f.long - 0.5
+        else run.doors.push({ index: f.door.index, from: run.long + 0.5, to: run.long + f.long - 0.5, high: f.door.height })
+      }
+      run.long += f.long
+      run.b = f.b
+      if (!same(f, f.next) || used.has(f.next)) break
+      f = f.next
+    }
+    const start = corner(first.last, first, first.a), end = corner(f, f.next, f.b)
+    run.at = (d, k) => k ? end(d) : start(d)
+    for (const { x, z, low, high } of L.windows) {
+      const by = [x - run.a[0], z - run.a[1]], mid = by[0] * run.u[0] + by[1] * run.u[1]
+      if (Math.abs(by[0] * run.n[0] + by[1] * run.n[1]) < 0.1 && mid > 0 && mid < run.long) run.windows.push({ mid, low, high })
+    }
+    delete run.door
+    runs.push(run)
+  }
+  return runs
+}
+
+// All the trim of a layout with .walls, .windows, .floors, .roofs, .hung, .lights, .spots and .speakers
+//   -> [{ room, part, tone, base: [[x, y, z]], by: [x, y, z], bare }]: a flat shape and how far it is drawn out;
+//      no by: only the shape, lying on the floor. bare: which of its sides nobody can see.
+function trimOf(L) {
+  const T = L.tile, out = [], W2 = WINDOW.width / 2, runs = wallRuns(L), spaces = new Map(L.spaces.map(s => [s.name, s]))
+  const styleOf = room => room ? TRIM_OF[room] || TRIM[spaces.get(room).kind] : TRIM.outside
+  for (const run of runs) {
+    const { room, a, u, n, floor, top, doors, windows, long } = run, style = styleOf(room)
+    const put = (part, tone, base, by, bare = []) => out.push({ room, part, tone, base, by, bare })
+    const on = (s, d) => [a[0] + u[0] * s + n[0] * d, a[1] + u[1] * s + n[1] * d]
+    const reach = (d, end) => { const p = run.at(d, end); return (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1] }
+    // A moulding all along, from d0 to d1 out from the middle of the wall, but for the gaps: [from, to].
+    const strip = (part, tone, y0, y1, d1, gaps = [], d0 = 0.5) => {
+      if (y1 - y0 < 0.05) return
+      const pieces = []
+      let from = null
+      for (const [g0, g1] of [...gaps].sort((p, q) => p[0] - q[0])) {
+        if (g0 > (from ?? reach(d0, 0)) + 0.05) pieces.push([from, g0])
+        from = Math.max(from ?? -Infinity, g1)
+      }
+      if (from === null || from < reach(d0, 1) - 0.05) pieces.push([from, null])
+      for (const [s0, s1] of pieces) {
+        const ends = [d0, d1].map(d => [s0 === null ? run.at(d, 0) : on(s0, d), s1 === null ? run.at(d, 1) : on(s1, d)])
+        const base = [ends[0][0], ends[0][1], ends[1][1], ends[1][0]].map(([x, z]) => [x, y0, z])
+        put(part, tone, base, [0, y1 - y0, 0], [d0 <= 0.5 && 0, s1 === null && 1, s0 === null && 3].filter(v => v !== false))
+      }
+    }
+    // A shape on the wall, [along, up], drawn out from d0 to d1.
+    const plate = (part, tone, points, d1, d0 = 0.5) => put(part, tone, points.map(([s, y]) => { const [x, z] = on(s, d0); return [x, y, z] }), [n[0] * (d1 - d0), 0, n[1] * (d1 - d0)])
+    const box = (part, tone, s0, s1, y0, y1, d1, d0) => { if (s1 - s0 > 0.05 && y1 - y0 > 0.05) plate(part, tone, [[s0, y0], [s1, y0], [s1, y1], [s0, y1]], d1, d0) }
+
+    const crown = style.cornice && Math.min(style.cornice[0], room && floor !== null ? (top - floor) / 8 : 9), under = top - (crown || 0)
+    const [kind, tone] = style.door || [], wide = !kind ? 0 : kind === 'pylon' ? 1.3 : kind === 'beam' ? 1 : CASING
+    const tall = doors.filter(d => d.high > under).map(d => [d.from - wide, d.to + wide]) // up to the ceiling: the cornice stops at the casing
+    if (style.cornice) { // two steps
+      strip('cornice', style.cornice[2], top - crown * 0.45, top, 0.5 + style.cornice[1], tall)
+      strip('cornice', style.cornice[2], under, top - crown * 0.45, 0.5 + style.cornice[1] * 0.45, tall)
+    }
+    if (floor === null) continue // beside stairs: see below
+    // Doors first: what else there is stops at their frames.
+    const left = reach(0.5, 0), right = reach(0.5, 1), frames = []
+    for (const { from, to, high } of doors) {
+      const s0 = Math.max(left, from - wide), s1 = Math.min(right, to + wide)
+      frames.push([kind ? s0 : from, kind ? s1 : to, high])
+      if (!kind) continue
+      const jambs = [[s0, from], [to, s1]], space = under - high // over the door
+      if (kind === 'hazard') {
+        for (const [p, q] of jambs) for (let k = 0; k * 1.5 < high - floor; k++) box('door', k % 2 ? INK : tone, p, q, floor + k * 1.5, Math.min(high, floor + (k + 1) * 1.5), 0.65)
+        const many = Math.round((s1 - s0) / 1.5)
+        for (let k = 0; k < many; k++) box('door', k % 2 ? INK : tone, s0 + (s1 - s0) * k / many, s0 + (s1 - s0) * (k + 1) / many, high, high + Math.min(0.8, space), 0.65)
+        continue
+      }
+      const deep = { cased: 0.68, steel: 0.72, grand: 0.75, temple: 0.75, pylon: 0.9, beam: 0.85 }[kind]
+      for (const [p, q] of jambs) {
+        box('door', tone, p, q, floor, high, deep)
+        if (kind === 'grand' || kind === 'temple') box('door', tone, p, q, floor, floor + 1.5, deep + 0.15) // its foot
+      }
+      const over = (y0, y1, more, d) => box('door', tone, Math.max(left, s0 - more), Math.min(right, s1 + more), high + y0, high + Math.min(y1, space), d)
+      if (kind === 'cased' || kind === 'steel') over(0, CASING, 0, deep)
+      if (kind === 'beam') over(0, 1.3, 0.8, 1)
+      if (kind === 'pylon') { over(0, 1.2, 0, deep); over(1.2, 1.5, 0.15, 1.05); over(1.5, 2.3, 0.4, 1.3) }
+      if (kind === 'grand' || kind === 'temple') { over(0, 0.8, 0, deep); over(0.8, 1.5, -0.1, 0.65); over(1.5, 2, 0.4, 1.15) }
+      if (kind === 'temple' && space > 4.6 && s0 - 0.4 >= left && s1 + 0.4 <= right) plate('door', tone, [[s0 - 0.4, high + 2], [s1 + 0.4, high + 2], [(s0 + s1) / 2, high + 4.4]], 0.95)
+    }
+    const shut = frames.map(([p, q]) => [p, q]), glass = (y0, y1) => windows.filter(w => w.low - 0.4 < y1 && w.high + 0.7 > y0).map(w => [w.mid - W2 - 0.6, w.mid + W2 + 0.6])
+    const heads = y => frames.filter(([, , high]) => high + 4.5 > y).map(([p, q]) => [p - 0.4, q + 0.4])
+    if (style.skirt) strip('skirting', style.skirt[2], floor, floor + style.skirt[0], 0.5 + style.skirt[1], shut)
+    const foot = floor + (style.skirt?.[0] || 0)
+    for (const part of ['panel', 'paint']) if (style[part]) {
+      const [high, field, cap] = style[part]
+      strip(part, field, foot, floor + high, part === 'panel' ? 0.6 : 0.53, shut)
+      strip(part, cap, floor + high, floor + high + (part === 'panel' ? 0.25 : 0.15), part === 'panel' ? 0.78 : 0.58, shut)
+    }
+    for (const [y0, y1, tone] of style.bands || []) strip('band', tone, floor + y0, floor + y1, 0.55, shut)
+    // The rail runs over the paintings and most doors.
+    if (style.rail && under - floor > 21) strip('rail', style.rail, floor + 20, floor + 20.3, 0.68, [...glass(floor + 20, floor + 20.3), ...heads(floor + 20)])
+    if (style.pipes && top - floor >= 20) style.pipes.forEach((tone, k) => strip('pipe', tone, under - 1.1 - k * 0.8, under - 0.6 - k * 0.8, 1.4, [], 0.9))
+    if (style.border) for (const [d0, d1] of [[1.2, 1.55]]) out.push({ room, part: 'border', tone: style.border, base: [run.at(d0, 0), run.at(d0, 1), run.at(d1, 1), run.at(d1, 0)].map(([x, z]) => [x, floor + 0.04, z]) })
+
+    if (style.frame) for (const { mid, low, high } of windows) {
+      for (const side of [-1, 1]) box('window', style.frame, ...[mid + side * W2, mid + side * (W2 + 0.55)].sort((p, q) => p - q), low - 0.36, high, 0.66)
+      box('window', style.frame, mid - W2 - 0.75, mid + W2 + 0.75, high, Math.min(high + 0.7, under), 0.74)
+    }
+    if (style.curtains) for (const { mid, low, high } of windows) {
+      const rod = Math.min(high + 0.5, under - 0.3)
+      box('curtain', GILT, mid - W2 - 0.9, mid + W2 + 0.9, rod, rod + 0.18, 1.12, 0.94)
+      for (const side of [-1, 1]) for (let k = 0; k < 4; k++) { // pleats
+        const s = mid + side * (W2 + 0.75 - k * 0.42)
+        box('curtain', style.curtains, Math.min(s, s - side * 0.42), Math.max(s, s - side * 0.42), floor + 0.1, rod, k % 2 ? 0.98 : 1.12, 0.78)
+      }
+    }
+    // Pilasters, evenly, where there is room between the paintings, windows and doors.
+    if (style.pilasters && long >= 16) {
+      const busy = [...frames.map(([p, q]) => [p - 0.6, q + 0.6]), ...windows.map(w => [w.mid - W2 - 0.8, w.mid + W2 + 0.8])]
+      for (const h of L.hung) if (h.room === room && h.n[0] * n[0] + h.n[1] * n[1] > 0.999) {
+        const [p, q] = [h.a0, h.a1].map(v => [h.o[0] + h.u[0] * v - a[0], h.o[1] + h.u[1] * v - a[1]])
+        if (Math.abs(p[0] * n[0] + p[1] * n[1] - 0.5) < 0.1) busy.push([p, q].map(v => v[0] * u[0] + v[1] * u[1]).sort((x, y) => x - y))
+      }
+      const many = Math.round(long / 14)
+      for (let k = 1; k < many; k++) {
+        const s = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1].map(d => long * k / many + d).find(s => busy.every(([p, q]) => s + 0.95 < p || s - 0.95 > q))
+        if (s === undefined) continue
+        const slim = room === 'EastAsianGallery'
+        box('pilaster', style.pilasters, s - (slim ? 0.4 : 0.7), s + (slim ? 0.4 : 0.7), floor, under, slim ? 0.77 : 0.87)
+        if (!slim) for (const [y0, y1] of [[floor, floor + 1.8], [under - 1, under]]) box('pilaster', style.pilasters, s - 0.9, s + 0.9, y0, y1, 1)
+      }
+    }
+  }
+
+  // A strip of stone in every doorway.
+  for (const { axis, line, s0, s1 } of L.openings) {
+    const e = L.walls.edges.get(axis === 'x' ? `x,${s0},${line}` : `z,${line},${s0}`)
+    if (!e || e.floors[0] === null || e.floors[0] !== e.floors[1]) continue
+    const at = (s, d) => axis === 'x' ? [s, e.floors[0] + 0.05, line * T + d] : [line * T + d, e.floors[0] + 0.05, s]
+    out.push({ room: e.p, part: 'threshold', tone: ['Granite', '#5d5a55'], base: [at(s0 * T + 0.5, -0.5), at(s1 * T - 0.5, -0.5), at(s1 * T - 0.5, 0.5), at(s0 * T + 0.5, 0.5)] })
+  }
+  // Beside stairs: a sloping skirting and a handrail, where there is a wall.
+  for (const { name, axis, a0, a1, b0, b1, y0, y1 } of L.stairs) for (const [b, side] of [[b0, 1], [b1, -1]]) {
+    const walled = [...Array(a1 - a0).keys()].every(k => { const e = L.walls.edges.get(axis === 'x' ? `x,${a0 + k},${b}` : `z,${b},${a0 + k}`); return e && !e.door })
+    if (!walled) continue
+    const step = y1 > y0 ? 1 : -1 // the slope goes along the steps' edges
+    const slope = (part, tone, low, high, d0, d1) => {
+      const at = (a, y) => axis === 'x' ? [a * T, y, b * T + side * d0] : [b * T + side * d0, y, a * T]
+      out.push({ room: name, part, tone, base: [at(a0, y0 + low), at(a1, y1 + low), at(a1, y1 + high), at(a0, y0 + high)], by: axis === 'x' ? [0, 0, side * (d1 - d0)] : [side * (d1 - d0), 0, 0], bare: [] })
+    }
+    slope('skirting', TRIM.Corridor.skirt[2], step > 0 ? 0 : 0, 1.9, 0.5, 0.72)
+    slope('handrail', WALNUT, 3.6, 3.95, 0.75, 1.05)
+  }
+
+  const cords = [...L.lights.filter(l => l.roof), ...L.spots.filter(l => l.roof), ...L.speakers.map(({ room, x, z }) => ({ room, x, z, wide: SPEAKER.wide })),
+    ...L.signs.flatMap(({ sides, x, z, wide, u, y1 }) => sides.map(({ room }) => ({ room, x, z, wide: 0.3, u, over: wide / 2, high: y1 })))]
+  for (const s of L.spaces) {
+    const style = styleOf(s.name), tiles = (L.floors.get(s.name) || []).filter(t => !t.shape && t.y !== null)
+    if (!tiles.length) continue
+    const y = tiles[0].y, whole = new Set(tiles.filter(t => t.y === y).map(t => `${t.i},${t.j}`)), [i0, i1, j0, j1] = s.box, mid = [(i0 + i1) / 2, (j0 + j1) / 2]
+    const flat = (part, tone, points, up) => out.push({ room: s.name, part, tone, base: points.map(([x, z]) => [x, y + up, z]) })
+    const fits = (hx, hz) => { // clear floor this far each way of the middle, and a tile more?
+      for (let i = Math.floor(mid[0] - hx - 1); i < mid[0] + hx + 1; i++) for (let j = Math.floor(mid[1] - hz - 1); j < mid[1] + hz + 1; j++) if (!whole.has(`${i},${j}`)) return false
+      return true
+    }
+    if (style.rug) {
+      let share = 0.32
+      while (share > 0.1 && !fits((i1 - i0) * share, (j1 - j0) * share)) share -= 0.02
+      const [hx, hz] = [(i1 - i0) * share * T, (j1 - j0) * share * T], [cx, cz] = mid.map(v => v * T)
+      if (share > 0.1 && Math.min(hx, hz) > 5) {
+        const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], ring = (part, tone, from, to) => { // from the edge in
+          const [X, Z, x, z] = [hx - from, hz - from, hx - to, hz - to]
+          for (const r of [[-X, X, -Z, -z], [-X, X, z, Z], [-X, -x, -z, z], [x, X, -z, z]]) flat(part, tone, rect(cx + r[0], cx + r[1], cz + r[2], cz + r[3]), 0.05)
+        }
+        const [field, edge] = style.rug
+        ring('rug', ['WallCloth', field], 0, 0.8)
+        ring('rug', edge, 0.8, 1.1)
+        flat('rug', ['WallCloth', field], rect(cx - hx + 1.1, cx + hx - 1.1, cz - hz + 1.1, cz + hz - 1.1), 0.05)
+      }
+    }
+    if (style.medal) {
+      let r = Math.min(3.5, Math.min(i1 - i0, j1 - j0) * 0.3)
+      while (r > 1.4 && !fits(r, r)) r -= 0.25
+      if (r > 1.4) {
+        const [star, dark, field] = style.medal, R = r * T, [cx, cz] = mid.map(v => v * T), at = (r, k) => [cx + r * Math.cos(k * Math.PI / 24), cz + r * Math.sin(k * Math.PI / 24)]
+        const ring = (tone, from, to) => { for (let k = 0; k < 48; k++) flat('medal', tone, [at(from, k), at(to, k), at(to, k + 1), at(from, k + 1)], 0.04) }
+        ring(dark, R * 0.92, R)
+        ring(field, R * 0.84, R * 0.92)
+        ring(dark, R * 0.8, R * 0.84)
+        // Eight points, long and short, on a round field.
+        flat('medal', field, [...Array(48).keys()].map(k => at(R * 0.8, k)), 0.04)
+        for (let k = 0; k < 8; k++) for (const side of [-1, 1]) flat('medal', side > 0 ? star : dark, [[cx, cz], at(R * (k % 2 ? 0.5 : 0.76), k * 6), at(R * 0.24, k * 6 + side * 3)], 0.06)
+      }
+    }
+    const roof = L.roofs.find(r => r.space === s)
+    if (style.beams && ['gable', 'hip'].includes(roof?.kind)) {
+      const top = s.top ?? s.height, across = i1 - i0 <= j1 - j0 ? 0 : 1, along = 1 - across, span = [[i0, i1], [j0, j1]][along]
+      const lies = c => { // where a line across the room at c is in it
+        const hits = runs.filter(r => r.room === s.name && (r.a[along] - c) * (r.b[along] - c) < 0).map(r => r.a[across] + (r.b[across] - r.a[across]) * (c - r.a[along]) / (r.b[along] - r.a[along])).sort((p, q) => p - q)
+        return hits.length % 2 ? [] : hits.flatMap((h, k) => k % 2 ? [] : [[h, hits[k + 1]]])
+      }
+      const beside = c => runs.some(r => r.room === s.name && Math.abs(r.u[along]) < 0.1 && Math.abs(r.a[along] - c) < 1.6) // a wall that runs along it
+      const meets = c => beside(c) || cords.some(l => { // a cord, or a spotlight's beam
+        if (l.room !== s.name || l.high < top - 1.5) return false // or a sign under it
+        const p = [l.x, l.z][along]
+        if (Math.abs(p - c) < 1 + (l.u?.[along] ? l.over : l.wide || 0)) return true
+        if (!l.at) return false
+        const t = (c - p) / ([l.at[0], l.at[2]][along] - p)
+        return t > 0 && t < 1 && l.y + (l.at[1] - l.y) * t > top - 1.4
+      })
+      const middle = (span[0] + span[1]) / 2 * T
+      for (let k = Math.ceil((span[0] * T + 4 - middle) / 12); middle + k * 12 < span[1] * T - 4; k++) {
+        const c = [0.02, 1.5, -1.5, 3, -3].map(d => middle + k * 12 + d).find(c => !meets(c))
+        if (c === undefined) continue
+        for (const [p, q] of lies(c)) {
+          const point = (v, y, w) => across ? [w, y, v] : [v, y, w]
+          const bar = (from, to, low, high, half) => out.push({ room: s.name, part: 'beam', tone: style.beams, by: [0, high - low, 0], bare: [],
+            base: [point(from, low, c - half), point(to, low, c - half), point(to, low, c + half), point(from, low, c + half)] })
+          bar(p, q, top - 0.9, top + 0.3, 0.5)
+          for (const [from, to] of [[p + 0.5, p + 2.5], [q - 2.5, q - 0.5]]) if (q - p > 10) bar(from, to, top - 1.5, top - 0.9, 0.4) // on brackets
+        }
+      }
+    }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- Door signs
+const SIGN = { seen: 40, line: 1.5, drop: 0.5, thick: 0.16, edge: 0.12, most: 2 } // studs: how far off it is read, a line's height, the gap over the board, its thickness and rim; most: names on a side
+const signName = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/ Of /g, ' of ').replace('Arms Armour', 'Arms & Armour')
+// A board hung in the head of every doorway, saying on each side which room is beyond; past a corridor, the room it leads to
+//   -> [{ x, z, y0, y1, high (the doorway's top), wide, line, u (along it), sides: [{ n, room, names }] }]
+function signsOf(L) {
+  const T = L.tile, kinds = new Map(L.spaces.map(s => [s.name, s.kind])), doors = new Map()
+  for (const o of L.openings) for (const [from, to] of [[o.a, o.b], [o.b, o.a]]) doors.set(from, [...doors.get(from) || [], to])
+  // The nearest rooms through a door, without coming back.
+  const beyond = (from, to) => {
+    const seen = new Set([from, to]), found = []
+    for (let here = [to]; here.length && found.length < SIGN.most;) {
+      const next = []
+      for (const name of here) {
+        if (kinds.get(name) !== 'Corridor') found.push(name)
+        else for (const past of doors.get(name) || []) if (!seen.has(past)) { seen.add(past); next.push(past) }
+      }
+      here = next
+    }
+    return found.slice(0, SIGN.most).map(signName)
+  }
+  return L.openings.flatMap(({ axis, line, s0, s1 }) => {
+    const x = axis === 'x', e = L.walls.edges.get(x ? `x,${s0},${line}` : `z,${line},${s0}`)
+    if (!e?.door || !e.p || !e.q) return []
+    const sides = [[e.p, e.q, -1], [e.q, e.p, 1]].map(([room, other, way]) => ({ n: x ? [0, way] : [way, 0], room, names: beyond(room, other) }))
+    const names = sides.flatMap(s => s.names), rows = Math.max(...sides.map(s => s.names.length))
+    if (!names.length) return []
+    const want = Math.min(8 * SIGN.line, Math.max(...names.map(n => n.length)) * 0.62 + 1.6), size = Math.min(1, ((s1 - s0) * T - 2.5) / want)
+    const mid = (s0 + s1) / 2 * T, y1 = e.door.height - SIGN.drop, row = SIGN.line * size
+    return [{ x: x ? mid : line * T, z: x ? line * T : mid, y0: y1 - rows * row, y1, high: e.door.height, wide: want * size, line: row, u: x ? [1, 0] : [0, 1], sides }]
+  })
+}
+
+// ---------------------------------------------------------------- Speakers
+// The rooms' audio locations: round speakers on the ceiling, as a PA system has. The game's own look and tag (LevelBuilder's Audio).
+const SPEAKER = { tag: 'Speaker', floor: 5000, most: 4, wide: 1.3, thick: 0.54, drop: 1, near: 16 } // floor: square studs of it for each; wide: its radius; drop: from its middle down to the emitter; near: heard in full up to here
+// For a layout with .lights, .spots and .crafts -> [{ name, room, tag, x, y (its top), z, roof (what its rod hangs from), at (the emitter), min, max }]
+// They hang at the height of the tops of the walls, spread so that no part of the floor is far from one.
+function speakersOf(L) {
+  const T = L.tile, out = [], sights = signSights(L)
+  for (const s of L.spaces) {
+    const roof = L.roofs.find(r => r.space === s)
+    if (s.kind !== 'Room' || !roof) continue
+    const tiles = L.floors.get(s.name).filter(t => t.y !== null), whole = new Set(tiles.filter(t => !t.shape).map(t => `${t.i},${t.j}`))
+    const y = s.top ?? s.height, r = SPEAKER.wide, many = Math.max(1, Math.min(SPEAKER.most, Math.round(whole.size * T * T / SPEAKER.floor)))
+    const mine = list => list.filter(l => l.room === s.name), lights = mine(L.lights), spots = L.spots.filter(l => l.room === s.name), crafts = mine(L.crafts)
+    const clear = ([x, z]) => {
+      if (overSigns(sights.get(s.name) || [], { kind: 'speaker', x, y, z })) return false
+      for (const l of lights) {
+        const { parts, ring } = FIXTURES[l.kind], half = Math.max(...parts.map(([size, , , , own = ring]) => (size.length ? size[0] / 2 : size) + (own?.[1] || 0)))
+        if (Math.hypot(l.x - x, l.z - z) < Math.max(3, l.y > y - 4 ? half + r + 0.5 : 0)) return false
+      }
+      for (const l of spots) {
+        if (l.roof && Math.hypot(l.x - x, l.z - z) < 3) return false
+        const to = l.at.map((v, c) => v - [l.x, l.y, l.z][c]), by = [x - l.x, y - 0.3 - l.y, z - l.z] // its beam
+        const t = Math.max(0, Math.min(1, (by[0] * to[0] + by[1] * to[1] + by[2] * to[2]) / (to[0] ** 2 + to[1] ** 2 + to[2] ** 2)))
+        if (Math.hypot(...by.map((v, c) => v - to[c] * t)) < r + 0.7) return false
+      }
+      for (const c of crafts) {
+        if (c.wires.some(([wx, wz]) => Math.hypot(wx - x, wz - z) < r + 0.7)) return false
+        const [dx, dz] = [x - c.x, z - c.z], a = dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw), b = dz * Math.cos(c.yaw) - dx * Math.sin(c.yaw)
+        if (CRAFTS[c.kind].some(([pa, pb, across, long, , high]) => c.y + high > y - 2 && Math.abs(a - pa) < across / 2 + r + 0.7 && Math.abs(b - pb) < long / 2 + r + 0.7)) return false
+      }
+      return true
+    }
+    // The corners of whole tiles, which glazing bars run along too; every other one in a big room, as with the floor tiles tried.
+    const corners = tiles.filter(({ i, j }) => [[0, 0], [-1, 0], [0, -1], [-1, -1]].every(([u, v]) => whole.has(`${i + u},${j + v}`)))
+    const step = corners.length > 150 ? 2 : 1
+    let spotsFor = corners.filter(t => !((t.i | t.j) % step)).map(t => [t.i * T, t.j * T])
+    if (!spotsFor.length) spotsFor = tiles.filter(t => !t.shape).map(t => [(t.i + 0.5) * T, (t.j + 0.5) * T])
+    const free = spotsFor.filter(clear), from = free.length ? free : spotsFor
+    const middle = t => [(t.i + 0.5) * T, (t.j + 0.5) * T], floor = tiles.filter(t => step === 1 || !((t.i + t.j) % 2)).map(middle)
+    const away = from.map(([x, z]) => Float32Array.from(floor, p => Math.sqrt((p[0] - x) ** 2 + (p[1] - z) ** 2)))
+    // One at a time to where they all do best, the farthest floor counting most, until none can move.
+    const chosen = [], best = skip => {
+      const nearest = new Float32Array(floor.length).fill(1e4)
+      chosen.forEach((c, n) => { if (n !== skip) away[c].forEach((d, k) => { if (d < nearest[k]) nearest[k] = d }) })
+      let found = 0, least = Infinity
+      away.forEach((reach, c) => {
+        let far = 0, sum = 0
+        for (let k = 0; k < reach.length; k++) { const d = Math.min(reach[k], nearest[k]); if (d > far) far = d; sum += d }
+        const score = far + 0.5 * sum / reach.length
+        if (score < least - 1e-6) { least = score; found = c }
+      })
+      return found
+    }
+    while (chosen.length < Math.min(many, from.length)) chosen.push(best(-1))
+    for (let turn = 0, moved = chosen.length > 1; moved && turn < 6; turn++) {
+      moved = false
+      chosen.forEach((c, n) => { const to = best(n); if (to !== c) { chosen[n] = to; moved = true } })
+    }
+    const placed = [...new Set(chosen)].map(c => ({ x: from[c][0], z: from[c][1], far: 0 }))
+    for (const [x, z] of tiles.map(middle)) { // the farthest floor that each is the nearest to
+      const [d, own] = placed.map(p => [Math.hypot(p.x - x, p.z - z), p]).reduce((a, b) => b[0] < a[0] ? b : a)
+      own.far = Math.max(own.far, d)
+    }
+    const level = Math.min(...tiles.map(t => t.y))
+    placed.sort((a, b) => a.x - b.x || a.z - b.z).forEach(({ x, z, far }, k) => {
+      const at = [x, y - SPEAKER.thick / 2 - SPEAKER.drop, z], edge = Math.hypot(far + T / 2 * Math.SQRT2, at[1] - level)
+      out.push({ name: `${s.name}_Speaker_${k + 1}`, room: s.name, tag: SPEAKER.tag, x, y, z, roof: Math.max(y, undersideAt(roof, x + 0.01, z + 0.01) ?? y), at, min: SPEAKER.near, max: Math.ceil(edge * 1.25 / 10) * 10 })
+    })
+  }
+  return out
+}
+
+if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, FINISHES, CARVINGS, spotlights, CRAFTS, hangCrafts, floodlights, GLASS, glassOf, SKINS, GREY, FINISH_OF, FINISH, ROOF_SKINS, TRIM_OF, TRIM, wallRuns, trimOf, SIGN, signsOf, SPEAKER, speakersOf } // for checks in Node

@@ -10,7 +10,26 @@ When a rule changes in the code, change it here too. Ideas for new rules go in [
 | 1 to 8 | The plan: rooms, corridors, loops | `generate.py` |
 | 9 | Doors | `../grid_plan.py` |
 | 10 | Floor heights and stairs | `levels.py` |
-| 11 to 23 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
+| 11 to 27 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
+
+## Adding something new
+
+Every new idea for the level follows these, whatever it is:
+1. **It gets a rule here**, that works in any generated level: how many, where, and what it keeps clear of. Nothing is placed by hand for one room.
+2. **Nothing clips through or overlaps anything else**: walls, roofs, props, paintings, lights, signs, trim, or whatever comes next.
+3. **No two surfaces share a plane where they can be seen.** Faces of different colours in the same place flicker (z-fighting). One stands at least 0.01 studs in front of the other, or stops where the other starts.
+4. **It is added to `check_clipping.js`**, which tests everything against everything. `node check_clipping.js` checks the level open in the viewer; run it on other levels too. It finds flicker by itself, in everything the 3D view draws.
+
+What keeps things apart now:
+- Props against a wall stand 1.15 studs from its middle, in front of the skirting, pilasters and curtains.
+- Lamps hang at least 1.3 studs, from their rim, from the middle of a wall, and spotlights 1.4.
+- Paintings on a wall that runs into a doorway stop 2 studs from the middle of the doorway's wall, so they never lie across its frame.
+- Paintings stop 1 stud short of a corner where another could meet them.
+- Timber beams keep clear of cords, speakers, spotlight beams, low door signs and walls that run along them.
+- Roofs and ceilings are drawn 0.06 studs above the walls, so a doorway as high as its room's ceiling doesn't flicker over its sign. Round posts, angled walls and square posts end at heights of their own in between.
+- A cornice stops at the frame of a doorway that reaches the ceiling.
+- A spotlight's rod keeps 0.2 studs from the side of a step in the roof.
+- A frame's name plate keeps off the edges of its moulding, and corner blocks stand 0.02 studs proud of the frame.
 
 ## The grid
 
@@ -252,6 +271,12 @@ The downloaded art goes into the grid from step 18. It is what the art review (`
    - corners: mitred, blocks, rosettes or notched
    - sometimes a linen, velvet or cream liner, a row of beads, a crest on top, a brass name plate
    - a width from 0.22 to 0.9 studs, more for bigger pictures; the slot has to hold all of it, crest included
+7. **Every frame has its own surface texture**, and no two match. The artwork's id decides this too:
+   - a finish that suits the family: gold or silver leaf, rubbed, crackled, grain, burl, striped, chipped, brushed or speckled
+   - what shows through where it is worn, such as red clay under gilt or wood under paint
+   - a carved pattern along part of its width: rope, flutes, dentils, checks, leaves, eggs, scroll, zigzag, or none
+   - how fine, how worn, how often the pattern repeats and where it runs
+   - liners and name plates stay plain. The texture lies flat on the frame, so it can't clip into anything.
 
 ### Step 20: Aim the spotlights
 Up to 3 a room, on things at least 16 studs apart, and none in corridors, so the dark gaps stay.
@@ -289,10 +314,49 @@ Every window, and every stretch of glass in a roof, gets a label for the rain an
 2. Roof panes that touch share a label; each coffer has its own. Upright glass gets one for each way it faces, out of eight.
 3. Each label also has its middle, the way it faces (outwards), its size, its area and the corners of its panes: `glassOf` in `walls.js`.
 
+### Step 24: Put on the textures
+Plain colour images: no bump, shine or roughness maps.
+1. Every room has its own floor and wall texture, each tinted to a colour of its own (`FINISH_OF`). Corridors have granite floors and plaster walls; the outside is pale brick. Each side of a wall gets the finish of the space it faces.
+2. Ceilings follow the roof (`ROOF_SKINS`): plaster under domes and vaults, cedar under timber roofs, coffers and waves, sandstone under stepped roofs, corrugated metal under sawtooth roofs. The planetarium's dome stays plain, dark blue.
+3. Roof tops are slate, clay tile, corrugated metal or sandstone. Lead and copper stay plain.
+4. Glass has faint waves and streaks. Window sills and stairs are marble.
+5. The images and where they are from: `textures/CREDITS.md`. All are CC0.
+
+### Step 25: Finish the rooms with trim
+Placeholder shapes, one style for each room (`TRIM_OF`), with the "Trim" checkbox in the 3D view.
+1. **Walls:** a skirting along the floor and a two-step cornice under the ceiling. Some rooms also get wood panelling, a painted lower wall or coloured bands, all under 4 studs so they stay below the paintings. Where the walls are over 21 studs high, some have a picture rail at 20.
+2. **Doors:** a frame to suit the room, such as a pediment in the Greek Rooms, a heavy stone lintel in the Egyptian Hall, a timber beam in Arms & Armour and hazard stripes in the Loading Dock. A stone strip lies in each doorway that has the same floor height on both sides.
+3. **Windows:** a surround in most rooms, and curtains in the Lobby, Great Hall, Library and Gift Shop.
+4. **Floors:** an inlaid border, a rug in the middle or a round star inlay, where there is clear floor for them.
+5. **Rooms with something extra:** pilasters (at most one every 14 studs, never over a painting, window or door), beams under timber gable and hipped roofs (never through a lamp's cord or a spotlight's beam), and pipes in the plant rooms.
+6. **Stairs:** a sloping skirting and a handrail on each side that has a wall.
+7. **Outside:** a stone base, a cornice and window surrounds.
+8. Nothing but a doorway's frame and strip stands in its opening. Paintings keep 1 stud clear of doorways on their own wall, 2 studs from the middle of a doorway's wall where theirs meets it, and 1.7 below the ceiling to leave room for trim.
+
+### Step 26: Hang the door signs
+1. Every doorway between two spaces gets one board, hung in the top of the opening on two rods and centred in it.
+2. Each side names the room beyond. If the doorway leads into a corridor, it names the room at the corridor's far end; where corridors branch, the two nearest.
+3. Boards are as wide as their longest name, up to 12 studs, and get smaller to fit narrow doorways. They leave at least 8 studs to walk under.
+4. The lettering glows, so it can be read in the dark, but it lights nothing around it.
+5. There are no EXIT signs.
+6. **Nothing that hangs covers a sign.** Lamps, spotlights and speakers keep above or beside the view of it, from up to 40 studs away. Lamps are raised to do so, a room's all together, or go elsewhere.
+7. **A lamp within 10 studs inside a doorway hangs higher still**, so that it doesn't show under the sign from the next room. The Elevator's ceiling is too low for this.
+
+### Step 27: Put up the PA speakers
+Every room has at least one audio location on its ceiling; corridors have none.
+1. One speaker for every 5,000 square studs of floor, rounded, from 1 to 4.
+2. They are spread so that no part of the floor is far from one.
+3. They hang level with the tops of the walls, on a rod where the roof is higher.
+4. They keep clear of lamps, spotlights and their beams, timber beams, door signs and hanging planes.
+5. Each is named after its room (`GreatHall_Speaker_1`), and has the game's `Speaker` tag, the point its sound comes from (1 stud below it) and how far it is heard: in full up to 16 studs, and out to the farthest floor it covers with a quarter to spare.
+
+In the game, a room's speakers must all play the same sound in sync. It has one track per speaker now, so it has never needed to.
+
 ## Always true, or only aimed for
 
 **Always true for a generated level**
 - Rooms and corridors never overlap.
+- Nothing clips through anything else, by more than 0.12 studs.
 - Every room can be reached from the Lobby.
 - One corridor at most on each side of a room.
 - No prop blocks the ways between doors.
@@ -303,6 +367,8 @@ Every window, and every stretch of glass in a roof, gets a label for the rain an
 - Every pane of glass has one label, and no two labels share a name.
 - No floodlight stands on a way or in a prop.
 - Nothing that hangs in the Flight Hall is lower than 16 studs above its floor, or within 8 studs of a wall.
+- Every room has a PA speaker, and all of its floor can hear one.
+- No lamp, spotlight or speaker covers a door sign.
 - Every room has a light, and no standing lamp blocks a way.
 
 **Aimed for, but not promised**

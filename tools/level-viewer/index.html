@@ -65,16 +65,20 @@
       <div class="tools">
         <button id="walk">Walk inside</button>
         <label><input id="roofs" type="checkbox" checked> Roofs</label>
+        <label><input id="textures" type="checkbox" checked> Textures</label>
+        <label><input id="trim" type="checkbox" checked> Trim</label>
+        <label><input id="signs" type="checkbox" checked> Door signs</label>
         <label><input id="lighting" type="checkbox"> Lighting</label>
         <label><input id="gizmos" type="checkbox"> Light gizmos</label>
+        <label><input id="audio" type="checkbox"> Audio locations</label>
         <label><input id="glazing" type="checkbox"> Glass labels</label>
         <label><input id="art" type="checkbox" checked> Paintings</label>
         <label><input id="paintings" type="checkbox"> Painting grid</label>
-        <label><input id="sightlines" type="checkbox" checked> Sightlines</label>
+        <label><input id="sightlines" type="checkbox"> Sightlines</label>
         <label><input id="props" type="checkbox"> Prop grid</label>
         <label><input id="examples" type="checkbox" checked> Example props</label>
         <span id="roles"></span>
-        <span id="heat"><i style="background:#4573d9"></i>no door sees it <i style="background:#4da85c"></i>little seen <i style="background:#f5d652"></i><i style="background:#db4233"></i>exposed</span>
+        <span id="heat" hidden><i style="background:#4573d9"></i>no door sees it <i style="background:#4da85c"></i>little seen <i style="background:#f5d652"></i><i style="background:#db4233"></i>exposed</span>
         <span id="key" hidden><i style="background:#40ad61"></i>by a wall <i style="background:#3d80db"></i>open floor <i style="background:#eda845"></i>keep clear</span>
         <span id="panes" hidden></span>
         <span id="keys"></span>
@@ -176,7 +180,8 @@ function build() {
   }
   const dots = [...L.lights, ...L.spots].map(({ x, z, color, aim }) => add(lines, 'circle', { cx: x / T, cy: z / T, r: aim ? .35 : .6, fill: `rgb(${color.map(v => Math.round(v * 255))})`, stroke: '#2f2d2a', 'stroke-width': .15 }))
   dots.push(add(lines, 'path', { d: L.windows.map(({ x, z, u }) => `M${x / T - u[0] * .75},${z / T - u[1] * .75}L${x / T + u[0] * .75},${z / T + u[1] * .75}`).join(''), stroke: '#8fc4e8', 'stroke-width': .45 }))
-  steps.push({ text: `Posts: ${posts.size}, one on every grid point a wall reaches. ${L.windows.length} windows, ${L.lights.length} room lights, ${L.spots.filter(l => !l.flood).length} spotlights, ${L.spots.filter(l => l.flood).length} floodlights. Layout done.`,
+  dots.push(add(lines, 'path', { d: L.speakers.map(({ x, z }) => `M${x / T - .5} ${z / T - .5}h1v1h-1z`).join(''), fill: '#26262a', stroke: '#f7f4ee', 'stroke-width': .15 }))
+  steps.push({ text: `Posts: ${posts.size}, one on every grid point a wall reaches. ${L.windows.length} windows, ${L.lights.length} room lights, ${L.spots.filter(l => !l.flood).length} spotlights, ${L.spots.filter(l => l.flood).length} floodlights, ${L.speakers.length} PA speakers. Layout done.`,
     els: [...dots, add(lines, 'path', { fill: '#2f2d2a', d: [...posts.keys()].map(p => p.split(',')).map(([i, j]) => `M${i - .2} ${j - .2}h.4v.4h-.4z`).join('') })] })
 }
 
@@ -201,7 +206,7 @@ $('walk').onclick = () => {
   $('keys').textContent = 'Drag to look around, WASD to walk, Shift to run'
   $('walk').blur()
 }
-for (const grid of ['roofs', 'lighting', 'gizmos', 'glazing', 'art', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
+for (const grid of ['roofs', 'textures', 'trim', 'signs', 'lighting', 'gizmos', 'audio', 'glazing', 'art', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
   // Sightlines and the prop grid colour the same tiles: one at a time.
   const other = { sightlines: 'props', props: 'sightlines' }[grid]
   if (other && $(grid).checked) $(other).checked = false
@@ -250,6 +255,7 @@ function receive(data) {
   L.glass = glassOf(L)
   const { spots, way } = propGrid(L, L.walls, L.floors)
   Object.assign(L, { props: spots, way })
+  L.signs = signsOf(L)
   L.lights = roomLights(L, true) // those that stand, which the props keep clear of
   const { props, bare, full } = exampleProps(L)
   Object.assign(L, { examples: props, sight: { bare, full } })
@@ -260,6 +266,8 @@ function receive(data) {
   L.spots = spotlights(L)
   L.crafts = hangCrafts(L)
   L.spots.push(...floodlights(L))
+  L.speakers = speakersOf(L)
+  L.trim = trimOf(L)
   const fresh = !view // a new plan, not an edit
   if (!find(selected)) selected = null
   stop()
@@ -342,6 +350,8 @@ function select(name) {
   const lit = L.spots.filter(l => l.room === name && !l.flood), floods = L.spots.filter(l => l.room === name && l.flood)
   if (lit.length) html(panel, 'p', { textContent: `Spotlights on: ${lit.map(l => l.on).join('; ')}` })
   if (floods.length) html(panel, 'p', { textContent: `Floodlights on: ${floods.map(l => l.on).join(', ')}` })
+  const heard = L.speakers.filter(p => p.room === name).map(p => p.max)
+  if (heard.length) html(panel, 'p', { textContent: `PA speakers: ${heard.length}, heard up to ${Math.max(...heard)} studs away` })
   const roof = L.roofs.find(r => r.space === s)
   if (roof) html(panel, 'p', { textContent: `Roof: ${roof.label}${roof.peak >= 0.5 ? `, ${Math.round(roof.peak)} studs above the walls` : ''}` })
   if (L.way.some(t => t.room === name && t.door)) {

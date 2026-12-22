@@ -13,6 +13,10 @@
 //   scene.examples(on)    and the example props standing on it
 //
 //   scene.lighting(on)    lights the scene with its room lights alone, at night, each casting shadows
+//   scene.textures(on)    puts each room's own floor, walls and ceiling on it, with their colours (SKINS, FINISH_OF); off: the map's colours
+//   scene.trim(on)        shows or hides the trim (layout.trim): skirting, cornices, door frames, rugs and so on
+//   scene.signs(on)       and the signs in the doorways (layout.signs)
+//   scene.audio(on)       marks every speaker's emitter (layout.speakers), with its name; rings as the light gizmos'
 //   scene.glazing(on)     colours the glass by its kind, with its label
 //   scene.gizmos(on)      marks every light, seen through walls: a dot, a line down to the floor,
 //                         and a ring as far as it reaches there for those of the selected space
@@ -23,16 +27,78 @@ import * as THREE from '/vendor/three/three.module.js'
 
 THREE.ColorManagement.enabled = false // colours are shown as they are written
 
+// A frame's surface, from its recipe (frameTexture in walls.js); drawn, so that every one can differ.
+const FRAMING = `
+    uniform highp sampler2D recipes;
+    float dice(vec2 p) { p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+    float cloud(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3. - 2. * f);
+      return mix(mix(dice(i), dice(i + vec2(1, 0)), f.x), mix(dice(i + vec2(0, 1)), dice(i + vec2(1, 1)), f.x), f.y);
+    }
+    float clouds(vec2 p) { return cloud(p) * .55 + cloud(p * 2.1 + 7.) * .3 + cloud(p * 4.3 + 19.) * .15; }
+    float cracks(vec2 p) { // how near the line between two cells
+      vec2 i = floor(p), f = fract(p);
+      float one = 9., two = 9.;
+      for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) {
+        vec2 c = vec2(x, y), o = c + vec2(dice(i + c), dice(i + c + 41.)) - f;
+        float d = dot(o, o);
+        if (d < one) { two = one; one = d; } else two = min(two, d);
+      }
+      return 1. - smoothstep(.02, .14, sqrt(two) - sqrt(one));
+    }
+    // Along (1 a repeat) and across (0 to 1) the carved band: -1 cut deep to 1 standing proud.
+    float carved(int kind, float a, float t) {
+      float f = fract(a), d = abs(f - .5) * 2., wave = sin(6.2832 * a);
+      if (kind == 1) return sin(6.2832 * (a + t));
+      if (kind == 2) return 1. - 2. * pow(abs(wave), 3.);
+      if (kind == 3) return smoothstep(.55, .45, d) * 2. - 1.;
+      if (kind == 4) return (f < .5) == (t < .5) ? .8 : -.8;
+      if (kind == 5) return (t < 1. - d * d ? .9 - 1.6 * smoothstep(.12, 0., abs(f - .5)) : -.9);
+      if (kind == 6) { float r = length(vec2(d * 1.15, (t - .5) * 2.)); return r < .8 ? 1. - r : r < 1. ? -1. : 0.; }
+      if (kind == 7) return 1. - 2. * smoothstep(.1, .3, abs(t - .5 - .3 * wave));
+      return 1. - 2. * smoothstep(.12, .32, abs(t - .15 - .7 * d));
+    }
+    vec3 framed(vec3 tone, vec3 s, float blur) {
+      int row = int(-s.z - 1.5);
+      vec4 a = texelFetch(recipes, ivec2(0, row), 0), b = texelFetch(recipes, ivec2(1, row), 0), c = texelFetch(recipes, ivec2(2, row), 0);
+      int finish = int(a.x + .5), carving = int(a.w + .5);
+      vec2 p = s.xy / a.y + vec2(mod(c.w, 100.), floor(c.w / 100.));
+      float much = a.z, sharp = 1. - smoothstep(.04, .2, blur), light = 0., worn = 0.;
+      if (finish == 0) { // leaf laid in squares, its joints rubbed
+        vec2 q = p * vec2(1.3, 2.2), f = abs(fract(q) - .5);
+        light = (dice(floor(q)) - .5) * .35 + (clouds(p * 5.) - .5) * .25;
+        worn = smoothstep(.44, .5, max(f.x, f.y)) * step(.35, cloud(p * 6.)) * .8;
+      } else if (finish == 1) worn = smoothstep(.62 - .14 * much, .72, clouds(p * vec2(2.2, 5.)));
+      else if (finish == 2) { worn = cracks(p * 10. + clouds(p * 6.) * 1.2) * smoothstep(.34, .6, clouds(p * 2.)) * .7; light = (clouds(p * 1.5) - .5) * .4; }
+      else if (finish == 3) { float g = clouds(p * vec2(1.1, 17.)); light = (g - .5) * .9; worn = smoothstep(.6, .72, cloud(p * vec2(2.5, 42.))) * .6; }
+      else if (finish == 4) { float g = clouds(p * 2.3); light = sin(g * 34.) * .22; worn = smoothstep(.62, .8, cloud(p * 6.)) * .5; }
+      else if (finish == 5) light = sin(p.x * 11. + clouds(p * vec2(1.5, 3.)) * 9.) * .24 + (cloud(p * vec2(2., 30.)) - .5) * .2;
+      else if (finish == 6) { worn = smoothstep(.6 - .1 * much, .64 - .1 * much, clouds(p * 4.5)); light = (cloud(p * vec2(2., 24.)) - .5) * .15; }
+      else if (finish == 7) light = (cloud(p * vec2(1.6, 38.)) - .5) * .5 + (clouds(p * 1.7) - .5) * .35;
+      else { float g = dice(floor(p * 26.)); worn = step(.9 - .06 * much, g) * .9; light = (clouds(p * 2.) - .5) * .25; }
+      tone *= 1. + light * much * mix(.35, 1., sharp);
+      tone = mix(tone, c.rgb * .9, clamp(worn * (.35 + .55 * much) * mix(.4, 1., sharp), 0., 1.));
+      float t = (s.y - b.y) / (b.z - b.y);
+      if (carving > 0 && t > 0. && t < 1.) {
+        float seen = 1. - smoothstep(.2, .5, blur / b.x);
+        tone *= 1. + seen * (.38 * carved(carving, s.x / b.x, t) - .05) * smoothstep(0., .08, min(t, 1. - t));
+      }
+      return min(vec3(1.), tone);
+    }`
+
 export function createScene(root, onPick) {
   const canvas = root.querySelector('canvas'), labels = root.querySelector('.labels')
   let renderer
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) } catch { return null } // no WebGL
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+  const APART = 0.06 // studs between surfaces that would else share a plane, and flicker: roofs over walls and doorways; under them, in shares of it, round posts, angled walls, square posts and walls
   const WALL = 1, EYE = 5.5, REACH = 1.2 // studs: wall thickness, eye height, how close to a wall's middle you can walk
   const FRAME = [0.15, 0.14, 0.13], SILL = [0.75, 0.72, 0.67] // windows
   const STAIR = [0.8, 0.78, 0.74]
   const NIGHT_SKY = [0.03, 0.04, 0.08], MOON = [0.09, 0.11, 0.17], NIGHT_GLASS = [0.2, 0.24, 0.32], NIGHT_BRASS = [0.4, 0.38, 0.35]
   const CAN = [0.2, 0.19, 0.18] // spotlights
+  const SOUND = [0.35, 0.95, 0.75] // audio locations
   const POWER = 2.4, NEAR = 0.5, SHARP = 256 // of the lights: how strong, where shadows start (studs), a shadow map's size
   const PANE = [0.6, 0.78, 0.88], BAR = [0.3, 0.34, 0.38], PAPER = [0.969, 0.957, 0.933], SKY = [0.72, 0.84, 0.93]
   // Sightlines: from seen by nearly nothing to seen from 400 studs of way and more.
@@ -45,25 +111,40 @@ export function createScene(root, onPick) {
   // ---------------------------------------------------------------- Materials
   // Surfaces all place a corner alike, so the lights can draw over them.
   const VERTEX = `
-    attribute vec3 color;
-    varying vec3 v, w;
+    attribute vec3 color, skin;
+    varying vec3 v, w, s;
     invariant gl_Position;
-    void main() { v = color; w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`
+    void main() { v = color; w = position; s = skin; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`
   // A painting: v is where on which image. Bare canvas until that one has loaded.
   const PICTURE = `
     uniform sampler2DArray art;
     vec3 base() {
       vec4 image = texture(art, vec3(v.xy, floor(v.z + .5)));
       return mix(vec3(.8, .77, .7), image.rgb, image.a);
-    }`, COLORED = 'vec3 base() { return v; }'
-  const sheets = { value: null } // the paintings' images
-  const surface = look => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { tint: { value: new THREE.Color(1, 1, 1) }, art: sheets },
-    fragmentShader: `varying vec3 v, w; uniform vec3 tint; ${look}
-    void main() { gl_FragColor = vec4(base() * tint, 1.); }` })
+    }`
+  // The rest: its colour, with a texture over it if it has one: s is where on which of them, or -1.
+  // Below -1.5 it is a painting's frame: s is then studs along it, studs in from its edge, and which row of the frames' recipes, from -2 down.
+  const COLORED = `
+    uniform sampler2DArray skins;
+    varying vec3 s;
+    ${FRAMING}
+    vec4 look() {
+      vec4 image = texture(skins, vec3(s.xy, max(0., floor(s.z + .5))));
+      return s.z < -.5 ? vec4(1.) : image;
+    }
+    vec3 base() {
+      vec2 blur = fwidth(s.xy);
+      if (s.z < -1.5) return framed(v, s, max(blur.x, blur.y));
+      return min(vec3(1.), v * look().rgb);
+    }`
+  const sheets = { value: null }, skins = { value: null }, recipes = { value: null } // the paintings' images, the textures, and what is on each frame
+  const surface = (look, more, alpha = '1.') => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { tint: { value: new THREE.Color(1, 1, 1) }, opacity: { value: 1 }, art: sheets, skins, recipes }, ...more,
+    fragmentShader: `varying vec3 v, w; uniform vec3 tint; uniform float opacity; ${look}
+    void main() { gl_FragColor = vec4(base() * tint, ${alpha}); }` })
   const matter = surface(COLORED), brass = surface(COLORED), canvases = surface(PICTURE)
   const colored = { vertexColors: true }, over = { ...colored, transparent: true, depthTest: false, depthWrite: false } // over: seen through walls
-  const bright = new THREE.MeshBasicMaterial(colored), outline = new THREE.LineBasicMaterial(colored), bar = new THREE.LineBasicMaterial(colored)
-  const pane = new THREE.MeshBasicMaterial({ ...colored, transparent: true, depthWrite: false }), ray = new THREE.LineBasicMaterial(over)
+  const bright = surface(COLORED), outline = new THREE.LineBasicMaterial(colored), bar = new THREE.LineBasicMaterial(colored)
+  const pane = surface(COLORED, { transparent: true, depthWrite: false }, 'opacity * look().a * (s.z < -.5 ? 1. : 1.6)'), ray = new THREE.LineBasicMaterial(over)
   const dot = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, // round, with a dark rim
     vertexShader: `attribute vec3 color; varying vec3 v;
     void main() { v = color; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); gl_PointSize = clamp(1400. / gl_Position.w, 14., 34.); }`,
@@ -75,7 +156,7 @@ export function createScene(root, onPick) {
     }` })
   // What one light adds: less with distance, as a Roblox PointLight, and at a slant, and none in shadow.
   // Three's own lights can't do this many: each surface takes about 16 shadows at most, and a level has 200 lights and more.
-  const lamp = (look, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { ...uniforms, art: sheets },
+  const lamp = (look, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { ...uniforms, art: sheets, skins, recipes },
     transparent: true, depthWrite: false, depthFunc: THREE.EqualDepth,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, // where lights meet, nearer to full brightness, never past it
     fragmentShader: `
@@ -106,12 +187,14 @@ export function createScene(root, onPick) {
 
   const world = new THREE.Scene(), eye = new THREE.PerspectiveCamera()
   eye.rotation.order = 'YXZ'
-  // Every kind of thing is a stretch of one buffer: x, y, z, r, g, b for each corner.
-  let position, color
+  // Every kind of thing is a stretch of one buffer: x, y, z, r, g, b for each corner, then its texture: across, down, which.
+  const STRIDE = 9
+  let position, color, skin
   const shape = (from, to, index = null) => {
     const made = new THREE.BufferGeometry()
     made.setAttribute('position', position)
     made.setAttribute('color', color)
+    made.setAttribute('skin', skin)
     made.setIndex(index)
     made.setDrawRange(from, to - from)
     return made
@@ -124,8 +207,8 @@ export function createScene(root, onPick) {
     return thing
   }
 
-  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = true, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
-     tags = [], queued = false, last = 0
+  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
+     tags = [], shown = null, queued = false, last = 0
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
   const keys = new Set()
   const walking = () => cam.dist === 0
@@ -137,9 +220,33 @@ export function createScene(root, onPick) {
   function update(layout, step, selected) {
     L = layout
     T = L.tile
+    shown = [layout, step, selected]
+    const ready = dress(), skinned = textures && ready
+    if (ready && signs) letter()
     let out = new Float32Array(1 << 20), size = 0 // grows as needed
     const spaces = new Map(L.spaces.map(s => [s.name, s])), colors = new Map()
     for (const s of L.spaces) colors.set(s.name, s.name === selected ? [0.45, 0.65, 0.95] : rgb(s.color))
+    // A colour may have a fourth number: which texture is on it. The colour is then what the texture is tinted to.
+    const NAMES = Object.keys(SKINS), paints = new Map()
+    const paint = (name, tone) => [...tone.map((v, c) => v / means.get(name)[c]), NAMES.indexOf(name)]
+    // part: 0 a space's floor, 1 its walls; no space: the outside of the walls.
+    const finish = (name, part) => {
+      const key = name + part
+      if (!paints.has(key)) {
+        const s = spaces.get(name), [skin, tone] = s ? (FINISH_OF[name] || FINISH[s.kind])[part] : FINISH.outside
+        paints.set(key, paint(skin, name && name === selected ? colors.get(name) : rgb(tone)))
+      }
+      return paints.get(key)
+    }
+    // Where a point is on its texture: laid flat on floors, upright on walls, from the same origin for all so they line up.
+    const NONE = [0, 0, -1], none = () => NONE
+    const laid = (n, which = -1) => {
+      if (which < 0) return none
+      const tile = SKINS[NAMES[which]], over = Math.hypot(n[0], n[2])
+      if (Math.abs(n[1]) > over) return p => [p[0] / tile, p[2] / tile, which]
+      return p => [(p[0] * n[2] - p[2] * n[0]) / over / tile, -p[1] / tile, which]
+    }
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
     // One face: corner p and two edges, counterclockwise from its front.
     const room = floats => {
       if (size + floats <= out.length) return
@@ -148,40 +255,39 @@ export function createScene(root, onPick) {
       out = more
     }
     const face = (p, a, b, color, shade) => {
-      room(36)
+      const on = laid(cross(a, b), color[3])
       for (let k = 0; k < 6; k++) {
         const u = CORNERS[k * 2], v = CORNERS[k * 2 + 1]
-        for (let c = 0; c < 3; c++) {
-          out[size + c] = p[c] + a[c] * u + b[c] * v
-          out[size + 3 + c] = color[c] * shade
-        }
-        size += 6
+        vertex(p.map((at, c) => at + a[c] * u + b[c] * v), color, shade, on)
       }
     }
-    const vertex = (p, color) => {
-      room(6)
+    const vertex = (p, color, shade = 1, on = none) => {
+      room(STRIDE)
       out.set(p, size)
-      out.set(color, size + 3)
-      size += 6
+      for (let c = 0; c < 3; c++) out[size + 3 + c] = color[c] * shade
+      out.set(on(p), size + 6)
+      size += STRIDE
     }
     // A flat shape at height y, seen from above (up) or below.
-    const flat = (points, y, color, up) => {
+    const flat = (points, y, color, up, shade = 1) => {
+      const on = laid([0, 1, 0], color[3])
       for (let k = 2; k < points.length; k++) {
-        for (const [x, z] of up ? [points[0], points[k], points[k - 1]] : [points[0], points[k - 1], points[k]]) vertex([x * T, y, z * T], color)
+        for (const [x, z] of up ? [points[0], points[k], points[k - 1]] : [points[0], points[k - 1], points[k]]) vertex([x * T, y, z * T], color, shade, on)
       }
     }
-    // A wall from a to b (studs), at any angle.
+    // A wall from a to b (studs), at any angle. color: one, or { right, left, a, b }: a colour for each side, seen from a, and each end.
     const h = WALL / 2
     const wall = ([ax, az], [bx, bz], y0, y1, color, half = h) => {
       const long = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / long * half, nz = (bx - ax) / long * half
       const along = [bx - ax, 0, bz - az], over = [2 * nx, 0, 2 * nz], up = [0, y1 - y0, 0]
+      const { right, left, a = right, b = right } = color.right ? color : { right: color, left: color }
       const side = 0.68 + 0.12 * Math.abs(nx) / half, end = 0.68 + 0.12 * Math.abs(nz) / half // lighter facing east or west
-      face([ax + nx, y0, az + nz], along, up, color, side)
-      face([ax - nx, y0, az - nz], up, along, color, side)
-      face([bx - nx, y0, bz - nz], up, over, color, end)
-      face([ax - nx, y0, az - nz], over, up, color, end)
-      face([ax - nx, y1, az - nz], over, along, color, 1)
-      face([ax - nx, y0, az - nz], along, over, color, 0.5)
+      face([ax + nx, y0, az + nz], along, up, right, side)
+      face([ax - nx, y0, az - nz], up, along, left, side)
+      face([bx - nx, y0, bz - nz], up, over, b, end)
+      face([ax - nx, y0, az - nz], over, up, a, end)
+      face([ax - nx, y1, az - nz], over, along, right, 1)
+      face([ax - nx, y0, az - nz], along, over, right, 0.5)
     }
     // The same with holes in it: from, to (studs from a), low, high.
     const holed = (a, b, y0, y1, color, holes) => {
@@ -195,16 +301,17 @@ export function createScene(root, onPick) {
       }
       if (done < long) wall(on(done), b, y0, y1, color)
     }
-    // Where an angled wall ends, a round post fills the joint.
+    // Where an angled wall ends, a round post fills the joint. color: one, or a function of the way a side faces.
     const roundPost = (x, z, y0, y1, color, r = h) => {
+      const facing = typeof color === 'function' ? color : () => color
       const ring = [...Array(16).keys()].map(k => [x + r * Math.cos(k * Math.PI / 8), z + r * Math.sin(k * Math.PI / 8)])
       ring.forEach(([px, pz], k) => {
         const [qx, qz] = ring[(k + 1) % 16]
-        face([px, y0, pz], [0, y1 - y0, 0], [qx - px, 0, qz - pz], color, 0.68 + 0.12 * Math.abs(Math.cos((k + 0.5) * Math.PI / 8)))
+        face([px, y0, pz], [0, y1 - y0, 0], [qx - px, 0, qz - pz], facing((px + qx) / 2 - x, (pz + qz) / 2 - z), 0.68 + 0.12 * Math.abs(Math.cos((k + 0.5) * Math.PI / 8)))
       })
       const top = ring.map(([px, pz]) => [px / T, pz / T])
-      flat(top, y1, color, true)
-      flat(top, y0, color.map(v => v / 2), false)
+      flat(top, y1, facing(0, 0), true)
+      flat(top, y0, facing(0, 0), false, 0.5)
     }
 
     walls = L.walls
@@ -218,9 +325,9 @@ export function createScene(root, onPick) {
       const shown = painted.has(name) ? name : host && painted.has(host.name) ? host.name : null
       if (!shown) continue
       for (const { i, j, y: floor, shape } of tiles) {
-        const shade = (i + j) % 2 ? 0.93 : 0.97, color = colors.get(shown)
+        const shade = skinned ? 1 : (i + j) % 2 ? 0.93 : 0.97, color = skinned ? finish(shown, 0) : colors.get(shown)
         if (floor === null) ; // stairs
-        else if (shape) flat(shape, floor, color.map(v => v * shade), true)
+        else if (shape) flat(shape, floor, color, true, shade)
         else face([i * T, floor, j * T], [0, 0, T], [T, 0, 0], color, shade)
       }
     }
@@ -230,31 +337,43 @@ export function createScene(root, onPick) {
       if (!painted.has(name)) continue
       const low = Math.min(y0, y1), steps = Math.abs(y1 - y0), deep = (a1 - a0) * T / steps, half = (b1 - b0) * T / 2
       for (let n = 0; n < steps; n++) {
-        const from = a0 * T + n * deep, up = y1 > y0 ? n + 1 : steps - n, mid = b0 * T + half
+        const tone = STAIR.map(v => v * (n % 2 ? 0.94 : 1)), from = a0 * T + n * deep, up = y1 > y0 ? n + 1 : steps - n, mid = b0 * T + half
         const at = a => axis === 'x' ? [a, mid] : [mid, a]
-        wall(at(from), at(from + deep), low, low + up, STAIR.map(v => v * (n % 2 ? 0.94 : 1)), half)
+        wall(at(Math.max(from, a0 * T + 0.02)), at(Math.min(from + deep, a1 * T - 0.02)), low, low + up, skinned ? paint('MarbleFloor', tone) : tone, half)
       }
     }
 
     const colorOf = s => mix(colors.get(s.name), s.kind === 'Corridor' ? [0.45, 0.48, 0.52] : [0.55, 0.45, 0.35], 0.35)
-    if (standing) for (const { axis, i, j, space, door, base, top, hole } of edges.values()) {
+    // A wall has the finish of the space on each side of it; right: going +x, the south side.
+    const sided = (space, right, left) => skinned ? { right: finish(right, 1), left: finish(left, 1) } : colorOf(space)
+    const by = (...tiles) => finish(tiles.map(t => walls.owner.get(t.join())).find(Boolean), 1)
+    if (standing) for (const { axis, i, j, p, q, space, door, base, top, hole } of edges.values()) {
       const y0 = door && door.index < openings ? door.height : base
       if (top <= y0) continue
       const x = axis === 'x', [ni, nj] = x ? [i + 1, j] : [i, j + 1]
       // Up to the posts, or into the middle of a round one.
       const from = posts.get(`${i},${j}`).round ? 0 : h, to = posts.get(`${ni},${nj}`).round ? 0 : h
-      holed([i * T + (x ? from : 0), j * T + (x ? 0 : from)], [ni * T - (x ? to : 0), nj * T - (x ? 0 : to)], y0, top, colorOf(space),
+      holed([i * T + (x ? from : 0), j * T + (x ? 0 : from)], [ni * T - (x ? to : 0), nj * T - (x ? 0 : to)], y0, top, x ? sided(space, q, p) : sided(space, p, q),
         hole ? [{ ...hole, from: hole.from - from, to: Math.min(hole.to, T - to) - from }] : [])
     }
-    if (standing) for (const { a, b, space, base, top, holes = [] } of slants) holed(a.map(v => v * T), b.map(v => v * T), base, top, colorOf(space), holes)
-    if (done) for (const [key, { bottom, top, space, round, hole }] of posts) {
-      const [x, z] = key.split(',').map(v => v * T)
+    const ends = new Map() // where angled walls meet -> how high above the others each one's top is, all different
+    if (standing) for (const { a, b, left, right, space, base, top, holes = [] } of slants) {
+      const met = [a, b].flatMap(p => { const key = p.join(); if (!ends.has(key)) ends.set(key, []); return [ends.get(key)] })
+      const more = [0.4, 0.55, 0.7].find(v => !met.some(used => used.includes(v))) ?? 0.4
+      for (const used of met) used.push(more)
+      holed(a.map(v => v * T), b.map(v => v * T), base, top + APART * more, sided(space, right, left), holes)
+    }
+    if (done) for (const [key, { bottom, top: flush, space, round, hole }] of posts) {
+      const top = flush + APART * (round ? 0.85 : 0.25), [x, z] = key.split(',').map(v => v * T)
       if (top <= bottom) continue
-      if (round) roundPost(x, z, bottom, top, colorOf(space))
+      const [i, j] = [x / T, z / T]
+      const color = !skinned ? colorOf(space) : round ? (dx, dz) => dx || dz ? by([Math.floor((x + dx * T) / T), Math.floor((z + dz * T) / T)]) : finish(space.name, 1)
+        : { right: by([i, j], [i - 1, j]), left: by([i, j - 1], [i - 1, j - 1]), a: by([i - 1, j], [i - 1, j - 1]), b: by([i, j], [i, j - 1]) }
+      if (round) roundPost(x, z, bottom, top, color)
       else if (hole) {
-        wall([x - h, z], [x + h, z], bottom, hole.low, colorOf(space))
-        wall([x - h, z], [x + h, z], hole.high, top, colorOf(space))
-      } else wall([x - h, z], [x + h, z], bottom, top, colorOf(space))
+        wall([x - h, z], [x + h, z], bottom, hole.low, color)
+        wall([x - h, z], [x + h, z], hole.high, top, color)
+      } else wall([x - h, z], [x + h, z], bottom, top, color)
     }
     // Windows: an iron frame with glazing bars, and a stone sill inside.
     const windows = done ? L.windows : [], W2 = WINDOW.width / 2
@@ -267,7 +386,7 @@ export function createScene(root, onPick) {
       bar(W2 - 0.35, W2, low + 0.35, high - 0.35, FRAME, 0.3)
       bar(-0.1, 0.1, low + 0.35, high - 0.35, FRAME, 0.15)
       for (const y of [low + third, high - third]) bar(0.35 - W2, W2 - 0.35, y - 0.1, y + 0.1, FRAME, 0.14)
-      bar(-W2 - 0.5, W2 + 0.5, low - 0.36, low, SILL, 0.35, h + 0.35)
+      bar(-W2 - 0.5, W2 + 0.5, low - 0.38, low, skinned ? paint('MarbleFloor', SILL) : SILL, 0.35, h + 0.35)
     }
     // What you stand on, and what stops you, when walking.
     ground = new Map()
@@ -283,10 +402,59 @@ export function createScene(root, onPick) {
         wall([x - w / 2, z], [x + w / 2, z], y + y0, y + y1, color, d / 2)
         if (n) return // the first part is the biggest
         // A dark band along the top of its front.
-        const [fx, fz] = [x + face[0] * (w / 2 + 0.04), z + face[1] * (d / 2 + 0.04)], side = turned ? d / 2 : w / 2, band = Math.min(0.6, y1 / 4)
+        const [fx, fz] = [x + face[0] * (w / 2 + 0.04), z + face[1] * (d / 2 + 0.04)], side = (turned ? d : w) / 2 - 0.02, band = Math.min(0.6, y1 / 4)
         wall([fx - (turned ? 0 : side), fz - (turned ? side : 0)], [fx + (turned ? 0 : side), fz + (turned ? side : 0)], y + y1 - band, y + y1 + 0.03, color.map(v => v * 0.35), 0.06)
         const [l, r, b, f] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2]
         solids.push([l, b, r, b], [l, f, r, f], [l, b, l, f], [r, b, r, f])
+      })
+    }
+
+    // Trim: a flat shape, drawn out; or only the shape, on the floor.
+    const tones = new Map(), toneOf = tone => {
+      const key = String(tone)
+      if (!tones.has(key)) tones.set(key, typeof tone === 'string' ? rgb(tone) : skinned ? paint(tone[0], rgb(tone[1])) : rgb(tone[1]))
+      return tones.get(key)
+    }
+    const plain = (points, color, away) => { // away: a way it faces
+      const n = cross(points[1].map((v, c) => v - points[0][c]), points[2].map((v, c) => v - points[0][c])), long = Math.hypot(...n)
+      if (long < 1e-6) return
+      const turned = n[0] * away[0] + n[1] * away[1] + n[2] * away[2] < 0, up = n[1] / long * (turned ? -1 : 1)
+      const on = laid(n, color[3]), shade = up > 0.5 ? 1 : up < -0.5 ? 0.5 : 0.68 + 0.12 * Math.abs(n[0]) / long
+      for (let k = 2; k < points.length; k++) for (const p of turned ? [points[0], points[k], points[k - 1]] : [points[0], points[k - 1], points[k]]) vertex(p, color, shade, on)
+    }
+    if (done && trim) for (const { tone, base, by, bare } of L.trim) {
+      const color = toneOf(tone)
+      if (!by) { plain(base, color, [0, 1, 0]); continue }
+      const far = base.map(p => p.map((v, c) => v + by[c])), mid = [0, 1, 2].map(c => base.reduce((sum, p) => sum + p[c], 0) / base.length)
+      plain(far, color, by)
+      if (by[1]) plain(base, color, by.map(v => -v))
+      base.forEach((p, k) => {
+        if (bare.includes(k)) return
+        const m = (k + 1) % base.length, q = base[m]
+        plain([p, q, far[m], far[k]], color, p.map((v, c) => (v + q[c]) / 2 - mid[c]))
+      })
+    }
+
+    const bulbs = [] // what glows; drawn after all that is lit
+    // Signs: a board with a brass rim on two rods, a line for each name; the lettering glows.
+    if (done && signs) for (const { x, z, y0, y1, high, wide, line, u, sides } of L.signs) {
+      const on = a => [x + u[0] * a, z + u[1] * a], half = wide / 2, { edge, thick } = SIGN
+      wall(on(-half - edge), on(half + edge), y0 - edge, y1 + edge, rgb('#8f7440'), thick / 2)
+      for (const a of [-half * 0.7, half * 0.7]) wall(on(a - 0.05), on(a + 0.05), y1 + edge, high, BAR, 0.05)
+      for (const { n, names } of sides) bulbs.push(() => {
+        const right = [n[1], 0, -n[0]], off = thick / 2 + 0.03
+        const corner = (a, y) => [x + right[0] * a + n[0] * off, y, z + right[2] * a + n[1] * off]
+        const middle = (y0 + y1 + names.length * line) / 2, shade = 0.88 + 0.12 * Math.abs(n[0])
+        face(corner(-half, y0), right.map(v => v * wide), [0, y1 - y0, 0], rgb(BOARD), shade)
+        names.forEach((name, k) => {
+          const slot = slots.get(name)
+          if (slot === undefined) return
+          const crop = wide / line / 8 / 2, low = middle - (k + 1) * line, at = (s, t) => [0.5 + s * crop, (slot % 8 + 1 - t) / 8, Object.keys(SKINS).length + Math.floor(slot / 8)]
+          for (let c = 0; c < 6; c++) {
+            const [s, t] = [CORNERS[c * 2], CORNERS[c * 2 + 1]], p = corner((s - 0.5) * wide, low + t * line)
+            vertex([p[0] + n[0] * 0.02, p[1], p[2] + n[1] * 0.02], [1, 1, 1], shade, () => at(s * 2 - 1, t))
+          }
+        })
       })
     }
 
@@ -304,20 +472,31 @@ export function createScene(root, onPick) {
     // Paintings: each a frame on the wall; the pictures themselves come last.
     const hung = done && art ? L.hung : []
     const along = ({ o, u, n }, a, out) => [o[0] + u[0] * a + n[0] * out, o[1] + u[1] * a + n[1] * out]
-    for (const p of hung) {
+    if (textures && hung.length) { // each frame's recipe: a row of three
+      const rows = new Float32Array(hung.length * 12)
+      hung.forEach(({ frame: { texture: t }, rail }, k) => rows.set([
+        FINISHES.indexOf(t.finish), t.scale, t.much, CARVINGS.indexOf(t.carving), t.every, t.band[0] * rail, t.band[1] * rail, 0, ...rgb(t.under), t.at[0] + 100 * Math.floor(t.at[1])], k * 12))
+      recipes.value?.dispose()
+      recipes.value = new THREE.DataTexture(rows, 3, hung.length, THREE.RGBAFormat, THREE.FloatType)
+      recipes.value.needsUpdate = true
+    }
+    for (const [row, p] of hung.entries()) {
       const right = p.u[0] * p.n[1] > p.u[1] * p.n[0] // which way is right, seen from the room
-      for (const { points, color } of frameFaces(p)) {
+      const W = p.a1 - p.a0, H = p.y1 - p.y0
+      for (const { points, color, plain } of frameFaces(p)) {
         const [a, b, c] = points, e = b.map((v, k) => v - a[k]), f = c.map((v, k) => v - a[k])
         const up = e[2] * f[0] - e[0] * f[2], out = e[0] * f[1] - e[1] * f[0], long = Math.hypot(e[1] * f[2] - e[2] * f[1], up, out)
         const lit = color.map(v => v * (0.76 + (0.2 * up + 0.16 * out) / (long || 1))) // as if from above
         const at = points.map(([x, y, off]) => { const [px, pz] = along(p, right ? p.a0 + x : p.a1 - x, off); return [px, p.y0 + y, pz] })
-        for (let k = 2; k < at.length; k++) for (const v of [at[0], at[k - 1], at[k]]) vertex(v, lit)
+        // Along the side it is on, from that side's middle; and in from the edge, or down the frame's outer face.
+        const level = Math.abs(e[0]) >= Math.abs(e[1]), edge = ([x, y]) => Math.min(x, y, W - x, H - y), outer = points.every(q => edge(q) < 0.001)
+        const skin = textures && !plain ? points.map(q => [level ? q[0] - W / 2 : q[1] - H / 2, outer ? q[2] - p.frame.deep : edge(q), -2 - row]) : null
+        for (let k = 2; k < at.length; k++) for (const n of [0, k - 1, k]) vertex(at[n], lit, 1, skin ? () => skin[n] : undefined)
       }
     }
 
-    const casts = size / 6 // fixtures don't shade the light they hold
+    const casts = size / STRIDE // fixtures don't shade the light they hold
     // Room lights, each on a cord from the roof; their glowing parts come after, with all that isn't lit.
-    const bulbs = []
     if (done) for (const { kind, x, y, z, color, roof, tile, turned } of L.lights) {
       const { parts: pieces, ring: whole } = FIXTURES[kind]
       const bar = ([long, thick], y0, y1, at) => turned ? wall([x, z - long / 2], [x, z + long / 2], y0, y1, at, thick / 2) : wall([x - long / 2, z], [x + long / 2, z], y0, y1, at, thick / 2)
@@ -354,7 +533,13 @@ export function createScene(root, onPick) {
       if (roof > y + 0.4) wall([x - 0.06, z], [x + 0.06, z], y + 0.2, roof, BAR, 0.06)
       if (from) wall([x, z], from, y + 0.25, y + 0.4, BAR, 0.08)
     }
-    const matte = size / 6
+    // Speakers: a dark can with a grille under it, on a rod where the roof is higher.
+    if (done) for (const { x, y, z, roof } of L.speakers) {
+      roundPost(x, z, y - 0.5, y, [0.15, 0.15, 0.17], SPEAKER.wide)
+      roundPost(x, z, y - SPEAKER.thick, y - 0.5, [0.32, 0.32, 0.35], SPEAKER.wide * 0.85)
+      if (roof > y + 0.1) wall([x - 0.1, z], [x + 0.1, z], y, roof, BAR, 0.1)
+    }
+    const matte = size / STRIDE
     for (const draw of bulbs) draw()
 
     // The painting grid: a panel for each slot, and every cell's outline over it.
@@ -381,7 +566,7 @@ export function createScene(root, onPick) {
       return mix(HEAT[n], HEAT[n + 1], t - n)
     }
     for (const { i, j, y, kind } of spots) face([i * T + h, y + 0.05, j * T + h], [0, 0, T - 2 * h], [T - 2 * h, 0, 0], sightlines ? heat(i, j) : PROP[kind], 1)
-    const parts = [casts, matte, size / 6] // where each kind of thing ends in the buffer
+    const parts = [casts, matte, size / STRIDE] // where each kind of thing ends in the buffer
     for (const { i, j, y } of spots) {
       const at = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([x, z]) => [x * T, y + 0.08, z * T])
       at.forEach((p, k) => { for (const v of [p, at[(k + 1) % 4]]) vertex(v, [0.35, 0.33, 0.3]) })
@@ -390,30 +575,37 @@ export function createScene(root, onPick) {
       const at = corners(cell, 0.1)
       at.forEach((p, k) => { for (const v of [p, at[(k + 1) % 4]]) vertex(v, [0.2, 0.18, 0.15]) })
     }
-    parts.push(size / 6)
+    parts.push(size / STRIDE)
     // Roofs, then their glass, then its bars.
-    const sheet = (points, colors) => { // seen from above in the first color, from below in the second
+    const sheet = (flush, colors) => { // seen from above in the first color, from below in the second
+      const points = flush.map(([x, y, z]) => [x, y + APART, z])
       const [a, b, c] = points, u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k])
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], long = Math.hypot(...n) || 1
       const lit = 0.72 + 0.26 * Math.abs(n[1]) / long + 0.1 * n[0] / long
       for (let k = 2; k < points.length; k++) for (const [order, color] of [[[0, k, k - 1], colors[0]], [[0, k - 1, k], colors[1]]]) {
-        for (const at of order) vertex(points[at], color.map(v => v * lit))
+        const on = laid(n, color[3])
+        for (const at of order) vertex(points[at], color, lit, on)
       }
     }
-    const tops = done ? L.roofs : [], tint = ({ label }) => glazing ? GLASS[label.type].color : PANE
+    const tops = done ? L.roofs : [], tint = ({ label }) => {
+      const tone = glazing ? GLASS[label.type].color : PANE
+      return skinned ? paint('Glass', tone) : tone
+    }
+    const roofing = (color, below) => ROOF_SKINS[below].has(color) ? paint(ROOF_SKINS[below].get(color), color) : color
     for (const glass of [false, true]) {
       for (const { space, colors, pieces, sides } of tops) {
-        const shades = from => glass ? [tint(from), tint(from)] : colors
+        const lined = skinned ? colors.map(roofing) : colors
+        const shades = from => glass ? [tint(from), tint(from)] : skinned && from.low ? [lined[1], lined[1]] : lined
         for (const piece of pieces) if (piece.glass === glass) sheet(piece.points, shades(piece))
         for (const side of sides) if (side.glass === glass) {
           const { a, b, low, high, edge } = side
-          sheet([[a[0], low[0], a[1]], [b[0], low[1], b[1]], [b[0], high[1], b[1]], [a[0], high[0], a[1]]], edge ? [colorOf(space), colorOf(space)] : shades(side))
+          sheet([[a[0], low[0], a[1]], [b[0], low[1], b[1]], [b[0], high[1], b[1]], [a[0], high[0], a[1]]], edge ? skinned ? [finish(undefined, 1), finish(space.name, 1)] : [colorOf(space), colorOf(space)] : shades(side))
         }
       }
-      parts.push(size / 6)
+      parts.push(size / STRIDE)
     }
-    for (const { bars } of tops) for (const ends of bars) for (const v of ends) vertex(v, BAR)
-    parts.push(size / 6)
+    for (const { bars } of tops) for (const ends of bars) for (const [x, y, z] of ends) vertex([x, y + APART, z], BAR)
+    parts.push(size / STRIDE)
     // Window glass, seen from both sides.
     for (const w of windows) {
       const { x, z, u, low, high } = w
@@ -421,9 +613,10 @@ export function createScene(root, onPick) {
       face(p, across, up, tint(w), 1)
       face(p, up, across, tint(w), 1)
     }
-    parts.push(size / 6)
+    parts.push(size / STRIDE)
     // Light gizmos: lines, then dots.
     const marks = done && gizmos ? [...L.lights, ...L.spots] : []
+    if (done && audio) for (const { room, at: [x, y, z], max } of L.speakers) marks.push({ room, x, y, z, color: SOUND, range: max })
     for (const { room, x, y, z, color, range, at } of marks) {
       if (at) { // a spotlight: a line to what it lights
         for (const v of [[x, y, z], at]) vertex(v, color)
@@ -435,9 +628,9 @@ export function createScene(root, onPick) {
       const reach = Math.sqrt(Math.max(0, range ** 2 - (y - floor) ** 2)), on = k => [x + reach * Math.cos(k * Math.PI / 32), floor, z + reach * Math.sin(k * Math.PI / 32)]
       for (let k = 0; k < 64; k++) for (const v of [on(k), on(k + 1)]) vertex(v, color)
     }
-    parts.push(size / 6)
+    parts.push(size / STRIDE)
     for (const { x, y, z, color } of marks) vertex([x, y, z], color)
-    parts.push(size / 6)
+    parts.push(size / STRIDE)
     for (const p of hung) {
       const right = p.u[0] * p.n[1] > p.u[1] * p.n[0], from = p.a0 + p.bar, to = p.a1 - p.bar // which end is on the right, seen from the room
       const [a, b] = [from, to].sort((x, y) => right ? x - y : y - x).map(at => along(p, at, HANG.deep)), layer = layerOf(p.art.id)
@@ -446,12 +639,13 @@ export function createScene(root, onPick) {
         vertex([a[0] + (b[0] - a[0]) * s, t ? p.y1 - p.bar : p.y0 + p.bar, a[1] + (b[1] - a[1]) * s], [s, 1 - t, layer])
       }
     }
-    parts.push(size / 6)
+    parts.push(size / STRIDE)
     for (const thing of world.children) thing.geometry.dispose()
     world.clear()
-    const buffer = new THREE.InterleavedBuffer(out.subarray(0, size), 6)
+    const buffer = new THREE.InterleavedBuffer(out.subarray(0, size), STRIDE)
     position = new THREE.InterleavedBufferAttribute(buffer, 3, 0)
     color = new THREE.InterleavedBufferAttribute(buffer, 3, 3)
+    skin = new THREE.InterleavedBufferAttribute(buffer, 3, 6)
     const [, , solid, lines, roof, glass, bars, panes, rays, dots, pictures] = parts
     add(THREE.Mesh, matter, 0, casts)
     add(THREE.Mesh, brass, casts, matte)
@@ -490,6 +684,13 @@ export function createScene(root, onPick) {
       labels.appendChild(el)
       tags.push({ el, home, x, y: y - 0.8, z })
     }
+    if (done && audio) for (const { name, room: home, at: [x, y, z] } of L.speakers) {
+      const el = document.createElement('span')
+      el.textContent = name
+      el.hidden = true
+      labels.appendChild(el)
+      tags.push({ el, home, far: 200, x, y: y - 0.8, z })
+    }
     if (done && glazing) for (const { name, type, room: home, at: [x, y, z] } of L.glass) {
       if (!roofs && type !== 'WindowGlass') continue
       const el = document.createElement('span')
@@ -509,21 +710,95 @@ export function createScene(root, onPick) {
     redraw()
   }
 
+  // ---------------------------------------------------------------- Textures
+  const ACROSS = 512
+  // Room for so many images, all alike; they come one by one (place).
+  function stack(size, many) {
+    const all = new THREE.DataArrayTexture(null, size, size, many)
+    all.source.dataReady = false
+    all.wrapS = all.wrapT = THREE.RepeatWrapping
+    all.minFilter = THREE.LinearMipmapLinearFilter
+    all.magFilter = THREE.LinearFilter
+    all.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+    all.generateMipmaps = true
+    all.mipmapsAutoUpdate = false
+    all.needsUpdate = true
+    return all
+  }
+  // Puts an image in its layer; smaller: and makes the smaller copies of them all.
+  function place(all, image, layer, smaller) {
+    all.mipmapsAutoUpdate = smaller
+    renderer.copyTextureToTexture(new THREE.Texture(image), all, null, new THREE.Vector3(0, 0, layer))
+    redraw()
+  }
+  // Glass, with waves and streaks in it, thicker in places.
+  function drawGlass(g) {
+    const all = g.createImageData(ACROSS, ACROSS), turn = 2 * Math.PI / ACROSS
+    for (let k = 0; k < ACROSS * ACROSS; k++) {
+      const x = k % ACROSS * turn, y = Math.floor(k / ACROSS) * turn // whole turns, so its edges meet
+      const wave = Math.sin(3 * x + 2 * Math.sin(y) + Math.sin(2 * y)) * 0.5 + Math.sin(5 * x - 5 * y + 1.5 * Math.sin(x + y)) * 0.5
+      const streak = Math.max(0, Math.sin(2 * x + 2 * y + 0.6 * Math.sin(3 * y))) ** 12
+      const light = 215 + 20 * wave + 40 * streak
+      all.data.set([light, light, light, 135 + 30 * wave + 90 * streak], k * 4)
+    }
+    g.putImageData(all, 0, 0)
+  }
+  // Whether the textures are there; the first time, fetches them and shows the layout again once they are.
+  const means = new Map() // each one's average colour, which it is tinted from
+  let dressed = false
+  function dress() {
+    if (skins.value) return dressed
+    const names = Object.keys(SKINS)
+    skins.value = stack(ACROSS, names.length + LETTERS)
+    Promise.all(names.map(async name => {
+      const g = new OffscreenCanvas(ACROSS, ACROSS).getContext('2d', { willReadFrequently: true })
+      if (name === 'Glass') {
+        drawGlass(g)
+        means.set(name, [1, 1, 1])
+      } else {
+        const res = await fetch(`/textures/${name}.jpg`)
+        if (!res.ok) throw Error(`${name}: ${res.status}`)
+        if (GREY.has(name)) g.filter = 'grayscale(1)'
+        g.drawImage(await createImageBitmap(await res.blob()), 0, 0, ACROSS, ACROSS)
+        const { data } = g.getImageData(0, 0, ACROSS, ACROSS), sum = [0, 0, 0]
+        for (let k = 0; k < data.length; k++) if (k % 4 < 3) sum[k % 4] += data[k]
+        means.set(name, sum.map(v => v / ACROSS ** 2 / 255))
+      }
+      return createImageBitmap(g.canvas, { premultiplyAlpha: 'none' })
+    })).then(images => {
+      images.forEach((image, k) => place(skins.value, image, k, k === images.length - 1))
+      dressed = true
+      update(...shown)
+    }).catch(console.error) // it keeps the map's colours
+    return false
+  }
+
+  // The names on the signs, eight to a layer, after the textures. Drawn again only when there are new ones.
+  const LETTERS = 8, BOARD = '#20282a', slots = new Map()
+  function letter() {
+    const names = [...new Set(L.signs.flatMap(s => s.sides.flatMap(side => side.names)))]
+    if (names.every(name => slots.has(name))) return
+    slots.clear()
+    names.slice(0, LETTERS * 8).forEach((name, k) => slots.set(name, k))
+    const g = new OffscreenCanvas(ACROSS, ACROSS).getContext('2d'), high = ACROSS / 8, all = [...slots.keys()], last = Math.ceil(all.length / 8) - 1
+    for (let n = 0; n <= last; n++) {
+      g.fillStyle = BOARD
+      g.fillRect(0, 0, ACROSS, ACROSS)
+      g.fillStyle = '#efe3c4'
+      g.font = `600 ${high * 0.66}px Georgia, serif`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      all.slice(n * 8, n * 8 + 8).forEach((name, k) => g.fillText(name, ACROSS / 2, (k + 0.54) * high, Math.min(ACROSS, (name.length * 0.62 + 1.6) / SIGN.line * high) - 24))
+      place(skins.value, g.canvas.transferToImageBitmap(), Object.keys(SKINS).length + n, n === last)
+    }
+  }
+
   // ---------------------------------------------------------------- Paintings' images
   // All in one texture, a layer each, squeezed square; a layer stays its painting's for good.
   const layers = new Map(), waiting = [], RELOAD = 60 // images between making the smaller copies seen from afar
   let loading = 0, left = 0, fresh = 0, kept = null
   function layerOf(id) {
-    if (!sheets.value) {
-      const all = sheets.value = new THREE.DataArrayTexture(null, PIXELS, PIXELS, L.art.length)
-      all.source.dataReady = false // room for them; the images come one by one
-      all.minFilter = THREE.LinearMipmapLinearFilter
-      all.magFilter = THREE.LinearFilter
-      all.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-      all.generateMipmaps = true
-      all.mipmapsAutoUpdate = false
-      all.needsUpdate = true
-    }
+    sheets.value ||= stack(PIXELS, L.art.length)
     if (!layers.has(id)) {
       layers.set(id, layers.size)
       waiting.push(id)
@@ -531,12 +806,6 @@ export function createScene(root, onPick) {
       if (loading < 6) load()
     }
     return layers.get(id)
-  }
-  // Puts an image in its layer; smaller: and makes the smaller copies of them all.
-  function place({ image, layer }, smaller) {
-    sheets.value.mipmapsAutoUpdate = smaller
-    renderer.copyTextureToTexture(new THREE.Texture(image), sheets.value, null, new THREE.Vector3(0, 0, layer))
-    redraw()
   }
   async function load() {
     loading++
@@ -548,9 +817,9 @@ export function createScene(root, onPick) {
         const image = await createImageBitmap(await res.blob(), { resizeWidth: PIXELS, resizeHeight: PIXELS, resizeQuality: 'high' })
         kept?.image.close()
         kept = { image, layer: layers.get(id) }
-        place(kept, ++fresh % RELOAD === 0)
+        place(sheets.value, image, kept.layer, ++fresh % RELOAD === 0)
       } catch { } // it stays bare canvas
-      if (--left === 0 && kept) place(kept, true)
+      if (--left === 0 && kept) place(sheets.value, kept.image, kept.layer, true)
     }
     loading--
   }
@@ -576,7 +845,7 @@ export function createScene(root, onPick) {
       for (let v = from; v < to; v += 3) {
         const b = v * 2
         for (let c = 0; c < 3; c++) {
-          const [p, q, r] = [out[v * 6 + c], out[v * 6 + 6 + c], out[v * 6 + 12 + c]]
+          const [p, q, r] = [0, 1, 2].map(k => out[(v + k) * STRIDE + c])
           boxes[b + c] = Math.min(p, q, r)
           boxes[b + 3 + c] = Math.max(p, q, r)
         }
@@ -736,8 +1005,8 @@ export function createScene(root, onPick) {
     for (const { uniforms: { tint } } of [matter, canvases]) tint.value.setRGB(...dim)
     brass.uniforms.tint.value.setRGB(...night ? NIGHT_BRASS : DAY)
     bar.color.setRGB(...dim)
-    pane.color.setRGB(...night ? NIGHT_GLASS : DAY)
-    pane.opacity = night ? 0.25 : 0.35
+    pane.uniforms.tint.value.setRGB(...night ? NIGHT_GLASS : DAY)
+    pane.uniforms.opacity.value = night ? 0.25 : 0.35
     for (const thing of overhead) thing.visible = roofed
     for (const { lit: [thing], ends } of shone) thing.geometry.setDrawRange(ends[0], ends[roofed ? 3 : 2] - ends[0])
     // The camera: away from its pivot, looking at it.
@@ -795,5 +1064,5 @@ export function createScene(root, onPick) {
   addEventListener('blur', () => keys.clear())
   new ResizeObserver(redraw).observe(canvas)
 
-  return { update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on } }
+  return { update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, audio: on => { audio = on } }
 }

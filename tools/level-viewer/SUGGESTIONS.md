@@ -1,6 +1,7 @@
 # Suggestions
 
 Ideas for the level viewer and generator that came up but aren't built yet.
+Each needs a placement rule and must not clip through anything before it counts as built: see "Adding something new" in [GENERATION_RULES.md](GENERATION_RULES.md).
 New ones go under Open; when one is built or turned down, it moves to the list below with the date.
 
 ## Open
@@ -21,6 +22,16 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 - **Real models in place of the placeholders.** Three.js can load glTF files, so a prop's own model could stand where its box is now. The lights would need to reach the models too. (2026-12-21)
 - **Faster redraw with Lighting on.** Making the shadows again takes about 0.3 s after each edit; only the lights near the change need it. (2026-12-21)
 
+### Textures
+- **Textures on props.** Wood, stone and metal on the placeholder boxes, if they are staying for long. (2026-12-21)
+- **Choose a room's floor and walls by hand.** A menu in the side panel, as suggested for roofs. (2026-12-21)
+
+### Trim and detail
+- **Wear and damage.** Cracks, water stains, peeling paint and dusty corners, heavier in the back rooms than the galleries. (2026-12-21)
+- **Museum fittings.** Rope barriers round the centrepieces, labels beside the paintings, air vents, fire extinguishers and security cameras. (2026-12-21)
+- **Actual doors.** Double doors in some doorways, open, ajar or shut. (2026-12-21)
+- **Lined doorways.** The inside faces of an opening in the frame's wood or stone; they show the wall's own finish now. (2026-12-21)
+
 ### Frames
 - **Frames that suit the art.** Lean each set towards fitting families, such as gilt for the Old Masters and plain oak or lacquer for Hiroshige; any painting can get any frame now. (2026-12-21)
 
@@ -32,6 +43,11 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 - **Stair lights.** A small light at the foot and top of each flight. (2026-12-21)
 - **Moonlight and lightning.** Pale light on the floor through windows and glass roofs, and the storm's flashes that the game already has; the game is set at night, so this replaces the daylight idea. (2026-12-21)
 - **Flickering lamps and light switches.** The game has a switch per room, and rooms start dark; the viewer shows every light on. (2026-12-21)
+
+### Sound
+- **Announcements over the PA.** The chapter's start, closing time, or a distorted voice when the monster is near. Real recordings only, none made with AI. (2026-12-21)
+- **Speakers in long corridors.** So an announcement can follow players everywhere; they were left silent on purpose. (2026-12-21)
+- **A broken speaker.** One that crackles or cuts out, in a back room. (2026-12-21)
 
 ### Windows
 - **Windows in long corridors.** A view out, and somewhere for the moon or lightning to come in; the game's design notes ask for this on the bridge. (2026-12-21)
@@ -45,10 +61,23 @@ The game's level builder can't make these yet:
 - Props placed the way the viewer places them
 - Room lights, spotlights and floodlights
 - Planes and spacecraft hanging from the ceiling
-- A generated frame for each painting (planned as `FrameGen.lua`; the design rules in `walls.js` can be carried over)
+- A generated frame for each painting (planned as `FrameGen.lua`; the design rules in `walls.js` can be carried over). Its texture is drawn by the viewer's 3D code, so the game needs an image of each, or a smaller set to share
+- The textures of rooms the game doesn't have yet, and the 19 new images (not uploaded to Roblox)
+- Trim: skirting, cornices, frames, rugs and the rest
+- Door signs
+- PA speakers in any room (it has 8, in 7 fixed rooms), and several playing the same sound in sync
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Paintings clear of door frames.** They also keep away from a doorway on the wall theirs runs into, and the clipping check tests it. (2026-12-22)
+- **No flickering surfaces.** Ceilings over doorways and door signs, wall tops, frames and trim no longer share a plane, and the clipping check finds it if any do. (2026-12-22)
+- **A unique texture on every frame.** Finish, wear and carved pattern, different for each painting. (2026-12-21)
+- **Clipping check.** `check_clipping.js` tests everything in a level against everything else. (2026-12-21)
+- **PA speakers.** One to four on every room's ceiling, with an Audio locations view. (2026-12-21)
+- **Lamps clear of door signs.** Nothing that hangs covers a sign, in any level. (2026-12-21)
+- **Door signs.** A hanging board in every doorway that names the room beyond on each side, in lettering that glows. (2026-12-21)
+- **Trim.** Skirting, cornices, door and window frames, panelling, curtains, rugs, floor inlays, pilasters, beams, pipes and handrails, in a style for each room. (2026-12-21)
+- **Textures.** Floors, walls, ceilings, roofs and glass, matched to each room; colour images only. (2026-12-21)
 - **Three.js.** The 3D view is drawn with it, on the `level-viewer-threejs` branch; it looks the same as before. (2026-12-21)
 - **Glass labels.** Every window and glass roof, with the tag and Kind the game's storm uses. (2026-12-21)
 - **Floodlights.** On the Flight Hall's floor, one aimed up at each plane and spacecraft. (2026-12-21)
@@ -66,4 +95,4 @@ The game's level builder can't make these yet:
 - **Sightline layer.** Heatmap of how exposed each tile is, used to place cover, cabinets and centrepieces. (2026-12-21)
 
 ## Turned down
-None yet.
+- **EXIT signs.** Only room names on the door signs. (2026-12-21)
