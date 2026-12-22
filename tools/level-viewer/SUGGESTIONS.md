@@ -11,8 +11,8 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 - **Stairs in every level.** 2 of 28 test levels got none, because their key corridors were too short. (2026-12-21)
 
 ### Props
-- **Painting views.** Keep the floor in front of big paintings clear or low, so a cabinet can't stand in front of one. (2026-12-21)
-- **Groupings.** Place props as small scenes, such as a statue with two benches facing it, or a desk with shelves behind. (2026-12-21)
+- **Star paintings.** Give each gallery one big painting in the middle of its best wall, chosen before the props, with a bench facing it and no props between. (2026-12-21)
+- **More small scenes.** Galleries have benches facing the centrepiece; other rooms could get scenes too, such as a desk with shelves behind it. (2026-12-21)
 - **Pacing.** Make some rooms dense and tense, others open and calm. (2026-12-21)
 - **Cover in small rooms with several doors.** 63% of cabinets can still be seen from a doorway, and a few rooms have no cover at all, such as the Security Room in seed 225599. (2026-12-21)
 
@@ -22,8 +22,11 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 ### Lights
 - **Spotlights.** On centrepieces, statues, glass cases and one star painting per room. Set aside to do room lights first. (2026-12-21)
 - **Stair lights.** A small light at the foot and top of each flight. (2026-12-21)
-- **Moonlight through the glass.** Pale light on the floor under glass roofs; the game is set at night, so this replaces the daylight idea. (2026-12-21)
+- **Moonlight and lightning.** Pale light on the floor through windows and glass roofs, and the storm's flashes that the game already has; the game is set at night, so this replaces the daylight idea. (2026-12-21)
 - **Flickering lamps and light switches.** The game has a switch per room, and rooms start dark; the viewer shows every light on. (2026-12-21)
+
+### Windows
+- **Windows in long corridors.** A view out, and somewhere for the moon or lightning to come in; the game's design notes ask for this on the bridge. (2026-12-21)
 
 ### Bringing a level into the game
 The game's level builder can't make these yet:
@@ -33,8 +36,12 @@ The game's level builder can't make these yet:
 - Roofs
 - Props placed the way the viewer places them
 - Room lights
+- Windows in a new layout (the old level builder has them)
 
 ## Done
+- **Themed props and arrangement.** Named placeholder blocks for every kind of room; galleries mirrored round a centrepiece, work rooms in rows. Covers most of the groupings idea. (2026-12-21)
+- **Painting views.** Paintings fit round cabinets, shelves and standing lamps, which keep to the ends of walls. (2026-12-21)
+- **Windows.** The game's sash windows in outside walls with a clear view, paintings and tall props kept off them. (2026-12-21)
 - **Real-time lights and shadows.** In the 3D view's Lighting mode, every light casts shadows from walls, doors, stairs and props. (2026-12-21)
 - **Room lights.** Just enough to light the ways between doors, with a Lighting view in 3D. (2026-12-21)
 - **Roofs.** A style for each kind of room, following any shape. (2026-12-21)

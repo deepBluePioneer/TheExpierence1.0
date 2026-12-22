@@ -369,6 +369,70 @@ function roofsOf(L) {
   return out
 }
 
+// Windows: the game's tall sash windows (LevelBuilder's Windows section), on the grid.
+const WINDOW = { width: 6, sill: 4.5, top: 16, tall: 24, least: 8, view: 120 } // studs
+// Rooms better off closed, or all glass already.
+const NO_WINDOWS = new Set(['Elevator', 'HallOfLegends', 'Greenhouse', 'Planetarium', 'Theater', 'StorageVault', 'BoilerRoom', 'SecurityRoom', 'Restrooms', 'Archives'])
+// The windows of a layout with .walls -> [{ room, x, z (its middle), u (along the wall), n (into the room), low, high }]
+// In rooms' outside walls, 2 tiles wide with 2 or more between them and 1 at each end of the
+// wall and beside doors, where nothing else of the museum is within 120 studs outside.
+// Marks what they cut: .hole on edges and posts, .holes on angled walls.
+function windowsOf(L) {
+  const T = L.tile, { owner, edges, posts, slants } = L.walls, HALF = WINDOW.width / 2, windows = []
+  const spaces = new Map(L.spaces.map(s => [s.name, s]))
+  const suits = name => spaces.get(name)?.kind === 'Room' && !NO_WINDOWS.has(name)
+  // The first tile of each window along a wall of this many: evenly, the same from both ends.
+  const along = count => {
+    let many = Math.floor(count / 4)
+    if (many > 1 && many % 2 && count % 2) many-- // no middle to put one on
+    const start = Math.floor((count - (many * 4 - 2)) / 2)
+    return [...Array(many).keys()].map(k => k < many / 2 ? start + k * 4 : count - 2 - start - (many - 1 - k) * 4)
+  }
+  const add = (room, floor, x, z, u, n) => {
+    const s = spaces.get(room), ceiling = s.top ?? s.height, low = floor + WINDOW.sill
+    const high = Math.min(floor + (ceiling - floor >= 32 ? WINDOW.tall : WINDOW.top), ceiling - 4)
+    if (high - low < WINDOW.least) return null
+    for (const side of [-HALF, 0, HALF]) for (let d = 2; d < WINDOW.view; d += 2) {
+      if (owner.has(`${Math.floor((x + u[0] * side - n[0] * d) / T)},${Math.floor((z + u[1] * side - n[1] * d) / T)}`)) return null
+    }
+    windows.push({ room, x, z, u, n, low, high })
+    return { low, high }
+  }
+  // Straight walls: stretches of edges in a row, ended by doors and corners.
+  const rows = new Map()
+  for (const e of edges.values()) {
+    const room = e.p || e.q, floor = e.floors[e.p ? 0 : 1]
+    if (e.p && e.q || e.door || floor === null || !suits(room)) continue
+    const x = e.axis === 'x', key = `${room},${e.axis},${x ? e.j : e.i},${!!e.p},${floor}`
+    if (!rows.has(key)) rows.set(key, { room, floor, x, line: x ? e.j : e.i, side: e.p ? -1 : 1, at: new Map() })
+    rows.get(key).at.set(x ? e.i : e.j, e)
+  }
+  for (const { room, floor, x, line, side, at } of rows.values()) for (const from of at.keys()) {
+    if (at.has(from - 1)) continue
+    let count = 1
+    while (at.has(from + count)) count++
+    for (const k of along(count)) {
+      const mid = from + k + 1, hole = add(room, floor, (x ? mid : line) * T, (x ? line : mid) * T, x ? [1, 0] : [0, 1], x ? [0, side] : [side, 0])
+      if (!hole) continue
+      at.get(mid - 1).hole = { ...hole, from: T - HALF, to: T }
+      at.get(mid).hole = { ...hole, from: 0, to: HALF }
+      posts.get(x ? `${mid},${line}` : `${line},${mid}`).hole = hole
+    }
+  }
+  // Angled ones, on the cells paintings use.
+  for (const slant of slants) {
+    const { a, b, left, right, floors } = slant, room = left || right, side = left ? 1 : -1, floor = floors[left ? 0 : 1]
+    if (left && right || floor === null || !suits(room)) continue
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) * T, u = [(b[0] - a[0]) * T / long, (b[1] - a[1]) * T / long]
+    const count = Math.floor((long - 1) / T), start = (long - count * T) / 2
+    slant.holes = along(count).flatMap(k => {
+      const mid = start + (k + 1) * T, hole = add(room, floor, a[0] * T + u[0] * mid, a[1] * T + u[1] * mid, u, [u[1] * side, -u[0] * side])
+      return hole ? [{ ...hole, from: mid - HALF, to: mid + HALF }] : []
+    })
+  }
+  return windows
+}
+
 // layout, wallsOf(layout) -> { cells, slots }: rectangles on wall faces, each
 // { room, o, u, n, a0, a1, y0, y1 } in studs: from a0 to a1 along u from o, on
 // the face that looks towards n. Slots also have w, h (cells) and hue.
@@ -378,6 +442,18 @@ function paintingGrid(L, walls) {
   const covers = (piece, y0, y1) => piece && piece.bottom <= y0 && piece.top >= y1
   const touches = (piece, y0, y1) => piece && piece.bottom < y1 && piece.top > y0
   const spaces = new Map(L.spaces.map(s => [s.name, s])), cells = [], slots = []
+  // Things standing by a wall that are taller than a painting hangs low: none go behind them.
+  const tall = [...(L.examples || []).map(({ room, kind, x, z, turned }) => {
+    const parts = PROPS[kind].parts.filter(p => p[3] > P.bottom), [across, deep] = [0, 1].map(k => Math.max(0, ...parts.map(p => p[k])) / 2)
+    return parts.length && { room, x, z, w: turned ? deep : across, d: turned ? across : deep }
+  }), ...(L.lights || []).map(({ room, x, z, tile }) => tile && { room, x, z, w: 1, d: 1 })].filter(Boolean)
+  // Is one of them before this face, from a0 to a1 studs along it?
+  const hidden = ({ room, o, u, n }, a0, a1) => tall.some(t => {
+    if (t.room !== room) return false
+    const by = [t.x - o[0], t.z - o[1]], reach = v => Math.abs(v[0]) * t.w + Math.abs(v[1]) * t.d
+    const along = by[0] * u[0] + by[1] * u[1], out = by[0] * n[0] + by[1] * n[1]
+    return out > 0 && out - reach(n) < 1.5 * T && along + reach(u) > a0 && along - reach(u) < a1
+  })
   const hangs = room => {
     const s = spaces.get(room)
     if (!s || P.none.includes(room)) return false
@@ -443,7 +519,9 @@ function paintingGrid(L, walls) {
   for (const { room, floor, axis, line, side, columns } of faces.values()) {
     const c = line * T + side * HALF, x = axis === 'x'
     const face = x ? { room, floor, o: [0, c], u: [1, 0], n: [0, side] } : { room, floor, o: [c, 0], u: [0, 1], n: [side, 0] }
-    const cell = (r, k) => covers(columns.get(k), r * T, (r + 1) * T)
+    // Clear of windows and of tall things.
+    const open = new Set([...columns.keys()].filter(k => !columns.get(k).hole && !hidden(face, k * T, (k + 1) * T)))
+    const cell = (r, k) => open.has(k) && covers(columns.get(k), r * T, (r + 1) * T)
     // Past grid point k: a post in the wall, and no wall coming out of it into the room?
     const runs = (r, k) => {
       const out = side > 0 ? line : line - 1, post = walls.posts.get(x ? `${k},${line}` : `${line},${k}`)
@@ -454,13 +532,15 @@ function paintingGrid(L, walls) {
       P.seed * 7919 + (x ? 1 : 2) * 131 + side * 17 + Math.floor(c * 2) * 101)
   }
   // The angled ones: as many whole cells as fit clear of both ends.
-  for (const { a, b, left, right, floors } of walls.slants) {
+  for (const { a, b, left, right, floors, holes = [] } of walls.slants) {
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]) * T, u = [(b[0] - a[0]) * T / long, (b[1] - a[1]) * T / long]
     const count = Math.floor((long - 2 * HALF) / T), start = (long - count * T) / 2
     for (const [room, side, floor] of [[left, 1, floors[0]], [right, -1, floors[1]]]) {
       if (!hangs(room) || floor === null) continue
       const n = [u[1] * side, -u[0] * side], o = [0, 1].map(k => a[k] * T + u[k] * start + n[k] * HALF)
-      fill({ room, floor, o, u, n }, [...Array(count).keys()], (r, k) => k >= 0 && k < count, () => true,
+      const open = new Set([...Array(count).keys()].filter(k => !holes.some(h => h.from < start + (k + 1) * T && h.to > start + k * T)
+        && !hidden({ room, o, u, n }, k * T, (k + 1) * T)))
+      fill({ room, floor, o, u, n }, [...open], (r, k) => open.has(k), () => true,
         P.seed * 7919 + a[0] * 131 + a[1] * 17 + side)
     }
   }
@@ -557,8 +637,7 @@ function studs(L, props) {
     line(e.i * T, e.j * T, (e.i + (e.axis === 'x')) * T, (e.j + (e.axis === 'z')) * T, at => { block[at] = Infinity })
   }
   for (const { a, b } of L.walls.slants) line(a[0] * T, a[1] * T, b[0] * T, b[1] * T, at => { block[at] = Infinity })
-  for (const { kind, x, y, z, turned } of props) for (const [across, deep, , top, color] of PROPS[kind].parts) {
-    if (color === GLASS) continue
+  for (const { kind, x, y, z, turned } of props) for (const [across, deep, , top] of PROPS[kind].parts) {
     const w = (turned ? deep : across) / 2, d = (turned ? across : deep) / 2
     each(Math.round(x - w), Math.round(x + w), Math.round(z - d), Math.round(z + d), at => { block[at] = Math.max(block[at], y + top) })
   }
@@ -645,44 +724,98 @@ function within(shape, x, z) {
   })
 }
 
-// Example props, as plain blocks. tiles: across (along the wall, for those that
-// stand against one) and deep. parts: [width, depth, bottom, top, color], studs.
-const WOOD = [0.45, 0.3, 0.2], STONE = [0.86, 0.84, 0.8], GLASS = [0.7, 0.85, 0.9], METAL = [0.5, 0.53, 0.57]
-const PROPS = {
-  bench: { tiles: [2, 1], parts: [[7, 2, 1.3, 2, WOOD], [1, 1.6, 0, 1.3, METAL]] },
-  cabinet: { tiles: [1, 1], parts: [[3, 2.8, 0, 8, WOOD]] }, // big enough to hide in
-  shelf: { tiles: [2, 1], parts: [[7, 2, 0, 7.5, METAL]] },
-  bookcase: { tiles: [2, 1], parts: [[7, 2, 0, 9, WOOD]] },
-  counter: { tiles: [2, 1], parts: [[7, 2.4, 0, 3.4, STONE]] },
-  case: { tiles: [2, 1], parts: [[7, 3, 0, 2.6, WOOD], [6.6, 2.6, 2.6, 5.6, GLASS]] },
-  screen: { tiles: [2, 1], parts: [[7.6, 1, 0, 9, [0.9, 0.88, 0.84]]] }, // a wall to hang things on: cover
-  statue: { tiles: [1, 1], parts: [[2.8, 2.8, 0, 2.5, STONE], [1.4, 1.2, 2.5, 8, STONE]] },
-  table: { tiles: [1, 1], parts: [[3, 3, 2.4, 2.8, WOOD], [0.6, 0.6, 0, 2.4, METAL]] },
-  desk: { tiles: [2, 1], parts: [[6, 3, 0, 2.8, WOOD]] },
-  crate: { tiles: [1, 1], parts: [[3, 3, 0, 3, [0.68, 0.52, 0.33]]] },
-  crates: { tiles: [2, 2], parts: [[7, 7, 0, 4, [0.68, 0.52, 0.33]], [4, 4, 4, 8, [0.62, 0.47, 0.3]]] },
-  planter: { tiles: [2, 2], parts: [[7, 7, 0, 2, STONE], [5, 5, 2, 7, [0.36, 0.56, 0.32]]] },
-  exhibit: { tiles: [4, 3], parts: [[15, 11, 0, 1.5, STONE], [11, 5, 1.5, 10, [0.62, 0.57, 0.48]]] },
+// Props: placeholder blocks that mark where things go, to be swapped for models later.
+// kind: [role, tiles across, tiles deep, studs wide, deep, high]. Across is along its front.
+const ROLES = {
+  star: [0.85, 0.66, 0.25], // what the room is about
+  exhibit: [0.36, 0.55, 0.78], // things to look at
+  cover: [0.88, 0.85, 0.78], // stands across the view
+  hide: [0.6, 0.2, 0.2], // you can get inside
+  furniture: [0.55, 0.37, 0.24],
+  storage: [0.68, 0.52, 0.33],
+  machine: [0.45, 0.49, 0.54],
+  plant: [0.36, 0.58, 0.32],
 }
-// What each room gets: [centrepiece, tall cover, rows on the open floor, against the walls].
-const STORE = [null, 'crates', ['crate', 'crate', 'crates'], ['shelf', 'cabinet']]
-const WORK = [null, 'shelf', ['desk'], ['shelf', 'cabinet']]
+const KINDS = {
+  bench: ['furniture', 2, 1, 7, 2, 2], cabinet: ['hide', 1, 1, 3, 2.8, 8], screen: ['cover', 2, 1, 7.6, 1, 9],
+  case: ['exhibit', 2, 1, 7, 3, 5.6], pedestal: ['exhibit', 1, 1, 2.6, 2.6, 5.5], statue: ['exhibit', 1, 1, 2.8, 2.8, 8],
+  // Galleries
+  'grand statue': ['star', 2, 2, 6, 6, 12], column: ['exhibit', 1, 1, 3, 3, 12], frieze: ['cover', 2, 1, 7.6, 1.2, 9],
+  obelisk: ['star', 2, 2, 6, 6, 16], sarcophagus: ['exhibit', 2, 1, 7, 3, 4], 'upright coffin': ['exhibit', 1, 1, 3, 2, 8], 'hieroglyph wall': ['cover', 2, 1, 7.6, 1.2, 9], 'guardian statue': ['exhibit', 1, 1, 3, 3, 9],
+  'winged bull': ['star', 3, 2, 10, 5, 11], 'relief slab': ['cover', 2, 1, 7.6, 1.2, 9],
+  buddha: ['star', 2, 2, 7, 6, 10], 'folding screen': ['cover', 2, 1, 7.4, 1.4, 7], 'samurai armour': ['exhibit', 1, 1, 2.6, 2.6, 7], 'stone lion': ['exhibit', 1, 1, 2.8, 3, 6],
+  'mounted knight': ['star', 3, 2, 11, 5, 11], 'suit of armour': ['exhibit', 1, 1, 2.6, 2.6, 8], 'weapon rack': ['exhibit', 2, 1, 7, 1.4, 8], 'banner wall': ['cover', 2, 1, 7.6, 1, 10],
+  skeleton: ['star', 5, 2, 19, 7, 12], 'fossil slab': ['cover', 2, 1, 7.6, 1.6, 8], 'skull stand': ['exhibit', 1, 1, 3, 3, 5.5],
+  aircraft: ['star', 5, 4, 18, 15, 8], 'space capsule': ['exhibit', 2, 2, 6, 6, 8], engine: ['exhibit', 2, 1, 6, 3, 5], 'info wall': ['cover', 2, 1, 7.6, 1, 9],
+  globe: ['star', 2, 2, 6, 6, 9], 'hands-on table': ['exhibit', 2, 1, 7, 3, 3],
+  creature: ['star', 2, 2, 5, 5, 11], 'legend figure': ['exhibit', 1, 1, 3, 3, 9],
+  tree: ['star', 2, 2, 7, 7, 12], planter: ['plant', 2, 2, 7, 7, 7], hedge: ['cover', 2, 1, 7.6, 2.6, 7], 'planting bed': ['plant', 3, 1, 11, 3, 3.5], 'potting bench': ['furniture', 2, 1, 7, 2.4, 3.4],
+  // Visitors
+  'info desk': ['furniture', 2, 2, 7, 7, 3.4], counter: ['furniture', 2, 1, 7, 2.4, 3.4], 'coat rack': ['cover', 2, 1, 7, 2, 6.5],
+  till: ['furniture', 2, 1, 7, 3, 3.6], 'display table': ['furniture', 1, 1, 3.2, 3.2, 3], 'gift shelf': ['cover', 2, 1, 7, 2, 7],
+  'dining table': ['furniture', 2, 2, 7, 7, 3], 'serving counter': ['furniture', 2, 1, 7, 2.6, 3.8], 'vending machine': ['machine', 1, 1, 3.4, 2.8, 7],
+  stage: ['star', 5, 2, 19, 7.5, 2.4], 'seat row': ['furniture', 3, 1, 11, 2.6, 3.4], projector: ['star', 2, 2, 5, 5, 8],
+  bookcase: ['cover', 2, 1, 7, 2, 9], 'reading table': ['furniture', 2, 1, 7, 3, 3],
+  'toilet stall': ['hide', 1, 1, 3, 3, 7], 'row of stalls': ['hide', 3, 1, 11, 3, 7], sinks: ['machine', 2, 1, 7, 2, 3.4],
+  // Staff
+  stove: ['machine', 2, 1, 7, 2.8, 3.6], fridge: ['machine', 1, 1, 3.4, 2.8, 8], 'prep table': ['furniture', 2, 1, 7, 3, 3.4], 'kitchen rack': ['cover', 2, 1, 7, 2, 7],
+  desk: ['furniture', 2, 1, 6, 3, 3], partition: ['cover', 2, 1, 7.6, 0.8, 6.5], 'filing cabinet': ['storage', 1, 1, 3, 2.6, 4],
+  workbench: ['furniture', 2, 1, 7, 3, 3.4], easel: ['exhibit', 1, 1, 3, 2.4, 7], 'tool shelf': ['cover', 2, 1, 7, 2, 7],
+  'specimen shelf': ['cover', 2, 1, 7, 2, 8], 'specimen tank': ['exhibit', 1, 1, 3, 3, 7], 'exam table': ['furniture', 2, 1, 7, 3, 3.2],
+  'archive shelf': ['cover', 2, 1, 7.6, 2.4, 9], 'monitor wall': ['machine', 2, 1, 7, 2, 7], locker: ['hide', 1, 1, 3, 2.6, 7], console: ['machine', 2, 1, 7, 3, 3.6],
+  // Stores
+  'pallet rack': ['cover', 3, 1, 11.4, 3, 12], crate: ['storage', 1, 1, 3, 3, 3], 'crate stack': ['cover', 2, 2, 7, 7, 8], forklift: ['machine', 2, 1, 7, 3, 7], pallet: ['storage', 1, 1, 3.4, 3.4, 1.5],
+  boiler: ['star', 2, 2, 6.5, 6.5, 13], 'pipe rack': ['cover', 2, 1, 7.6, 2, 7], 'control panel': ['machine', 2, 1, 6, 1.4, 7], 'water tank': ['machine', 2, 2, 6, 6, 9],
+  'art rack': ['cover', 2, 1, 7.6, 2.6, 10], safe: ['storage', 1, 1, 3.2, 2.8, 5],
+}
+// A stud less than its tiles at most, to clear a wall on either side.
+const PROPS = Object.fromEntries(Object.entries(KINDS).map(([kind, [role, across, deep, w, d, high]]) => [kind, { role, tiles: [across, deep], parts: [[Math.min(w, across * 4 - 1), Math.min(d, deep * 4 - 1), 0, high, ROLES[role]]] }]))
+
+// What each room gets. centre: the one thing it is about. front: the same against a wall, that the rest faces.
+// around: on two sides of the centre, facing it. flank: a pair beside up to two doorways.
+// cover: tall, on the open floor. floor: the rest there. wall: along the walls. hide: up to 3 to get into.
+// must: what it isn't that room without, placed first. most: the share of the floor's places that get cover.
+// lay: how the floor is laid out: 'mirror', the same on both sides of the room's middle; 'rows', parallel, with aisles.
+const gallery = (centre, cover, floor, wall, flank, must) => ({ centre, must, around: 'bench', flank, cover, floor, wall: ['bench', ...wall], hide: 'cabinet', lay: 'mirror' })
+const rows = (cover, floor, wall, more) => ({ cover, floor, wall, hide: 'cabinet', lay: 'rows', ...more })
 const FURNISH = {
-  Lobby: [null, 'planter', ['bench'], ['bench', 'counter']],
-  Cafeteria: [null, 'planter', ['table'], ['counter', 'bench', 'cabinet']], Kitchen: [null, 'shelf', ['counter'], ['counter', 'shelf', 'cabinet']],
-  GiftShop: [null, 'shelf', ['case', 'table'], ['shelf', 'cabinet']], CoatCheck: [null, 'shelf', ['counter'], ['bench', 'cabinet']],
-  Restrooms: [null, 'screen', [], ['counter', 'cabinet']], Library: [null, 'bookcase', ['bookcase', 'desk'], ['bookcase', 'cabinet']],
-  Theater: [null, 'screen', ['bench'], ['bench', 'cabinet']], Planetarium: ['exhibit', 'screen', ['bench'], ['bench', 'cabinet']],
-  Greenhouse: ['planter', 'planter', ['bench', 'planter'], ['bench', 'cabinet']],
-  SculptureGarden: ['exhibit', 'planter', ['statue'], ['bench', 'cabinet']], ArmsArmour: ['exhibit', 'screen', ['case'], ['bench', 'cabinet']],
-  Warehouse: STORE, StorageVault: STORE, LoadingDock: STORE, BoilerRoom: STORE, Archives: [null, 'shelf', ['desk', 'shelf'], ['shelf', 'cabinet']],
-  Offices: WORK, RestorationLab: WORK, SpecimenRoom: WORK, SecurityRoom: WORK,
+  GreatHall: gallery('grand statue', 'screen', ['case', 'statue'], ['pedestal'], 'statue'),
+  Atrium: gallery('info desk', 'planter', ['statue', 'case'], [], 'statue'),
+  GreekRooms: gallery('grand statue', 'frieze', ['pedestal', 'statue', 'case'], ['pedestal'], 'column', ['statue']),
+  EgyptianHall: gallery('obelisk', 'hieroglyph wall', ['sarcophagus', 'sarcophagus', 'case'], ['upright coffin'], 'guardian statue', ['sarcophagus']),
+  AssyrianRooms: gallery('winged bull', 'relief slab', ['case', 'pedestal'], ['pedestal'], 'guardian statue'),
+  EastAsianGallery: gallery('buddha', 'folding screen', ['samurai armour', 'case', 'pedestal'], ['samurai armour'], 'stone lion'),
+  ArmsArmour: gallery('mounted knight', 'banner wall', ['case', 'suit of armour'], ['weapon rack'], 'suit of armour'),
+  HallOfFossils: gallery('skeleton', 'fossil slab', ['case', 'skull stand'], ['skull stand']),
+  FlightHall: gallery('aircraft', 'info wall', ['engine', 'space capsule', 'case'], ['pedestal'], null, ['engine']),
+  DiscoveryRoom: gallery('globe', 'info wall', ['hands-on table', 'hands-on table', 'case'], [], null, ['hands-on table']),
+  HallOfLegends: gallery('creature', 'screen', ['legend figure', 'case'], [], 'legend figure', ['legend figure']),
+  SculptureGarden: gallery('grand statue', 'hedge', ['statue', 'statue', 'planter'], [], 'statue'),
+  Greenhouse: { centre: 'tree', around: 'bench', cover: 'planter', floor: ['planting bed'], wall: ['potting bench', 'bench'], hide: 'cabinet', lay: 'rows' },
+  Lobby: { centre: 'info desk', cover: 'planter', floor: ['bench'], wall: ['bench', 'counter'], lay: 'mirror' },
+  CoatCheck: rows('coat rack', ['counter'], ['counter', 'bench'], { must: ['counter', 'coat rack'] }),
+  GiftShop: rows('gift shelf', ['display table', 'till'], ['gift shelf', 'counter'], { must: ['till', 'display table'] }),
+  Cafeteria: { cover: 'planter', floor: ['dining table'], most: 0.2, wall: ['serving counter', 'vending machine', 'bench'], hide: 'cabinet', lay: 'mirror', must: ['serving counter', 'serving counter', 'dining table', 'dining table'] },
+  Restrooms: { cover: 'partition', floor: [], wall: ['sinks'], hide: 'toilet stall', lay: 'rows', must: ['row of stalls', 'sinks'] },
+  Theater: { front: 'stage', cover: 'screen', most: 0, floor: ['seat row'], wall: ['bench'], hide: 'cabinet', lay: 'rows' },
+  Planetarium: { centre: 'projector', cover: 'screen', most: 0.2, floor: ['seat row'], wall: ['bench'], hide: 'cabinet', lay: 'mirror', facing: 'centre' },
+  Library: rows('bookcase', ['reading table'], ['bookcase', 'bench'], { most: 0.6, must: ['reading table'] }),
+  Kitchen: rows('kitchen rack', ['prep table'], ['stove', 'fridge', 'sinks'], { most: 0.3, must: ['stove', 'fridge', 'sinks', 'prep table'] }),
+  Offices: rows('partition', ['desk'], ['filing cabinet', 'desk'], { most: 0.35, must: ['desk', 'desk'] }),
+  RestorationLab: rows('tool shelf', ['workbench', 'easel'], ['workbench', 'tool shelf'], { most: 0.3, must: ['workbench', 'easel'] }),
+  SpecimenRoom: rows('specimen shelf', ['exam table', 'specimen tank'], ['specimen shelf', 'specimen tank'], { must: ['exam table', 'specimen tank'] }),
+  Archives: rows('archive shelf', ['reading table'], ['archive shelf', 'filing cabinet'], { most: 0.7, must: ['reading table'] }),
+  SecurityRoom: rows('partition', ['console'], ['monitor wall', 'filing cabinet'], { hide: 'locker', most: 0.2, must: ['monitor wall', 'console'] }),
+  Warehouse: rows('pallet rack', ['crate stack', 'forklift', 'pallet'], ['pallet rack', 'crate'], { most: 0.6, must: ['forklift'] }),
+  LoadingDock: rows('crate stack', ['forklift', 'pallet', 'crate'], ['crate', 'pallet'], { must: ['forklift', 'pallet'] }),
+  BoilerRoom: { centre: 'boiler', cover: 'pipe rack', floor: ['water tank', 'crate'], wall: ['control panel', 'pipe rack'], hide: 'cabinet', lay: 'rows', must: ['control panel', 'water tank'] },
+  StorageVault: rows('art rack', ['crate', 'crate stack'], ['art rack', 'safe', 'crate'], { most: 0.6, must: ['safe'] }),
 }
-const GALLERY = ['exhibit', 'screen', ['case', 'case', 'statue'], ['bench', 'cabinet']]
+const ANY_ROOM = gallery('grand statue', 'screen', ['case', 'case', 'statue'], ['pedestal']), CORRIDOR = { wall: ['bench'] }
 
 // Example props for a layout with .walls, .floors, .props and .way
 //   -> { props: [{ room, kind, x, y, z, turned, tiles }], bare, full }
-// x, z: the middle in studs. bare, full: sight() without and with them. Two tiles
+// x, z: the middle in studs. face: the way its front looks. bare, full: sight() without and with them. Two tiles
 // stay free round every one, so you can always get past; those against a wall
 // stand flush with it. Placed by what can be seen from the ways:
 //   centrepieces where the most doorways see them,
@@ -702,16 +835,20 @@ function exampleProps(L) {
     for (let x = i - round; x < i + w + round; x++) for (let z = j - round; z < j + d + round; z++) {
       const key = `${x},${z}`, own = x >= i && x < i + w && z >= j && z < j + d
       const near = x >= i - GAP && x < i + w + GAP && z >= j - GAP && z < j + d + GAP
-      if (near && taken.has(key) || (own ? spots.get(key)?.kind !== where : where === 'open' && !spots.has(key))) return null
+      if (near && taken.has(key) || (own ? !spots.has(key) || spots.get(key).kind === 'clear' || where && spots.get(key).kind !== where : where === 'open' && !spots.has(key))) return null
       if (own) tiles.push(key)
     }
     return tiles
   }
-  const place = (room, kind, i, j, turned, where = 'open', dx = 0, dz = 0) => {
+  // face: the way its front looks, [x, z]; else out of the side nearest a way.
+  const place = (room, kind, i, j, turned, where = 'open', dx = 0, dz = 0, face) => {
     const tiles = fits(room, kind, i, j, turned, where), [w, d] = sizeOf(kind, turned)
     if (!tiles) return false
     for (const key of tiles) room.taken.add(key)
-    props.push({ room: room.s.name, kind, x: (i + w / 2) * T + dx, y: room.spots.get(`${i},${j}`).y, z: (j + d / 2) * T + dz, turned, tiles })
+    const mid = [i + w / 2, j + d / 2], sides = turned ? [[1, 0], [-1, 0]] : [[0, 1], [0, -1]]
+    const far = ([x, z]) => Math.min(...room.way.map(t => Math.hypot(t.i + 0.5 - mid[0] - x * w / 2, t.j + 0.5 - mid[1] - z * d / 2)))
+    if (!face) face = !room.way.length || far(sides[0]) <= far(sides[1]) ? sides[0] : sides[1]
+    props.push({ room: room.s.name, kind, x: mid[0] * T + dx, y: room.spots.get(`${i},${j}`).y, z: mid[1] * T + dz, turned, face, tiles })
     return true
   }
   // GAP between two pieces not placed yet: { i, j, w, d } each.
@@ -719,18 +856,34 @@ function exampleProps(L) {
   const walled = key => L.walls.edges.has(key) && !L.walls.edges.get(key).door
   // The same against the wall beside tile i, j.
   const stand = (room, kind, i, j) => {
+    // Nothing tall before a window.
+    const free = key => walled(key) && !(L.walls.edges.get(key).hole && Math.max(...PROPS[kind].parts.map(p => p[3])) > WINDOW.sill)
     const { tiles: [w], parts } = PROPS[kind], back = T / 2 - HALF - parts[0][1] / 2
-    const along = (axis, at) => [...Array(w).keys()].every(n => walled(axis === 'x' ? `x,${i + n},${at}` : `z,${at},${j + n}`))
-    if (along('x', j)) return place(room, kind, i, j, false, 'wall', 0, -back)
-    if (along('x', j + 1)) return place(room, kind, i, j, false, 'wall', 0, back)
-    if (along('z', i)) return place(room, kind, i, j, true, 'wall', -back)
-    return along('z', i + 1) && place(room, kind, i, j, true, 'wall', back)
+    const along = (axis, at) => [...Array(w).keys()].every(n => free(axis === 'x' ? `x,${i + n},${at}` : `z,${at},${j + n}`))
+    if (along('x', j)) return place(room, kind, i, j, false, 'wall', 0, -back, [0, 1])
+    if (along('x', j + 1)) return place(room, kind, i, j, false, 'wall', 0, back, [0, -1])
+    if (along('z', i)) return place(room, kind, i, j, true, 'wall', -back, 0, [1, 0])
+    return along('z', i + 1) && place(room, kind, i, j, true, 'wall', back, 0, [-1, 0])
+  }
+
+  // How many tiles of bare wall lie between tile i, j and the nearer end of its wall: a corner,
+  // door or window. Tall things go near the ends, which leaves the middle to paintings.
+  const toEnd = (i, j) => {
+    let least = 9
+    for (const [axis, at] of [['x', j], ['x', j + 1], ['z', i], ['z', i + 1]]) {
+      const bare = n => {
+        const key = axis === 'x' ? `x,${i + n},${at}` : `z,${at},${j + n}`
+        return walled(key) && !L.walls.edges.get(key).hole
+      }
+      if (bare(0)) for (const way of [-1, 1]) for (let n = 1; n < least; n++) if (!bare(n * way)) least = n - 1
+    }
+    return least
   }
 
   const bare = sight(L, [])
   // Cabinets, each where the fewest doorways can see you step in, once up to three
   // pieces of tall cover stand in the way of the ones that do.
-  const hide = (room, cover) => {
+  const hide = (room, cover, inside) => {
     const { spots, way, taken } = room, doors = way.filter(t => t.door)
     const wall = [...spots.values()].filter(t => t.kind === 'wall'), open = [...spots.values()].filter(t => t.kind === 'open')
     const boxOf = (kind, i, j, turned) => { // its tallest part, in tiles
@@ -766,13 +919,13 @@ function exampleProps(L) {
         covers.push(best)
         watching = watching.filter(d => !blocks(d, best.box))
       }
-      return { t, covers, watching: watching.length }
+      return { t, covers, watching: watching.length, end: toEnd(t.i, t.j) }
     })
-    plans.sort((a, b) => a.watching - b.watching || a.covers.length - b.covers.length || a.t.seen - b.t.seen)
+    plans.sort((a, b) => a.watching - b.watching || Math.min(3, a.end) - Math.min(3, b.end) || a.covers.length - b.covers.length || a.t.seen - b.t.seen)
     for (const { t, covers } of plans) {
       if (!left) break
       if (taken.has(`${t.i},${t.j}`) || !covers.every(c => fits(room, cover, c.i, c.j, c.turned))) continue
-      if (!stand(room, 'cabinet', t.i, t.j)) continue
+      if (!stand(room, inside, t.i, t.j)) continue
       for (const c of covers) place(room, cover, c.i, c.j, c.turned)
       left--
     }
@@ -788,36 +941,107 @@ function exampleProps(L) {
       return ((t ^ t >>> 14) >>> 0) / 4294967296
     }
     room.pick = list => list[Math.floor(room.random() * list.length)]
-    room.gets = s.kind === 'Corridor' ? [null, null, [], ['bench']] : FURNISH[s.name] || GALLERY
+    const gets = room.gets = s.kind === 'Corridor' ? CORRIDOR : FURNISH[s.name] || ANY_ROOM
     room.margin = Math.min(x1 - x0, z1 - z0) < 16 ? GAP : GAP + 1 // leaves room for things along the walls, too
-    const [centre, cover, rows] = room.gets
+    const { centre, front, around, flank, cover, floor, most = 0.5 } = gets
+    const mirrored = (i, j, w, d) => [[i, j], [2 * midX - i - w, j], [i, 2 * midZ - j - d], [2 * midX - i - w, 2 * midZ - j - d]]
+    let focus // the middle of what the rest faces
     if (centre) {
       const [w, d] = PROPS[centre].tiles, turned = z1 - z0 > x1 - x0, [across, deep] = turned ? [d, w] : [w, d]
       const size = Math.max(x1 - x0, z1 - z0), far = ({ i, j }) => Math.hypot(i + across / 2 - midX, j + deep / 2 - midZ) / size
       const bits = n => n ? (n & 1) + bits(n >>> 1) : 0
       const score = t => bits(bare.doors(t.i + (across >> 1), t.j + (deep >> 1))) - far(t) * 3
       const near = [...spots.values()].filter(t => t.kind === 'open' && far(t) < 0.35)
-      near.sort((a, b) => score(b) - score(a)).some(({ i, j }) => place(room, centre, i, j, turned))
+      const at = near.sort((a, b) => score(b) - score(a)).find(({ i, j }) => place(room, centre, i, j, turned))
+      if (at) {
+        focus = [at.i + across / 2, at.j + deep / 2]
+        if (around) for (const side of [-1, 1]) { // along its long sides, as near as things may stand
+          const [bw, bd] = sizeOf(around, turned)
+          if (turned) place(room, around, side < 0 ? at.i - GAP - bw : at.i + across + GAP, Math.round(focus[1] - bd / 2), true, 'open', 0, 0, [-side, 0])
+          else place(room, around, Math.round(focus[0] - bw / 2), side < 0 ? at.j - GAP - bd : at.j + deep + GAP, false, 'open', 0, 0, [0, -side])
+        }
+      }
+    }
+    let ahead // the way the audience looks
+    if (front) {
+      // Against the wall it fits best: near its middle, away from the doors.
+      const doors = room.way.filter(t => t.door), options = []
+      for (const { i, j } of spots.values()) for (const [turned, face] of [[false, [0, 1]], [false, [0, -1]], [true, [1, 0]], [true, [-1, 0]]]) {
+        const [w, d] = sizeOf(front, turned)
+        const behind = [...Array(turned ? d : w).keys()].every(n => walled(turned ? `z,${face[0] > 0 ? i : i + w},${j + n}` : `x,${i + n},${face[1] > 0 ? j : j + d}`))
+        if (!behind) continue
+        const mid = [i + w / 2, j + d / 2], off = turned ? Math.abs(mid[1] - midZ) : Math.abs(mid[0] - midX)
+        options.push({ i, j, turned, face, mid, score: Math.min(12, ...doors.map(t => Math.hypot(t.i - mid[0], t.j - mid[1]))) - off })
+      }
+      const at = options.sort((a, b) => b.score - a.score).find(o => place(room, front, o.i, o.j, o.turned, null, 0, 0, o.face))
+      if (at) { focus = at.mid; ahead = at.face.map(v => -v || 0) }
+    }
+    if (flank) { // a pair beside a doorway, as near to it as the way in leaves free
+      const doors = new Map()
+      for (const e of L.walls.edges.values()) if (e.door && (e.p === s.name || e.q === s.name)) doors.set(e.door.index, [...doors.get(e.door.index) || [], e])
+      let pairs = 2
+      for (const wall of doors.values()) {
+        if (!pairs) break
+        const x = wall[0].axis === 'x', at = wall.map(e => x ? e.i : e.j), low = Math.min(...at), high = Math.max(...at) + 1
+        const row = x ? wall[0].j - (wall[0].p === s.name ? 1 : 0) : wall[0].i - (wall[0].p === s.name ? 1 : 0)
+        const beside = n => [low - 1 - n, high + n].map(t => x ? [t, row] : [row, t])
+        const n = [0, 1, 2].find(n => beside(n).every(([i, j]) => fits(room, flank, i, j, !x, 'wall') && walled(x ? `x,${i},${wall[0].j}` : `z,${wall[0].i},${j}`)
+          && !L.walls.edges.get(x ? `x,${i},${wall[0].j}` : `z,${wall[0].i},${j}`).hole))
+        if (n === undefined) continue
+        for (const [i, j] of beside(n)) stand(room, flank, i, j)
+        pairs--
+      }
+    }
+    for (const kind of gets.must || []) {
+      // Along a wall if that is where it goes, else on the floor; the least like the way in first.
+      const against = gets.wall.includes(kind) || kind === 'row of stalls', order = [...spots.values()].filter(t => t.kind === 'wall' === against)
+        .map(t => ({ ...t, n: Math.min(9, ...room.way.map(w => Math.hypot(w.i - t.i, w.j - t.j))) + room.random() * 3 })).sort((a, b) => b.n - a.n)
+      const put = ({ i, j }) => against ? stand(room, kind, i, j) : [false, true].some(turned => place(room, kind, i, j, turned))
+      order.some(put) || spots.size && !against && [...spots.values()].some(({ i, j, kind: k }) => k === 'wall' && stand(room, kind, i, j)) // no floor to spare
     }
     if (!cover) continue
-    if (room.gets[3].includes('cabinet')) hide(room, cover)
-    // Sites in rows, lined up on the room's middle; the most exposed first.
-    const step = Math.max(...[cover, ...rows].flatMap(r => PROPS[r].tiles)) + GAP
-    const first = (from, mid) => Math.round(mid - step / 2) - Math.ceil((mid - from) / step) * step, sites = []
-    for (let j = first(z0, midZ); j < z1; j += step) for (let i = first(x0, midX); i < x1; i += step) {
+    if (gets.hide) hide(room, cover, gets.hide)
+    // Sites in lines, lined up on the room's middle; the most exposed first.
+    const inRows = gets.lay === 'rows', tilesOf = [cover, ...floor].map(k => PROPS[k].tiles)
+    const long = Math.max(...tilesOf.map(t => t[0])), deep = Math.max(...tilesOf.map(t => t[1])), big = Math.max(long, deep)
+    // Rows run the way that blocks the most view, or across the view of the stage.
+    const turnedRows = ahead ? !!ahead[0] : [...spots.values()].filter(t => t.kind === 'open').reduce((sum, t) => sum + (bare.side(t.i, t.j) > 0 ? 1 : -1), 0) > 0
+    const [w, d] = inRows ? turnedRows ? [deep, long] : [long, deep] : [big, big]
+    const first = (from, mid, step) => Math.round(mid - step / 2) - Math.ceil((mid - from) / step) * step, sites = []
+    const [lineX, lineZ] = ahead ? focus : [midX, midZ] // an audience lines up on the stage
+    for (let j = first(z0, lineZ, d + GAP); j < z1; j += d + GAP) for (let i = first(x0, lineX, w + GAP); i < x1; i += w + GAP) {
       if (spots.get(`${i},${j}`)?.kind === 'open') sites.push({ i, j, seen: bare.seen(i, j) })
     }
-    sites.sort((a, b) => b.seen - a.seen).forEach(({ i, j }, n) => {
-      const share = (n + 0.5) / sites.length
-      if (share < 0.5 && place(room, cover, i, j, bare.side(i, j) > 0)) return
-      if (rows.length && share < 0.85) place(room, room.pick(rows), i, j, false)
+    const lookAt = (i, j, turned) => { // towards the stage or the centre, for seats
+      if (ahead) return ahead
+      if (!gets.facing || !focus) return
+      return turned ? [Math.sign(focus[0] - i) || 1, 0] : [0, Math.sign(focus[1] - j) || 1]
+    }
+    // Cover for its share of what stands there, counting what hides the cabinets; exhibits and furniture for the rest.
+    let tall = props.filter(p => p.room === s.name && p.kind === cover).length, all = tall
+    sites.sort((a, b) => b.seen - a.seen).slice(0, Math.ceil(sites.length * 0.85)).forEach(({ i, j }) => {
+      const other = floor.length ? room.pick(floor) : cover, order = tall < most * (all + 1) ? [cover, other] : [other, cover]
+      for (const kind of most ? order : [other]) {
+        const turned = inRows ? turnedRows : gets.facing && focus ? Math.abs(focus[0] - i) > Math.abs(focus[1] - j) : kind === cover && bare.side(i, j) > 0
+        for (const way of inRows ? [turned] : [turned, !turned]) {
+          const [kw, kd] = sizeOf(kind, way), before = props.length
+          for (const [x, z] of gets.lay === 'mirror' ? mirrored(i, j, kw, kd) : [[i, j]]) place(room, kind, x, z, way, 'open', 0, 0, lookAt(x + kw / 2, z + kd / 2, way))
+          const count = props.length - before
+          all += count
+          if (kind === cover) tall += count
+          if (count) return
+        }
+      }
     })
   }
 
   for (const room of rooms.values()) {
-    const wall = [...room.spots.values()].filter(t => t.kind === 'wall'), against = room.gets[3]
-    const others = against.filter(k => k !== 'cabinet')
-    for (const { i, j } of wall) if (room.random() < 0.4) stand(room, room.pick(others), i, j)
+    for (const { i, j, kind: spot } of room.spots.values()) {
+      const kind = spot === 'wall' && room.pick(room.gets.wall)
+      if (!kind) continue
+      const high = PROPS[kind].parts[0][3] > L.paint.bottom
+      if (room.random() < (!high ? 0.4 : toEnd(i, j) < 3 ? 0.5 : 0.1)) stand(room, kind, i, j)
+    }
   }
   return { props, bare, full: sight(L, props) }
 }
@@ -899,7 +1123,7 @@ function roomLights(L, standing) {
     }, true)
     return tiles
   }
-  const ways = new Map(L.spaces.map(s => [s.name, []])), cabinets = standing ? [] : L.examples.filter(p => p.kind === 'cabinet')
+  const ways = new Map(L.spaces.map(s => [s.name, []])), cabinets = standing ? [] : L.examples.filter(p => PROPS[p.kind].role === 'hide')
   for (const t of L.way) ways.get(t.room).push(t)
   if (!standing) for (const lamp of L.lights || []) for (const t of reach(lamp)) lit.add(t)
   const roofs = new Map(L.roofs.map(r => [r.space.name, r])), inOrder = [...L.spaces].sort((a, b) => (a.kind === 'Corridor') - (b.kind === 'Corridor'))
@@ -994,4 +1218,4 @@ function lightMap(L, props) {
   return { W, x0, z0, level }
 }
 
-if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, exampleProps } // for checks in Node
+if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps } // for checks in Node

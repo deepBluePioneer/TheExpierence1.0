@@ -22,6 +22,7 @@ function createScene(root, onPick) {
   const gl = canvas.getContext('webgl2', { alpha: false })
   if (!gl) return null
   const WALL = 1, EYE = 5.5, REACH = 1.2 // studs: wall thickness, eye height, how close to a wall's middle you can walk
+  const FRAME = [0.15, 0.14, 0.13], SILL = [0.75, 0.72, 0.67] // windows
   const STAIR = [0.8, 0.78, 0.74]
   const NIGHT_SKY = [0.03, 0.04, 0.08], MOON = [0.09, 0.11, 0.17], NIGHT_GLASS = [0.2, 0.24, 0.32], NIGHT_BRASS = [0.4, 0.38, 0.35]
   const POWER = 2.4, NEAR = '0.5', SHARP = 256 // of the lights: how strong, where shadows start (studs), a shadow map's size
@@ -159,6 +160,18 @@ function createScene(root, onPick) {
       face([ax - nx, y1, az - nz], over, along, color, 1)
       face([ax - nx, y0, az - nz], along, over, color, 0.5)
     }
+    // The same with holes in it: from, to (studs from a), low, high.
+    const holed = (a, b, y0, y1, color, holes) => {
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]), on = d => [a[0] + (b[0] - a[0]) * d / long, a[1] + (b[1] - a[1]) * d / long]
+      let done = 0
+      for (const { from, to, low, high } of holes) {
+        if (from > done) wall(on(done), on(from), y0, y1, color)
+        wall(on(Math.max(0, from)), on(Math.min(long, to)), y0, low, color)
+        wall(on(Math.max(0, from)), on(Math.min(long, to)), high, y1, color)
+        done = to
+      }
+      if (done < long) wall(on(done), b, y0, y1, color)
+    }
     // Where an angled wall ends, a round post fills the joint.
     const roundPost = (x, z, y0, y1, color, r = h) => {
       const ring = [...Array(16).keys()].map(k => [x + r * Math.cos(k * Math.PI / 8), z + r * Math.sin(k * Math.PI / 8)])
@@ -201,20 +214,37 @@ function createScene(root, onPick) {
     }
 
     const colorOf = s => mix(colors.get(s.name), s.kind === 'Corridor' ? [0.45, 0.48, 0.52] : [0.55, 0.45, 0.35], 0.35)
-    if (standing) for (const { axis, i, j, space, door, base, top } of edges.values()) {
+    if (standing) for (const { axis, i, j, space, door, base, top, hole } of edges.values()) {
       const y0 = door && door.index < openings ? door.height : base
       if (top <= y0) continue
       const x = axis === 'x', [ni, nj] = x ? [i + 1, j] : [i, j + 1]
       // Up to the posts, or into the middle of a round one.
       const from = posts.get(`${i},${j}`).round ? 0 : h, to = posts.get(`${ni},${nj}`).round ? 0 : h
-      wall([i * T + (x ? from : 0), j * T + (x ? 0 : from)], [ni * T - (x ? to : 0), nj * T - (x ? 0 : to)], y0, top, colorOf(space))
+      holed([i * T + (x ? from : 0), j * T + (x ? 0 : from)], [ni * T - (x ? to : 0), nj * T - (x ? 0 : to)], y0, top, colorOf(space),
+        hole ? [{ ...hole, from: hole.from - from, to: Math.min(hole.to, T - to) - from }] : [])
     }
-    if (standing) for (const { a, b, space, base, top } of slants) wall(a.map(v => v * T), b.map(v => v * T), base, top, colorOf(space))
-    if (done) for (const [key, { bottom, top, space, round }] of posts) {
+    if (standing) for (const { a, b, space, base, top, holes = [] } of slants) holed(a.map(v => v * T), b.map(v => v * T), base, top, colorOf(space), holes)
+    if (done) for (const [key, { bottom, top, space, round, hole }] of posts) {
       const [x, z] = key.split(',').map(v => v * T)
       if (top <= bottom) continue
       if (round) roundPost(x, z, bottom, top, colorOf(space))
-      else wall([x - h, z], [x + h, z], bottom, top, colorOf(space))
+      else if (hole) {
+        wall([x - h, z], [x + h, z], bottom, hole.low, colorOf(space))
+        wall([x - h, z], [x + h, z], hole.high, top, colorOf(space))
+      } else wall([x - h, z], [x + h, z], bottom, top, colorOf(space))
+    }
+    // Windows: an iron frame with glazing bars, and a stone sill inside.
+    const windows = done ? L.windows : [], W2 = WINDOW.width / 2
+    for (const { x, z, u, n, low, high } of windows) {
+      const bar = (a0, a1, y0, y1, color, half, out = 0) => wall([x + u[0] * a0 + n[0] * out, z + u[1] * a0 + n[1] * out], [x + u[0] * a1 + n[0] * out, z + u[1] * a1 + n[1] * out], y0, y1, color, half)
+      const third = (high - low) / 3
+      bar(-W2, W2, low, low + 0.35, FRAME, 0.3)
+      bar(-W2, W2, high - 0.35, high, FRAME, 0.3)
+      bar(-W2, 0.35 - W2, low + 0.35, high - 0.35, FRAME, 0.3)
+      bar(W2 - 0.35, W2, low + 0.35, high - 0.35, FRAME, 0.3)
+      bar(-0.1, 0.1, low + 0.35, high - 0.35, FRAME, 0.15)
+      for (const y of [low + third, high - third]) bar(0.35 - W2, W2 - 0.35, y - 0.1, y + 0.1, FRAME, 0.14)
+      bar(-W2 - 0.5, W2 + 0.5, low - 0.36, low, SILL, 0.35, h + 0.35)
     }
     // What you stand on, and what stops you, when walking.
     ground = new Map()
@@ -224,11 +254,14 @@ function createScene(root, onPick) {
     solids = slants.map(({ a, b }) => [...a, ...b].map(v => v * T))
     for (const { axis, i, j, door } of edges.values()) if (!door) solids.push([i, j, i + (axis === 'x'), j + (axis === 'z')].map(v => v * T))
 
-    if (done && examples) for (const { kind, x, y, z, turned } of L.examples) {
+    if (done && examples) for (const { kind, x, y, z, turned, face } of L.examples) {
       PROPS[kind].parts.forEach(([across, deep, y0, y1, color], n) => {
         const [w, d] = turned ? [deep, across] : [across, deep]
         wall([x - w / 2, z], [x + w / 2, z], y + y0, y + y1, color, d / 2)
         if (n) return // the first part is the biggest
+        // A dark band along the top of its front.
+        const [fx, fz] = [x + face[0] * (w / 2 + 0.04), z + face[1] * (d / 2 + 0.04)], side = turned ? d / 2 : w / 2, band = Math.min(0.6, y1 / 4)
+        wall([fx - (turned ? 0 : side), fz - (turned ? side : 0)], [fx + (turned ? 0 : side), fz + (turned ? side : 0)], y + y1 - band, y + y1 + 0.03, color.map(v => v * 0.35), 0.06)
         const [l, r, b, f] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2]
         solids.push([l, b, r, b], [l, f, r, f], [l, b, l, f], [r, b, r, f])
       })
@@ -312,6 +345,13 @@ function createScene(root, onPick) {
     }
     for (const { bars } of tops) for (const ends of bars) for (const v of ends) vertex(v, BAR)
     parts.push(size / 6)
+    // Window glass, seen from both sides.
+    for (const { x, z, u, low, high } of windows) {
+      const p = [x - u[0] * W2, low, z - u[1] * W2], across = [u[0] * WINDOW.width, 0, u[1] * WINDOW.width], up = [0, high - low, 0]
+      face(p, across, up, PANE, 1)
+      face(p, up, across, PANE, 1)
+    }
+    parts.push(size / 6)
     // Light gizmos: lines, then dots.
     const marks = done && gizmos ? L.lights : []
     for (const { room, x, y, z, color, range } of marks) {
@@ -336,8 +376,16 @@ function createScene(root, onPick) {
       labels.appendChild(el)
       const [x0, x1, z0, z1] = s.box
       const holds = L.spaces.some(o => o.inside === s.name)
-      return { el, x: (x0 + x1) / 2 * T, y: s.top + 4 + (roofs && done ? L.roofs.find(r => r.space === s)?.peak || 0 : 0), z: (holds ? z0 + 3 : (z0 + z1) / 2) * T }
+      return { el, room: true, x: (x0 + x1) / 2 * T, y: s.top + 4 + (roofs && done ? L.roofs.find(r => r.space === s)?.peak || 0 : 0), z: (holds ? z0 + 3 : (z0 + z1) / 2) * T }
     })
+    // The names of the props, shown from near by.
+    if (done && examples) for (const { kind, x, y, z } of L.examples) {
+      const el = document.createElement('span')
+      el.textContent = kind
+      el.hidden = true
+      labels.appendChild(el)
+      tags.push({ el, x, y: y + PROPS[kind].parts[0][3] + 0.8, z })
+    }
     redraw()
   }
 
@@ -543,7 +591,7 @@ function createScene(root, onPick) {
       const of = v => c < 3 ? v[c] : -dot(v, eye), deep = -of(f)
       m.push(of(r) * zoom * h / w, of(u) * zoom, deep * k + (c === 3 ? 2 * far * near / (near - far) : 0), -deep)
     }
-    const [casts, matte, solid, lines, roof, glass, bars, rays, dots] = parts
+    const [casts, matte, solid, lines, roof, glass, bars, panes, rays, dots] = parts
     const tint = (color, a = 1) => gl.uniform4f(plain.tint, ...color, a), DAY = [1, 1, 1], dim = night ? MOON : DAY
     gl.useProgram(plain.made)
     gl.uniformMatrix4fv(plain.m, false, m)
@@ -562,25 +610,25 @@ function createScene(root, onPick) {
     tint(DAY)
     gl.drawArrays(gl.TRIANGLES, matte, solid - matte)
     gl.drawArrays(gl.LINES, solid, lines - solid)
-    if (roofed) {
-      gl.enable(gl.BLEND)
-      gl.depthMask(false)
-      tint(night ? NIGHT_GLASS : DAY, night ? 0.25 : 0.35)
-      gl.drawArrays(gl.TRIANGLES, roof, glass - roof)
-      gl.depthMask(true)
-      gl.disable(gl.BLEND)
-    }
-    if (dots > bars) {
+    gl.enable(gl.BLEND)
+    gl.depthMask(false)
+    tint(night ? NIGHT_GLASS : DAY, night ? 0.25 : 0.35)
+    if (roofed) gl.drawArrays(gl.TRIANGLES, roof, glass - roof)
+    gl.drawArrays(gl.TRIANGLES, bars, panes - bars)
+    gl.depthMask(true)
+    gl.disable(gl.BLEND)
+    if (dots > panes) {
       gl.disable(gl.DEPTH_TEST)
       tint(DAY)
-      gl.drawArrays(gl.LINES, bars, rays - bars)
+      gl.drawArrays(gl.LINES, panes, rays - panes)
       gl.uniform1i(plain.mode, 1)
       gl.drawArrays(gl.POINTS, rays, dots - rays)
       gl.enable(gl.DEPTH_TEST)
     }
-    for (const { el, x, y, z } of tags) {
+    for (const { el, room, x, y, z } of tags) {
       const at = row => m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row], deep = at(3)
-      el.hidden = walking() || deep <= 0
+      el.hidden = deep <= 0 || (room ? walking() : deep > (walking() ? 60 : 260))
+      if (el.hidden) continue
       el.style.transform = `translate(${(at(0) / deep + 1) / 2 * w}px, ${(1 - at(1) / deep) / 2 * h}px) translate(-50%, -50%)`
     }
   }

@@ -29,12 +29,13 @@
   .drawing, .drawing * { cursor: crosshair; }
   #scene { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   #scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #scene .labels span { position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 3px; background: #2b2a28cc; color: #fff; font-size: 10px; white-space: nowrap; pointer-events: none; }
   #scene .labels button { position: absolute; left: 0; top: 0; padding: 1px 5px; border: 0; border-radius: 3px; background: #fffc; color: #2b2a28; font-size: 11px; white-space: nowrap; }
   #scene .tools { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
   #scene .tools > * { pointer-events: auto; }
   #walk { flex: none; }
   #scene .tools label { flex: none; }
-  #key i, #heat i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
+  #key i, #heat i, #roles i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
   #scene .tools input { width: auto; margin: 0 3px 0 0; }
   #scene .tools span, #scene .tools label { padding: 4px 8px; border-radius: 3px; background: #fffc; }
   [hidden] { display: none !important; }
@@ -70,6 +71,7 @@
         <label><input id="sightlines" type="checkbox" checked> Sightlines</label>
         <label><input id="props" type="checkbox"> Prop grid</label>
         <label><input id="examples" type="checkbox" checked> Example props</label>
+        <span id="roles"></span>
         <span id="heat"><i style="background:#4573d9"></i>no door sees it <i style="background:#4da85c"></i>little seen <i style="background:#f5d652"></i><i style="background:#db4233"></i>exposed</span>
         <span id="key" hidden><i style="background:#40ad61"></i>by a wall <i style="background:#3d80db"></i>open floor <i style="background:#eda845"></i>keep clear</span>
         <span id="keys"></span>
@@ -171,7 +173,8 @@ function build() {
     steps.push({ text: `Open ${spaced(o.a)} to ${spaced(o.b)}: ${n} tiles wide`, els: [g] })
   }
   const dots = L.lights.map(({ x, z, color }) => add(lines, 'circle', { cx: x / T, cy: z / T, r: .6, fill: `rgb(${color.map(v => Math.round(v * 255))})`, stroke: '#2f2d2a', 'stroke-width': .15 }))
-  steps.push({ text: `Posts: ${posts.size}, one on every grid point a wall reaches. ${L.lights.length} room lights. Layout done.`,
+  dots.push(add(lines, 'path', { d: L.windows.map(({ x, z, u }) => `M${x / T - u[0] * .75},${z / T - u[1] * .75}L${x / T + u[0] * .75},${z / T + u[1] * .75}`).join(''), stroke: '#8fc4e8', 'stroke-width': .45 }))
+  steps.push({ text: `Posts: ${posts.size}, one on every grid point a wall reaches. ${L.windows.length} windows, ${L.lights.length} room lights. Layout done.`,
     els: [...dots, add(lines, 'path', { fill: '#2f2d2a', d: [...posts.keys()].map(p => p.split(',')).map(([i, j]) => `M${i - .2} ${j - .2}h.4v.4h-.4z`).join('') })] })
 }
 
@@ -203,6 +206,7 @@ for (const grid of ['roofs', 'lighting', 'gizmos', 'paintings', 'sightlines', 'p
   for (const g of [other || grid, grid]) scene[g]($(g).checked)
   $('key').hidden = !$('props').checked
   $('heat').hidden = !$('sightlines').checked
+  $('roles').hidden = !$('examples').checked
   render3D()
   $(grid).blur()
 }
@@ -220,6 +224,8 @@ $('mode').onclick = () => {
   overview()
 }
 
+$('roles').append('Props:', ...Object.entries(ROLES).flatMap(([role, color]) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), role]))
+
 function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play' }
 function go(n) { stop(); show(n) }
 const at = () => +$('step').value
@@ -228,6 +234,7 @@ const at = () => +$('step').value
 function receive(data) {
   L = data
   L.walls = wallsOf(L)
+  L.windows = windowsOf(L)
   L.floors = floorsOf(L.walls)
   L.roofs = roofsOf(L)
   const { spots, way } = propGrid(L, L.walls, L.floors)
@@ -296,6 +303,8 @@ function select(name) {
   html(panel, 'h2', { textContent: spaced(name) })
   html(panel, 'p', { textContent: sizeOf(s.box) })
   const slots = paintingGrid(L, L.walls).slots.filter(p => p.room === name)
+  const panes = L.windows.filter(w => w.room === name).length
+  if (panes) html(panel, 'p', { textContent: `${panes} window${panes > 1 ? 's' : ''}` })
   html(panel, 'p', { textContent: `${slots.length} painting slots on ${slots.reduce((n, p) => n + p.w * p.h, 0)} wall cells` })
   const spots = kind => L.props.filter(p => p.room === name && p.kind === kind).length
   html(panel, 'p', { textContent: `Prop tiles: ${spots('wall')} by a wall, ${spots('open')} on open floor` })

@@ -110,10 +110,13 @@ Front rooms go first, then galleries, then staff rooms. For each one:
 1. Stepped diagonal walls become flat angled ones, each less than 1 tile from the steps it replaces.
 2. Doors, square corners and walls beside stairs stay as they are.
 
-### Step 12: Lay out the paintings
-1. Paintings hang from 4 to 16 studs above the floor, and never above the ceiling.
-2. Each is 1 to 4 cells wide and 1 to 3 high (a cell is 4 x 4 studs), with a 0.25 stud gap at every edge.
-3. None in the lift, on stairs, or in corridors shorter than 32 studs.
+### Step 12: Put in the windows
+Tall sash windows with an iron frame and a stone sill, as in the game.
+1. Only in rooms, in outside walls, and only where nothing else of the museum is within 120 studs outside.
+2. Each is 6 studs wide in 2 tiles of wall, with 2 tiles or more between windows and 1 tile or more to a corner or door. They are spaced evenly from both ends of the wall. Angled walls get them too.
+3. They start 4.5 studs above the floor and end at 16, or at 24 in rooms 32 studs high or more, and 4 studs under the ceiling at most. A window that would be under 8 studs tall is left out.
+4. None in the Lift, Hall of Legends, Greenhouse, Planetarium, Theater, Storage Vault, Boiler Room, Security Room, Restrooms, Archives or corridors.
+5. Nothing taller than the sill stands against the wall under one.
 
 ### Step 13: Mark where props can go
 1. Find the shortest ways between all the doors of a room, away from the walls where possible.
@@ -126,14 +129,41 @@ Front rooms go first, then galleries, then staff rooms. For each one:
 3. Each tile gets two results: how much of the ways can see it, and which of the room's doorways can.
 
 ### Step 15: Place the props
-Every prop keeps 2 free tiles between it and the next. In each room, in this order:
-1. **Centrepiece:** near the middle, where the most doorways see it. Galleries and a few other rooms have one.
-2. **Cabinets to hide in:** up to 3 a room, against a wall, within 10 tiles of a way, where the fewest doorways can see you step in. Up to 3 pieces of tall cover each block the doorways that can.
-3. **Tall cover:** on the more exposed half of the open floor, turned across the view.
-4. **Smaller props:** on the middling floor, such as cases, desks and tables. The least exposed 15% gets nothing.
-5. **Along the walls:** benches, shelves and counters, tried at 40% of the free wall tiles.
+Props are **placeholders**: plain named blocks that mark where a kind of thing goes, to be swapped for models later. The colour says what it is for (star, exhibit, cover, hide, furniture, storage, machine, plant) and the dark band along the top marks its front. Kinds and sizes are in `KINDS`, each room's set in `FURNISH`, both in `walls.js`.
 
-Corridors only get benches along the walls. The Lobby has no cabinets.
+Props on the open floor keep 2 free tiles between them. In each room, in this order:
+1. **Centrepiece:** what the room is about, near its middle, where the most doorways see it. Galleries put a bench on each long side, facing it. The Theater puts its stage against a wall instead, away from the doors.
+2. **A pair beside a doorway:** in most galleries, matching statues, columns or lions on both sides of up to 2 doorways.
+3. **Must-haves:** what the room isn't that room without, such as a stove in the Kitchen.
+4. **Hiding places:** up to 3 a room, against a wall, within 10 tiles of a way, where the fewest doorways can see you step in; between equally good spots, the one nearest the end of its wall. Up to 3 pieces of tall cover each block the doorways that can. They are cabinets, except lockers in the Security Room and stalls in the Restrooms.
+5. **The open floor:** tall cover for the room's share, smaller props for the rest, most exposed places first. The least exposed 15% gets nothing.
+   - *Galleries* mirror each piece on both sides of the room's middle, where the shape and the ways allow.
+   - *Work and store rooms, the Library, Archives and shops* stand in parallel rows, turned to block the most view.
+   - *The Theater* lines its seats up with the stage, facing it. Planetarium seats face the projector.
+6. **Along the walls:** low props are tried at 40% of the free wall tiles. Props taller than 4 studs are tried at 50% within 2 tiles of a corner, door or window and 10% elsewhere, which leaves the middle of the wall to paintings.
+
+| Room | Centrepiece | Around it |
+|---|---|---|
+| Great Hall | Grand statue | Screens, cases, statues |
+| Greek Rooms | Grand statue | Friezes, pedestals, columns by the doors |
+| Egyptian Hall | Obelisk | Hieroglyph walls, sarcophagi, upright coffins |
+| Assyrian Rooms | Winged bull | Relief slabs, cases, guardian statues by the doors |
+| East Asian Gallery | Buddha | Folding screens, samurai armour, stone lions by the doors |
+| Arms & Armour | Mounted knight | Banner walls, suits of armour, weapon racks |
+| Hall of Fossils | Skeleton | Fossil slabs, skull stands |
+| Flight Hall | Aircraft | Info walls, engines, space capsules |
+| Discovery Room | Globe | Info walls, hands-on tables |
+| Hall of Legends | Creature | Screens, legend figures |
+| Sculpture Garden | Grand statue | Hedges, statues, planters |
+| Atrium | Info desk | Planters, statues, cases |
+| Greenhouse | Tree | Planters, planting beds, potting benches |
+| Lobby | Info desk | Planters, benches, counters |
+| Theater | Stage | Seat rows |
+| Planetarium | Projector | Seat rows |
+| Boiler Room | Boiler | Pipe racks, water tanks, control panels |
+| Other rooms | None | Their own furniture, such as bookcases, desks or pallet racks |
+
+Corridors only get benches along the walls. The Lobby has no hiding places.
 
 ### Step 16: Put on the roofs
 A roof starts at the room's ceiling height and rises from there. It follows the walls, whatever the room's shape.
@@ -191,6 +221,12 @@ Pools of light with dark gaps: the ways between doors are lit, the floor off the
 | Any other room | Ceiling dome, warm |
 | Corridors | Ceiling dome, dim and cold |
 
+### Step 18: Lay out the paintings
+1. Paintings hang from 4 to 16 studs above the floor, and never above the ceiling.
+2. Each is 1 to 4 cells wide and 1 to 3 high (a cell is 4 x 4 studs), with a 0.25 stud gap at every edge.
+3. None in the lift, on stairs, or in corridors shorter than 32 studs.
+4. They come last, so they fit round what is there. None goes on the 4-stud stretches of wall that have a window, or anything taller than 4 studs within 6 studs of the wall: a cabinet, a shelf, a standing lamp. Benches and counters are low enough to stand under one.
+
 ## Always true, or only aimed for
 
 **Always true for a generated level**
@@ -198,6 +234,7 @@ Pools of light with dark gaps: the ways between doors are lit, the floor off the
 - Every room can be reached from the Lobby.
 - One corridor at most on each side of a room.
 - No prop blocks the ways between doors.
+- No painting is behind a prop against its wall, a standing lamp or a window.
 - Every room and corridor has a roof with no gaps in it.
 - Every room has a light, and no standing lamp blocks a way.
 
