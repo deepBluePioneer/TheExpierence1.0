@@ -25,8 +25,12 @@
 	    Stalk       a search round a noise or where it lost someone: 5 to 7
 	                spots in passes that get tighter. At some it only looks, at
 	                some it feels round the corner with an arm (NavFeeler)
-	    Away        the director wants it gone: walks far off and waits, or
-	                (unlocked) lies in ambush
+	    Terror      while away: shows itself to someone from the next room, or makes
+	                their lights flicker from there, and scurries off once they
+	                look (TerrorDirector; Doing: "Sneak" | "Show" | "Haunt" |
+	                "Scurry"). It never attacks then
+	    Away        the director wants it gone: goes from one far part to another,
+	                or (unlocked) lies in ambush
 	    Hint        goes to look round where the director vaguely pointed
 	    Sweep       patrols round where it came in
 
@@ -42,7 +46,7 @@
 
 	It is on the move, so NavCrawler steers it (Steer / Arrived, see there).
 
-	Attributes (ball): Hunt = the job, HuntLook = the way it looks (Vector3). NavSnatch's while it grabs, NavFeeler's Probe set while it feels,
+	Attributes (ball): Hunt = the job, HuntLook = the way it looks (Vector3), HuntQuiet = the lights stay steady round it for now (it sneaks up only to be seen). NavSnatch's while it grabs, NavFeeler's Probe set while it feels,
 	NavHaul's Grapple set while it hauls.
 ]]
 
@@ -155,6 +159,9 @@ type HuntData = {
 	_sweepGoal: Vector3?,
 	_stray: number, -- which way it drifts off the shortest one (LooseWay's Seed)
 	_seek: { Vector3 }?, -- it is finding out which of these it can walk to
+	_glanceAt: number, -- away: when it looks behind it next...
+	_behind: Vector3?, -- ...at this...
+	_glanceEnd: number, -- ...until then
 	_prowlAt: number, -- away: no new place to walk to before this
 }
 
@@ -191,7 +198,9 @@ function NavHunt._go(self: NavHunt, goal: Vector3, pace: number, accel: number?,
 			Accel = accel,
 			Turn = if accel then self.Config.RushTurn else nil,
 			Climb = climb,
-			Stray = {
+			Stray = if loose <= 0 then nil else {
+				-- After someone it comes straight for the last bit, so that they can still slip past it as it grabs.
+				Straight = if accel then config.RushStraight else 0,
 				Off = config.StrayOff * loose,
 				Length = config.StrayLength,
 				Wobble = config.StrayWobble * loose,
@@ -306,7 +315,7 @@ function NavHunt._hearNoise(self: NavHunt)
 	end
 	local director = self.Director
 	local away = director.Stage == "Away"
-	if (away or director.Wants or self.Ceiling.Dangling) and not noise.Loud then
+	if (away or director.Wants or self.Ceiling.Dangling) and not noise.Loud or away and (director.Terror.Phase ~= "None" or director:IsGentle()) then
 		return
 	end
 	if away then
@@ -367,6 +376,10 @@ function NavHunt._pickTarget(self: NavHunt)
 			return
 		end
 		self.Ceiling:Gather()
+	end
+	if director.Stage == "Away" and (director.Terror.Phase ~= "None" or director:IsGentle()) then
+		self.Target, self.Contact = nil, nil -- it only wants to be seen
+		return
 	end
 	local player, contact = self.Senses:Target(center)
 	if player and contact and director.Stage == "Away" then
@@ -1094,12 +1107,46 @@ local ROOT = BT.Selector("Hunt", {
 		self._goal = nil
 	end),
 
+	isJob("Terror", function(self)
+		return self.Director.Stage == "Away" and self.Director.Terror.Phase ~= "None"
+	end, function(self)
+		local config, terror, state = self.Config, self.Director.Terror, self._state
+		terror:Think(state.Feet, state.Center, config.ThinkTime)
+		local goal, scurry = terror.Goal, terror.Phase == "Scurry"
+		self.Doing = terror.Phase
+		if terror.Phase == "Show" then
+			self._attend = terror:Face()
+			self:_stand()
+		elseif terror.Phase == "Haunt" and goal == nil then
+			self:_stand()
+		elseif terror.Phase ~= "None" and goal then
+			local pace = if scurry then config.ScurryPace elseif terror.Phase == "Haunt" then config.SweepPace else config.TerrorPace
+			local result = self:_go(goal, pace, if scurry then config.RushAccel else nil)
+			if result ~= "Going" then
+				terror:Arrived(result == "There", state.Feet)
+			end
+		end
+	end, function(self)
+		self._goal = nil
+	end, function(self)
+		self._goal, self.Doing = nil, ""
+	end),
+
 	isJob("Away", function(self)
 		return self.Director.Stage == "Away" or self.Director.Wants
 	end, function(self)
 		local director, config, center = self.Director, self.Config, self._state.Center
 		if director.Stage ~= "Away" then
 			director:Leave(center)
+		end
+		local time = clock()
+		if time >= self._glanceAt then
+			-- On its way, over its shoulder.
+			self._behind = if self._state.Moving and self._state.OnFloor then center - flat(self.Look).Unit * 20 else nil
+			self._glanceAt = time + self:_between("Glance")
+			self._glanceEnd = time + config.GlanceTime
+		elseif self._behind and time < self._glanceEnd then
+			self._attend = self._behind
 		end
 		local goal = director.Goal
 		if goal == nil or director:HasArrived() then
@@ -1108,14 +1155,14 @@ local ROOT = BT.Selector("Hunt", {
 				self:_stand() -- lies in wait
 				return
 			end
-			-- It prowls about, far from everyone. (It doesn't dangle: there is nobody to walk into it.)
+			-- On to somewhere else, and on again, far from everyone. (It doesn't dangle: there is nobody to walk into it.)
 			local now, walk = clock(), self._sweepGoal
 			if walk == nil and self._seek == nil and now >= self._prowlAt then
 				self._prowlAt = now + 0.5
-				self:_seekOf(director:Prowl(self._state.Feet))
+				self:_seekOf(director:Prowl(self._state.Feet), true)
 				walk = self._sweepGoal
 			end
-			if walk and self:_go(walk, config.SweepPace) ~= "Going" then
+			if walk and self:_go(walk, if director:IsFar(center) then config.TerrorPace else config.AwayPace) ~= "Going" then
 				self._sweepGoal, self._goal = nil, nil
 			end
 			return
@@ -1202,8 +1249,9 @@ function NavHunt._sweepSpots(self: NavHunt, center: Vector3, inner: number, oute
 	return spots
 end
 
--- It walks to the first of `spots` that there is a way to. In its own time: _sweepGoal.
-function NavHunt._seekOf(self: NavHunt, spots: { Vector3 })
+-- It walks to the first of `spots` that there is a way to (`clear`: and one that keeps clear of everyone, unless it is the last).
+-- In its own time: _sweepGoal.
+function NavHunt._seekOf(self: NavHunt, spots: { Vector3 }, clear: boolean?)
 	local spot = table.remove(spots, 1)
 	self._seek = if spot then spots else nil
 	if spot == nil then
@@ -1213,11 +1261,13 @@ function NavHunt._seekOf(self: NavHunt, spots: { Vector3 })
 	self.Search:Way(self._state.Feet, spot):andThen(function(way)
 		if self._seek ~= spots then
 			return -- it has something else to do by now
+		elseif way.Points and clear and #spots > 0 and not self.Director:IsClear(way.Points) then
+			self:_seekOf(spots, true)
 		elseif way.Points then
 			self._sweepGoal, self._seek = spot, nil
 		else
 			self.Search:Avoid(spot)
-			self:_seekOf(spots)
+			self:_seekOf(spots, clear)
 		end
 	end)
 end
@@ -1419,6 +1469,9 @@ function NavHunt.new(ball: BasePart): NavHunt
 		_sweepGoal = nil,
 		_stray = random:NextNumber(0, 1000),
 		_prowlAt = 0,
+		_glanceAt = 0,
+		_behind = nil,
+		_glanceEnd = 0,
 	}
 	return setmetatable(self, NavHunt)
 end
@@ -1483,6 +1536,7 @@ function NavHunt._ceilingOn(self: NavHunt): (boolean, any)
 		and self.Feeler.Phase == "None"
 		and self.Haul.Phase == "None"
 		and self.Suspect == nil
+		and self.Phase ~= "Terror"
 	local flatly = if contact then flat(contact.LastSeen - state.Center).Magnitude else math.huge
 	local order = ceiling:Step(
 		state,
@@ -1548,6 +1602,10 @@ function NavHunt.Steer(self: NavHunt, state: any, dt: number): any
 			self.Phase = job
 			self.Ball:SetAttribute("Hunt", job)
 		end
+		local quiet = job == "Terror" and (self.Director.Terror.Phase == "Sneak" or self.Director.Terror.Phase == "None")
+		if quiet ~= (self.Ball:GetAttribute("HuntQuiet") == true) then
+			self.Ball:SetAttribute("HuntQuiet", if quiet then true else nil)
+		end
 		local shown = self.Ball:GetAttribute("HuntLook")
 		if typeof(shown) ~= "Vector3" or shown:Dot(self.Look) < 0.996 then
 			self.Ball:SetAttribute("HuntLook", self.Look)
@@ -1599,6 +1657,7 @@ function NavHunt.Destroy(self: NavHunt)
 	self.Ceiling:Destroy()
 	self.Ball:SetAttribute("Hunt", nil)
 	self.Ball:SetAttribute("HuntLook", nil)
+	self.Ball:SetAttribute("HuntQuiet", nil)
 	self.Ball:SetAttribute("LegCount", nil)
 end
 

@@ -48,6 +48,7 @@ export function createHunter(place, { preset, seed, crew, tune = {}, shut = [] }
       last = all
       for (const key of ['SightRange', 'WalkLoudness']) change(key, 0.4 + 0.6 * all)
       change('RushPace', 0.7 + 0.3 * part)
+      change('TerrorChance', 1.4 - 0.6 * part) // rather scares than hunts, at first
       for (const key of ['SweepMin', 'SweepMax']) change(key, part)
       for (const key of ['AwayMin', 'AwayMax']) change(key, 1 / all)
     },

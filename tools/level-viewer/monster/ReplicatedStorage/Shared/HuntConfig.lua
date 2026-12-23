@@ -52,7 +52,8 @@ local Base = {
 	StrayWobble = 5, -- studs more, to and fro three times as quickly
 	StrayTime = 25, -- seconds after which it drifts another way at the same place
 	CornerOff = 9, -- studs it swings out round a right-angled corner, more or less
-	RushStray = 0.75, -- x both while it is after someone
+	RushStray = 0.75, -- x both while it is after someone...
+	RushStraight = 40, -- ...but none for the last studs, well over GrabFrom: else nobody can slip past it as it grabs
 
 	Legs = 16, -- legs it walks on, all round it (the other limbs haul and row: TentacleBall)
 
@@ -253,6 +254,12 @@ local Base = {
 	WithdrawPatience = 45, -- it may finish what it is doing first, for this long at most
 
 	AwayDistance = 80, -- from every player
+	AwayFar = 150, -- further than this from everyone it comes back nearer: it is gone, but still about
+	AwayKeep = 45, -- ...and it goes about by ways that keep this far from them
+	AwayPace = 1.25, -- never long in one part: 10 studs a second
+	GlanceMin = 6, -- seconds between two looks over its shoulder on its way, for someone who follows it
+	GlanceMax = 12,
+	GlanceTime = 1.3, -- seconds: most of that goes into turning
 	AwayMin = 20, -- seconds away
 	AwayMax = 45,
 	AwayCalm = 30, -- and until everyone's menace is below this...
@@ -265,7 +272,39 @@ local Base = {
 	HintAfter = 25, -- seconds without a trace of anyone
 	HintMin = 20, -- a hint is this far off at least...
 	HintMax = 45, -- ...and at most
-	HintArea = 1.75, -- x StalkPasses: how wide it searches round one
+	HintArea = 2.75, -- x StalkPasses: how wide it searches round one
+
+	-- Terror: while it is away it shows itself from the next room, or makes the lights flicker from there (TerrorDirector)
+	TerrorFirst = 0, -- minutes from when it wakes in which it does nothing else, and hunts nobody. The night's pacing sets it
+	TerrorChance = 0.75, -- each time it could, later on
+	TerrorAfterMin = 5, -- seconds after it went away...
+	TerrorAfterMax = 14,
+	TerrorApartMin = 18, -- ...and from one time to the next
+	TerrorApartMax = 40,
+	TerrorOften = 0.5, -- ...x this in those first minutes
+	TerrorRetry = 1.5, -- seconds before it looks again, if there was nowhere to do it from
+	TerrorCalm = 60, -- only to someone whose menace is below this
+	TerrorNear = 24, -- studs from them, at least...
+	TerrorFar = 70, -- ...and at most
+	TerrorLintel = 18, -- studs over the floor: there is wall up there over a doorway (they are 16 high)
+	TerrorSide = 45, -- degrees off where they look: best
+	TerrorKeep = 18, -- its way there keeps this far from everyone, and if they come this close it is off
+	TerrorWalk = 600, -- studs it walks for it at most
+	TerrorPace = 2.25, -- 18 studs a second
+	TerrorSneakMost = 15, -- seconds longer than the way there takes
+	TerrorShowMin = 6, -- seconds it stands there, if they don't look
+	TerrorShowMax = 11,
+	TerrorLost = 1.5, -- seconds out of each other's sight before it tries another spot...
+	TerrorTries = 3, -- ...as often as this
+	TerrorLook = 70, -- degrees, the whole width: looking its way
+	TerrorGlimpse = 0.2, -- seconds they do before it scurries off
+	ScurryPace = 4.25, -- 34 studs a second
+	TerrorScurryMost = 5, -- seconds
+	HauntShare = 0.5, -- of the times: it stays out of sight, and only the lights tell
+	HauntFar = 55, -- studs from them at most: well within LightingConfig's BallRange
+	HauntWalk = 100, -- studs to walk from there to them at most: next door
+	HauntMin = 7, -- seconds
+	HauntMax = 14,
 
 	AmbushChance = 0.5, -- (unlocked) waits in ambush instead of resting
 	AmbushLeads = { 40, 55, 28 }, -- studs ahead, tried in turn, of the way they are going

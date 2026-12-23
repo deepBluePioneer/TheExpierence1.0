@@ -230,6 +230,36 @@ const CHECKS = {
     need(lost > 1 && again, `${given} given, ${lost} lost, ${again} taken on`)
     return `${lost} of ${given} lost, ${again} of them taken on`
   },
+  'terror: it scares people from the next room, first of all, and never attacks then': () => {
+    let shown = 0, seen = 0, haunted = 0, early = 0, stands = 0, near = 0, lit = 0, rooms = 0, aways = 0, first = Infinity
+    for (const [k, place] of places.entries()) {
+      const rules = { ...defaults(), ...balanced(2), crew: 2, patience: 16 }, night = createNight(place, rules, numbers, k + 1), { state } = night, { beast } = state, gentle = (rules.quiet + rules.terror) * 60
+      let was = 'None', stage, visited, t
+      while (!state.over) {
+        night.step(STEP)
+        const h = beast.hunt
+        if (!h) continue
+        t = h.terror
+        const busy = t.phase !== 'None', who = state.crew[t.who]
+        need(!(busy || state.time < gentle) || h.target < 0 && !h.held.some(Boolean) && !beast.chase, `it attacks after ${state.time.toFixed(0)} s, ${h.job} ${t.phase} (museum ${k + 1})`)
+        need(h.quiet === (h.job === 'Terror' && ['Sneak', 'None'].includes(t.phase)), `the lights are ${h.quiet ? 'steady' : 'not steady'}: ${h.job} ${t.phase}`)
+        if (state.chases) first = Math.min(first, state.time)
+        if (who && ['Show', 'Haunt'].includes(t.phase) && t.phase !== was) {
+          stands++
+          if (who.space !== beast.space) near++
+          if (Math.hypot(who.at[0] - beast.at[0], who.at[1] - beast.at[1]) < numbers.game.flicker) lit++
+        }
+        was = t.phase
+        if (state.time < 300 && state.time >= 300 - STEP) early += t.shown + t.haunted
+        if (h.stage === 'Away' && state.time > gentle) { if (stage !== 'Away') { aways++; visited = new Set() } visited.add(beast.space) } else if (stage === 'Away' && visited) { rooms += visited.size; visited = undefined }
+        stage = state.time > gentle ? h.stage : undefined
+      }
+      shown += t.shown; seen += t.seen; haunted += t.haunted
+    }
+    const told = `${shown} times in their sight, looked at ${seen} times, and ${haunted} times out of it, in ${places.length} nights; ${early} of those in the first five minutes; ${Math.round(near / stands * 100)}% from another room, ${Math.round(lit / stands * 100)}% with their lights flickering; first chase after ${(first / 60).toFixed(1)} minutes; ${(rooms / aways).toFixed(1)} rooms each time it goes away`
+    need(shown + haunted > places.length * 3 && haunted > 3 && seen > shown * 0.25 && early > places.length * 1.5 && near > stands * 0.7 && lit > stands * 0.9 && rooms > aways * 3, told)
+    return told
+  },
   'pacing: quiet first, then building up, with a breather after a catch': () => {
     let early = 0, late = 0, soonest = Infinity
     for (const [k, place] of places.entries()) for (const crew of [[1, 3, 6][k % 3]]) for (const preset of [Object.keys(numbers.presets)[(k >> 1) % 3]]) {
@@ -328,7 +358,7 @@ const CHECKS = {
   },
 }
 // The balanced rules: nights shared out one by one, and looked at together.
-const CREWS = [1, 2, 4, 6], PLANS = ['greedy', 'careful', 'target'], MANY = { 1: 18, 2: 12, 4: 6, 6: 12 } // nights of each, by the crew: short ones differ most
+const CREWS = [1, 2, 4, 6], PLANS = ['greedy', 'careful', 'target'], MANY = { 1: 18, 2: 12, 4: 12, 6: 12 } // nights of each, by the crew: short ones differ most
 const balance = ([crew, plan, k]) => playNight(places[k % places.length], { ...defaults(), ...balanced(crew), crew, plan }, numbers, k + 1)
 function judge(crew, found) {
   const wins = Object.fromEntries(PLANS.map(n => [n, 0])), pay = list => middleOf(list.map(r => r.paid))

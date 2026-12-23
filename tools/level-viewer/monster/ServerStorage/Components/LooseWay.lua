@@ -7,10 +7,11 @@
 	  Bend(points, stray, room, floorAt)   the same way, drifting to either side and
 	                                       swinging wide round corners
 
-	stray = { Off, Length, Wobble, Corner, Seed }: studs it drifts at most, over about how many
+	stray = { Off, Length, Wobble, Corner, Seed, Straight }: studs it drifts at most, over about how many
 	studs, how many it wobbles on top of that, three times as quickly, how far to the outside of a right-angled corner, and which of the endless
 	drifts it is. That comes from where it is (math.noise) and not from chance, so a way
 	asked for again on the go goes on as before; another Seed is another way.
+	Straight: studs at the end that it leaves as they are.
 	Only level floor is bent, never climbs or stairs, and only as far as the body has
 	room and floor all the way. Both ends stay where they are.
 	A room is CeilingWay's: { Offset, Radius, Params }.
@@ -29,7 +30,7 @@ local SPARE = 0.3 -- studs its body keeps clear of everything
 local ROUNDS = 5 -- times it takes back what doesn't fit
 
 type Point = { Position: Vector3, Normal: Vector3 }
-export type Stray = { Off: number, Length: number, Wobble: number, Corner: number, Seed: number }
+export type Stray = { Off: number, Length: number, Wobble: number, Corner: number, Seed: number, Straight: number? }
 
 local LooseWay = {}
 
@@ -99,7 +100,7 @@ local function bent(way: { Vector3 }, stray: Stray, room: CeilingWay.Room, floor
 			off -= math.clamp(turn / (math.pi / 2), -1, 1) * wide * stray.Corner
 		end
 		local s = (i - 1) * STEP
-		offs[i] = off * math.clamp(math.min(s, length - s) / ENDS, 0, 1)
+		offs[i] = off * math.clamp(math.min(s, length - s - (stray.Straight or 0)) / ENDS, 0, 1)
 	end
 	-- Evened out, within the room there is.
 	for _ = 1, 2 do

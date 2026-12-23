@@ -10,6 +10,7 @@ export function doing(h) { const more = h.dangling ? 'on the ceiling, its limbs 
 function job(h) {
   const s = h.stalk, round = { Noise: 'a noise', Lost: 'where it lost them', Hint: "the director's hint" }
   if (h.job === 'Stalk' && s) return `Searching round ${round[s.cause]}${s.pass ? `, pass ${s.pass} within ${s.radius} studs` : ''}${s.spot ? ` (${h.tip ? 'feeling' : KINDS[s.spot.kind]})` : ''}`
+  if (h.job === 'Terror') return `Terror: ${{ Sneak: h.terror?.kind === 'Haunt' ? 'sneaking to the next room' : 'sneaking to where it can be seen', Haunt: 'pacing in the next room to make the lights flicker', Show: 'standing in plain sight, staring at you', Scurry: 'spotted, so it scurries away' }[h.doing] || 'looking for a spot'}`
   if (h.job === 'Away') return h.arrived ? h.ambush ? 'Lying in ambush' : h.dangling ? 'Away, waiting' : 'Away, prowling' : h.ambush ? 'Going to lie in ambush' : 'Going away'
   return { Flank: `Chasing${CHASES[h.doing] || ''}`, Chase: `${h.lost ? 'Chasing, to where it last saw them' : 'Chasing: it sees them'}${CHASES[h.snatch === 'None' ? h.doing : h.faking ? 'Fake' : h.snatch] || ''}`, Grab: h.snatch === 'Rip' ? 'Tearing' : 'Holding them, closing in', Gather: 'Pulling its arm in', CheckHiding: 'Checking a cabinet', Sweep: 'Patrolling' }[h.job] || spaced(h.job)
 }

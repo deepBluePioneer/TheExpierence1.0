@@ -28,6 +28,7 @@ export const RULES = [
   { key: 'patience', name: 'Players stop after', unit: 'min', from: 'guess', value: 45, min: 5, max: 180, step: 5 },
   { key: 'daily', name: 'Nights they play in a day', from: 'guess', value: 2, min: 1, max: 10, step: 1 }, // only matters to a museum that changes every day
   { key: 'quiet', name: 'Quiet start: the monster sleeps', unit: 'min', from: 'pace', value: 0, min: 0, max: 10, step: 0.5 },
+  { key: 'terror', name: 'Then only terror: it shows itself, but attacks nobody', unit: 'min', from: 'pace', value: 0, min: 0, max: 10, step: 0.5 },
   { key: 'build', name: 'Then builds up to full strength over', unit: 'min', from: 'pace', value: 0, min: 0, max: 20, step: 1 },
   { key: 'breather', name: 'Breather after a catch', unit: 's', from: 'pace', value: 0, min: 0, max: 180, step: 10 },
   { key: 'locks', name: 'Locked rooms', zero: 'none', from: 'new', value: 0, min: 0, max: 6, step: 1 }, // at most: a small museum has fewer
@@ -52,6 +53,13 @@ export const TUNES = [
     { key: 'SweepMax', name: 'Hunts for at most', unit: 's', min: 60, max: 300, step: 5 },
     { key: 'AwayMin', name: 'Then stays away for at least', unit: 's', min: 0, max: 120, step: 1 },
     { key: 'AwayMax', name: 'Then stays away for at most', unit: 's', min: 5, max: 180, step: 1 },
+  ]],
+  ['Terror: only to scare', [
+    { key: 'TerrorChance', name: 'Does it while it is away', unit: '% of the times it could', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'TerrorApartMin', name: 'Then not again for at least', unit: 's', min: 5, max: 120, step: 1 },
+    { key: 'TerrorApartMax', name: 'Then not again for at most', unit: 's', min: 10, max: 180, step: 1 },
+    { key: 'HauntShare', name: 'Out of sight, only flickering their lights', unit: '% of them', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'TerrorGlimpse', name: 'Scurries off once looked at for', unit: 's', min: 0, max: 3, step: 0.1 },
   ]],
   ['How it walks', [
     { key: 'StrayOff', name: 'Drifts off the shortest way by', unit: 'studs', min: 0, max: 15, step: 0.5 },
@@ -90,14 +98,15 @@ export const defaults = () => ({ plan: 'greedy', preset: 'Normal', tune: {}, res
 // Rules under which no plan nearly always wins (check_night.mjs): worth leaving after a while, not at once and not never.
 // And paced: a quiet start, a slow build-up, a breather after each catch, so that a typical night takes 10 minutes or more.
 // By crew size, from 1 to 6: a small one is caught more often each, and gets less done before it should leave.
-const LEAVE_AT = [22, 50, 75, 100, 135, 170]
-export const balanced = crew => ({ quiet: 2, build: 10, breather: 60, fine: 25, bold: 10, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
+const LEAVE_AT = [22, 50, 80, 110, 140, 170]
+export const balanced = crew => ({ quiet: 2, terror: 3, build: 10, breather: 60, fine: 25, bold: 10, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
 export const ENDS = { done: 'Everything restored', left: 'Went home', tired: 'Stopped playing', out: 'Everyone out of lives' }
 
 const WALK = 16, RESPAWN = 5 // studs a second, seconds: Roblox's own
 const EASEL_PER = 25, EASEL_MOST = 3 // LevelBuilder's: one easel for every 25 paintings in a room, 1 to 3
 const FLICKER_MOST = 60 // seconds a careful player stays hidden for flickering lights: a guess
 const STAY = 40 // studs: in hiding, they wait for it to get further off than this
+const GLANCE = 4 // radians a second they turn to look round then: a guess
 const ALERT = [0.5, 1.5] // seconds before they act on flickering lights: a guess
 const RECALL = 25 // seconds they keep clear of where they last knew it to be: a guess
 const HOLD_OUT = 45 // seconds they wait for a safe way to what they were doing, before they risk it: a guess
@@ -283,7 +292,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     den = place.names.map((_, k) => k).filter(k => place.reach[k]).map(k => ({ space: k, at: place.middle[k].mid })).filter(d => ways.between(place.start, d)[0] < Infinity)
   }
   opened()
-  const hunter = createHunter(place, { preset: rules.preset, seed: Math.floor(luck() * 1e6) + 1, crew: rules.crew, tune: rules.tune, shut: locks.flatMap((l, k) => l.stage === 'used' ? [] : [k]) })
+  const hunter = createHunter(place, { preset: rules.preset, seed: Math.floor(luck() * 1e6) + 1, crew: rules.crew, tune: { TerrorFirst: rules.terror, ...rules.tune }, shut: locks.flatMap((l, k) => l.stage === 'used' ? [] : [k]) })
   const far = den.reduce((a, b) => Math.abs(ways.between(a, place.start)[0] - 120) <= Math.abs(ways.between(b, place.start)[0] - 120) ? a : b)
   const beast = { space: far.space, at: [...far.at], stage: 'Asleep', until: Math.max(game.wake, rules.quiet * 60), chase: null, hunt: null, tried: 0 }
   const S = { time: 0, fined: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
@@ -324,7 +333,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     for (const l of locks) if (l.by === p && l.stage === 'dropped') l.by = null // it was only on its way to it
   }
   // Where it is, they know while the lights flicker round them (hardest nearest to it), and for a while after (saw).
-  const near = p => S.beast.stage !== 'Asleep' && flat(p.at, beast.at) < game.flicker // the lights flicker
+  const near = p => S.beast.stage !== 'Asleep' && !beast.hunt?.quiet && flat(p.at, beast.at) < game.flicker // the lights flicker
   const wary = p => p.saw && S.time - p.saw.time < RECALL
   // How near the way to a spot comes to where they know it is, in studs.
   function comesTo(p, spot) {
@@ -435,6 +444,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     if (!flickers) p.alert = 0
     else if (!['flee', 'hidden', 'dodge'].includes(p.doing) && !(S.time < p.calm)) {
       p.alert ||= S.time + some(ALERT)
+      if (S.time < p.alert && !p.moving && !hunted && p.face) { const a = Math.atan2(p.face[1], p.face[0]) + dt * GLANCE; p.face = [Math.cos(a), Math.sin(a)] } // what was that? They look round
       if (S.time >= p.alert) {
         p.alert = S.time + 1 // they look again
         if (!(p.doing === 'wipe' && p.wait < 3) && !(p.way?.length && safe(p, p.way.at(-1)))) leaveArea(p)
@@ -514,7 +524,8 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     if (beast.stage === 'Asleep') {
       if (S.time < beast.until) return
       if (rules.quiet) { // after a quiet start it comes in where it is furthest from everyone
-        const off = d => Math.min(...alive().map(p => flat(p.at, d.at)), 1e9), from = den.filter(d => hunter.free(d, place.start)).reduce((a, b) => off(a) >= off(b) ? a : b, place.start)
+        const off = d => Math.min(...alive().map(p => flat(p.at, d.at)), 1e9), all = den.filter(d => hunter.free(d, place.start)), close = rules.terror ? all.filter(d => off(d) > 80 && off(d) < 200) : []
+        const from = (close.length ? close : all).reduce((a, b) => off(a) >= off(b) ? a : b, place.start) // to scare them first it needn't come from the far end
         beast.space = from.space; beast.at = [...from.at]
       }
       hunter.wake(beast)

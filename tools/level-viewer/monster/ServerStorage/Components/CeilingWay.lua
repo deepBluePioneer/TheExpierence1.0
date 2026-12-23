@@ -221,11 +221,20 @@ function CeilingWay.Way(floors: { Vector3 }, room: Room): ({ Point }, boolean)
 		local least = math.huge
 		-- Low and high on it: whichever stands out further.
 		local low, tall = math.min(before, now), math.abs(now - before)
-		for _, height in { low + math.min(1, tall / 2), low + math.max(tall - 1, tall / 2) } do
-			local hit = Workspace:Raycast(at(start, height), -along * (offset + 2.5), room.Params)
-			if hit and math.abs(hit.Normal.Y) < 0.3 and hit.Distance < least then
-				spot, out, least = hit.Position, flat(hit.Normal).Unit, hit.Distance
+		local function look(from: Vector3, way: Vector3)
+			for _, height in { low + math.min(1, tall / 2), low + math.max(tall - 1, tall / 2) } do
+				local hit = Workspace:Raycast(at(from, height), way * (offset + 2.5), room.Params)
+				-- (Turned towards it: not the end of a step in the ceiling.)
+				if hit and math.abs(hit.Normal.Y) < 0.3 and hit.Normal:Dot(way) < -0.5 and hit.Distance < least then
+					spot, out, least = hit.Position, flat(hit.Normal).Unit, hit.Distance
+				end
 			end
+		end
+		look(start, -along)
+		if least == math.huge then
+			-- Met almost along it: it is to one side.
+			look(high.Floor, high.Across)
+			look(high.Floor, -high.Across)
 		end
 		faces[n] = { Spot = spot, Out = out }
 		local nearest = if down then n - 1 else n

@@ -113,6 +113,9 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Something to buy with cash.** Cash is saved but never spent; upgrades would link one night to the next. The simulator plays single nights only so far. (2026-12-22)
 - **Big paintings that make noise.** Only slowing you down can be tried so far. (2026-12-22)
 - **Time a few real players.** Wiping a web, finding the next painting and how long they play are guesses in the simulator. (2026-12-22)
+- **More terror behaviors.** Darting across a doorway as someone looks up; scratching or a dragging sound from the next room (bought sounds only); a limb feeling round a door frame; a lamp going out behind them. (2026-12-22)
+- **More directors.** One for sound, one that picks which lights fail, one that opens or shuts a way; `HuntDirector` would say whose turn it is. (2026-12-22)
+- **Steadier way over stepped ceilings.** In 2 of 18 more museums (seeds 25 and 27) the ball dips 1.3 to 1.6 studs into a stepped ceiling as it goes along it. (2026-12-22)
 - **Players who act on what they see.** Their cone is only drawn; they could turn back when the monster walks into it, before the lights tell them. (2026-12-22)
 - **Players who warn each other.** Each one in the simulator only knows what the lights near them tell; with voice or a marker the whole crew would. (2026-12-22)
 - **Watch a simulated night in 3D.** The simulator now runs the 3D view's own monster, so the same night could be shown in the museum, crew and all. (2026-12-22)
@@ -135,6 +138,8 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Terror: a director of its own.** It shows itself from the next room and scurries off when looked at, or makes the lights flicker from there; first of all in the night, before it hunts. (2026-12-22)
+- **Away means on the move,** to other parts of the museum. (2026-12-22)
 - **A vision cone for each player** on the simulator's map. (2026-12-22)
 - **No idling when sent away, and a wider search round a hint.** (2026-12-22)
 - **A monster that doesn't walk in straight lines.** It drifts, and swings wide round corners. (2026-12-22)

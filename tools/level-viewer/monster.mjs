@@ -20,7 +20,7 @@ import { R } from './luau.mjs'
 
 const CLIENT = 'StarterPlayerScripts', SHARED = 'ReplicatedStorage/Shared', CONFIG = `${SHARED}/NavCrawlerConfig.lua`
 export const FILES = [
-  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'LooseWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'NavFeeler'].map(f => `ServerStorage/Components/${f}.lua`),
+  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'LooseWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'TerrorDirector', 'NavFeeler'].map(f => `ServerStorage/Components/${f}.lua`),
   ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
   ...['VerletChain', 'DistanceField', 'SpatialHash'].map(f => `ReplicatedStorage/Verlet/${f}.lua`),
   ...['TentacleBall', 'LimbLibrary'].map(f => `${CLIENT}/Components/${f}.lua`),
@@ -286,7 +286,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
   const factor = load(`${SHARED}/LightFlicker.lua`).get('Factor'), lighting = load(`${SHARED}/LightingConfig.lua`)
   function lampAt([x, y, z]) {
     const [bx, by, bz] = ball.props.CFrame.Position.all, near = 1 - Math.hypot(x - bx, y - by, z - bz) / lighting.get('BallRange')
-    if (near <= 0) return 1
+    if (near <= 0 || ball.attributes.HuntQuiet) return 1
     const spot = Math.floor(x * 3.1 + y * 7.7 + z * 1.3), seed = (spot % 10007 + 10007) % 10007 + 1
     return R.first(factor(seed, 'Buzz', world.time, lighting, near))
   }
@@ -396,7 +396,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
         sight: known?.own('Sight') || 0, hearing: known?.own('Hearing') || 0, certain: !!known?.own('Certain'), visible: !!known?.own('Visible'), cone: known?.own('Cone') || '', lastSeen: of(known?.own('LastSeen')),
         stalk: s && { center: of(s.own('Center')), radius: s.own('Radius'), inner: s.own('Inner'), pass: s.own('Pass'), left: s.own('Left'), cause: s.own('Cause'), spot: s.own('Spot') && { at: of(s.own('Spot').own('Position')), kind: s.own('Spot').own('Kind') }, spots: s.own('Spots').arr.map(p => ({ at: of(p.own('Position')), kind: p.own('Kind') })) },
         suspect: h.own('Suspect')?.props.Name, tip: of(R.first(h.own('Feeler').get('Tip')(h.own('Feeler')))), doing: h.own('Doing'), snatch: h.own('Snatch').own('Phase'), haul: h.own('Haul').own('Phase'), ceiling: h.own('Ceiling').own('Phase'), dangling: h.own('Ceiling').own('Dangling'), faking: h.own('Snatch').own('Faking'), dart: of(h.own('_dart')?.own('Goal')), climbing: !!h.own('_climb'),
-        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), scares: d.own('Scares'),
+        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), quiet: !!ball.attributes.HuntQuiet, terror: (t => ({ phase: t.own('Phase'), goal: of(t.own('Goal')), who: crew.findIndex(p => p.is(t.own('Player'))), shown: t.own('Shown'), seen: t.own('Seen'), haunted: t.own('Haunted'), kind: t.own('Kind') }))(d.own('Terror')), scares: d.own('Scares'),
         menace: d.own('Menace').entries()[0]?.[1] || 0, unlocked: Object.fromEntries(d.own('Unlocked').entries()), counts: Object.fromEntries(d.own('Counts').entries()), unlock: name => d.get('Unlock')(d, name),
       }
     },

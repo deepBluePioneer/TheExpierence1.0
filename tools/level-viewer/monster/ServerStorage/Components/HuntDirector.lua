@@ -25,6 +25,7 @@ local Workspace = game:GetService("Workspace")
 
 local HidingSpots = require(ReplicatedStorage.Source.Shared.HidingSpots)
 local HuntSearch = require(script.Parent.HuntSearch)
+local TerrorDirector = require(script.Parent.TerrorDirector)
 
 local STEP = 0.5 -- seconds between looks at the players
 local TRAVEL = 45 -- seconds it may take to get away before its time away counts anyway
@@ -39,6 +40,7 @@ type DirectorData = {
 	Menace: { [Player]: number },
 	Unlocked: { [string]: boolean },
 	Counts: { [string]: number },
+	Terror: TerrorDirector.TerrorDirector, -- shows it to people while it is away
 	Scares: number,
 	LeftAt: number,
 	_config: { [string]: any },
@@ -50,6 +52,7 @@ type DirectorData = {
 	_peak: number, -- seconds someone's menace has been full
 	_wantsAt: number,
 	_until: number, -- Front: the sweep ends; Away: it may come back
+	_last: number, -- Away: scaring people puts that off until this at most
 	_arrived: boolean,
 	_planning: boolean, -- would rather lie in ambush than rest
 	_quietUntil: number, -- no hints before this
@@ -81,6 +84,7 @@ function HuntDirector.new(
 		Menace = {},
 		Unlocked = {},
 		Counts = {},
+		Terror = TerrorDirector.new(config, search, params, random),
 		Scares = 0,
 		LeftAt = 0,
 		_config = config,
@@ -92,6 +96,7 @@ function HuntDirector.new(
 		_peak = 0,
 		_wantsAt = 0,
 		_until = now + random:NextNumber(config.SweepMin, config.SweepMax),
+		_last = 0,
 		_arrived = false,
 		_planning = false,
 		_quietUntil = now,
@@ -188,27 +193,51 @@ function HuntDirector._awaySpot(self: HuntDirector, center: Vector3): Vector3?
 	return good[self._random:NextInteger(1, math.min(3, #good))]
 end
 
--- Places near by to walk to while it is away, as far from everyone: those it hasn't looked at lately first.
+-- Where to go on to while it is away: another part of the building, as far from everyone, that it hasn't looked at lately.
 function HuntDirector.Prowl(self: HuntDirector, center: Vector3): { Vector3 }
-	local fresh, seen, near = {}, {}, {}
+	local fresh, seen, near, far = {}, {}, {}, {}
 	local off = self:_nearest(center)
 	local keep = math.min(self._config.AwayDistance, off * 0.9)
-	for _, spot in self._search:Around(center, 25, 110, 16, 80) do
-		if self._search:IsPlace(spot) then
-			local distance = self:_nearest(spot)
-			local list = if distance < keep then near elseif self._search:Fresh(spot) then fresh else seen
-			if distance >= keep or distance >= off * 0.6 then
-				table.insert(list, spot)
+	for _, ring in { { 80, 260, 12, 120 }, { 25, 110, 12, 60 } } do
+		for _, spot in self._search:Around(center, ring[1], ring[2], ring[3], ring[4]) do
+			if self._search:IsPlace(spot) then
+				local distance = self:_nearest(spot)
+				local list = if distance < keep then near elseif self._search:Fresh(spot) then fresh else seen
+				if off > self._config.AwayFar and distance > off - 25 then
+					list = far -- it has gone too far off: nearer again
+				end
+				if distance >= keep or distance >= off * 0.6 then
+					table.insert(list, spot)
+				end
 			end
 		end
+		if #fresh + #seen > 3 then
+			break -- else near by too
+		end
 	end
-	-- Nearer to someone only if there is nothing else: better than standing about.
-	for _, others in { seen, near } do
+	-- Nearer to someone, or still too far off, only if there is nothing else: better than standing about.
+	for _, others in { seen, near, far } do
 		for _, spot in others do
 			table.insert(fresh, spot)
 		end
 	end
 	return fresh
+end
+
+-- Is it further off than it should be?
+function HuntDirector.IsFar(self: HuntDirector, center: Vector3): boolean
+	return self:_nearest(center) > self._config.AwayFar
+end
+
+-- Does that way keep clear of everyone?
+function HuntDirector.IsClear(self: HuntDirector, points: { Vector3 }): boolean
+	local keep = math.min(self._config.AwayKeep, self:_nearest(points[1]) * 0.8)
+	for _, point in points do
+		if self:_nearest(point) < keep then
+			return false
+		end
+	end
+	return true
 end
 
 -- NavHunt is leaving. `rest`: no ambush this time.
@@ -220,8 +249,10 @@ function HuntDirector.Leave(self: HuntDirector, center: Vector3, rest: boolean?)
 	self._peak = 0
 	self._arrived = false
 	self._until = now + TRAVEL
+	self._last = math.huge
 	self.Ambushing = false
 	self.Goal = self:_awaySpot(center)
+	self.Terror:Reset(rest == true)
 	-- Or an ambush: it looks out for a corner on the way there (Step).
 	self._planning = not rest and self.Unlocked.Ambush == true and self._random:NextNumber() < self._config.AmbushChance
 end
@@ -245,6 +276,7 @@ function HuntDirector.Arrived(self: HuntDirector, center: Vector3, ok: boolean)
 					then self._random:NextNumber(config.AmbushMin, config.AmbushMax)
 					else self._random:NextNumber(config.AwayMin, config.AwayMax)
 			)
+		self._last = self._until + config.TerrorApartMin
 	end
 end
 
@@ -252,10 +284,16 @@ function HuntDirector.HasArrived(self: HuntDirector): boolean
 	return self._arrived
 end
 
+-- Its first minutes: only terror, no hunting, whatever they do.
+function HuntDirector.IsGentle(self: HuntDirector): boolean
+	return Workspace:GetServerTimeNow() - self._bornAt < self._config.TerrorFirst * 60
+end
+
 -- Back to hunting: its time away is over, a loud noise called it, or it was provoked.
 function HuntDirector.Return(self: HuntDirector, called: boolean)
 	local now = Workspace:GetServerTimeNow()
 	self.Stage, self.Goal, self.Ambushing = "Front", nil, false
+	self.Terror:Reset(true)
 	self.Wants, self.Force = false, false
 	self._peak = 0
 	self._until = now + self._random:NextNumber(self._config.SweepMin, self._config.SweepMax)
@@ -351,6 +389,10 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 		end
 	end
 
+	local gentle = self:IsGentle()
+	if gentle and self.Stage ~= "Away" then
+		self:Leave(center)
+	end
 	if self.Stage == "Away" then
 		if self._planning and not self._arrived then
 			local corner = self:_ambushSpot(roots)
@@ -358,7 +400,15 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 				self.Goal, self.Ambushing, self._planning = corner, true, false
 			end
 		end
-		if now >= self._until then
+		if self.Terror.Phase ~= "None" then
+			-- After that it goes off for a while, and lets be whom it sees at first, as when it left.
+			self.LeftAt = now
+			self._until = math.max(self._until, math.min(now + config.TerrorApartMin, self._last))
+			return
+		elseif not self.Ambushing and not self._planning and (gentle or now < self._until) then
+			self.Terror:Consider(feet, roots, self.Menace, gentle)
+		end
+		if now >= self._until and not gentle then
 			if self.Ambushing then
 				self:Leave(center, true) -- nobody came: off to rest after all
 			elseif most < config.AwayCalm or now >= self._until + config.AwayOver then

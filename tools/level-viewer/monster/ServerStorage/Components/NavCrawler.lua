@@ -172,6 +172,7 @@ local HOIST_ACCEL = 110 -- studs/s^2: being lifted to a ceiling...
 local HOIST_SPEED = 38 -- ...and studs/s at most
 local FALL_SPEED = 90 -- studs/s at most
 local FALL_LOOK = 1 / 30 -- seconds between the spots of a fall that must be clear
+local END_TIME = 1 -- seconds at the end of its track before it is there, even if something keeps its body off it
 local LOST_TIME = 0.3 -- seconds with a wall between it and its track before it looks for a new way
 -- Each end of a route must be this close to its waypoint, x the studs between the two. ClimbRoutes.Match
 -- alone lets a step on the floor beside a link pass for another route near by, such as one up a door
@@ -223,6 +224,7 @@ type NavCrawlerData = {
 	_drift: Vector3, -- ...and how it moves, level (studs/s)
 	_placed: Vector3?, -- where _carry put it last (somewhere else now: something moved it)
 	_lost: number, -- seconds with a wall between it and its track
+	_ended: number, -- seconds at the end of its track, its body not there yet
 	_steered: Order?, -- the last order with a Goal
 	_ceiling: boolean, -- it is on a ceiling, not on the floor
 	_leap: { Up: boolean, To: Vector3, From: number, Speed: number }?, -- on its way up to one, or falling
@@ -372,6 +374,7 @@ function NavCrawler.new(ball: BasePart, _tuning: any?): NavCrawler
 		_drift = Vector3.zero,
 		_placed = nil,
 		_lost = 0,
+		_ended = 0,
 		_ceiling = false,
 		_leap = nil,
 		_steered = nil,
@@ -925,7 +928,8 @@ function NavCrawler._walk(self: NavCrawler, dt: number, track: Track, normal: Ve
 		self._turn.CFrame = CFrame.fromAxisAngle(axis.Unit, angle) * self._turn.CFrame
 	end
 	self:_publish("Wander", surface)
-	if off < 1.5 or surface.Y <= 0.7 then
+	self._ended = if self._s >= stopAt - 1e-3 then self._ended + dt else 0
+	if off < 1.5 or surface.Y <= 0.7 or self._ended > END_TIME then
 		self:_arrive(dt, track, position, stopAt)
 	end
 end

@@ -12,6 +12,7 @@ const money = v => `$${Math.round(v).toLocaleString('en-US')}`, whole = v => Mat
 const times = v => Math.round(v) === 1 ? 'once' : `${whole(v)} times`
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const COLOR = { greedy: '#257de0', careful: '#f47230', target: '#00b894' } // the plans', always
+const DREAD = '#7b3fa0' // the terror behavior
 const VIEW = { wide: 90, far: 40 } // degrees, studs: a player's cone on the map
 const GOLD = '#e0a11b', TEAL = '#0f8a80', BLUE = '#2868c8' // as in 3D: seen from the corner of its eye, where it searches, what it hears
 const STAGE = { webbed: '#8d877b', wiping: '#f2a600', clean: '#257de0', restored: '#008a17' }, INK = '#2b2a28', SOFT = '#55524c', RED = '#c9372c'
@@ -285,7 +286,8 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
       ['Where it is going', g => svg(g, 'path', { d: 'M-1.3 .6L0 .6L1.2 -.8', fill: 'none', stroke: RED, 'stroke-width': 0.3, 'stroke-dasharray': '.5 .3' }), () => 'The way it means to walk now.'],
       ['Last seen', g => svg(g, 'circle', { r: 0.9, fill: 'none', stroke: RED, 'stroke-width': 0.35 }), () => 'Where it last saw the one it is after. Out of its sight, that is all it knows.'],
       ['Search', g => svg(g, 'circle', { r: 1.1, fill: 'none', stroke: TEAL, 'stroke-width': 0.25 }), () => 'The part it is searching, and the places in it that it still wants to look at.'],
-      ['Flickering lights', g => svg(g, 'circle', { r: 1.1, fill: RED, 'fill-opacity': 0.12, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.4 .3' }), () => `Lights flicker inside this ring, ${game.flicker} studs around the monster. Players it reaches leave for where the lights are steady; careful ones hide if they can.`],
+      ['Terror', g => { svg(g, 'circle', { cx: -0.6, cy: 0.4, r: 0.7, fill: 'none', stroke: DREAD, 'stroke-width': 0.3 }); svg(g, 'path', { d: 'M0 0L1.3 -1', stroke: DREAD, 'stroke-width': 0.25, 'stroke-dasharray': '.3 .2' }) }, () => `Whom it is out to scare, and where it goes for that: the next room. It stands there in their sight, or paces about out of it so that their lights flicker. It attacks nobody meanwhile, and scurries off once they look. ${rules.terror ? `For ${rules.terror} minutes after the quiet start it does nothing else; later` : 'It does this'} only while it keeps away.`],
+      ['Flickering lights', g => svg(g, 'circle', { r: 1.1, fill: RED, 'fill-opacity': 0.12, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.4 .3' }), () => `Lights flicker inside this ring, ${game.flicker} studs around the monster. They stay steady while it sneaks up to scare someone. Players it reaches leave for where the lights are steady; careful ones hide if they can.`],
       ['Webbed painting', disc(STAGE.webbed), () => 'Still covered in web: on its wall, being carried to an easel, or dropped where someone was chased.'],
       ['Painting on an easel', disc(STAGE.wiping), () => 'Its web is being wiped off now. If the player runs, it has to be started again.'],
       ['Clean painting', disc(STAGE.clean), () => 'Wiped, and on its way back to its own spot on the wall. It pays nothing until it hangs there.'],
@@ -336,7 +338,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
       ],
       'The monster': [
         ['Hunting', pool(RED), () => `It walks the museum, listens for steps, and chases whoever it sees. After ${c().HintAfter} seconds without a trace it gets a vague hint where to look.`, 615, 292, 70, 76],
-        ['Monster away', pool(RED), () => `It keeps its distance for ${c().AwayMin} to ${c().AwayMax} seconds: after a catch, after ${c().Scares} chases, when menace is full, or once it has hunted for ${c().SweepMin} to ${c().SweepMax} seconds. It also sleeps here until ${clock(Math.max(game.wake, rules.quiet * 60))} into the night.${rules.build ? ` Then it takes ${rules.build} minutes to reach full strength: at first it notices people less and stays away longer.` : ''}${rules.breather ? ` After a catch it leaves everyone alone for at least ${rules.breather} seconds.` : ''}`, 455, 292, 90, 76],
+        ['Monster away', pool(RED), () => `${rules.terror ? `For the first ${rules.terror} minutes after the quiet start it is here, and only scares people. ` : ''}It keeps its distance, always on its way to somewhere else and now and then out to scare someone, for ${c().AwayMin} to ${c().AwayMax} seconds: after a catch, after ${c().Scares} chases, when menace is full, or once it has hunted for ${c().SweepMin} to ${c().SweepMax} seconds. It also sleeps here until ${clock(Math.max(game.wake, rules.quiet * 60))} into the night.${rules.build ? ` Then it takes ${rules.build} minutes to reach full strength: at first it notices people less and stays away longer.` : ''}${rules.breather ? ` After a catch it leaves everyone alone for at least ${rules.breather} seconds.` : ''}`, 455, 292, 90, 76],
         ['Menace', g => { svg(g, 'rect', { x: -1.2, y: -0.25, width: 2.4, height: 0.5, rx: 0.2, fill: '#ddd6c9' }); svg(g, 'rect', { x: -1.2, y: -0.25, width: 1.4, height: 0.5, rx: 0.2, fill: RED }) }, () => `How much the most hunted player has had to bear. It fills while the monster is close, sees them or chases them, and drains when it isn't. If it stays full for ${c().PeakTime} seconds, the monster lets up.`, 530, 238, 90, 34],
       ],
     }
@@ -410,6 +412,11 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     for (const { name, points } of monster.sight()) svg(mind, 'path', { d: `M${points.map(p).join('L')}z`, fill: name === 'Edge' ? GOLD : RED, 'fill-opacity': name === 'Edge' ? 0.22 : 0.3 })
     ring(b.at, c('WalkLoudness'), BLUE, { 'stroke-dasharray': `${wide * 4} ${wide * 3}` })
     if (h.stalk) { ring([h.stalk.center[0], h.stalk.center[2]], h.stalk.radius, TEAL); for (const s of h.stalk.spots) ring([s.at[0], s.at[2]], 4, TEAL) }
+    if (h.terror.phase !== 'None') { // where it goes to scare someone, and whom
+      const who = night.state.crew[h.terror.who]
+      if (h.terror.goal) ring([h.terror.goal[0], h.terror.goal[2]], 4, DREAD, { 'stroke-width': wide * 2 })
+      if (who) svg(mind, 'path', { d: `M${p(b.at)}L${p(who.at)}`, stroke: DREAD, 'stroke-width': wide * 1.6, 'stroke-dasharray': `${wide * 1.5} ${wide * 2}` })
+    }
     const track = h.going ? monster.track() : undefined, left = track?.slice(track.reduce((best, q, k) => Math.hypot(q[0] - b.at[0], q[2] - b.at[1]) < Math.hypot(track[best][0] - b.at[0], track[best][2] - b.at[1]) ? k : best, 0))
     if (left?.length > 1) svg(mind, 'path', { d: `M${left.map(q => p([q[0], q[2]])).join('L')}`, fill: 'none', stroke: RED, 'stroke-width': wide * 1.6, 'stroke-dasharray': `${wide * 3} ${wide * 2}` })
     if (h.lastSeen && b.chase) ring([h.lastSeen[0], h.lastSeen[2]], 3, RED, { 'stroke-width': wide * 2 })
@@ -452,6 +459,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     })
     beast.setAttribute('fill-opacity', S.beast.stage === 'Front' ? 1 : 0.45)
     for (const el of [beast, flicker]) el.style.display = rules.quiet && S.beast.stage === 'Asleep' ? 'none' : '' // not in the museum yet
+    if (S.beast.hunt?.quiet) flicker.style.display = 'none' // it sneaks up on someone: the lights stay steady
     S.crew.forEach((p, k) => {
       const by = p.doing === 'gone' && !S.over && subject(watches(p)), [x, y] = (by || p).at // who is out goes along with whom they watch
       people[k].querySelector('.lives').textContent = lifeOf(p)
@@ -463,7 +471,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     drawMind()
     const it = S.beast.hunt ? doing(S.beast.hunt).replace(/\byou\b/g, 'them').replace(/^./, a => a.toLowerCase()) : 'asleep'
     const same = S.over && stays(rules, night.result(), nights), up = `${S.before + S.restored} of ${S.art.length}`
-    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${money(S.paid)} each, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · caught ${times(S.caught)}${S.locks.length ? ` · locked rooms opened ${S.locks.filter(l => l.stage === 'used').length} of ${S.locks.length}` : ''}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
+    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${money(S.paid)} each, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · scared them ${times((S.beast.hunt?.terror.shown || 0) + (S.beast.hunt?.terror.haunted || 0))} · caught ${times(S.caught)}${S.locks.length ? ` · locked rooms opened ${S.locks.filter(l => l.stage === 'used').length} of ${S.locks.length}` : ''}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
   }
   function restart() {
     if (!place) return

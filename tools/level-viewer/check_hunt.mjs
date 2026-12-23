@@ -54,6 +54,7 @@ function arms(...scenes) {
     const m = hunt({ player, limbs: true, seed: 2 })
     m.teleport(at)
     m.hunt().config.set('FakeChance', 0)
+    for (const kind of ['Aside', 'Around']) m.hunt().config.get('Approaches').set(kind, 0) // straight at them: this is about its arms
     // It looks up or down at them too, and goes on until it has torn something off.
     const hurt = m.until(h => {
       if (h.job !== 'Chase' && h.job !== 'Grab') { const from = m.where(), way = m.at().map((v, k) => v + (k === 1 ? 3 : 0) - from[k]), far = Math.hypot(...way); m.brain().set('Look', new V(...way.map(v => v / far))) }
@@ -552,7 +553,7 @@ const CHECKS = {
       for (const seed of [1, 2, 3, 4, 5, 6]) { const m = hunt({ player: [0, 0, -100], seed, station: 'Start' }); m.go(); m.leave(); if (ready(m, most) && appear(m, name)) return }
       need(false, `${name}: no chance to try it`)
     }
-    try_('standing', (m, most) => m.until(h => m.time > 2 && h.job === 'Sweep' && !h.going, most))
+    try_('standing', (m, most) => m.until(h => m.time > 2 && h.job === 'Sweep' && !h.going && m.speed() < 1, most))
     try_('patrolling', (m, most) => m.until(h => m.time > 2 && h.job === 'Sweep' && h.going && m.speed() > 5, most))
     try_('after a noise', m => { const [x, , z] = m.where(); m.noise([x + 30, 0, z + 10], 45); return m.until(h => h.job === 'Stalk' && m.speed() > 5, 8) })
     try_('resting', m => { m.brain().own('Director').set('Wants', true); return m.until(h => h.stage === 'Away' && h.arrived && m.time > 10, 60) })
@@ -689,7 +690,7 @@ const open = up => !rules.cast(solid, m.where(), m.at().map((v, k) => v + (k ===
     m.until(() => false, 1)
     m.hunt().config.set('LeaveGrace', 999) // here it lets be whom it sees on its way
     m.brain().own('Director').set('Force', true)
-    need(m.until(h => h.stage === 'Away' && h.arrived, 60), 'it never got away')
+    need(m.until(h => h.stage === 'Away' && h.arrived, 90), 'it never got away') // it hunts on for up to 45 s first
     const far = flat(m.where(), m.at())
     need(far >= 78, `only ${far.toFixed(0)} studs away`)
     const spot = m.where()
@@ -725,7 +726,7 @@ const open = up => !rules.cast(solid, m.where(), m.at().map((v, k) => v + (k ===
       const from = m.time
       need(m.until(h => !h.ambush, 40), 'it never left its corner')
       if (m.hunt().stage === 'Front') sprung++
-      else need(m.time - from >= 14.5 && m.time - from <= 31, `it waited ${(m.time - from).toFixed(0)} s`)
+      else need(m.time - from >= m.hunt().config.get('AmbushMin') - 0.5 && m.time - from <= m.hunt().config.get('AmbushMax') + 1, `it waited ${(m.time - from).toFixed(0)} s`)
     }
     need(count >= 3, `it did ${count} of 12 times`)
     return `${count} of 12 times it left, and sprang ${sprung}`

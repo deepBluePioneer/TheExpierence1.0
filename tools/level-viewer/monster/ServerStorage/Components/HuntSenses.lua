@@ -51,6 +51,7 @@ type SensesData = {
 	_config: { [string]: any },
 	_params: RaycastParams,
 	_paramsAt: number,
+	_bodies: { [Player]: Model }, -- of whom it leaves out of its rays
 	_noise: Noise?,
 	_noiseWeight: number,
 	_hidden: BasePart?,
@@ -86,6 +87,7 @@ function HuntSenses.new(ball: BasePart, config: { [string]: any }): HuntSenses
 		_config = config,
 		_params = params,
 		_paramsAt = -math.huge,
+		_bodies = {},
 		_noise = nil,
 		_noiseWeight = 0,
 		_hidden = nil,
@@ -98,14 +100,22 @@ end
 -- Rays that only the level stops: not the ball, players or climb routes.
 function HuntSenses.Params(self: HuntSenses): RaycastParams
 	local now = Workspace:GetServerTimeNow()
-	if now - self._paramsAt > 0.5 then
+	local new = now - self._paramsAt > 0.5
+	for _, player in Players:GetPlayers() do
+		if player.Character and self._bodies[player] ~= player.Character then
+			new = true -- just come (back): their own body would hide them
+		end
+	end
+	if new then
 		self._paramsAt = now
+		self._bodies = {}
 		local ignore: { Instance } = { self._ball }
 		for _, route in CollectionService:GetTagged(Tags.ClimbRoute) do
 			table.insert(ignore, route)
 		end
 		for _, player in Players:GetPlayers() do
 			if player.Character then
+				self._bodies[player] = player.Character
 				table.insert(ignore, player.Character)
 			end
 		end
