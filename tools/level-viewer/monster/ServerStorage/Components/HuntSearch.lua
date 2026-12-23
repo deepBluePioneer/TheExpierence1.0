@@ -11,7 +11,8 @@
 	                      "Feel" send the feeler arm
 	  IsPlace(floor)    part of the level, not open ground beyond it
 	  Open(from, to)    can its body go straight from one floor point to another?
-	  WalkLength(from, to)   Promise of how far it is to walk (math.huge: no way)
+	  Way(from, to)          Promise of { Points = the points it walks by (nil: no way), Length = how far that is }
+	  WalkLength(from, to)   Promise of only how far (math.huge: no way)
 
 	Parts tagged HuntIgnore are left out of all of them.
 ]]
@@ -286,8 +287,8 @@ function HuntSearch.Spots(
 	return ordered
 end
 
--- How far the body has to walk.
-function HuntSearch.WalkLength(self: HuntSearch, from: Vector3, to: Vector3): any
+-- The way the body walks: its points, and how far it is.
+function HuntSearch.Way(self: HuntSearch, from: Vector3, to: Vector3): any
 	return Promise.new(function(resolve)
 		local path = PathfindingService:CreatePath({
 			AgentRadius = self._radius + MoveConfig.AgentPadding,
@@ -301,15 +302,22 @@ function HuntSearch.WalkLength(self: HuntSearch, from: Vector3, to: Vector3): an
 			path:ComputeAsync(from, to)
 		end)
 		if not ok or path.Status ~= Enum.PathStatus.Success then
-			resolve(math.huge)
+			resolve({ Points = nil, Length = math.huge })
 			return
 		end
-		local length, last = 0, from
+		local length, last, points = 0, from, {}
 		for _, waypoint in path:GetWaypoints() do
 			length += (waypoint.Position - last).Magnitude
 			last = waypoint.Position
+			table.insert(points, last)
 		end
-		resolve(length)
+		resolve({ Points = points, Length = length })
+	end)
+end
+
+function HuntSearch.WalkLength(self: HuntSearch, from: Vector3, to: Vector3): any
+	return self:Way(from, to):andThen(function(way)
+		return way.Length
 	end)
 end
 

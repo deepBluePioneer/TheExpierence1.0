@@ -2363,4 +2363,111 @@ function speakersOf(L) {
   return out
 }
 
-if (typeof module !== 'undefined') module.exports = { wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, FINISHES, CARVINGS, spotlights, CRAFTS, hangCrafts, floodlights, GLASS, glassOf, SKINS, GREY, FINISH_OF, FINISH, ROOF_SKINS, TRIM_OF, TRIM, wallRuns, trimOf, SIGN, signsOf, SPEAKER, speakersOf } // for checks in Node
+// ---------------------------------------------------------------- Locked rooms, and their keys
+const LOCK = { rooms: 5, most: 6, open: 0.6, worth: 4, ways: 3, pocket: 1 } // rooms: one in so many is locked; open: the share of the paintings at least that need no key; worth: paintings a locked room has at least; ways: doorways it has at most; pocket: tiles of plain wall on both sides of each, for its leaves to slide into (each is two panels, one behind the other)
+const LOCK_COLORS = [ // a colour and a shape, on the lock and on the key: they can be told apart without colours
+  { name: 'red', color: '#d0392b', sides: 0 }, { name: 'blue', color: '#2f6fd0', sides: 4 }, { name: 'yellow', color: '#e8b720', sides: 3 },
+  { name: 'green', color: '#2fa05a', sides: 6 }, { name: 'purple', color: '#8a4fc4', sides: 5 }, { name: 'white', color: '#eeeeea', sides: 8 },
+]
+const LEAF = { thick: 0.5, lock: 0.42, sheet: 0.035, sign: 0.25 } // studs: a leaf; how far its lock stands out from the middle (inside the wall when it slides away); half the sheet over it, inside the sign's board; under the sign
+const ALCOVE = { half: 1.1, deep: 1.6, shell: 0.2, low: 4.55, high: 7.2, edge: 0.3 } // studs: half its opening; behind the wall; its lining; its middle is no higher than high and its foot no lower than low, over the floor; the painting reaches past it by edge
+
+// Which rooms are locked, and where each key is: in an alcove behind a painting in a room next to it. For a layout with .walls, .hung, .signs and .glass
+//   -> [{ ...one of LOCK_COLORS, room, doors: [{ opening (its number), x, z, u, n, half, y0, y1, high }], key: { hung (its painting's number), room, at, n, u, low, high } }]
+// One colour to a room: all the doorways into it. They are in the order they can be opened in: a key is never behind its own doors, and
+// if it is behind others, then only behind ones before it. Everything can be reached in the end, and most of it without a key.
+// Marks the walls that alcoves are cut into (edge.alcove).
+function locksOf(L) {
+  const T = L.tile, { edges, slants, owner } = L.walls, spaces = new Map(L.spaces.map(s => [s.name, s])), rooms = L.spaces.filter(s => s.kind === 'Room')
+  for (const e of edges.values()) delete e.alcove
+  const start = ['Elevator', 'Lobby'].find(name => spaces.has(name)), hosts = new Set(L.spaces.map(s => s.inside).filter(Boolean))
+  const doorsOf = name => L.openings.flatMap(({ a, b }, k) => a === name || b === name ? [k] : [])
+  const past = (k, name) => L.openings[k].a === name ? L.openings[k].b : L.openings[k].a
+  let seed = (L.seed || 0) * 31 + 7
+  const random = () => {
+    seed = (seed + 0x6D2B79F5) | 0
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    return ((t ^ t >>> 14) >>> 0) / 4294967296
+  }
+  const shuffled = list => list.map(v => [random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v)
+
+  // Everywhere one can get to from the start, but for these rooms.
+  const reach = shut => {
+    const seen = new Set([start])
+    for (const name of seen) for (const k of doorsOf(name)) if (!shut.has(past(k, name))) seen.add(past(k, name))
+    return seen
+  }
+  const all = reach(new Set()), hangs = name => L.hung.filter(p => p.room === name).length, total = L.hung.filter(p => all.has(p.room)).length
+  // The rooms next to one: through its doorways and along corridors, but not through other rooms.
+  const beside = name => {
+    const seen = new Set([name]), found = new Set()
+    for (const here of seen) for (const k of doorsOf(here)) { const to = past(k, here); if (to === name) continue; if (spaces.get(to).kind === 'Room') found.add(to); else seen.add(to) }
+    return found
+  }
+  // A doorway with plain wall on both sides, for its leaves.
+  const plain = (axis, line, t) => { const e = edges.get(axis === 'x' ? `x,${t},${line}` : `z,${line},${t}`); return e && !e.door && !e.hole }
+  const slides = k => { const { axis, line, s0, s1 } = L.openings[k]; return [...Array(LOCK.pocket).keys()].every(t => plain(axis, line, s0 - 1 - t) && plain(axis, line, s1 + t)) }
+
+  // Where in the wall behind a painting there is room for an alcove: nothing but outside behind it.
+  const taken = new Set()
+  const alcove = (p, hung) => {
+    const c = Math.abs(p.u[0]) > 0.999 ? 0 : Math.abs(p.u[1]) > 0.999 ? 1 : -1, floor = spaces.get(p.room).floor || 0
+    if (c < 0) return null // an angled wall
+    const line = Math.round((p.o[1 - c] - p.n[1 - c] / 2) / T), ends = [p.a0, p.a1].map(a => p.o[c] + p.u[c] * a).sort((a, b) => a - b), at = (ends[0] + ends[1]) / 2, { half, edge, deep, shell } = ALCOVE
+    if (Math.abs(line * T + p.n[1 - c] / 2 - p.o[1 - c]) > 0.05) return null
+    const low = Math.max(floor + ALCOVE.low, p.y0 + edge), high = Math.min(floor + ALCOVE.high + half, p.y1 - edge)
+    if (high - low < 2 * half) return null
+    for (const t of [Math.floor(at / T), Math.floor(at / T) - 1, Math.floor(at / T) + 1]) {
+      const mid = (t + 0.5) * T, key = c ? `z,${line},${t}` : `x,${t},${line}`, e = edges.get(key), out = p.n[1 - c] > 0 ? line - 1 : line, tile = (c ? [out, t] : [t, out]).join()
+      if (ends[0] > mid - half - edge || ends[1] < mid + half + edge || !e || e.door || e.hole || owner.has(tile) || taken.has(tile)) continue
+      const back = line * T - p.n[1 - c] * (0.5 + deep / 2), [x, z] = c ? [back, mid] : [mid, back]
+      if (slants.some(({ a, b }) => { const d = [0, 1].map(k => (b[k] - a[k]) * T), k = Math.max(0, Math.min(1, ((x - a[0] * T) * d[0] + (z - a[1] * T) * d[1]) / (d[0] ** 2 + d[1] ** 2))); return Math.hypot(a[0] * T + d[0] * k - x, a[1] * T + d[1] * k - z) < half + shell + 1 })) continue
+      const y = Math.min(high, low + 2 * half + 0.4) - 2 * half
+      return { hung, room: p.room, e, tile, n: p.n, u: c ? [0, 1] : [1, 0], wall: c ? [line * T, mid] : [mid, line * T], at: [x, y, z], low: y, high: y + 2 * half, cut: { from: T / 2 - half, to: T / 2 + half, low: y, high: y + 2 * half } }
+    }
+    return null
+  }
+
+  const locks = [], want = Math.min(LOCK.most, Math.max(1, Math.round(rooms.length / LOCK.rooms)))
+  // Can they all be opened, one key leading to the next? -> the order, or null
+  const order = list => {
+    const left = [...list], done = []
+    while (left.length) {
+      const here = reach(new Set(left.map(l => l.room))), k = left.findIndex(l => here.has(l.key.room))
+      if (k < 0) return null
+      done.push(...left.splice(k, 1))
+    }
+    return done
+  }
+  const fit = (worth, most) => rooms.filter(s => {
+    const ways = doorsOf(s.name)
+    return ![start, 'Lobby'].includes(s.name) && !s.inside && !hosts.has(s.name) && all.has(s.name) && hangs(s.name) >= worth && ways.length && ways.length <= most && ways.every(slides)
+  })
+  // A small museum may have no such room: then one that is less worth it, or behind more doors.
+  const choice = shuffled(fit(LOCK.worth, LOCK.ways)).map(s => [s, LOCK.open]), less = shuffled(fit(1, LOCK.ways + 2)).map(s => [s, LOCK.open - 0.2])
+  for (const [{ name }, open] of [...choice, ...less]) {
+    if (locks.length === want || open < LOCK.open && locks.length) break
+    const shut = new Set([...locks.map(l => l.room), name]), here = reach(shut)
+    if (L.hung.filter(p => here.has(p.room)).length < open * total) continue
+    const next = beside(name), behind = shuffled(L.hung.flatMap((p, k) => next.has(p.room) && !locks.some(l => l.key.hung === k) ? [[p, k]] : []))
+    for (const [p, k] of behind) {
+      const key = alcove(p, k)
+      if (!key || !order([...locks, { room: name, key }])) continue
+      taken.add(key.tile)
+      key.e.alcove = key.cut
+      locks.push({ room: name, key })
+      break
+    }
+  }
+  return order(locks).map(({ room, key: { e, cut, tile, ...key } }, k) => ({
+    ...LOCK_COLORS[k], room, key,
+    doors: doorsOf(room).map(opening => {
+      const { axis, line, s0, s1 } = L.openings[opening], x = axis === 'x', mid = (s0 + s1) / 2 * T, at = x ? [mid, line * T] : [line * T, mid], e = edges.get(x ? `x,${s0},${line}` : `z,${line},${s0}`)
+      const sign = L.signs.find(s => Math.hypot(s.x - at[0], s.z - at[1]) < 0.1), high = e.door.height
+      return { opening, x: at[0], z: at[1], u: x ? [1, 0] : [0, 1], n: x ? [0, 1] : [1, 0], half: (s1 - s0) * T / 2 - 0.5, y0: high - L.openings[opening].height, y1: (sign ? sign.y0 - SIGN.edge : high) - LEAF.sign, high }
+    }),
+  }))
+}
+
+if (typeof module !== 'undefined') module.exports = { locksOf, LOCK_COLORS, LOCK, LEAF, ALCOVE, wallsOf, floorsOf, roofsOf, ROOFS, windowsOf, WINDOW, paintingGrid, propGrid, sight, studs, coverDistance, roomLights, lightMap, litShare, FIXTURES, LIT, PROPS, ROLES, exampleProps, LAY_NAMES, HANG, CREST, hangArt, framesFor, frameFaces, FINISHES, CARVINGS, spotlights, CRAFTS, hangCrafts, floodlights, GLASS, glassOf, SKINS, GREY, FINISH_OF, FINISH, ROOF_SKINS, TRIM_OF, TRIM, wallRuns, trimOf, SIGN, signsOf, SPEAKER, speakersOf } // for checks in Node

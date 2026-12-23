@@ -16,6 +16,7 @@
 //   scene.textures(on)    puts each room's own floor, walls and ceiling on it, with their colours (SKINS, FINISH_OF); off: the map's colours
 //   scene.trim(on)        shows or hides the trim (layout.trim): skirting, cornices, door frames, rugs and so on
 //   scene.signs(on)       and the signs in the doorways (layout.signs)
+//   scene.locks(on)       and the locked doors (layout.locks); scene.keys(on): their keys, with the paintings before them taken down
 //   scene.audio(on)       marks every speaker's emitter (layout.speakers), with its name; rings as the light gizmos'
 //   scene.glazing(on)     colours the glass by its kind, with its label
 //   scene.gizmos(on)      marks every light, seen through walls: a dot, a line down to the floor,
@@ -287,7 +288,7 @@ export function createScene(root, onPick) {
     return thing
   }
 
-  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
+  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, locks = true, keys = false, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
      tags = [], shown = null
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
   const { walking, redraw, look } = steer(root, canvas, cam, stride, draw)
@@ -426,7 +427,8 @@ export function createScene(root, onPick) {
     // A wall has the finish of the space on each side of it; right: going +x, the south side.
     const sided = (space, right, left) => skinned ? { right: finish(right, 1), left: finish(left, 1) } : colorOf(space)
     const by = (...tiles) => finish(tiles.map(t => walls.owner.get(t.join())).find(Boolean), 1)
-    if (standing) for (const { axis, i, j, p, q, space, door, base, top, hole } of edges.values()) {
+    if (standing) for (const { axis, i, j, p, q, space, door, base, top, hole: window, alcove } of edges.values()) {
+      const hole = window || alcove
       const y0 = door && door.index < openings ? door.height : base
       if (top <= y0) continue
       const x = axis === 'x', [ni, nj] = x ? [i + 1, j] : [i, j + 1]
@@ -467,6 +469,7 @@ export function createScene(root, onPick) {
       for (const y of [low + third, high - third]) bar(0.35 - W2, W2 - 0.35, y - 0.1, y + 0.1, FRAME, 0.14)
       bar(-W2 - 0.5, W2 + 0.5, low - 0.38, low, skinned ? paint('MarbleFloor', SILL) : SILL, 0.35, h + 0.35)
     }
+    const locked = done ? L.locks : []
     // What you stand on, and what stops you, when walking.
     ground = new Map()
     for (const [name, tiles] of L.floors) for (const { i, j, y, shape } of tiles) {
@@ -475,6 +478,7 @@ export function createScene(root, onPick) {
     solids = slants.map(({ a, b }) => [...a, ...b].map(v => v * T))
     for (const { axis, i, j, door } of edges.values()) if (!door) solids.push([i, j, i + (axis === 'x'), j + (axis === 'z')].map(v => v * T))
 
+    if (locks) for (const { doors } of locked) for (const { x, z, u, half } of doors) solids.push([x - u[0] * half, z - u[1] * half, x + u[0] * half, z + u[1] * half])
     if (done && examples) for (const { kind, x, y, z, turned, face } of L.examples) {
       PROPS[kind].parts.forEach(([across, deep, y0, y1, color], n) => {
         const [w, d] = turned ? [deep, across] : [across, deep]
@@ -538,6 +542,46 @@ export function createScene(root, onPick) {
       })
     }
 
+    // Locked rooms: two iron leaves in every doorway, a sheet over them, and a lock in its colour and shape. A key lies in its alcove.
+    // A flat shape with that many sides (0: round), facing out of a wall.
+    const badge = ([x, y, z], u, n, sides, size, color) => {
+      const many = sides || 20, turn = sides === 4 ? Math.PI / 4 : 0, ring = [...Array(many).keys()].map(k => { const t = turn + k * 2 * Math.PI / many; return [x + u[0] * Math.sin(t) * size, y + Math.cos(t) * size, z + u[1] * Math.sin(t) * size] })
+      const front = u[0] * n[1] - u[1] * n[0] > 0
+      ring.forEach((p, k) => { const q = ring[(k + 1) % many]; for (const v of front ? [[x, y, z], q, p] : [[x, y, z], p, q]) vertex(v, color, 0.88 + 0.12 * Math.abs(n[0])) })
+    }
+    if (locks) for (const { color, sides, doors } of locked) for (const { x, z, u, n, half, y0, y1, high } of doors) {
+      const on = (a, out = 0) => [x + u[0] * a + n[0] * out, z + u[1] * a + n[1] * out], tone = rgb(color), iron = rgb('#4a4d52'), t = LEAF.thick / 2, mid = y0 + 4
+      for (const side of [-1, 1]) {
+        const [a, b] = [0, half - 0.02].map(v => v * side).sort((p, q) => p - q), bar = (y, tall, c, more) => wall(on(a + 0.02), on(b - 0.02), y, y + tall, c, t + more)
+        // Two panels, which slide one behind the other into the wall.
+        const seam = (a + b) / 2, thin = [side < 0 ? t : t - 0.06, side < 0 ? t - 0.06 : t]
+        wall(on(a), on(seam), y0 + 0.05, y1, iron, thin[0])
+        wall(on(seam), on(b), y0 + 0.05, y1, iron, thin[1])
+        bar(y0 + 0.3, 0.7, mix(iron, [0, 0, 0], 0.3), 0.06)
+        bar(y1 - 0.9, 0.6, mix(iron, [0, 0, 0], 0.3), 0.06)
+        bar(mid - 0.45, 0.9, mix(tone, [0, 0, 0], 0.25), 0.08)
+      }
+      if (high - y1 > 0.1) wall(on(-half + 0.02), on(half - 0.02), y1 + 0.03, high - 0.02, iron, LEAF.sheet)
+      wall(on(-1.3), on(1.3), mid - 1.3, mid + 1.3, rgb('#26282b'), LEAF.lock)
+      for (const way of [-1, 1]) bulbs.push(() => badge([on(0, way * (LEAF.lock + 0.02))[0], mid, on(0, way * (LEAF.lock + 0.02))[1]], u, n.map(v => v * way), sides, 0.95, tone))
+    }
+    for (const { color, sides, key: { wall: [x, z], n, u, low, high } } of locked) {
+      const at = (a, out) => [x + u[0] * a + n[0] * out, z + u[1] * a + n[1] * out], { half: w, deep, shell } = ALCOVE, back = -h - deep, dark = rgb('#5b4636'), tone = rgb(color)
+      // Its lining: the foot, the top and the sides, then the back.
+      const slab = (a, b, y0, y1, d0, d1) => wall(at(a, (d0 + d1) / 2), at(b, (d0 + d1) / 2), y0, y1, dark, Math.abs(d1 - d0) / 2)
+      slab(-w - shell, w + shell, low - shell, low, back, -h)
+      slab(-w - shell, w + shell, high, high + shell, back, -h)
+      slab(-w - shell, -w, low, high, back, -h)
+      slab(w, w + shell, low, high, back, -h)
+      slab(-w - shell, w + shell, low - shell, high + shell, back - shell, back)
+      // The key hangs in the middle of it.
+      const d = -h - deep / 2, y = (low + high) / 2
+      bulbs.push(() => {
+        for (const way of [-1, 1]) badge([at(0, d + way * 0.07)[0], y + 0.4, at(0, d + way * 0.07)[1]], u, n.map(v => v * way), sides, 0.42, tone)
+        for (const [a, b, y0, y1] of [[-0.07, 0.07, y - 0.8, y + 0.1], [0.07, 0.32, y - 0.78, y - 0.64], [0.07, 0.26, y - 0.52, y - 0.4]]) wall(at(a, d), at(b, d), y0, y1, tone, 0.06)
+      })
+    }
+
     // Planes and spacecraft on wires, their noses dark.
     const crafts = done && examples ? L.crafts : []
     for (const { kind, x, y, z, yaw, wires } of crafts) {
@@ -550,7 +594,7 @@ export function createScene(root, onPick) {
     }
 
     // Paintings: each a frame on the wall; the pictures themselves come last.
-    const hung = done && art ? L.hung : []
+    const off = new Set(keys ? locked.map(l => l.key.hung) : []), hung = done && art ? L.hung.filter((_, k) => !off.has(k)) : []
     const along = ({ o, u, n }, a, out) => [o[0] + u[0] * a + n[0] * out, o[1] + u[1] * a + n[1] * out]
     if (textures && hung.length) { // each frame's recipe: a row of three
       const rows = new Float32Array(hung.length * 12)
@@ -1129,6 +1173,6 @@ export function createScene(root, onPick) {
   const made = {
     // For those who move about in it (museum_view.mjs): .guests has their own .world, drawn with this one; frame(dt, night), true while they move; lights(), what they do to its lights (flicker), if anything; show(place); holds(), whether the camera may not walk.
     root, walking, redraw, ray(e) { caster.setFromCamera(new THREE.Vector2(e.offsetX / canvas.clientWidth * 2 - 1, 1 - e.offsetY / canvas.clientHeight * 2), eye); return caster.ray },
-    update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, audio: on => { audio = on } }
+    update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, locks: on => { locks = on }, keys: on => { keys = on }, audio: on => { audio = on } }
   return made
 }

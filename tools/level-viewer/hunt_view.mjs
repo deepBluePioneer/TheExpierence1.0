@@ -13,11 +13,12 @@
 import * as THREE from '/vendor/three/three.module.js'
 import * as rules from '/proving_rules.mjs'
 import { FILES } from '/monster.mjs'
+import { doing, spaced } from '/hunt_words.mjs'
 
 export const EYE = 5.5 // studs: eye height
 export const RED = '#c9372c', GOLD = '#e0a11b', TEAL = '#0f8a80', BLUE = '#2868c8'
 export const vec = p => new THREE.Vector3(p[0], p[1], p[2])
-export const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2')
+export { spaced }
 
 // ---------------------------------------------------------------- Lines and rings
 // Materials are kept and shared: throwing them away has the graphics card build them anew, which is slow.
@@ -49,8 +50,7 @@ export async function readCode() {
   return { sources, changed }
 }
 
-const CHASES = { Rush: ', rushing', Ease: ', easing off', Freeze: ', stopped dead', Dart: ', darting aside', Climb: ', over the walls', Fake: ', faking a grab', Warn: ', rearing to grab', Coil: ', grabbing', Reach: ', grabbing', Volley: ', grabbing', Miss: ', missed' }
-const CONES = { Edge: [GOLD, 0.1], Normal: [RED, 0.12] }, KINDS = { Walk: 'goes there', Look: 'looks', Feel: 'feels with an arm' }
+const CONES = { Edge: [GOLD, 0.1], Normal: [RED, 0.12] }
 const UNLOCKS = { CheckHiding: ['Checks cabinets', 'times hidden'], DoubleBack: ['Doubles back', 'times shaken off'], CutOff: ['Cuts you off', 'times out of sight'], Ambush: ['Lies in ambush', 'empty noises'] }
 const gauge = (name, max) => { const bar = add('progress', { max, value: 0, ariaLabel: name }), out = add('output', {}); return { row: [add('span', { textContent: name }), bar, out], set(value, text) { bar.value = value; if (out.textContent !== text) out.textContent = text } } }
 
@@ -136,16 +136,6 @@ export function createHunt(world, host) {
     if (h.away && h.stage === 'Away') post(h.away, GOLD, 12)
   }
 
-  // What it is doing and why.
-  const HAULS = { Brace: 'stopping to grapple the walls', Shoot: 'grappling the walls ahead', Pull: 'hauling itself along the walls' }
-  const CEILING = { Brace: 'stopping under the ceiling', Shoot: 'grappling the ceiling', Up: 'hauling itself up to the ceiling', Aloft: 'on the ceiling', Down: 'dropping', Land: 'landing' }
-  function doing(h) { const more = h.dangling ? 'on the ceiling, its limbs hanging down for someone to walk into' : CEILING[h.ceiling] || HAULS[h.haul]; return job(h) + (more ? `, ${more}` : '') }
-  function job(h) {
-    const s = h.stalk, round = { Noise: 'a noise', Lost: 'where it lost them', Hint: "the director's hint" }
-    if (h.job === 'Stalk' && s) return `Searching round ${round[s.cause]}${s.pass ? `, pass ${s.pass} within ${s.radius} studs` : ''}${s.spot ? ` (${h.tip ? 'feeling' : KINDS[s.spot.kind]})` : ''}`
-    if (h.job === 'Away') return h.arrived ? h.ambush ? 'Lying in ambush' : 'Away, waiting' : h.ambush ? 'Going to lie in ambush' : 'Going away'
-    return { Chase: `${h.lost ? 'Chasing, to where it last saw them' : 'Chasing: it sees them'}${CHASES[h.snatch === 'None' ? h.doing : h.faking ? 'Fake' : h.snatch] || ''}`, Grab: h.snatch === 'Rip' ? 'Tearing' : 'Holding them, closing in', Gather: 'Pulling its arm in', CheckHiding: 'Checking a cabinet', Sweep: 'Patrolling' }[h.job] || spaced(h.job)
-  }
   const gauges = { sight: gauge('Sight', 1), hearing: gauge('Hearing', 1), menace: gauge('Menace', 100) }, director = add('p', {}), learned = add('div', {})
   const buttons = Object.fromEntries(Object.entries(UNLOCKS).map(([name, [text]]) => [name, add('button', { className: 'station', onclick: () => { host.monster()?.hunt()?.unlock(name); host.redraw() } }, add('span', { textContent: text }), add('small', {}))]))
   learned.append(...Object.values(buttons))

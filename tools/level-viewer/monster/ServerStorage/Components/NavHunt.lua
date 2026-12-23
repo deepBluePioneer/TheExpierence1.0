@@ -10,11 +10,16 @@
 
 	    Grab        it has hold of someone (NavSnatch): closes in and tears
 	    Leave       the director says now (Force)
+	    Flank       it has been behind someone for long enough: runs by them and turns
+	                on them, goes another way to wait ahead of them, or stands
+	                still and lets them run (Doing: "Pass" | "Around" | "Wait" | "Pause")
 	    Chase       certain of someone: after them, to where it last saw them,
 	                in rushes and slow spells. On the way it darts aside, stops
 	                dead, goes over walls and ceilings, and in reach it grabs at
 	                them on the run, or only seems to (Doing says which);
-	                (unlocked CutOff) sometimes round the side, to get ahead
+	                (unlocked CutOff) sometimes round the side, to get ahead.
+	                It grabs only from where they look, so they see it coming:
+	                whoever stands still, it goes round to in front of
 	    CheckHiding a hiding spot it saw someone enter, or (unlocked) one near
 	                its search: pries it open
 	    Stalk       a search round a noise or where it lost someone: 5 to 7
@@ -70,8 +75,20 @@ type Stalk = {
 	Spot: HuntSearch.Spot?,
 	Previous: Vector3?, -- the spot before
 	Pace: number,
+	Via: (Vector3 | boolean)?, -- it goes there by way of this; false: it has been
 	LookUntil: number?,
 	Felt: boolean?,
+}
+
+type Flank = {
+	Kind: string, -- "Pass" | "Around" | "Pause"
+	Until: number,
+	Contact: HuntSenses.Contact, -- whom
+	Goal: Vector3?, -- Around: where...
+	Via: Vector3?, -- ...and first by way of this
+	Side: Vector3?, -- Pass: this far to the side of them...
+	Lead: number?, -- ...and ahead
+	Waits: boolean?, -- Around: it is there
 }
 
 type HuntData = {
@@ -84,7 +101,7 @@ type HuntData = {
 	Snatch: NavSnatch.NavSnatch,
 	Haul: NavHaul.NavHaul,
 	Ceiling: NavCeiling.NavCeiling,
-	Doing: string, -- in a chase: "Rush" | "Ease" | "Freeze" | "Dart" | "Climb"
+	Doing: string, -- in a chase: "Rush" | "Ease" | "Freeze" | "Dart" | "Climb" | "Circle"; flanking: see there
 	Config: { [string]: any },
 	Stalk: Stalk?,
 	Suspect: BasePart?, -- a hiding spot to check
@@ -118,6 +135,17 @@ type HuntData = {
 	_replanAt: number,
 	_chaseGoal: Vector3?,
 	_around: Vector3?, -- cutting off: by way of this
+	_flank: Flank?,
+	_flanked: string, -- the last one
+	_flankedAt: number, -- when that was over
+	_approach: string, -- how it sets off after someone it saw from afar
+	_lead: any, -- ...and the way it found to ahead of them (_lookAhead)
+	_trail: number, -- seconds it has been out of sight behind them...
+	_trailMost: number, -- ...of these at most
+	_circleAt: number, -- it goes round nobody before this
+	_pulledAt: number, -- when it last pulled someone out of hiding
+	_near: number, -- seconds they have stood still with it close
+	_ahead: { Spot: Vector3?, Via: Vector3?, Length: number?, At: number }?, -- where to wait for them (nil: not asked; no Spot: none found yet)
 	_scareAt: number,
 	_pryUntil: number?,
 	_checked: { [string]: number },
@@ -210,6 +238,39 @@ function NavHunt._stalk(self: NavHunt, center: Vector3, cause: string, pace: num
 	}
 end
 
+-- Another way to `goal` than the shortest: by way of a place well off it. In its own time: stalk.Via.
+function NavHunt._roundTo(self: NavHunt, stalk: Stalk, goal: Vector3)
+	local config, search, feet = self.Config, self.Search, self._state.Feet
+	if self._random:NextNumber() >= config.RoundChance then
+		return
+	end
+	search:Way(feet, goal):andThen(function(direct)
+		if direct.Points == nil or direct.Length < config.RoundFrom then
+			return
+		end
+		local middle = direct.Points[math.ceil(#direct.Points / 2)]
+		for _, via in search:Around(middle, config.RoundOff, direct.Length * 0.8, config.RoundTries, config.RoundTries * 5) do
+			local off = math.huge
+			for _, point in direct.Points do
+				off = math.min(off, flat(point - via).Magnitude)
+			end
+			if off < config.RoundOff then
+				continue
+			end
+			search:Way(feet, via):andThen(function(there)
+				if there.Points == nil or stalk.Via ~= nil or there.Length > direct.Length * config.RoundLonger then
+					return
+				end
+				search:Way(via, goal):andThen(function(on)
+					if on.Points and stalk.Via == nil and stalk.Pass == 0 and there.Length + on.Length <= direct.Length * config.RoundLonger then
+						stalk.Via = via
+					end
+				end)
+			end)
+		end
+	end)
+end
+
 function NavHunt._endStalk(self: NavHunt)
 	local stalk = self.Stalk
 	self.Stalk = nil
@@ -239,6 +300,10 @@ function NavHunt._hearNoise(self: NavHunt)
 	end
 	local config = self.Config
 	local distance = (noise.Position - self._state.Center).Magnitude
+	if not noise.Loud then
+		-- Steps: about there.
+		noise.Position = self.Search:Around(noise.Position, 0, distance * config.HearOff, 1, 6)[1] or noise.Position
+	end
 	local pace = if distance > config.HurryRange then config.HurryPace else config.StalkPace
 	local stalk = self.Stalk
 	if stalk == nil or (noise.Position - stalk.Center).Magnitude > stalk.Radius then
@@ -256,7 +321,7 @@ end
 -- Out of sight for too long: search on from where they were heading.
 function NavHunt._lose(self: NavHunt)
 	local contact = self.Contact
-	self._lostSince, self._around, self._dart = nil, nil, nil
+	self._lostSince, self._around, self._dart, self._flank = nil, nil, nil, nil
 	if self.Target then
 		self.Director:Count("CutOff")
 	end
@@ -270,10 +335,11 @@ end
 -- Who it is after, if anyone: whoever it sees, at once.
 function NavHunt._pickTarget(self: NavHunt)
 	local director, config, center, now = self.Director, self.Config, self._state.Center, clock()
-	local sprung = false
+	local sprung, touched = false, nil
 	if self.Ceiling.Dangling then
 		-- It waits for a touch, whomever it sees.
 		sprung = self.Ceiling:Touched(center, function(tip)
+			touched = tip
 			return self.Senses:Feel(tip, config.DangleFeel)
 		end)
 		if not sprung then
@@ -305,7 +371,7 @@ function NavHunt._pickTarget(self: NavHunt)
 			self.Stalk, self.Suspect, self._pryUntil = nil, nil, nil
 		end
 		self.Target, self.Contact = player, contact
-		if sprung then
+		if sprung and self:_sees(touched, config.GrabFront) then -- they walked into it with their eyes open
 			self.Snatch:Begin(player, false, true)
 		end
 		director:Trace()
@@ -314,6 +380,8 @@ function NavHunt._pickTarget(self: NavHunt)
 		else
 			self._lostSince = self._lostSince or now
 		end
+	elseif self._flank then
+		self.Target, self.Contact = nil, nil -- out of its sight: it knows where it is going
 	elseif self.Target and director.Stage ~= "Away" and not self._grabbing then
 		self:_lose()
 	else
@@ -363,7 +431,28 @@ function NavHunt._tempo(self: NavHunt, tricks: boolean): number
 	return if self._spell == "Rush" then config.RushPace elseif self._spell == "Ease" then config.EasePace else 0
 end
 
--- Goes for them if they are in reach, without stopping; or only makes as if.
+-- Is `point` within what they see: `width` degrees of the way they look (level), and not steeply over them?
+function NavHunt._sees(self: NavHunt, point: Vector3, width: number): boolean
+	local contact = self.Contact
+	local way = point - contact.LastSeen
+	local level = flat(way)
+	return level.Magnitude > math.abs(way.Y) * math.tan(math.rad(90 - self.Config.GrabSteep))
+		and flat(contact.Facing).Unit:Dot(level.Unit) >= math.cos(math.rad(width / 2))
+end
+
+-- Do they see it coming? Someone who stands still where it can't get in front of them doesn't get away with that for long.
+function NavHunt._mayGrab(self: NavHunt): boolean
+	local config, center, near = self.Config, self._state.Center, self._near
+	if near >= config.GrabAnyway or clock() - self._pulledAt < config.GrabPulled then
+		return true
+	end
+	if near >= config.GrabTouchAfter and flat(self.Contact.LastSeen - center).Magnitude <= config.GrabTouch then
+		return true
+	end
+	return self:_sees(center, if near >= config.GrabPatience then config.GrabBeside else config.GrabFront)
+end
+
+-- Goes for them if they are in reach and see it coming, without stopping; or only makes as if.
 function NavHunt._reachFor(self: NavHunt)
 	local config, contact, now = self.Config, self.Contact, clock()
 	if
@@ -373,8 +462,11 @@ function NavHunt._reachFor(self: NavHunt)
 		and contact.Visible
 		and contact.Certain
 		and (contact.LastSeen - self._state.Center).Magnitude <= config.GrabFrom
+		and self:_mayGrab()
 	then
-		self._faked = not self._faked and self._random:NextNumber() < config.FakeChance / (1 - config.FakeChance)
+		self._faked = not self._faked
+			and now - self._pulledAt >= config.GrabPulled -- nor is it then
+			and self._random:NextNumber() < config.FakeChance / (1 - config.FakeChance)
 		self.Snatch:Begin(self.Target, self._faked)
 	end
 end
@@ -394,6 +486,9 @@ function NavHunt._overWalls(self: NavHunt, pace: number): boolean
 		local still = climb.Up and self.Snatch.Phase ~= "None"
 		self._pace, self._accel = if still then 0 else math.max(pace, config.EasePace), config.RushAccel
 		self.Doing = "Climb"
+		if self._lostSince then
+			self._attend = nil -- it looks down ahead of it, not back at where they were
+		end
 		return true
 	end
 	if
@@ -494,6 +589,275 @@ function NavHunt._dartAside(self: NavHunt, pace: number): boolean
 	return false
 end
 
+-- ---------------------------------------------------------------- seen coming
+
+-- Someone who stands still: round them, to in front of them. True while it is at it.
+function NavHunt._circle(self: NavHunt): boolean
+	local config, contact, state, now = self.Config, self.Contact, self._state, clock()
+	local seen = contact.LastSeen
+	local out = flat(state.Feet - seen)
+	if
+		self._lostSince
+		or now < self._circleAt
+		or not state.OnFloor
+		or contact.Velocity.Magnitude > config.SilentSpeed
+		or out.Magnitude > config.CircleFrom
+		or out.Magnitude < 1
+		or self:_sees(state.Center, config.GrabFront)
+	then
+		return false
+	end
+	self.Doing = "Circle"
+	if now >= self._replanAt or self._goal == nil then
+		self._replanAt = now + config.ChaseReplan
+		local facing = flat(contact.Facing)
+		local off = math.atan2(out:Cross(facing).Y, out:Dot(facing))
+		self._chaseGoal = nil
+		for _, most in { 60, 40, 20 } do -- less far round, where there is a wall
+			local turn = math.clamp(off, -math.rad(most), math.rad(most))
+			local spot = seen
+				+ CFrame.fromAxisAngle(Vector3.yAxis, turn):VectorToWorldSpace(out.Unit) * config.CircleAt
+			local floor = self.Search:Floor(spot)
+			if
+				floor
+				and self.Search:Clear(floor)
+				and Workspace:Raycast(seen, floor + Vector3.new(0, 3, 0) - seen, self.Senses:Params()) == nil
+			then
+				self._chaseGoal = floor
+				break
+			end
+		end
+	end
+	if self._chaseGoal == nil then
+		return false
+	end
+	if self:_go(self._chaseGoal, config.CirclePace, config.RushAccel) == "Failed" then
+		self._goal, self._chaseGoal, self._circleAt = nil, nil, now + 3 -- no way round: straight at them
+		return false
+	end
+	return true
+end
+
+-- The way they are going; standing, the way they look.
+local function wayOf(contact: HuntSenses.Contact): Vector3
+	local way = if contact.Velocity.Magnitude > 2 then contact.Velocity else flat(contact.Facing)
+	return if way.Magnitude > 1e-3 then way.Unit else Vector3.new(0, 0, -1)
+end
+
+-- Looks for a spot ahead of them, out of their sight, and a way there that isn't past them: straight
+-- there, or by way of another place (Via). In its own time: _ahead.
+function NavHunt._lookAhead(self: NavHunt)
+	local config, contact, search = self.Config, self.Contact, self.Search
+	local seen, feet, along = contact.LastSeen, self._state.Feet, wayOf(contact)
+	local ahead: any = { Spot = nil, Via = nil, At = clock() }
+	self._ahead = ahead
+	local function past(points: { Vector3 }): boolean
+		for _, point in points do
+			local off = flat(point - seen)
+			if off.Magnitude < config.AroundBeside and off:Dot(along) > -2 then
+				return true
+			end
+		end
+		return false
+	end
+	local spots = {}
+	for _, lead in config.AroundLeads do
+		for _, spot in search:Around(seen + along * lead, 0, 25, config.AroundTries, 20) do
+			if
+				(spot - seen).Magnitude >= config.AroundClear
+				and search:IsPlace(spot)
+				and Workspace:Raycast(seen, spot + Vector3.new(0, 4, 0) - seen, self.Senses:Params()) ~= nil
+			then
+				table.insert(spots, spot)
+				break
+			end
+		end
+	end
+	local function try(from: Vector3, via: Vector3?, gone: number)
+		for _, spot in spots do
+			search:Way(from, spot):andThen(function(way)
+				local length = gone + way.Length
+				if way.Points and length < (ahead.Length or config.AroundFurthest) and not past(way.Points) then
+					ahead.Spot, ahead.Via, ahead.Length = spot, via, length
+				end
+			end)
+		end
+	end
+	try(feet, nil, 0)
+	for _, via in search:Around(seen, config.AroundClear, config.AroundWide, config.AroundVias, 20) do
+		search:Way(feet, via):andThen(function(way)
+			if way.Points and way.Length < config.AroundFurthest and not past(way.Points) then
+				try(via, via, way.Length)
+			end
+		end)
+	end
+end
+
+-- Is there room to run by them on one side? That side, and how far ahead.
+function NavHunt._roomToPass(self: NavHunt): (Vector3?, number?)
+	local config, contact, search = self.Config, self.Contact, self.Search
+	local along = wayOf(contact)
+	local first = if self._random:NextNumber() < 0.5 then -1 else 1
+	for _, wide in config.PassSides do
+		for _, way in { first, -first } do
+			local side = along:Cross(Vector3.yAxis) * wide * way
+			local beside = search:Floor(contact.LastSeen + side)
+			if beside == nil or not search:Clear(beside) then
+				continue
+			end
+			for _, lead in config.PassLeads do
+				local ahead = search:Floor(contact.LastSeen + side + along * lead)
+				if ahead and search:Clear(ahead) and search:Open(beside, ahead) then
+					return side, lead
+				end
+			end
+		end
+	end
+	return nil, nil
+end
+
+-- Counts how long it has been behind them, and then starts something else.
+function NavHunt._trailing(self: NavHunt)
+	local config, contact, now, random = self.Config, self.Contact, clock(), self._random
+	local still = contact.Velocity.Magnitude <= config.SilentSpeed
+	local close = (contact.LastSeen - self._state.Center).Magnitude <= config.GrabFrom
+	self._near = if still and close and contact.Visible then self._near + config.ThinkTime else 0
+	if still or self:_sees(self._state.Center, config.GrabFront) then
+		self._trail, self._ahead = 0, nil
+		return
+	end
+	self._trail += config.ThinkTime
+	if self._ahead == nil and self._trail >= self._trailMost * 0.4 then
+		self:_lookAhead()
+	end
+	if self._trail >= self._trailMost and self.Ceiling.Phase == "Aloft" then
+		self.Ceiling:Drop() -- down first, and then something else
+	end
+	if
+		self._trail < self._trailMost
+		or self._climb
+		or self.Snatch.Phase ~= "None"
+		or self.Haul.Phase ~= "None"
+		or not self._state.OnFloor
+	then
+		return
+	end
+	local side, lead = nil, nil
+	if self._lostSince == nil then
+		side, lead = self:_roomToPass()
+	end
+	local ahead = self._ahead and self._ahead.Spot
+	local via = self._ahead and self._ahead.Via
+	local total, can = 0, {}
+	for _, kind in { "Pass", "Around", "Pause" } do
+		if kind ~= self._flanked and (kind ~= "Pass" or side) and (kind ~= "Around" or ahead) then
+			total += config.Surprises[kind]
+			table.insert(can, kind)
+		end
+	end
+	if #can == 0 then
+		can, total = { "Pause" }, 0
+	end
+	local pick, kind = random:NextNumber(0, total), can[#can]
+	for _, one in can do
+		pick -= config.Surprises[one]
+		if pick <= 0 then
+			kind = one
+			break
+		end
+	end
+	self._flanked, self._trail, self._ahead = kind, 0, nil
+	self._trailMost = self:_between("Trail")
+	self._flank = {
+		Kind = kind,
+		Until = now + (if kind == "Pause" then self:_between("Pause") else config[kind .. "Most"]),
+		Contact = contact,
+		Goal = if kind == "Around" then ahead else nil,
+		Via = via,
+		Side = if kind == "Pass" then side else nil,
+		Lead = lead,
+	}
+end
+
+-- It has just seen someone from afar: how it goes for them.
+function NavHunt._setOff(self: NavHunt)
+	local total, now = 0, clock()
+	for _, share in self.Config.Approaches do
+		total += share
+	end
+	local pick = self._random:NextNumber(0, total)
+	for _, kind in { "Straight", "Aside", "Around" } do
+		pick -= self.Config.Approaches[kind]
+		if pick <= 0 then
+			self._approach = kind
+			break
+		end
+	end
+	if self._approach == "Aside" then
+		self._dartAt = now
+	elseif self._approach == "Around" then
+		self:_lookAhead()
+		self._lead, self._ahead = self._ahead, nil
+		self._dartAt = now -- until it has a way, and if there is none
+	end
+end
+
+-- One thought of that. It is over once they see it.
+function NavHunt._flankOn(self: NavHunt)
+	local config, state, now = self.Config, self._state, clock()
+	local flank = self._flank :: Flank
+	local contact, kind = flank.Contact, flank.Kind
+	local seen, known = contact.LastSeen, self.Contact ~= nil and contact.Visible
+	self.Director:Trace()
+	self._scareAt = now -- still the same chase
+	self._attend = if kind == "Around" and not flank.Waits then nil else seen
+	self.Doing = if flank.Waits then "Wait" else kind
+	local met = known and self:_sees(state.Center, config.GrabFront)
+	if kind == "Around" then
+		met = met and flat(seen - state.Feet).Magnitude <= config.CircleFrom -- from afar they may watch it slip away
+	end
+	local over = now > flank.Until or met and kind ~= "Pause"
+	if not over and kind == "Pause" then
+		self:_go(self._goal or seen, 0, config.RushAccel)
+	elseif not over and kind == "Pass" then
+		over = not known and now - contact.LastSeenAt > 1
+		if now >= self._replanAt then
+			self._replanAt = now + config.ChaseReplan
+			local along = wayOf(contact)
+			local goal = self.Search:Floor(seen + flank.Side + along * flank.Lead)
+			if goal and self.Search:Clear(goal) then
+				self._chaseGoal = goal
+			elseif self._chaseGoal == nil then
+				over = true
+			end
+		end
+		if not over and self:_go(self._chaseGoal, config.PassPace, config.RushAccel) ~= "Going" then
+			over = true
+		end
+	elseif not over and not flank.Waits then
+		if flank.Via and flat(flank.Via - state.Feet).Magnitude < 8 then
+			flank.Via = nil -- past it without a stop
+		end
+		local result = self:_go((flank.Via or flank.Goal) :: Vector3, config.RushPace, config.RushAccel)
+		if result == "There" and flank.Via then
+			flank.Via = nil
+		elseif result == "There" then
+			flank.Waits, flank.Until = true, now + self:_between("AroundWait")
+		end
+		over = result == "Failed"
+	elseif not over then
+		self:_stand()
+	end
+	if over then
+		self._flank, self._flankedAt = nil, now
+		self._faked = true -- got in front of them: the next one is no fake
+		if self.Target == nil then
+			self.Contact = contact
+			self:_lose()
+		end
+	end
+end
+
 -- ---------------------------------------------------------------- the jobs
 
 local function isJob(
@@ -557,9 +921,20 @@ local ROOT = BT.Selector("Hunt", {
 	isJob("Leave", function(self)
 		return self.Director.Force
 	end, function(self)
+		self._flank = nil
 		self.Stalk, self.Suspect, self._pryUntil = nil, nil, nil
 		self.Target, self.Contact = nil, nil
 		self.Director:Leave(self._state.Center)
+	end),
+
+	isJob("Flank", function(self)
+		return self._flank ~= nil
+	end, function(self)
+		self:_flankOn()
+	end, function(self)
+		self._replanAt, self._chaseGoal = 0, nil
+	end, function(self)
+		self._flank, self._goal, self.Doing = nil, nil, ""
 	end),
 
 	isJob("Chase", function(self)
@@ -597,6 +972,27 @@ local ROOT = BT.Selector("Hunt", {
 			self._around = nil
 			self:_reachFor()
 		end
+		self:_trailing()
+		if self._approach == "Around" and self._flank == nil then
+			-- Off, to come from ahead of them, as soon as it knows a way.
+			local ahead = self._lead
+			if ahead.Spot and self.Snatch.Phase == "None" and self.Haul.Phase == "None" and self._state.OnFloor then
+				self._approach, self._flanked = "", "Around"
+				self._flank = {
+					Kind = "Around",
+					Until = now + config.AroundMost,
+					Contact = contact,
+					Goal = ahead.Spot,
+					Via = ahead.Via,
+				}
+				return
+			elseif now - ahead.At > 0.5 then
+				self._approach = ""
+			end
+		end
+		if self._climb == nil and self._dart == nil and self:_circle() then
+			return
+		end
 		local pace = self:_tempo(self._lostSince == nil)
 		if self:_overWalls(pace) or self:_dartAside(pace) then
 			return
@@ -621,9 +1017,18 @@ local ROOT = BT.Selector("Hunt", {
 	end, function(self)
 		self._replanAt, self._chaseGoal, self._goal = 0, nil, nil
 		self._dart, self._climb = nil, nil
-		-- First of all, straight at them.
+		-- First of all at them, or nearly.
 		self._spell, self._spellUntil = "Rush", clock() + self:_between("Rush")
+		self._trail, self._near, self._ahead = 0, 0, nil
 		self._dartAt = clock() + self:_between("Dart")
+		self._approach = ""
+		if
+			clock() - self._flankedAt > 3 -- not when it comes back from one of those
+			and self._state.OnFloor
+			and (self.Contact.LastSeen - self._state.Center).Magnitude > self.Config.ApproachFrom
+		then
+			self:_setOff()
+		end
 	end, function(self)
 		self.Snatch:Cancel()
 		self.Doing = ""
@@ -642,6 +1047,7 @@ local ROOT = BT.Selector("Hunt", {
 		if self._pryUntil then
 			if now >= self._pryUntil then
 				HidingSpots.Flush(spot)
+				self._pulledAt = now
 				self._checked[HidingSpots.Id(spot)] = now
 				self.Suspect, self._pryUntil = nil, nil
 			end
@@ -705,6 +1111,7 @@ local ROOT = BT.Selector("Hunt", {
 		self.Director:Trace()
 		self.Home = hint -- it sweeps round there from now on
 		self:_stalk(hint, "Hint", self.Config.HurryPace)
+		self:_roundTo(self.Stalk, hint)
 	end),
 
 	isJob("Sweep", function()
@@ -810,6 +1217,14 @@ function NavHunt._stalkOn(self: NavHunt)
 			self._attend = spot.Position + Vector3.new(0, 3, 0)
 			reached = self:_stand()
 		else
+			local via = stalk.Via
+			if via then
+				-- Past there first, without a stop.
+				if flat(via - self._state.Feet).Magnitude < 8 or self:_go(via, stalk.Pace) ~= "Going" then
+					stalk.Via = false
+				end
+				return
+			end
 			local result = self:_go(spot.Position, stalk.Pace)
 			if result == "Failed" then
 				stalk.Spot = nil
@@ -901,6 +1316,17 @@ function NavHunt.new(ball: BasePart): NavHunt
 		_replanAt = 0,
 		_chaseGoal = nil,
 		_around = nil,
+		_flank = nil,
+		_flanked = "",
+		_flankedAt = -math.huge,
+		_lead = nil,
+		_approach = "",
+		_trail = 0,
+		_trailMost = random:NextNumber(config.TrailMin, config.TrailMax),
+		_circleAt = 0,
+		_pulledAt = -math.huge,
+		_near = 0,
+		_ahead = nil,
 		_scareAt = -math.huge,
 		_pryUntil = nil,
 		_checked = {},
@@ -989,7 +1415,10 @@ function NavHunt._ceilingOn(self: NavHunt): (boolean, any)
 	if ceiling.Stuck and not state.Busy and self._order == nil then
 		-- No room to drop: over to where there is.
 		local floor = self.Search:Stand(state.Feet)
-		if floor and flat(floor - state.Feet).Magnitude > 1 then
+		if floor == nil or flat(floor - state.Feet).Magnitude <= 1 then
+			floor = self.Search:Around(state.Feet, 6, 40, 1, 30)[1]
+		end
+		if floor then
 			return true, { Goal = floor, Pace = 1, Ceiling = true }
 		end
 	end
@@ -1019,7 +1448,7 @@ function NavHunt.Steer(self: NavHunt, state: any, dt: number): any
 		local hidden = self.Senses:TakeHidden()
 		if hidden and self.Director.Stage ~= "Away" then
 			self.Suspect = hidden
-			self.Target, self.Contact, self.Stalk, self._lostSince = nil, nil, nil, nil
+			self.Target, self.Contact, self.Stalk, self._lostSince, self._flank = nil, nil, nil, nil, nil
 			self.Senses:Forget()
 		end
 		self._attend = nil

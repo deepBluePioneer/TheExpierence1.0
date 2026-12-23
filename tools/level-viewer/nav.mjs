@@ -2,6 +2,7 @@
 // everywhere an agent fits, joined up by the climb routes. An approximation of
 // Roblox's own mesh, which can't be read: close, but not the same path each time.
 //   const path = createNav(parts, links, bounds)   path(agent, from, to)   path.strips(radius, height)
+//     agent: { radius, height, spacing, cost, shut }   shut: doors that are shut now, [{ name, box: [x0, x1, z0, z1] }]; none if left out
 import { hit } from './proving_rules.mjs'
 const CELL = 1, CLIMB = 1.5, SNAP = 6 // studs: a square, the highest step, how far off the floor's edge a way may start or end
 
@@ -29,118 +30,176 @@ export function createNav(parts, links, bounds) {
     columns[k] = all.filter((p, n) => !all.some((o, m) => m < n && p[2] && o[2] && Math.abs(o[1] - p[1]) < 0.01))
   }
 
-  const kept = new Map()
+  // A mesh with some doors shut: nobody's middle comes closer to one than their radius. part: which floor each square is on, so that
+  // there is no looking for a way where there is none.
+  let scratch // path's own lists, used again and again
+  const barred = new Map()
+  function meshWith(shut, radius, height) {
+    const key = `${radius} ${height} ${shut.map(d => d.name).sort().join()}`
+    if (barred.has(key)) return barred.get(key)
+    const mesh = meshFor(radius, height), { count, xs, zs } = mesh, open = mesh.open.slice()
+    if (shut.length) for (let id = 0; id < count; id++) if (open[id] && shut.some(({ box: [a, b, c, d] }) => xs[id] > a - radius && xs[id] < b + radius && zs[id] > c - radius && zs[id] < d + radius)) open[id] = 0
+    const part = new Int32Array(count).fill(-1), all = new Int32Array(count)
+    for (let first = 0; first < count; first++) {
+      if (!open[first] || part[first] >= 0) continue
+      part[first] = first
+      all[0] = first
+      let n = 1
+      for (let k = 0; k < n; k++) mesh.ways(all[k], to => { if (open[to] && part[to] < 0) { part[to] = first; all[n++] = to } }, true)
+    }
+    if (barred.size > 16) barred.delete(barred.keys().next().value)
+    barred.set(key, { ...mesh, open, part })
+    return barred.get(key)
+  }
+
+  // The squares one can stand on, by number, in plain lists of numbers: a museum has hundreds of thousands. xs, ys, zs: their middles.
+  // starts: those of a column are starts[column] up to starts[column + 1]. sides: the four beside each, -1 if none.
+  const kept = new Map(), SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]], CORNERS = [[0, 1], [0, 3], [2, 1], [2, 3]]
   function meshFor(radius, height) {
     const key = `${radius} ${height}`
     if (kept.has(key)) return kept.get(key)
-    const nodes = [], at = columns.map((all, cell) => all.filter(([, top, flat], k) => flat && !all.some((o, n) => n !== k && o[1] > top && o[0] < top + height)).map(([, y]) => nodes.push({ cell, y, x: x0 + (Math.floor(cell / deep) + 0.5) * CELL, z: z0 + (cell % deep + 0.5) * CELL, id: nodes.length }) - 1))
-    const beside = (node, di, dj) => {
-      const i = Math.floor(node.cell / deep) + di, j = node.cell % deep + dj
-      if (i < 0 || j < 0 || i >= wide || j >= deep) return -1
-      return at[i * deep + j].find(id => Math.abs(nodes[id].y - node.y) <= CLIMB) ?? -1
+    const starts = new Int32Array(columns.length + 1), tops = []
+    for (let cell = 0; cell < columns.length; cell++) {
+      const all = columns[cell]
+      for (let k = 0; k < all.length; k++) { const top = all[k][1]; if (all[k][2] && !all.some((o, n) => n !== k && o[1] > top && o[0] < top + height)) tops.push(top) }
+      starts[cell + 1] = tops.length
     }
-    for (const node of nodes) node.next = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([i, j]) => beside(node, i, j))
-    // How far each is from an edge or a wall, spreading in from those beside one.
-    const edge = new Float32Array(nodes.length).fill(Infinity), queue = []
-    for (const node of nodes) if (node.next.includes(-1)) { edge[node.id] = 0.5; node.from = node; queue.push(node) }
-    for (let k = 0; k < queue.length; k++) for (const id of queue[k].next) {
-      if (id < 0) continue
-      const far = Math.hypot(nodes[id].x - queue[k].from.x, nodes[id].z - queue[k].from.z) + 0.5
-      if (far < edge[id] - 1e-3 && far <= radius + 2) { edge[id] = far; nodes[id].from = queue[k].from; queue.push(nodes[id]) }
-    }
-    const open = nodes.map(n => edge[n.id] >= radius), mesh = { nodes, at, open }
-    for (const node of nodes) {
-      node.ways = []
-      if (!open[node.id]) continue
-      const [e, s, w, n] = node.next
-      for (const id of node.next) if (id >= 0 && open[id]) node.ways.push([id, 1])
-      for (const [a, k] of [[e, 1], [e, 3], [w, 1], [w, 3]]) { // corner to corner, where both squares between are open too
-        const id = a >= 0 && open[a] ? nodes[a].next[k] : -1, other = [e, s, w, n][k]
-        if (id >= 0 && open[id] && other >= 0 && open[other]) node.ways.push([id, Math.SQRT2])
+    const count = tops.length, ys = Float64Array.from(tops), xs = new Float64Array(count), zs = new Float64Array(count), cells = new Int32Array(count), sides = new Int32Array(count * 4).fill(-1)
+    for (let cell = 0; cell < columns.length; cell++) for (let id = starts[cell]; id < starts[cell + 1]; id++) { cells[id] = cell; xs[id] = x0 + (Math.floor(cell / deep) + 0.5) * CELL; zs[id] = z0 + (cell % deep + 0.5) * CELL }
+    for (let id = 0; id < count; id++) {
+      const i = Math.floor(cells[id] / deep), j = cells[id] % deep
+      for (let k = 0; k < 4; k++) {
+        const a = i + SIDES[k][0], b = j + SIDES[k][1]
+        if (a < 0 || b < 0 || a >= wide || b >= deep) continue
+        for (let to = starts[a * deep + b]; to < starts[a * deep + b + 1]; to++) if (Math.abs(ys[to] - ys[id]) <= CLIMB) { sides[id * 4 + k] = to; break }
       }
     }
-    mesh.links = new Map() // node -> [[node, studs, from, to]]
+    // How far each is from an edge or a wall, spreading in from those beside one.
+    const edge = new Float32Array(count).fill(Infinity), from = new Int32Array(count), queue = []
+    for (let id = 0; id < count; id++) for (let k = 0; k < 4; k++) if (sides[id * 4 + k] < 0) { edge[id] = 0.5; from[id] = id; queue.push(id); break }
+    for (let q = 0; q < queue.length; q++) for (let k = 0; k < 4; k++) {
+      const id = sides[queue[q] * 4 + k]
+      if (id < 0) continue
+      const by = from[queue[q]], far = Math.hypot(xs[id] - xs[by], zs[id] - zs[by]) + 0.5
+      if (far < edge[id] - 1e-3 && far <= radius + 2) { edge[id] = far; from[id] = by; queue.push(id) }
+    }
+    const open = new Uint8Array(count), free = new Uint8Array(count) // free: which ways there are from each, a bit for every side and then every corner
+    for (let id = 0; id < count; id++) open[id] = edge[id] >= radius ? 1 : 0
+    for (let id = 0; id < count; id++) {
+      if (!open[id]) continue
+      const is = to => to >= 0 && open[to] === 1
+      for (let k = 0; k < 4; k++) if (is(sides[id * 4 + k])) free[id] |= 1 << k
+      for (let c = 0; c < 4; c++) { // corner to corner, where both squares between are open too
+        const [a, k] = CORNERS[c], by = sides[id * 4 + a]
+        if (is(by) && is(sides[by * 4 + k]) && is(sides[id * 4 + k])) free[id] |= 16 << c
+      }
+    }
+    const links_ = new Map() // square -> [[square, studs, from, to]]
+    const ways = (id, visit, linked) => {
+      const bits = free[id]
+      for (let k = 0; k < 4; k++) if (bits & 1 << k) visit(sides[id * 4 + k], 1)
+      for (let c = 0; c < 4; c++) if (bits & 16 << c) visit(sides[sides[id * 4 + CORNERS[c][0]] * 4 + CORNERS[c][1]], Math.SQRT2)
+      if (linked) for (const [to] of links_.get(id) || []) visit(to)
+    }
+    const mesh = { count, xs, ys, zs, cells, starts, sides, open, ways, links: links_ }
     for (const [a, b] of links) {
       const [i, j] = [near(mesh, a), near(mesh, b)]
       if (i === undefined || j === undefined) continue
       const long = Math.hypot(...a.map((v, k) => v - b[k]))
-      for (const [from, to, p, q] of [[i, j, a, b], [j, i, b, a]]) { if (!mesh.links.has(from)) mesh.links.set(from, []); mesh.links.get(from).push([to, long, p, q]) }
+      for (const [from, to, p, q] of [[i, j, a, b], [j, i, b, a]]) { if (!links_.has(from)) links_.set(from, []); links_.get(from).push([to, long, p, q]) }
     }
     kept.set(key, mesh)
     return mesh
   }
-  function near({ nodes, at, open }, [x, y, z]) {
+  function near({ xs, ys, zs, starts, open }, [x, y, z]) {
     let best, least = SNAP
     const [i, j] = [Math.floor((x - x0) / CELL), Math.floor((z - z0) / CELL)]
-    for (let a = Math.max(0, i - SNAP); a <= Math.min(wide - 1, i + SNAP); a++) for (let b = Math.max(0, j - SNAP); b <= Math.min(deep - 1, j + SNAP); b++) for (const id of at[a * deep + b]) {
-      const n = nodes[id], far = Math.hypot(n.x - x, n.z - z) + Math.abs(n.y - y) * 0.5
-      if (open[id] && far < least) { least = far; best = id }
+    for (let a = Math.max(0, i - SNAP); a <= Math.min(wide - 1, i + SNAP); a++) for (let b = Math.max(0, j - SNAP); b <= Math.min(deep - 1, j + SNAP); b++) for (let id = starts[a * deep + b]; id < starts[a * deep + b + 1]; id++) {
+      if (!open[id]) continue
+      const far = Math.hypot(xs[id] - x, zs[id] - z) + Math.abs(ys[id] - y) * 0.5
+      if (far < least) { least = far; best = id }
     }
     return best
   }
 
   // Where an agent can stand, to draw -> [{ x0, x1, z0, z1, y, cut }]: strips of squares; cut: a floor with no way to most of the rest.
   path.strips = (radius, height) => {
-    const { nodes, open, links } = meshFor(radius, height), part = new Int32Array(nodes.length).fill(-1), sizes = [], strips = []
-    for (const { id } of nodes) {
+    const { count, xs, ys, zs, cells, sides, open, ways } = meshFor(radius, height), part = new Int32Array(count).fill(-1), sizes = [], strips = []
+    for (let id = 0; id < count; id++) {
       if (!open[id] || part[id] >= 0) continue
       const all = [id], mine = sizes.length
       part[id] = mine
-      for (let k = 0; k < all.length; k++) for (const [to] of [...nodes[all[k]].ways, ...links.get(all[k]) || []]) if (part[to] < 0) { part[to] = mine; all.push(to) }
+      for (let k = 0; k < all.length; k++) ways(all[k], to => { if (part[to] < 0) { part[to] = mine; all.push(to) } }, true)
       sizes.push(all.length)
     }
-    const main = sizes.indexOf(Math.max(...sizes)), done = new Uint8Array(nodes.length)
-    for (const first of nodes) {
-      if (!open[first.id] || done[first.id]) continue
+    const main = sizes.indexOf(Math.max(...sizes)), done = new Uint8Array(count)
+    for (let first = 0; first < count; first++) {
+      if (!open[first] || done[first]) continue
       let last = first
-      for (let next = first; next && open[next.id] && !done[next.id] && Math.abs(next.y - first.y) < 0.01 && part[next.id] === part[first.id]; next = nodes[next.next[1]]) { done[next.id] = 1; last = next }
-      if (part[first.id] !== main && columns[first.cell].some(([, top]) => top < first.y - 0.5)) continue // on top of something, not a floor
-      strips.push({ x0: first.x - CELL / 2, x1: first.x + CELL / 2, z0: first.z - CELL / 2, z1: last.z + CELL / 2, y: first.y, cut: part[first.id] !== main })
+      for (let next = first; next >= 0 && open[next] && !done[next] && Math.abs(ys[next] - ys[first]) < 0.01 && part[next] === part[first]; next = sides[next * 4 + 1]) { done[next] = 1; last = next }
+      if (part[first] !== main && columns[cells[first]].some(([, top]) => top < ys[first] - 0.5)) continue // on top of something, not a floor
+      strips.push({ x0: xs[first] - CELL / 2, x1: xs[first] + CELL / 2, z0: zs[first] - CELL / 2, z1: zs[last] + CELL / 2, y: ys[first], cut: part[first] !== main })
     }
     return strips
   }
   return path
 
   // -> [{ p, link }] from one point to another, or undefined. cost: what a stud of climb route counts as.
-  function path({ radius, height, spacing, cost }, from, to) {
-    const mesh = meshFor(radius, height), { nodes } = mesh, first = near(mesh, from), last = near(mesh, to)
-    if (first === undefined || last === undefined) return
-    const goal = nodes[last], sure = Math.min(1, cost), guess = n => Math.hypot(n.x - goal.x, n.z - goal.z) * sure
-    const spent = new Float32Array(nodes.length).fill(Infinity), came = new Map(), heap = [], done = new Uint8Array(nodes.length)
-    const push = (id, f) => { let k = heap.push([f, id]) - 1; while (k) { const up = k - 1 >> 1; if (heap[up][0] <= heap[k][0]) break; [heap[up], heap[k]] = [heap[k], heap[up]]; k = up } }
+  function path({ radius, height, spacing, cost, shut }, from, to) {
+    const mesh = shut ? meshWith(shut, radius, height) : meshFor(radius, height), { count, xs, ys, zs, starts, open } = mesh, first = near(mesh, from), last = near(mesh, to)
+    if (first === undefined || last === undefined || mesh.part && mesh.part[first] !== mesh.part[last]) return
+    const sure = Math.min(1, cost), guess = id => Math.hypot(xs[id] - xs[last], zs[id] - zs[last]) * sure
+    if (!scratch || scratch.spent.length < count) scratch = { spent: new Float32Array(count).fill(Infinity), came: new Int32Array(count).fill(-1), done: new Uint8Array(count) }
+    const { spent, came, done } = scratch, seen = [], over = new Map(), keys = [], ids = [] // over: the climb by which one came to a square
+    const swap = (a, b) => { const k = keys[a], id = ids[a]; keys[a] = keys[b]; ids[a] = ids[b]; keys[b] = k; ids[b] = id }
+    const push = (id, f) => { let k = keys.push(f) - 1; ids.push(id); while (k) { const up = k - 1 >> 1; if (keys[up] <= keys[k]) break; swap(up, k); k = up } }
     const pop = () => {
-      const top = heap[0], end = heap.pop()
-      if (heap.length) { heap[0] = end; for (let k = 0;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[k][0] <= heap[c][0]) break; [heap[k], heap[c]] = [heap[c], heap[k]]; k = c } }
-      return top[1]
+      const top = ids[0], key = keys.pop(), end = ids.pop(), n = keys.length
+      if (n) { keys[0] = key; ids[0] = end; for (let k = 0;;) { let c = 2 * k + 1; if (c >= n) break; if (c + 1 < n && keys[c + 1] < keys[c]) c++; if (keys[k] <= keys[c]) break; swap(k, c); k = c } }
+      return top
     }
-    spent[first] = 0
+    let id = first
+    const go = (to, more, link) => {
+      const all = spent[id] + more
+      if (!(all < spent[to] - 1e-6)) return
+      if (spent[to] === Infinity) seen.push(to)
+      spent[to] = all; came[to] = id
+      if (link) over.set(to, link); else if (over.size) over.delete(to)
+      push(to, all + guess(to))
+    }
+    const step = (to, far) => { if (open[to]) go(to, far) }
+    spent[first] = 0; seen.push(first)
     push(first, 0)
-    while (heap.length) {
-      const id = pop()
+    while (keys.length) {
+      id = pop()
       if (done[id]) continue
       done[id] = 1
       if (id === last) break
-      const go = (to, more, link) => { const all = spent[id] + more; if (all < spent[to] - 1e-6) { spent[to] = all; came.set(to, [id, link]); push(to, all + guess(nodes[to])) } }
-      for (const [to, far] of nodes[id].ways) go(to, far)
+      mesh.ways(id, step)
       for (const [to, far, p, q] of mesh.links.get(id) || []) go(to, far * cost, [p, q])
     }
-    if (!done[last]) return
     // Back from the end, in stretches of floor between climbs.
-    const legs = [[]]
-    for (let id = last; ; ) {
-      legs[0].unshift(nodes[id])
-      const step = came.get(id)
-      if (!step) break
-      if (step[1]) legs.unshift([], step[1]), legs.unshift(legs.shift())
-      id = step[0]
+    const found = done[last], legs = [[]]
+    if (found) for (let at = last; ;) {
+      legs[0].push(at)
+      if (came[at] < 0) break
+      const link = over.get(at)
+      if (link) legs.unshift([], link), legs.unshift(legs.shift())
+      at = came[at]
     }
+    for (const at of seen) { spent[at] = Infinity; came[at] = -1; done[at] = 0 }
+    if (!found) return
+    for (const leg of legs) if (!Array.isArray(leg[0])) leg.reverse()
+    const column = (x, z) => Math.floor((x - x0) / CELL) * deep + Math.floor((z - z0) / CELL)
     const clear = (a, b) => { // straight from a to b, all of it open
-      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.4)
-      let y = a.y
+      const n = Math.ceil(Math.hypot(xs[b] - xs[a], zs[b] - zs[a]) / 0.4)
+      let y = ys[a]
       for (let k = 1; k <= n; k++) {
-        const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, id = mesh.at[Math.floor((x - x0) / CELL) * deep + Math.floor((z - z0) / CELL)].find(id => mesh.open[id] && Math.abs(nodes[id].y - y) <= CLIMB)
-        if (id === undefined) return false
-        y = nodes[id].y
+        const c = column(xs[a] + (xs[b] - xs[a]) * k / n, zs[a] + (zs[b] - zs[a]) * k / n)
+        let on = -1
+        for (let q = starts[c]; q < starts[c + 1]; q++) if (open[q] && Math.abs(ys[q] - y) <= CLIMB) { on = q; break }
+        if (on < 0) return false
+        y = ys[on]
       }
       return true
     }
@@ -149,13 +208,14 @@ export function createNav(parts, links, bounds) {
       if (Array.isArray(leg[0])) { for (const p of leg) way.push({ p, link: true }); continue }
       const kept = [leg[0]]
       for (let k = 0; k < leg.length - 1;) { let n = Math.min(leg.length - 1, k + 60); while (n > k + 1 && !clear(leg[k], leg[n])) n--; kept.push(leg[k = n]) }
-      way.push({ p: [kept[0].x, kept[0].y, kept[0].z] })
+      way.push({ p: [xs[kept[0]], ys[kept[0]], zs[kept[0]]] })
       for (let k = 1; k < kept.length; k++) {
-        const [a, b] = [kept[k - 1], kept[k]], n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / spacing))
+        const [a, b] = [kept[k - 1], kept[k]], n = Math.max(1, Math.round(Math.hypot(xs[b] - xs[a], zs[b] - zs[a]) / spacing))
         for (let i = 1; i <= n; i++) {
-          const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n, last = way.at(-1).p[1]
-          const id = mesh.at[Math.floor((x - x0) / CELL) * deep + Math.floor((z - z0) / CELL)].reduce((best, id) => best === undefined || Math.abs(nodes[id].y - last) < Math.abs(nodes[best].y - last) ? id : best, undefined)
-          way.push({ p: [x, id === undefined ? last : nodes[id].y, z] })
+          const x = xs[a] + (xs[b] - xs[a]) * i / n, z = zs[a] + (zs[b] - zs[a]) * i / n, last = way.at(-1).p[1], c = column(x, z)
+          let id = starts[c] < starts[c + 1] ? starts[c] : undefined
+          for (let q = starts[c] + 1; q < starts[c + 1]; q++) if (Math.abs(ys[q] - last) < Math.abs(ys[id] - last)) id = q
+          way.push({ p: [x, id === undefined ? last : ys[id], z] })
         }
       }
     }

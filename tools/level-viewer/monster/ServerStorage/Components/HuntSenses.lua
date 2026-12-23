@@ -11,7 +11,7 @@
 	  Visible    in a cone right now, with nothing in between
 	  Cone       which one ("" = none)
 	  Hearing    0..1, filled by their steps
-	  LastSeen, LastSeenAt, Velocity   the last time they were visible or touched
+	  LastSeen, LastSeenAt, Velocity, Facing   the last time they were visible or touched
 	}
 	Players nothing is known of have no contact. Light doesn't matter to it, but
 	a flashlight that is on is seen from further off.
@@ -41,6 +41,7 @@ export type Contact = {
 	LastSeen: Vector3?,
 	LastSeenAt: number,
 	Velocity: Vector3,
+	Facing: Vector3, -- the way they look (level: players are in first person)
 }
 export type Noise = { Position: Vector3, Loud: boolean }
 
@@ -191,6 +192,7 @@ function HuntSenses.Step(self: HuntSenses, dt: number, center: Vector3, look: Ve
 				LastSeen = nil,
 				LastSeenAt = -math.huge,
 				Velocity = Vector3.zero,
+				Facing = Vector3.zero,
 			}
 		local position = root.Position
 		local distance = (position - center).Magnitude
@@ -235,6 +237,7 @@ function HuntSenses.Step(self: HuntSenses, dt: number, center: Vector3, look: Ve
 
 		if contact.Visible then
 			contact.LastSeen, contact.LastSeenAt, contact.Velocity = position, now, velocity
+			contact.Facing = root.CFrame.LookVector
 		end
 		if contact.Sight >= 1 then
 			contact.Certain = true
@@ -325,6 +328,7 @@ function HuntSenses.Feel(self: HuntSenses, tip: Vector3, range: number): boolean
 			LastSeen = root.Position,
 			LastSeenAt = Workspace:GetServerTimeNow(),
 			Velocity = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z),
+			Facing = root.CFrame.LookVector,
 		}
 		found = true
 	end

@@ -352,6 +352,19 @@ Every room has at least one audio location on its ceiling; corridors have none.
 
 In the game, a room's speakers must all play the same sound in sync. It has one track per speaker now, so it has never needed to.
 
+### Step 28: Lock some rooms, and hide their keys
+`locksOf` in `walls.js`; its numbers are in `LOCK`, `LEAF` and `ALCOVE`.
+1. **How many:** about 1 room in 5 is locked, 6 at most. Which ones, and where their keys are, comes from the level's seed.
+2. **Which rooms:** never the Elevator or the Lobby, a room with another inside it, or one inside another. It has at least 4 paintings, so that it is worth opening, and 3 doorways at most. If a small museum has none like that, one with fewer paintings or up to 5 doorways will do. Now and then there is still none.
+3. **One colour and one shape to a room,** on all of its doors and on its key: red circle, blue square, yellow triangle, green hexagon, purple pentagon, white octagon. The shape is for those who can't tell the colours apart. One key opens every door of the room.
+4. **The doors slide into the walls.** Each doorway has two leaves of two panels, 0.5 studs thick, and needs one tile (4 studs) of plain wall on both sides: no window, corner, angled wall or other doorway. A thin sheet closes the gap over them, inside the sign's board. So nothing swings, and nothing can be hit.
+5. **The key is behind a random painting in a room next to the locked one,** along corridors only, never through another room. It is never in the locked room itself: with all of its doors shut, nobody could get to it there.
+6. **Its alcove** is 2.2 studs square and 1.6 deep, 4.5 to 8 studs over the floor, in a straight wall with only outside behind it and no window in that tile. The painting covers it with at least 0.3 studs to spare on every side. Players find it by taking the painting down to clean it. Nothing gives it away: that painting hangs, looks and sounds like any other.
+7. **Every museum can be finished.** The rooms are locked one by one, and each only if all the keys can still be had in some order: one may be in a locked room, but only if that room can be opened first. At least 60% of the paintings can be reached without any key (40% in the small museums of rule 2).
+8. **Check it:** `node check_locks.mjs` walks 120 museums as players would, from the elevator, picking up keys and opening doors, and tests every rule above (about 50 seconds). `check_clipping.js` tests the doors, sheets and alcoves against everything else.
+
+In 3D, "Locked doors" shows them, and they stop you when you walk inside. "Show keys" takes down the paintings with keys behind them. The ball monster's own mode in 3D opens them all, as its navmesh has no doors yet.
+
 ## The other level: the ball monster's proving grounds
 
 Not generated: it is the game's own test level, the same every time. Choose it at the top left of the viewer.
@@ -368,7 +381,7 @@ After Alien: Isolation. The code is in `monster/ServerStorage/Components/`: `Nav
 1. **Two brains.** The director always knows where players are, but only sets the pace. The monster knows what it senses, plus the director's vague hints (at least 12 studs off).
 2. **It sees at once.** A player in any of its three cones, with nothing in between, is seen that moment and attacked, whatever it is doing: standing, patrolling, resting or lying in wait. Close is 8 studs all round, Normal 60 studs ahead (70° wide, 45° high), Edge 25 studs to the sides (150° by 70°). They tilt with its look: up or down at what it attends to, slowly up and down as it stands, and down while it climbs. So being well above or below its gaze, behind it or behind something hides you. A flashlight is seen 1.5 times as far. It thinks 10 times a second, so "at once" is within 0.2 seconds. Hearing still fills up and fades: steps carry up to 35 studs, half as far through a wall; standing still is silent. Touch is certain at once.
 3. **It attacks only when sight or touch is certain.** A noise makes it come and search.
-4. **The first job that applies wins:** grab, leave when told, chase, check a hiding spot, search, go away, follow a hint, patrol.
+4. **The first job that applies wins:** grab, leave when told, get ahead of them ("Flank"), chase, check a hiding spot, search, go away, follow a hint, patrol.
 5. **A search** is 5 to 7 spots in passes of 30, 20 and 12 studs. At some spots it only looks; round some corners it feels with an arm. Parts tagged `HuntIgnore` are left out.
 6. **It always lets up.** After 8 seconds at full menace, 3 scares, or a finished patrol it is told to go at least 80 studs away, and it goes within 45 seconds. For its first 8 seconds of leaving it ignores whom it sees, so that it does get away, unless they come within 8 studs. After that it attacks on sight again, resting or not. A loud noise brings it back too. It waits for you to calm down at most 15 seconds past its break, so standing near it unseen can't keep it there.
 7. **It learns from what players do, or in time, never from a death:** to check cabinets, double back, cut you off and lie in ambush.
@@ -381,13 +394,25 @@ A ball has no front, so any side can lead, but it is heavy. All of these are in 
    - **It is calculated, not physics:** nothing collides, so what it runs into throws it back at half the speed and it slides along. Past a doorway with a wall in between for 0.3 seconds, it finds a new path from where it is. At an edge it catches itself, and on walls and ceilings it clings to its path.
 2. **It darts aside** 35 to 70 degrees off the straight way, now and then back. Only over open floor with room for its whole body all the way; without that it comes straight.
 3. **It skids to a stop** for 0.9 to 1.2 seconds, never twice within 3, then rushes again.
-4. **Behind someone who runs** it does neither: it only weaves a little.
+4. **Behind someone who runs** it does neither: it only weaves a little. And not for long: see "Seen coming".
 5. **It goes over a wall or ceiling** when a climb route starts within 20 studs, passes within 12 studs of them and is at most 1.6 times as long. Once every 8 seconds at most. The museum has no climb routes yet.
 6. **It grabs without stopping,** from 24 studs (`GrabFrom`); the arm still gets them up to 34 studs off (`SnatchReach`). Its limbs rear for 0.25 seconds first, always; then one arm flies at the chest, and once that holds, the rest follow. A miss costs it 1.2 seconds.
 7. **Its arms never go through anything.** An arm that shoots, holds or falls goes over steps and ledges and round corners, and grows by the length of the detour (`_keepOut` in the viewer's copy of `TentacleBall.lua`). It is measured out from the line between the ball's middle and the player, which is always clear when it fires. `check_hunt.mjs` and `check_museum.mjs` fail if an arm is more than 0.3 studs into something.
 8. **It moves with all its limbs** (`TentacleBall.lua`). About 16 walk as legs (`Legs`; the other behaviors keep 8). Limbs in front grab the floor or wall ahead and haul it along. The rest row, in waves from front to back, one side and then the other, faster and wider with its speed. `check_hunt.mjs` wants at least 12 legs and 4 hauling at a rush.
 9. **One warning in four is a fake,** never two running.
 10. **It stays fair:** out of its sight it knows only where it last saw them, and turning right round as the arm flies makes it miss. `check_hunt.mjs` fails if fewer than 1 in 5 who run for a corner get away, or more than 4 in 5.
+
+#### Seen coming
+Players see in first person, so what is behind them can't be seen or judged. All of these are in `HuntConfig`, under "Seen coming":
+1. **It grabs only from in front of them:** within the 110 degrees they see (`GrabFront`), and not from steeply overhead. A dangling limb too.
+2. **It may be right behind them for 1.5 to 3.5 seconds,** at random. Then it does one of these, never the same twice running unless there is no room for another:
+   - **Pass:** it runs past them on one side, at 32 studs a second, and turns on them from the front. Needs open floor beside and ahead of them.
+   - **Around:** it leaves, takes another way to a spot 32 to 60 studs ahead of them, and waits there 2 to 4 seconds.
+   - **Pause:** it stops dead for 1.2 to 2.2 seconds and lets them run.
+3. **It goes round someone who stands still,** to 13 studs in front of them.
+4. **Standing still with your back to it is no way out.** After 4 seconds it grabs from the side too. After 8, or as soon as it is right on top of them in a corner, or just after it pulled them out of a cabinet, from any side.
+5. **Of the director's hints** it gets the one most in front of the player.
+6. **Checks:** `check_hunt.mjs` ("seen coming: …") fails if it grabs from behind, stays behind for 6 seconds, or never gets someone in a corner or a cabinet.
 
 #### Hauling itself along walls
 1. **When:** at least 36 studs of straight, level way ahead, at most every 9 to 18 seconds, and never within 34 studs of a player it is after.
@@ -409,6 +434,14 @@ A ball has no front, so any side can lead, but it is heavy. All of these are in 
 2. **The maths and numbers are the game's own:** `LightFlicker` and `LightingConfig` (`BallRange`, `BallFlicker`), but for the range: 35 in the game, 60 in the viewer's copy. The viewer only asks them for each lamp (`lampAt` in `monster.mjs`).
 3. **In Roblox** `LightingController` already does this, but only for lamps tagged `FlickerLight`. A new kind of lamp needs that tag. Those lamps also buzz faintly all the time, which the viewer leaves out.
 
+**Never straight at them**
+1. **From afar it picks how to come:** seeing someone more than 24 studs off, it goes at them 1 time in 6, darts aside first 3 in 6, or goes off to come from ahead of them 2 in 6, if there is such a way.
+2. **It weaves behind a runner** too, by about half of a full dart.
+3. **To a hint it takes another way** than the shortest 3 times in 4, when there is one of at most 2.2 times the length.
+4. **It judges steps by ear only roughly:** off by up to 3 tenths of how far away they were. A loud noise it knows exactly.
+5. **Hints are vaguer:** 20 to 45 studs from someone.
+6. **On the ceiling it doesn't trail anyone for long either:** it drops, and then does something else.
+
 ### The monster in a museum
 "Ball monster" in the museum's 3D view lets Hunt and a player into the level that is open, and into every new one made. It works from the layout alone (`museum.mjs`), so nothing is set by hand:
 1. **What is solid:** floors at their heights, stairs, walls, the tops of doorways, props and standing lamps. A new kind of thing that stands on the floor needs a line in `museumLevel`. Ceilings and what hangs from them are in it too, marked `overhead`, so the floor's navmesh leaves them out. Trim is left out.
@@ -428,7 +461,7 @@ A ball has no front, so any side can lead, but it is heavy. All of these are in 
 1. **Copy the file to change** from `src/` into `monster/` in this folder, at the same path: `src/ServerStorage/Components/NavArm.lua` becomes `monster/ServerStorage/Components/NavArm.lua`. The viewer then runs that copy; every other file stays the game's own. `src/` isn't touched.
 2. **Change it, then press "Load it again".** The side panel names the changed files, and shows the line of any mistake.
 3. **A new behavior** is a new Luau file in `monster/`, added to `NavCrawler`'s list as in the game, to `FILES`, and to `BEHAVIORS`.
-4. **Check it:** `node check_monster.mjs` runs every behavior and expects its phases in turn (about 20 seconds). For Hunt, `node check_hunt.mjs` plays each sense, chase, grab, search and hiding scene and six ten-minute hunts (about a minute). A new behavior gets a line in `RUNS`.
+4. **Check it:** `node check_monster.mjs` runs every behavior and expects its phases in turn (about 20 seconds). For Hunt, use `check_night.mjs` and `check_museum.mjs`. The older `node check_hunt.mjs` plays each sense, chase, grab, search and hiding scene and six ten-minute hunts (about a minute). A new behavior gets a line in `RUNS`.
 5. **`NavCrawler` has a fix the game's own lacks:** both ends of a climb link must match its route (`LINK_END_TOLERANCE`). Without it the ball can circle a door frame for good.
 6. **Take it back:** copy the files in `monster/` over the same ones in `src/`, delete them from `monster/`, and playtest in Studio.
 
@@ -442,34 +475,40 @@ A ball has no front, so any side can lead, but it is heavy. All of these are in 
 What the check says of the level as it is: see "Ball monster proving grounds" in [SUGGESTIONS.md](SUGGESTIONS.md).
 
 ## The night simulator
-"Night simulator" in the museum's header plays the crew's night in the open museum as numbers, on the map and as a Machinations diagram. `night.mjs` is the night, `night_view.mjs` the page. It changes nothing in the level or the game.
+"Night simulator" in the museum's header plays the crew's night in the open museum as numbers, on the map and as a Machinations diagram. `night.mjs` is the night, `night_view.mjs` the page. It changes nothing in the level or the game. The monster and the crew are tried out here and in the museum in 3D; the proving grounds are no longer used for that.
+
+**One monster everywhere:** the monster here is the one of the 3D view, with Hunt's own Luau files, so it sees, hears, searches, chases, grabs and climbs the same (`hunter.mjs` puts it in the night, `monster.mjs` runs it). Change a file in `monster/` and both have it. A new behavior needs nothing more in the simulator. Only the crew is made up.
+
+**What it senses, on the map:** its eyes (red ahead, yellow for the corner of its eye), how far it hears steps, the way it means to go, where it last saw someone, and where it is searching. "What it senses" switches them off.
+
+**Tuning it:** under Monster, sliders change its numbers from `HuntConfig` while the night plays. What was changed is listed, with a button that copies it. To keep a value, put it in `monster/ReplicatedStorage/Shared/HuntConfig.lua`. A new slider is a line in `TUNES` in `night.mjs`.
 
 **Where its numbers come from**
-- **Read from the game's settings:** fees by size, the shine after wiping, when the monster wakes, how far lights flicker, and all of Hunt's timing (sweeps, hints, menace, time away), for each preset.
-- **From the open museum:** its paintings, hiding places and doorways. Everyone, the monster too, walks on the real floor from doorway to doorway, round corners and holes, 1.2 studs clear of walls. They walk through props, which the simulator leaves out.
-- **Speeds:** players 16 studs a second, always. The monster 8 on its rounds, 12 on its way out, and in a chase its real rush (26 on Normal) if it will catch them, or its slow pace (12) if it will lose them. It grabs from 24 studs, holds them for at least 3.5 seconds, and never jumps.
+- **Read from the game's settings:** fees by size, the shine after wiping, when the monster wakes, how far lights flicker, and all of Hunt's numbers for each preset.
+- **From the open museum:** its paintings, hiding places, props and doorways. People walk on the real floor from doorway to doorway, round corners, holes and props.
+- **Speeds:** players 16 studs a second, always. The monster goes as fast as it does in 3D.
 - **Easels:** as many to a room as the game stands there, 1 for every 25 paintings and 3 at most, spread along the room. None in corridors: paintings from there go to the nearest free easel. The viewer has no easels of its own.
-- **Counted in the real Hunt** by `measure_night.mjs`, in six museums with someone doing the night's work: how often it sees someone, by where they are and what they do, how often it then catches them, and how long that takes. They go in `night_monster.json`. Last, it sets `fit`, which makes the simulated monster see people as often as Hunt does. Run it again (about a minute and a half) after changing the monster, or with `--fit` (20 seconds) after changing how people move in `night.mjs`.
 - **Lives:** the game has none, so 0 (no limit) is the game as it is. Each catch costs a life; out of them, a player doesn't come back, and the night ends when nobody is left. Everyone still gets their share of the fees, out or not. With lives, the careful crew goes home once someone is down to their last; the others play on.
 - **Coming back after a catch:** after 5 seconds, in the middle of a room picked at random. It must be one that player has been in themselves (rooms only, not corridors; the elevator counts from the start) and not the one the monster is in at that moment. If there is none, they wait until the monster leaves. The game itself brings everyone back in the elevator, which can be picked instead. The night starts and ends in the elevator either way.
+- **Locked rooms:** Step 28's, as many as the slider says (0 is the game as it is). Shut doors stop everyone, the monster too. Whoever takes down the right painting has the key, finishes that painting, and opens the nearest door of that room, which opens them all. Someone who is caught drops it where they were, for anyone to pick up. In a kept museum, opened rooms stay open, and a key nobody used lies where it was found. Nobody looks for keys on purpose.
 - **Guesses about people:** how long wiping takes, lifting and looking for the next, how long they play. They are marked in the panel.
 
-**What it leaves out:** sound (beyond footsteps), stairs, throwing paintings, players helping each other, and what a real player learns. The pretend player in Hunt runs for the nearest hiding place and is caught about two times in three; people may do better or worse. So trust it to compare rules, not to say what a night will really pay.
+**What it leaves out:** loud noises, throwing paintings, players helping each other, and what a real player learns. The pretend players run for the nearest hiding place, or else to somewhere the monster isn't nearer to. So trust it to compare rules and monster numbers, not to say what a night will really pay. The monster is worked out 30 times a second here, 60 in 3D, and without its limbs drawn.
 
 **Pacing** (not in the game yet, where the monster wakes after 10 seconds at full strength):
 - **Quiet start:** the monster isn't in the museum. It then comes in through the room furthest from everyone.
-- **Build-up:** it starts at a quarter of its strength and grows evenly to all of it. While weak it sees and hears less, lets more people get away, hunts for a shorter time and stays away longer.
-- **Breather:** after a catch, nobody is chased for at least this long.
+- **Build-up:** it starts at a quarter of its strength and grows evenly to all of it. While weak it sees and hears less far, rushes slower, hunts for a shorter time and stays away longer.
+- **Breather:** after a catch it goes off, and nobody is chased for at least this long.
 
 **Out of lives, they watch:** the players who are still in, one after the other, then the monster, 15 seconds each. In the page the arrows do the same for you: the map follows whoever you pick, and goes on to the next one if they are out too.
 
 **Between nights:** a museum is its seed, so keeping one means keeping that number and which paintings are up. The same museum comes back with its restored paintings (they don't pay twice) and the rooms each player knows. The ways to try: new every night; same while all escape; same while anyone escapes (**the chosen rule**, and what it starts with); new every day. A finished museum always makes way for a new one. When nights are played in a row for the comparison, the "new" museum is the open one again with nothing restored.
 
-**The balanced rules** (`balanced` in `night.mjs`) are what it starts with, for every crew size: 3 lives each (the most anyone gets), 2 minutes quiet, 10 minutes of build-up, a 60-second breather, 25% of the fees lost per catch, and a monster 10% bolder for every 10 paintings. Leaving in time pays best: after about 25 paintings alone, then 50, 75, 100, 110 and 140 for two to six players. "Back to the game as it is" switches them all off.
+**The balanced rules** (`balanced` in `night.mjs`) are what it starts with, for every crew size: 3 lives each (the most anyone gets), 2 minutes quiet, 10 minutes of build-up, a 60-second breather, 25% of the fees lost per catch, a monster 10% bolder for every 10 paintings, and all of the museum's locked rooms. Leaving in time pays best: after about 22 paintings alone, then 50, 75, 100, 110 and 140 for two to six players. "Back to the game as it is" switches them all off.
 
 **Length:** a typical night has to take 10 minutes or more for every crew size and every plan, and at least 3 in 4 players have to get 10 minutes before they run out of lives. Roblox's daily Creator Reward needs 10 minutes.
 
-**Checks:** `check_night.mjs` (about a minute and a half; add words from a check's name to run only those): no painting or dollar goes missing, everyone stays on the floor at the right speeds, no plan wins more than 80% of nights under the balanced rules, the pacing and the 10 minutes hold, each rule does what it says, and a night alone comes out near the real Hunt. How often people are seen is set to match; how often they are caught and how much they get done is not, and comes out up to about 15% lower.
+**Checks:** `node check_night.mjs` (two to three minutes; add words from a check's name to run only those): no painting or dollar goes missing, everyone stays on the floor at the right speeds, the crew is where the monster has them, nobody gets into a locked room before its key does, the pacing holds, each rule and slider does what it says, and under the balanced rules no plan always wins, nights take ten minutes, and it is seldom long on anyone's heels.
 
 **Legend:** every symbol on the map and in the diagram has a line in `legends()` in `night_view.mjs`; a new symbol needs one too. The level's lamps, windows and speakers are left off the map there.
 
@@ -480,7 +519,7 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 **Always true for a generated level**
 - Rooms and corridors never overlap.
 - Nothing clips through anything else, by more than 0.12 studs.
-- Every room can be reached from the Lobby.
+- Every room can be reached from the Lobby, the locked ones once their keys are found, and every key can be found.
 - One corridor at most on each side of a room.
 - No prop blocks the ways between doors.
 - No artwork hangs twice, none is stretched or cropped, and no two frames are the same.

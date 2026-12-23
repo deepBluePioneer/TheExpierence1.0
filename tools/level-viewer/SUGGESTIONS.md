@@ -52,6 +52,13 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 ### Windows
 - **Windows in long corridors.** A view out, and somewhere for the moon or lightning to come in; the game's design notes ask for this on the bridge. (2026-12-21)
 
+### Locked rooms and keys
+- **A reason to open them.** Paintings in a locked room pay more, or it holds something special. It would then be worth taking the risk to look for its key. (2026-12-22, suggested next)
+- **Shut doors as shelter.** The monster can't get in either: lock yourself in for a while, until it learns to break the door or to wait outside. (2026-12-22)
+- **Doors that slide open with a noise,** so opening one calls the monster. (2026-12-22)
+- **Shut doors in the monster's own 3D mode.** They are open there now; its map would have to be made again when one opens. (2026-12-22)
+- **A key you can see being carried,** on a player's belt, so the others know who to protect. (2026-12-22)
+
 ### Ball monster proving grounds
 Things the viewer shows about the game's own test level; fixing them means changing the game:
 - **Climb routes that keep the ball out of the walls.** All but the 4 hand-made routes take its body 2 to 3 studs into the foot or the inner corners of a wall. The builder could start and end each climb further out, as the hand-made ones do. (2026-12-22, suggested next)
@@ -106,7 +113,7 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Something to buy with cash.** Cash is saved but never spent; upgrades would link one night to the next. The simulator plays single nights only so far. (2026-12-22)
 - **Big paintings that make noise.** Only slowing you down can be tried so far. (2026-12-22)
 - **Time a few real players.** Wiping a web, finding the next painting and how long they play are guesses in the simulator. (2026-12-22)
-- **The whole night played out in the 3D museum.** Pretend players that carry and clean, with the real monster after them, to check the simulator against. (2026-12-22)
+- **Watch a simulated night in 3D.** The simulator now runs the 3D view's own monster, so the same night could be shown in the museum, crew and all. (2026-12-22)
 
 ### Bringing a level into the game
 The game's level builder can't make these yet:
@@ -121,10 +128,14 @@ The game's level builder can't make these yet:
 - The textures of rooms the game doesn't have yet, and the 19 new images (not uploaded to Roblox)
 - Trim: skirting, cornices, frames, rugs and the rest
 - Door signs
+- Locked doors, alcoves and keys (Roblox's navmesh needs a `PathfindingModifier` or a blocking part in each shut door, so the monster knows)
 - PA speakers in any room (it has 8, in 7 fixed rooms), and several playing the same sound in sync
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **The real monster in the night simulator**, with its eyes, ears and plans on the map and sliders for its numbers; it no longer goes straight at people. (2026-12-22)
+- **Locked rooms with coloured keys**, each hidden in an alcove behind a painting in a room next door; on the plan, in 3D and in the simulator. (2026-12-22)
+- **A monster you see coming.** It grabs only from in front and never stays long on your heels: it runs past, goes round or stops. In the simulator too. (2026-12-22)
 - **Watching the others when out of lives, and rules for keeping the museum**, in the simulator. (2026-12-22)
 - **3 lives at most, pacing and 10-minute nights in the simulator**, with a chart of how the night builds. (2026-12-22)
 - **Balanced rules in the simulator**, by crew size, and everyone kept to the floor at the game's speeds. (2026-12-22)
@@ -178,4 +189,6 @@ The game's level builder can't make these yet:
 - **Sightline layer.** Heatmap of how exposed each tile is, used to place cover, cabinets and centrepieces. (2026-12-21)
 
 ## Turned down
+- **Taking the proving grounds out of the viewer.** It stays, with its checks, but new monster work happens in the museum and the simulator. (2026-12-22)
+- **A hint at the painting that hides a key** (a crooked frame, a scratch in the key's colour, a hollow sound). Keys stay secret: they are found by taking paintings down. (2026-12-22)
 - **EXIT signs.** Only room names on the door signs. (2026-12-21)

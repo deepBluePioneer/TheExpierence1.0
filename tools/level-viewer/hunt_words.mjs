@@ -1,0 +1,15 @@
+// What the hunting monster is doing and why, in words: for the 3D views and the night simulator.
+//   doing(monster.hunt())   it speaks to "you", the one who plays
+export const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2')
+const CHASES = { Circle: ', going round to in front of you', Pass: ', running past you to get in front', Around: ', taking another way to get ahead of you', Wait: ', waiting ahead of you', Pause: ', stopped, letting you run', Rush: ', rushing', Ease: ', easing off', Freeze: ', stopped dead', Dart: ', darting aside', Climb: ', over the walls', Fake: ', faking a grab', Warn: ', rearing to grab', Coil: ', grabbing', Reach: ', grabbing', Volley: ', grabbing', Miss: ', missed' }
+const KINDS = { Walk: 'goes there', Look: 'looks', Feel: 'feels with an arm' }
+
+const HAULS = { Brace: 'stopping to grapple the walls', Shoot: 'grappling the walls ahead', Pull: 'hauling itself along the walls' }
+const CEILING = { Brace: 'stopping under the ceiling', Shoot: 'grappling the ceiling', Up: 'hauling itself up to the ceiling', Aloft: 'on the ceiling', Down: 'dropping', Land: 'landing' }
+export function doing(h) { const more = h.dangling ? 'on the ceiling, its limbs hanging down for someone to walk into' : CEILING[h.ceiling] || HAULS[h.haul]; return job(h) + (more ? `, ${more}` : '') }
+function job(h) {
+  const s = h.stalk, round = { Noise: 'a noise', Lost: 'where it lost them', Hint: "the director's hint" }
+  if (h.job === 'Stalk' && s) return `Searching round ${round[s.cause]}${s.pass ? `, pass ${s.pass} within ${s.radius} studs` : ''}${s.spot ? ` (${h.tip ? 'feeling' : KINDS[s.spot.kind]})` : ''}`
+  if (h.job === 'Away') return h.arrived ? h.ambush ? 'Lying in ambush' : 'Away, waiting' : h.ambush ? 'Going to lie in ambush' : 'Going away'
+  return { Flank: `Chasing${CHASES[h.doing] || ''}`, Chase: `${h.lost ? 'Chasing, to where it last saw them' : 'Chasing: it sees them'}${CHASES[h.snatch === 'None' ? h.doing : h.faking ? 'Fake' : h.snatch] || ''}`, Grab: h.snatch === 'Rip' ? 'Tearing' : 'Holding them, closing in', Gather: 'Pulling its arm in', CheckHiding: 'Checking a cabinet', Sweep: 'Patrolling' }[h.job] || spaced(h.job)
+}

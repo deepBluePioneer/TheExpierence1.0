@@ -358,8 +358,15 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 	-- A hint, somewhere round whoever has been left alone the most.
 	if not self.Wants and calmest and now >= self._quietUntil and now - self._hintAt >= config.HintAfter then
 		self._hintAt = now
-		local spots = self._search:Around(calmest.Position, config.HintMin, config.HintMax, 1, 24)
-		self.Hint = spots[1]
+		-- The one most in front of them: it is seen coming.
+		local spots = self._search:Around(calmest.Position, config.HintMin, config.HintMax, config.HintFront, 24)
+		local look, best = calmest.CFrame.LookVector, -math.huge
+		for _, spot in spots do
+			local front = look:Dot((spot - calmest.Position).Unit)
+			if front > best then
+				self.Hint, best = spot, front
+			end
+		end
 	end
 end
 

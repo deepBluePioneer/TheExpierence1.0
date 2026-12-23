@@ -25,6 +25,6 @@ export function fitOut(L, W, art) {
   Object.assign(L, { props: spots, way, signs: W.signsOf(L) })
   L.lights = W.roomLights(L, true)
   L.examples = W.exampleProps(L).props
-  if (art) L.hung = W.hangArt(L, art)
+  if (art) { L.hung = W.hangArt(L, art); L.locks = W.locksOf(L) }
   return L
 }

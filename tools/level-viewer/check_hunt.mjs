@@ -39,9 +39,10 @@ function sense({ at = [0, 5, 0], look = [0, 0, -1], player, move = () => player,
 const HEARD = () => false
 const s = t => t === Infinity ? 'never' : `${t.toFixed(1)} s`
 
-// It at `at`, looking at the player, who is certain to be seen.
-function chase({ at, player, ...more }) {
+// It at `at`, looking at the player, who is certain to be seen. approach: how it sets off (HuntConfig.Approaches), or 'any'.
+function chase({ at, player, approach = 'Straight', ...more }) {
   const m = hunt({ player, ...more })
+  for (const kind of ['Straight', 'Aside', 'Around']) if (approach !== 'any') m.hunt().config.get('Approaches').set(kind, +(kind === approach)) // how it sets off
   m.teleport(at)
   need(m.until(h => { if (h.job !== 'Chase') m.face(player); return h.job === 'Chase' }, 10), 'it never went after them')
   return m
@@ -87,25 +88,26 @@ const OPEN = [-60, 3, 90]
 const CHECKS = {
   'chase: rushes, slow spells, and catches a runner': () => {
     const took = [], fast = [], slow = []
-    let ran = 0 // caught while still running
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    let ran = 0, away = 0 // caught while still running; and those it tried to head off, who got away
+    for (let seed = 1; seed <= 16; seed++) {
       const m = chase({ at: OPEN, player: [-60, 0, 60], seed }), from = m.time
       m.walkTo([-60, -90])
       let same = 0, was
       const caught = m.until(h => {
-        same = h.doing === was ? same + TICK : 0; was = h.doing
+        same = h.doing === was && h.haul === 'None' ? same + TICK : 0; was = h.doing
         if (same > 0.6 && h.job === 'Chase' && h.snatch === 'None') (h.doing === 'Rush' ? fast : h.doing === 'Ease' ? slow : []).push(m.speed())
         return h.job === 'Grab'
-      }, 12)
-      need(caught, `seed ${seed}: someone running straight got away`)
+      }, 18)
+      if (!caught) { away++; continue }
       if (m.at()[2] > -88) ran++
       took.push(m.time - from)
     }
     const top = Math.max(...fast), low = Math.min(...slow)
     need(top > 25 && top < 28, `it rushes at ${top.toFixed(1)}`)
-    need(ran >= 3, `only ${ran} of 6 were caught before the end of the floor`)
+    need(away <= 3, `${away} of 16 who ran straight got away`)
+    need(ran >= 1, 'nobody was caught before the end of the floor')
     need(low > 10 && low < 14, `its slow spells are ${low.toFixed(1)}`)
-    return `${top.toFixed(0)} and ${low.toFixed(0)} studs a second; caught them after ${took.map(t => t.toFixed(0)).join(', ')} s`
+    return `${top.toFixed(0)} and ${low.toFixed(0)} studs a second; caught them after ${took.map(t => t.toFixed(0)).join(', ')} s, ${ran} of 16 while they still ran; ${away} got away`
   },
   'momentum: fast, it runs on; walking, it does not': () => {
     // They are suddenly off to one side of it, or behind it. How far it goes on the way it went, and that it then comes.
@@ -161,6 +163,102 @@ const CHECKS = {
     need(darts > 20 && stops > 5, `${darts} darts, ${stops} dead stops in ${chasing.toFixed(0)} s of chasing`)
     need(runs.size === 6 && Math.max(...gaps) > Math.min(...gaps) * 1.5, 'it always does the same')
     return `${darts} darts ${Math.min(...gaps).toFixed(1)} to ${Math.max(...gaps).toFixed(1)} s apart, ${stops} dead stops`
+  },
+  'seen coming: it grabs only from where they look': () => {
+    // They run about, stand with their back to it, or face a wall. From where every warning comes.
+    let anyway = 0 // facing a wall, with it on top of them or after too long: then it no longer matters from where
+    const from = { runs: [], stands: [], wall: [] }, off = m => { const [x, , z] = m.at(), [bx, , bz] = m.where(), look = m.facing(); return Math.acos(Math.max(-1, Math.min(1, (look[0] * (bx - x) + look[2] * (bz - z)) / Math.hypot(bx - x, bz - z)))) * 180 / Math.PI }
+    for (const kind of Object.keys(from)) for (const seed of [1, 2, 3, 4, 5]) {
+      const m = kind === 'wall' ? chase({ at: [100, 3, 20], player: [100, 0, 0], seed }) : chase({ at: OPEN, player: [-60, 0, 65], seed })
+      if (kind === 'wall') { const wall = [[0, -1], [1, 0], [-1, 0], [0, 1]].map(([x, z]) => ({ x, z, hit: rules.cast(solid, [100, 3, 0], [x * 60, 0, z * 60]) })).filter(w => w.hit).sort((a, b) => a.hit.t - b.hit.t)[0], far = wall.hit.t * 60 - 2; m.put([100 + wall.x * far, 0, wall.z * far], Math.atan2(-wall.x, -wall.z)) }
+      let was = 'None', out = true, t = 0
+      m.until(h => {
+        t += TICK
+        if (kind === 'runs' && !m.moving() && !m.held()) { m.walkTo([-60, out ? -85 : 100]); out = !out }
+        if (h.snatch === 'Warn' && was === 'None') { const [bx, , bz] = m.where(), [x, , z] = m.at(); if (kind === 'wall' && (t > h.config.get('GrabAnyway') || Math.hypot(bx - x, bz - z) <= h.config.get('GrabTouch'))) anyway++; else { from[kind].push(off(m)); } }
+        was = h.snatch
+        return h.job === 'Grab' && kind !== 'runs' || m.health() === 0
+      }, 25)
+    }
+    const c = hunt().hunt().config, front = c.get('GrabFront') / 2 + 8, beside = c.get('GrabBeside') / 2 + 8 // (they may turn a little in the tenth of a second between two thoughts)
+    for (const [kind, list] of Object.entries(from)) { need(list.length + (kind === 'wall' ? anyway : 0) >= 4, `${kind}: it only tried ${list.length} times`); need(Math.max(0, ...list) <= (kind === 'runs' ? front : beside), `${kind}: it grabbed from ${Math.max(...list).toFixed(0)} degrees off`) }
+    need(from.stands.filter(a => a <= front).length >= from.stands.length * 0.7, 'it does not go round to in front of who stands still')
+    return Object.entries(from).map(([k, l]) => `${k}: ${l.length} warnings, ${Math.max(0, ...l).toFixed(0)} degrees off at most`).join('; ') + `; ${anyway} with it right on top of them, or late`
+  },
+  'seen coming: a corner or a cabinet saves nobody': () => {
+    // Someone with their face in a corner, where it can't get in front of them; and someone who hides again each time it pulls them out.
+    const took = { corner: [], cabinet: [] }
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const m = chase({ at: [100, 3, 10], player: [100, 0, 0], seed }), far = [100, 3, 0]
+      for (const [x, z] of [[1, 0], [0, -1]]) { const hit = rules.cast(solid, far, [x * 60, 0, z * 60]); if (hit) { far[0] += x * (hit.t * 60 - 2); far[2] += z * (hit.t * 60 - 2) } }
+      let t = 0
+      m.put([far[0], 0, far[2]], Math.atan2(-1, 1))
+      need(m.until(() => { t += TICK; return m.held() || m.health() === 0 }, 40), `seed ${seed}: it never grabbed someone in a corner`)
+      took.corner.push(t)
+    }
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const m = hunt({ player: undefined, station: 'Room', seed }), c = m.cabinets.find(c => c.wall === '7_Room')
+      m.teleport([c.exit[0] + c.out[0] * 18, 0, c.exit[2] + c.out[2] * 18])
+      m.put([c.exit[0], 0, c.exit[2]])
+      m.face(m.at())
+      m.until(h => h.certain, 8)
+      let pulls = 0, inside = false, t = 0
+      need(m.until(() => { if (pulls) t += TICK; if (inside && !m.hidden()) pulls++; inside = !!m.hidden(); if (!inside && !m.held()) m.hide(c); return pulls && (m.held() || m.health() === 0) || pulls > 2 }, 60), `seed ${seed}: it never pulled them out`)
+      need(pulls <= 2, `seed ${seed}: pulled out ${pulls} times and not grabbed`)
+      took.cabinet.push(t)
+    }
+    return `in a corner after ${Math.max(...took.corner).toFixed(1)} s at most, out of a cabinet after ${Math.max(...took.cabinet).toFixed(1)} s at most`
+  },
+  'seen coming: it does not stay behind them': () => {
+    // Someone keeps running up and down a long floor, and is never caught. How long it stays right behind, and what it does about it.
+    const spells = [], kinds = {}
+    let twice = 0
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const m = chase({ at: OPEN, player: [-60, 0, 60], seed })
+      m.brain().set('_grabReadyAt', 1e9)
+      let behind = 0, was, last, out = true
+      m.until(h => {
+        if (!m.moving()) { m.walkTo([-60, out ? -85 : 100]); out = !out }
+        const [x, , z] = m.at(), [bx, , bz] = m.where(), look = m.facing()
+        if (h.job === 'Chase' && look[0] * (bx - x) + look[2] * (bz - z) < 0) behind += TICK; else if (behind) { spells.push(behind); behind = 0 }
+        const now = h.job === 'Flank' && h.doing !== 'Wait' ? h.doing : ''
+        if (now && now !== was) { kinds[now] = (kinds[now] || 0) + 1; if (now === last && now !== 'Pause') twice++; last = now }
+        was = now
+        return false
+      }, 40)
+    }
+    const most = Math.max(...spells)
+    need(most < 6, `it stayed right behind them for ${most.toFixed(1)} s`)
+    need(kinds.Pass >= 4 && kinds.Pause >= 4, JSON.stringify(kinds))
+    need(!twice, 'the same twice running')
+    return `at most ${most.toFixed(1)} s at a time; then ${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ')}`
+  },
+  'never straight: from afar it comes from aside': () => {
+    // (That it also comes from ahead of them: check_night.mjs, as this open floor has nothing to come from behind.)
+    // Someone stands and looks the other way, 50 studs off. How far off the straight line it is on its way, by how it sets off.
+    const wide = { Straight: [], Aside: [] }
+    for (const approach of Object.keys(wide)) for (const seed of [1, 2, 3, 4, 5]) {
+      const m = chase({ at: OPEN, player: [-60, 0, 38], seed, approach })
+      let off = 0
+      m.until(h => { off = Math.max(off, Math.abs(m.where()[0] + 60)); return h.snatch !== 'None' || h.job === 'Grab' }, 12)
+      wide[approach].push(off)
+    }
+    const middle = list => [...list].sort((a, b) => a - b)[2]
+    need(middle(wide.Aside) > middle(wide.Straight) + 3, JSON.stringify(wide)) // (it darts on its way in too)
+    return Object.entries(wide).map(([k, l]) => `${k} ${middle(l).toFixed(0)} studs off the line`).join(', ')
+  },
+  'never straight: to a hint by another way': () => {
+    // How far it walks to a hint, x the shortest way, and how near the hints are to someone.
+    const more = []
+    let round = 0, all = 0
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const m = hunt({ player: [0, 0, 110], seed }), c = m.hunt().config
+      for (const [k, v] of [['HintAfter', 5], ['RoundChance', 1], ['CeilChance', 0]]) c.set(k, v)
+      let was
+      m.until(h => { const s = m.brain().own('Stalk'); if (s && s !== was && h.stalk.cause === 'Hint') { all++; if (s.own('Via')?.all) round++ } was = s; return false }, 40)
+    }
+    need(all >= 6 && round >= all * 0.3, `${round} of ${all} by another way`)
+    return `${round} of ${all} hints by a roundabout way`
   },
   'chase: a corner can save them': () => {
     let lost = 0, all = 0
@@ -238,6 +336,7 @@ const CHECKS = {
       if (!m.until(h => h.climbing, 6)) continue
       climbs++
       m.until(() => { high = Math.max(high, m.where()[1]); return m.where()[1] > 14 }, 6)
+      m.put([61, 0, -3], Math.atan2(-9, 18)) // looking at it as it comes over
       m.brain().set('_grabReadyAt', 0)
       if (m.until(() => m.held(), 6)) { const y = m.where()[1]; if (y > 9) { above++; m.until(() => false, 1); need(Math.abs(m.where()[1] - y) < 4, 'it falls while it holds them') } }
       need(m.until(() => m.where()[1] < 6, 25), 'it stayed up there')
@@ -684,7 +783,7 @@ for (const preset of ['Calm', 'Normal', 'Relentless']) for (const half of [1, 2]
     if (!alive && health > 0) deaths++
     if (h.going && flat(at, stood) < 1 && Math.abs(at[1] - stood[1]) < 1) still += TICK; else { still = 0; stood = at }
     if (still > stuck) { stuck = still; body.stuck = `${h.job} at ${at.map(v => v.toFixed(0))} to ${h.goal?.map(v => v.toFixed(0))}, ${m.time.toFixed(0)} s` }
-    if (h.ceiling !== 'Down') jump = Math.max(jump, Math.hypot(...at.map((v, k) => v - last[k])) / TICK) // (it falls faster than it runs)
+    if (h.ceiling !== 'Down' && before.ceiling !== 'Down') jump = Math.max(jump, Math.hypot(...at.map((v, k) => v - last[k])) / TICK) // (it falls faster than it runs)
     // On the floor, away from the foot of a climb (those reach into the walls in the game's own routes: check_proving_grounds.mjs).
     // Or just turned back from one.
     if (m.track()?.some(p => p[1] > offset + 0.5 && flat(p, at) < 7)) foot = m.time

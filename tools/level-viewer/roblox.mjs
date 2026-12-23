@@ -194,8 +194,8 @@ export function createRoblox({ sources = {}, seed } = {}) {
   let index
   const blockOf = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512)
   const blocks = (low, high, visit) => {
-    const [a, b] = [low, high].map(p => p.map(v => Math.max(-500, Math.min(500, Math.floor(v / BLOCK)))))
-    for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) visit(blockOf(x, y, z))
+    const at = v => Math.max(-500, Math.min(500, Math.floor(v / BLOCK))), x1 = at(high[0]), y0 = at(low[1]), y1 = at(high[1]), z0 = at(low[2]), z1 = at(high[2])
+    for (let x = at(low[0]); x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) visit(blockOf(x, y, z))
   }
   function indexed() {
     if (index?.changes === changes) return index
@@ -218,8 +218,13 @@ export function createRoblox({ sources = {}, seed } = {}) {
     const visit = part => {
       if (part.look === look) return
       part.look = look
-      const { props } = part, { at, far } = shapeOf(part)
+      const { props } = part
       if (solid ? !props.CanCollide : props.CanQuery === false) return
+      if (!part.shape) { // it moved: no need to work out its shape when it is far off
+        const { X, Y, Z } = props.CFrame.Position, s = props.Size, r = (s.X + s.Y + s.Z) / 2
+        if (X + r < low[0] || X - r > high[0] || Y + r < low[1] || Y - r > high[1] || Z + r < low[2] || Z - r > high[2]) return
+      }
+      const { at, far } = shapeOf(part)
       for (let k = 0; k < 3; k++) if (at[k] + far[k] < low[k] || at[k] - far[k] > high[k]) return
       if (list && listed(part) !== only) return
       found.push(part)
@@ -227,7 +232,7 @@ export function createRoblox({ sources = {}, seed } = {}) {
     look++
     big.forEach(visit)
     loose.forEach(visit)
-    blocks(low, high, key => near.get(key)?.forEach(visit))
+    blocks(low, high, key => { const all = near.get(key); if (all) for (const part of all) visit(part) })
     return found
   }
   class Workspace extends Instance {

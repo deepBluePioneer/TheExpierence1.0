@@ -19,7 +19,7 @@ const build = (L, art) => {
   L.lights.push(...W.roomLights(L, false))
   L.hung = W.hangArt(L, art); L.spots = W.spotlights(L); L.crafts = W.hangCrafts(L)
   L.spots.push(...W.floodlights(L))
-  L.speakers = W.speakersOf(L); L.trim = W.trimOf(L)
+  L.speakers = W.speakersOf(L); L.trim = W.trimOf(L); L.locks = W.locksOf(L)
   return L
 }
 const box=(kind,room,x,z,u,hu,hv,y0,y1,id)=>({kind,room,x,z,u,hu,hv,y0,y1,id,r:Math.hypot(hu,hv)})
@@ -32,6 +32,9 @@ const things=L=>{const o=[],X=[1,0]
  for(const s of L.spots){const id='spot '+s.on;if(s.up||s.flood)o.push(box('floor spot',s.room,s.x,s.z,X,.5,.5,s.y-.6,s.y+.4,id));else{o.push(box('spotlight',s.room,s.x,s.z,X,.5,.5,s.y-.9,s.y+.4,id));if(s.roof)o.push(box('spotlight',s.room,s.x,s.z,X,.1,.1,s.y,s.roof,id))}}
  for(const p of L.speakers){o.push(box('speaker',p.room,p.x,p.z,X,1.2,1.2,p.y-.54,p.y,p.name));if(p.roof>p.y+.1)o.push(box('speaker',p.room,p.x,p.z,X,.1,.1,p.y,p.roof,p.name))}
  for(const s of L.signs){o.push(box('sign',s.sides.map(d=>d.room).join('|'),s.x,s.z,s.u,s.wide/2,.15,s.y0,s.y1,'sign '+s.sides.map(d=>d.names[0])))}
+ // locked doors (their leaves, the lock and the sheet over them), and the alcoves with keys, behind their walls
+ for(const l of L.locks){for(const d of l.doors){const id='door '+l.room+d.opening;o.push(box('door',l.room,d.x,d.z,d.u,d.half,W.LEAF.thick/2+.08,d.y0+.05,d.y1,id),box('door',l.room,d.x,d.z,d.u,1.3,W.LEAF.lock,d.y0+2.7,d.y0+5.3,id));if(d.high-d.y1>.1)o.push(box('sheet',l.room,d.x,d.z,d.u,d.half,W.LEAF.sheet,d.y1,d.high,id))}
+  const A=W.ALCOVE,k=l.key,b=.5+(A.deep+A.shell)/2;o.push(box('alcove',k.room,k.wall[0]-k.n[0]*b,k.wall[1]-k.n[1]*b,k.u,A.half+A.shell,(A.deep+A.shell)/2,k.low-A.shell,k.high+A.shell,'alcove '+l.name))}
  // a doorway, through its wall and the frames on both sides: only paintings keep out of it
  for(const {a,b,axis,line,s0,s1} of L.openings){const x=axis==='x',m=(s0+s1)/2*L.tile,l=line*L.tile,h=[...L.walls.edges.values()].find(e=>e.door&&e.axis===axis&&(x?e.j===line&&e.i>=s0&&e.i<s1:e.i===line&&e.j>=s0&&e.j<s1))?.door.height;if(h!=null)o.push(box('doorway',a+'|'+b,x?m:l,x?l:m,x?[1,0]:[0,1],Math.abs(s1-s0)/2*L.tile+.3,1.3,-99,h,'doorway '+a+'|'+b))}
  for(const c of L.crafts){const C=Math.cos(c.yaw),S=Math.sin(c.yaw);for(const [a,b,w,d,lo,hi] of W.CRAFTS[c.kind])o.push(box('craft',c.room,c.x+a*C-b*S,c.z+a*S+b*C,[C,S],w/2,d/2,c.y+lo,c.y+hi,c.kind+Math.round(c.x)));for(const [x,z,y0,y1] of c.wires)o.push(box('craft',c.room,x,z,X,.06,.06,y0,y1,c.kind+Math.round(c.x)))}
@@ -45,7 +48,9 @@ const things=L=>{const o=[],X=[1,0]
  for(const f of W.wallRuns(L)){const m=[(f.a[0]+f.b[0])/2,(f.a[1]+f.b[1])/2],lo=f.door?(f.door.top??f.door.y1??f.door.high??null):f.floor;if(f.door&&lo===null)continue;o.push(box('wall',f.room,m[0],m[1],f.u,f.long/2,.45,typeof lo==='number'?lo:f.floor,f.top,'wall'))}
  return o}
 const wallish=k=>/^trim|painting|window|wall/.test(k)
-const skip=(a,b)=>[a,b].some(o=>o.kind==='doorway')&&![a,b].some(o=>o.kind==='painting')||a.id===b.id&&a.kind===b.kind||a.kind==='wall'&&(wallish(b.kind)||b.kind==='sign')||b.kind==='wall'&&(wallish(a.kind)||a.kind==='sign')||/^trim/.test(a.kind)&&/^trim/.test(b.kind)||/window/.test(a.kind+b.kind)&&/trim:(window|curtain)/.test(a.kind+b.kind)||a.kind==='sign'&&b.kind==='trim:door'||b.kind==='sign'&&a.kind==='trim:door'
+// A locked door fills an opening of the wall it is in, and the sheet over it runs through the middle of the sign's board.
+const pair=(a,b,p,q)=>a.kind===p&&q.test(b.kind)||b.kind===p&&q.test(a.kind)
+const skip=(a,b)=>pair(a,b,'door',/^(wall|sheet)$/)||pair(a,b,'sheet',/^(wall|sign)$/)||[a,b].some(o=>o.kind==='doorway')&&![a,b].some(o=>o.kind==='painting')||a.id===b.id&&a.kind===b.kind||a.kind==='wall'&&(wallish(b.kind)||b.kind==='sign')||b.kind==='wall'&&(wallish(a.kind)||a.kind==='sign')||/^trim/.test(a.kind)&&/^trim/.test(b.kind)||/window/.test(a.kind+b.kind)&&/trim:(window|curtain)/.test(a.kind+b.kind)||a.kind==='sign'&&b.kind==='trim:door'||b.kind==='sign'&&a.kind==='trim:door'
 
 const clips = L => {
   const sum = {}
@@ -112,7 +117,7 @@ const flickers = (L, { out, parts: [casts, matte, solid, lines, roof, glass, bar
     for (let k = 0; k <= many; k++) for (const u of [-1, 1]) for (const v of [-1, 1]) keys.add(`${Math.floor((a[0] + (b[0] - a[0]) * k / many + u) / 8)},${Math.floor((a[1] + (b[1] - a[1]) * k / many + v) / 8)}`)
     for (const key of keys) walls.set(key, [...walls.get(key) || [], { a, b, y0, y1 }])
   }
-  for (const e of L.walls.edges.values()) wall([e.i * T, e.j * T], e.axis === 'x' ? [e.i * T + T, e.j * T] : [e.i * T, e.j * T + T], e.door ? e.door.height : e.base, e.top, e.hole ? [e.hole] : [])
+  for (const e of L.walls.edges.values()) wall([e.i * T, e.j * T], e.axis === 'x' ? [e.i * T + T, e.j * T] : [e.i * T, e.j * T + T], e.door ? e.door.height : e.base, e.top, e.hole || e.alcove ? [e.hole || e.alcove] : [])
   for (const e of L.walls.slants) wall(e.a.map(v => v * T), e.b.map(v => v * T), e.base, e.top, e.holes)
   const hidden = ([x, y, z], down) => {
     const [i, j] = [Math.floor(x / T), Math.floor(z / T)], room = L.walls.owner.get(`${i},${j}`), floor = L.floors.get(room)?.find(t => t.i === i && t.j === j)?.y

@@ -1,17 +1,17 @@
 // A whole night played as numbers, after Machinations: paintings go from webbed to clean to restored, fees add up,
-// the monster hunts and lets up. Nothing is drawn here (night_view.mjs does), so hundreds of nights take seconds.
+// the monster hunts and lets up. Nothing is drawn here (night_view.mjs does), so a night takes seconds.
 //
-//   const place = placeOf(L, PROPS)            where everything is: L as walls.js leaves it, with .hung and .examples
-//   const night = createNight(place, rules, measured, seed)   rules: see RULES; measured: night_monster.json
-//   night.step(0.25)   night.state   night.result()
-//   playNight(place, rules, measured, seed) -> its result
+//   const place = placeOf(L, PROPS, lairOf(...))   where everything is: L as walls.js leaves it, with .hung and .examples
+//   const night = createNight(place, rules, numbers, seed)   rules: see RULES; numbers: numbersOf(sources)
+//   night.step(STEP)   night.state   night.result()
+//   playNight(place, rules, numbers, seed) -> its result
 //
-// Everybody walks on the floor, from doorway to doorway, round corners and holes, at the game's speeds. What the monster does by the clock (sweeps, hints, menace,
-// time away) follows HuntConfig's numbers; what depends on walls and nerves (is someone seen, do they get away) is
-// chance, with the odds measure_night.mjs counted in the real Hunt.
+// Everybody walks on the floor, from doorway to doorway, round corners, holes and props, at the game's speeds. The monster is the
+// one of the 3D view (hunter.mjs): what it sees, hears and does here is what it does there. Only the crew is made up here.
 
 import { createRoblox } from './roblox.mjs'
 import { R } from './luau.mjs'
+import { createHunter } from './hunter.mjs'
 
 export const PLANS = {
   greedy: { name: 'Greedy', about: 'Works until every painting is up. Only hides when chased.' },
@@ -30,9 +30,47 @@ export const RULES = [
   { key: 'quiet', name: 'Quiet start: the monster sleeps', unit: 'min', from: 'pace', value: 0, min: 0, max: 10, step: 0.5 },
   { key: 'build', name: 'Then builds up to full strength over', unit: 'min', from: 'pace', value: 0, min: 0, max: 20, step: 1 },
   { key: 'breather', name: 'Breather after a catch', unit: 's', from: 'pace', value: 0, min: 0, max: 180, step: 10 },
+  { key: 'locks', name: 'Locked rooms', zero: 'none', from: 'new', value: 0, min: 0, max: 6, step: 1 }, // at most: a small museum has fewer
   { key: 'fine', name: 'Fees lost when caught', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
   { key: 'bold', name: 'Monster bolder for every 10 paintings', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
   { key: 'heavy', name: 'Slower with a large or grand painting', unit: '%', from: 'new', value: 0, min: 0, max: 80, step: 5 },
+]
+// The monster's own numbers (HuntConfig) worth trying out here. x: a number is that many of the unit.
+export const TUNES = [
+  ['What it notices', [
+    { key: 'SightRange', name: 'How far it sees', unit: 'x', min: 0.3, max: 2, step: 0.05 },
+    { key: 'WalkLoudness', name: 'Hears steps from', unit: 'studs', min: 0, max: 80, step: 1 },
+    { key: 'HearOff', name: 'How far off it judges steps', unit: '% of the distance', x: 100, min: 0, max: 1, step: 0.05 },
+  ]],
+  ['How it finds people', [
+    { key: 'HintAfter', name: 'A hint after this long without a trace', unit: 's', min: 5, max: 120, step: 1 },
+    { key: 'HintMin', name: 'Hints are off by at least', unit: 'studs', min: 0, max: 60, step: 1 },
+    { key: 'HintMax', name: 'Hints are off by at most', unit: 'studs', min: 10, max: 120, step: 1 },
+    { key: 'RoundChance', name: 'Goes there by a roundabout way', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'SweepMax', name: 'Hunts for at most', unit: 's', min: 60, max: 300, step: 5 },
+    { key: 'AwayMin', name: 'Then stays away for at least', unit: 's', min: 0, max: 120, step: 1 },
+    { key: 'AwayMax', name: 'Then stays away for at most', unit: 's', min: 5, max: 180, step: 1 },
+  ]],
+  ['How it comes at them', [
+    { key: 'Approaches.Straight', name: 'From afar: straight at them', unit: 'parts', min: 0, max: 5, step: 0.5 },
+    { key: 'Approaches.Aside', name: 'From afar: darting aside first', unit: 'parts', min: 0, max: 5, step: 0.5 },
+    { key: 'Approaches.Around', name: 'From afar: off, to come from ahead', unit: 'parts', min: 0, max: 5, step: 0.5 },
+    { key: 'RushPace', name: 'Rushes at', unit: 'studs a second', x: 8, min: 1.5, max: 5, step: 0.125 },
+    { key: 'EasePace', name: 'Slow spells at', unit: 'studs a second', x: 8, min: 0.5, max: 3, step: 0.125 },
+    { key: 'DartWeave', name: 'Weaves behind a runner', unit: '% of a full dart', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'FreezeChance', name: 'Stops dead instead of slowing', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'TrailMax', name: 'Right behind someone for at most', unit: 's', min: 1.5, max: 10, step: 0.5 },
+    { key: 'Surprises.Pass', name: 'Then: runs past them', unit: 'parts', min: 0, max: 5, step: 0.5 },
+    { key: 'Surprises.Around', name: 'Then: takes another way', unit: 'parts', min: 0, max: 5, step: 0.5 },
+    { key: 'Surprises.Pause', name: 'Then: stops and lets them run', unit: 'parts', min: 0, max: 5, step: 0.5 },
+  ]],
+  ['How it grabs and climbs', [
+    { key: 'GrabFrom', name: 'Grabs from', unit: 'studs', min: 8, max: 34, step: 1 },
+    { key: 'FakeChance', name: 'Fakes a grab', unit: '% of the time', x: 100, min: 0, max: 0.45, step: 0.05 },
+    { key: 'HaulChance', name: 'Hauls itself down long straights', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'CeilChance', name: 'Goes up to the ceiling', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'DangleChance', name: 'Dangles its limbs when it rests there', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
+  ]],
 ]
 // Where caught players come back. The game has only its spawn, in the elevator.
 export const RESPAWNS = { known: "A room they've been in", elevator: 'The elevator (as in the game)' }
@@ -40,12 +78,12 @@ export const RESPAWNS = { known: "A room they've been in", elevator: 'The elevat
 export const MUSEUMS = { night: 'New every night', all: 'Same while all escape', any: 'Same while anyone escapes', day: 'New every day' }
 export const stays = (rules, { over, out }, nights) => // nights: how many they have played in it
   over !== 'done' && { night: false, all: over === 'left' && !out, any: over === 'left', day: nights < rules.daily }[rules.museum]
-export const defaults = () => ({ plan: 'greedy', preset: 'Normal', respawn: 'known', museum: 'night', ...Object.fromEntries(RULES.map(r => [r.key, r.value])) })
+export const defaults = () => ({ plan: 'greedy', preset: 'Normal', tune: {}, respawn: 'known', museum: 'night', ...Object.fromEntries(RULES.map(r => [r.key, r.value])) })
 // Rules under which no plan nearly always wins (check_night.mjs): worth leaving after a while, not at once and not never.
 // And paced: a quiet start, a slow build-up, a breather after each catch, so that a typical night takes 10 minutes or more.
 // By crew size, from 1 to 6: a small one is caught more often each, and gets less done before it should leave.
-const LEAVE_AT = [25, 50, 75, 100, 110, 140]
-export const balanced = crew => ({ quiet: 2, build: 10, breather: 60, fine: 25, bold: 10, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
+const LEAVE_AT = [22, 50, 75, 100, 110, 140]
+export const balanced = crew => ({ quiet: 2, build: 10, breather: 60, fine: 25, bold: 10, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
 export const ENDS = { done: 'Everything restored', left: 'Went home', tired: 'Stopped playing', out: 'Everyone out of lives' }
 
 const WALK = 16, RESPAWN = 5 // studs a second, seconds: Roblox's own
@@ -53,11 +91,12 @@ const EASEL_PER = 25, EASEL_MOST = 3 // LevelBuilder's: one easel for every 25 p
 const FLICKER_MOST = 60 // seconds a careful player stays hidden for flickering lights: a guess
 const HIDE_NEAR = 60 // studs: no hiding place further off than this is run for
 const AGAIN = 30 // seconds: caught this soon after coming back counts as caught again
-const HOLD_AT = 7, TEAR = 1.5, GIVES_UP = 12 // studs it holds them at; seconds to tear them apart; seconds late that it stops trying
 const WEAK = 0.25 // of its strength when it wakes, if the night builds up
-const LOOK = 0.5 // seconds between the director's looks at them (HuntDirector's STEP)
+const TURN = 1.5 // seconds to turn a key: a guess
+const HEELS = 40 // studs: a monster behind them within this is on their heels
+const RUN = 20 // studs: with nowhere to hide they run at least this far
+const NOTICE = 0.4, STUNNED = 1.5 // seconds before someone it is after runs; before they are up again when it has pulled them out of hiding
 const HIDE_FOR = 10 // seconds they stay in after it lost them: a guess
-const SEARCH = 25, TRAVEL = 45, NEXT_DOOR = 70 // seconds a search takes; HuntDirector's longest way out; studs its sight reaches
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 export function random(seed) {
@@ -69,18 +108,17 @@ export function random(seed) {
   }
 }
 
-// The game's own numbers: FROM's files, as text, by name. odds: night_monster.json.
+// The game's own numbers: FROM's files, as text, by name. presets: all of HuntConfig's numbers, for each.
 export const FROM = ['RestorationConfig', 'GameFlowConfig', 'NavCrawlerConfig', 'LightingConfig', 'HuntConfig'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
-const HUNT = ['MenaceNearRange', 'MenaceNear', 'MenaceBehindWalls', 'MenaceView', 'ViewRange', 'MenaceChase', 'MenaceFall', 'PeakTime', 'Scares', 'RushPace', 'EasePace', 'GrabFrom', 'SnatchHold', 'AwayDistance', 'AwayMin', 'AwayMax', 'AwayCalm', 'AwayOver', 'LeaveGrace', 'Cooldown',
-  'HintAfter', 'HintMin', 'HintMax', 'SweepRadius', 'SweepMin', 'SweepMax', 'SweepRestMin', 'SweepRestMax', 'SweepPace', 'StalkPace', 'WithdrawPace', 'WalkLoudness', 'HearFill', 'LookTime']
-export function numbersOf(sources, odds) {
+export const PRESETS = ['Calm', 'Normal', 'Relentless']
+export function numbersOf(sources) {
   const { load } = createRoblox({ sources }), file = name => load(`ReplicatedStorage/Shared/${name}.lua`), hunt = file('HuntConfig')
   return {
     game: {
       tiers: file('RestorationConfig').get('Tiers').arr.map(t => ({ name: t.get('Name'), below: t.get('Below'), fee: t.get('Fee'), heavy: ['Large', 'Grand'].includes(t.get('Name')) })),
       shine: file('RestorationConfig').get('CleanPause'), wake: file('GameFlowConfig').get('WakeAfterExit'), flicker: file('LightingConfig').get('BallRange'), monsterWalk: file('NavCrawlerConfig').get('SpiderFloorSpeed'),
     },
-    presets: Object.fromEntries(Object.entries(odds.presets).map(([name, o]) => { const c = R.first(hunt.get('For')(name)); return [name, { ...o, hunt: Object.fromEntries(HUNT.map(key => [key, c.get(key)])) }] })),
+    presets: Object.fromEntries(PRESETS.map(name => [name, { hunt: Object.fromEntries(R.first(hunt.get('For')(name)).entries().flatMap(([k, v]) => typeof v === 'number' ? [[k, v]] : v?.entries && !v.arr?.length ? v.entries().filter(([, w]) => typeof w === 'number').map(([n, w]) => [`${k}.${n}`, w]) : [])) }])),
   }
 }
 
@@ -146,43 +184,60 @@ function floorWays(floor, T) {
 }
 
 // ---------------------------------------------------------------- The museum: rooms, doorways, and what is in them
-export function placeOf(L, PROPS) {
+// lair: the museum as the monster meets it (hunter.mjs); without it nothing can be played in here.
+export function placeOf(L, PROPS, lair) {
   const T = L.tile, names = L.spaces.map(s => s.name), index = new Map(names.map((name, k) => [name, k]))
   const doors = L.openings.map(({ a, b, axis, line, s0, s1 }) => ({ spaces: [index.get(a), index.get(b)], at: (axis === 'x' ? [(s0 + s1) / 2, line] : [line, (s0 + s1) / 2]).map(v => v * T) }))
   const doorsOf = names.map((_, k) => doors.flatMap((d, n) => d.spaces.includes(k) ? [n] : []))
   const ground = names.map(name => floorWays(L.floors.get(name) || [], T)), long = (a, way) => way.reduce(([sum, p], q) => [sum + flat(p, q), q], [0, a])[0]
-  // From every doorway to every other, and the next one on the way.
-  const far = doors.map(() => new Float64Array(doors.length).fill(Infinity)), next = doors.map(() => new Int32Array(doors.length).fill(-1))
-  for (const [k, list] of doorsOf.entries()) for (const a of list) for (const b of list) { const d = a === b ? 0 : long(doors[a].at, ground[k].way(doors[a].at, doors[b].at)); if (d < far[a][b]) { far[a][b] = d; next[a][b] = b } }
-  for (let k = 0; k < doors.length; k++) for (let a = 0; a < doors.length; a++) for (let b = 0; b < doors.length; b++) if (far[a][k] + far[k][b] < far[a][b] - 1e-9) { far[a][b] = far[a][k] + far[k][b]; next[a][b] = next[a][k] }
+  // From every doorway to the others of its spaces.
+  const legs = doorsOf.flatMap((list, k) => list.flatMap(a => list.map(b => [a, b, a === b ? 0 : long(doors[a].at, ground[k].way(doors[a].at, doors[b].at))])))
+  // Locked rooms, in the order they can be opened in: { name, color, sides, doors, room }, their keys' paintings below.
+  const locks = (L.locks || []).map(({ name, color, sides, room, doors, key }) => ({ name, color, sides, room: index.get(room), doors: doors.map(d => d.opening), hung: key.hung }))
 
-  // A spot: { space, at: [x, z] }
-  const between = (p, q) => { // -> [studs, first doorway, last doorway]
-    if (p.space === q.space) return [flat(p.at, q.at), -1, -1]
-    let best = [Infinity, -1, -1]
-    for (const a of doorsOf[p.space]) { const to = flat(p.at, doors[a].at); if (to < best[0]) for (const b of doorsOf[q.space]) { const d = to + far[a][b] + flat(doors[b].at, q.at); if (d < best[0]) best = [d, a, b] } }
-    return best
+  // The ways there are while these locks (a bit for each) are shut: { between, route, reaches }.
+  function waysWith(shut) {
+    const closed = new Set(locks.flatMap((l, k) => shut >> k & 1 ? l.doors : [])), openOf = doorsOf.map(list => list.filter(d => !closed.has(d)))
+    // From every doorway to every other, and the next one on the way.
+    const far = doors.map(() => new Float64Array(doors.length).fill(Infinity)), next = doors.map(() => new Int32Array(doors.length).fill(-1))
+    for (const [a, b, d] of legs) if (!closed.has(a) && !closed.has(b) && d < far[a][b]) { far[a][b] = d; next[a][b] = b }
+    for (let k = 0; k < doors.length; k++) for (let a = 0; a < doors.length; a++) for (let b = 0; b < doors.length; b++) if (far[a][k] + far[k][b] < far[a][b] - 1e-9) { far[a][b] = far[a][k] + far[k][b]; next[a][b] = next[a][k] }
+
+    // A spot: { space, at: [x, z] }
+    const between = (p, q) => { // -> [studs, first doorway, last doorway]
+      if (p.space === q.space) return [flat(p.at, q.at), -1, -1]
+      let best = [Infinity, -1, -1]
+      for (const a of openOf[p.space]) { const to = flat(p.at, doors[a].at); if (to < best[0]) for (const b of openOf[q.space]) { const d = to + far[a][b] + flat(doors[b].at, q.at); if (d < best[0]) best = [d, a, b] } }
+      return best
+    }
+    const across = (a, b) => doors[a].spaces.find(s => doors[b].spaces.includes(s)) // the space two doorways share
+    const route = (p, q) => { // -> [{ space: the one walked through, at: the next corner }]
+      const [studs, a, b] = between(p, q), way = []
+      if (studs === Infinity) return null
+      let from = p.at
+      const leg = (space, to) => { for (const at of ground[space].way(from, to)) way.push({ space, at }); from = to }
+      if (a >= 0) { leg(p.space, doors[a].at); for (let k = a; k !== b;) { const n = next[k][b]; leg(across(k, n), doors[n].at); k = n } }
+      leg(q.space, q.at)
+      return way
+    }
+    return { between, route }
   }
-  const across = (a, b) => doors[a].spaces.find(s => doors[b].spaces.includes(s)) // the space two doorways share
-  const route = (p, q) => { // -> [{ space: the one walked through, at: the next corner }]
-    const [studs, a, b] = between(p, q), way = []
-    if (studs === Infinity) return null
-    let from = p.at
-    const leg = (space, to) => { for (const at of ground[space].way(from, to)) way.push({ space, at }); from = to }
-    if (a >= 0) { leg(p.space, doors[a].at); for (let k = a; k !== b;) { const n = next[k][b]; leg(across(k, n), doors[n].at); k = n } }
-    leg(q.space, q.at)
-    return way
-  }
+  const known = new Map(), ways = shut => { if (!known.has(shut)) known.set(shut, waysWith(shut)); return known.get(shut) }, { between, route } = ways(0)
   const middle = L.spaces.map(s => { // the tile nearest the middle of its own
     const tiles = (L.floors.get(s.name) || []).map(t => t.shape ? [0, 1].map(k => t.shape.reduce((sum, p) => sum + p[k], 0) / t.shape.length * T) : [(t.i + 0.5) * T, (t.j + 0.5) * T])
     const mid = [0, 1].map(k => tiles.reduce((sum, p) => sum + p[k], 0) / tiles.length)
     return { mid: tiles.reduce((a, b) => flat(b, mid) < flat(a, mid) ? b : a, tiles[0]), tiles }
   })
   const first = index.get('Elevator') ?? index.get('Lobby') ?? 0, start = { space: first, at: middle[first].mid } // where the game's spawn is, and the way home
-  const art = L.hung.map(p => {
+  const art = L.hung.map((p, hung) => {
     const mid = (p.a0 + p.a1) / 2
-    return { space: index.get(p.room), at: [0, 1].map(c => p.o[c] + p.u[c] * mid + p.n[c] * 3), size: Math.max(p.a1 - p.a0, p.y1 - p.y0) }
+    return { space: index.get(p.room), at: [0, 1].map(c => p.o[c] + p.u[c] * mid + p.n[c] * 3), size: Math.max(p.a1 - p.a0, p.y1 - p.y0), hung }
   }).filter(p => between(start, p)[0] < Infinity)
+  for (const l of locks) {
+    l.art = art.findIndex(p => p.hung === l.hung) // the painting its key is behind
+    // Where one stands to open each of its doors: 2 studs in front of it, on the side away from the room.
+    l.fronts = l.doors.flatMap(d => { const { a, b, axis } = L.openings[d], space = index.get(a) === l.room ? index.get(b) : index.get(a); return [2, -2].map(v => axis === 'x' ? [doors[d].at[0], doors[d].at[1] + v] : [doors[d].at[0] + v, doors[d].at[1]]).filter(([x, z]) => ground[space].has(x, z)).slice(0, 1).map(at => ({ space, at })) })
+  }
   // Easels, as many as the game would stand there: spread along the longer side of the room.
   const easels = names.flatMap((_, k) => {
     const many = art.filter(p => p.space === k).length
@@ -196,22 +251,29 @@ export function placeOf(L, PROPS) {
   const hides = L.examples.filter(p => PROPS[p.kind].role === 'hide').map(({ room, kind, x, z, face }) => ({ space: index.get(room), at: [x + face[0] * 3, z + face[1] * 3], kind })).filter(p => between(start, p)[0] < Infinity)
   const reach = names.map((_, k) => middle[k].tiles.length > 0 && between(start, { space: k, at: middle[k].mid })[0] < Infinity)
   const rooms = L.spaces.flatMap((s, k) => s.kind === 'Room' && reach[k] ? [k] : [])
-  return { names, rooms, doors, art, easels, hides, start, middle, reach, between, route, onFloor: ({ space, at: [x, z] }) => [0, 0.05, -0.05].some(d => ground[space].has(x + d, z + d) || ground[space].has(x + d, z - d)), spaceAt: ([x, z]) => index.get(L.walls.owner.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)) }
+  return { tile: T, lair, names, rooms, doors, locks, ways, art, easels, hides, start, middle, reach, between, route, onFloor: ({ space, at: [x, z] }) => [0, 0.05, -0.05].some(d => ground[space].has(x + d, z + d) || ground[space].has(x + d, z - d)), spaceAt: ([x, z]) => index.get(L.walls.owner.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)) }
 }
 
 // ---------------------------------------------------------------- One night
-// measured: { game: {what the night takes from the game's settings}, presets: { Normal: { hunt: {HuntConfig's numbers}, seen, caught, ... } } }
 // kept: what an earlier night left in this museum (its keep())
-export function createNight(place, rules, measured, seed = 1, kept = undefined) {
+export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   const luck = random(seed), some = ([a, b]) => a + luck() * (b - a), any = list => list[Math.floor(luck() * list.length)]
-  const { game, presets } = measured, odds = presets[rules.preset], c = odds.hunt
+  const { game, presets } = numbers, c = { ...presets[rules.preset].hunt, ...rules.tune }
   const feeOf = size => game.tiers.find(t => size < t.below) || game.tiers.at(-1)
   const art = place.art.map(p => ({ ...p, home: p, stage: 'webbed', by: null, spot: p, tier: feeOf(p.size) })), easels = place.easels.map(e => ({ ...e, by: null }))
   const crew = Array.from({ length: rules.crew }, (_, k) => ({ id: k, space: place.start.space, at: [...place.start.at], doing: 'pick', wait: k * 1.5, way: null, piece: null, easel: null, hide: null, caught: 0, menace: 0, moving: false, busy: {}, warned: 0, found: new Set([place.start.space]), back: -99 }))
-  const den = place.names.map((_, k) => k).filter(k => place.reach[k]).map(k => ({ space: k, at: place.middle[k].mid }))
-  const far = den.reduce((a, b) => Math.abs(place.between(a, place.start)[0] - 120) <= Math.abs(place.between(b, place.start)[0] - 120) ? a : b)
-  const beast = { space: far.space, at: [...far.at], way: null, stage: 'Asleep', wait: 0, until: Math.max(game.wake, rules.quiet * 60), pace: 1, calm: 0, scares: 0, trace: 0, peak: 0, after: null, chase: null, home: far, hintAt: 0, look: 0 }
-  const S = { time: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
+  // Locked rooms. A key: hidden behind its painting, dropped where someone was caught, held by someone, or used: then every door of its room is open.
+  const locks = place.locks.slice(0, rules.locks).map((l, k) => ({ ...l, stage: kept?.locks[k] || 'hidden', by: null, spot: place.art[l.art] }))
+  let ways, den // as the doors are now: the ways, and the middles of the spaces one can get to
+  function opened() {
+    ways = place.ways(locks.reduce((sum, l, k) => sum + (l.stage === 'used' ? 0 : 1 << k), 0))
+    den = place.names.map((_, k) => k).filter(k => place.reach[k]).map(k => ({ space: k, at: place.middle[k].mid })).filter(d => ways.between(place.start, d)[0] < Infinity)
+  }
+  opened()
+  const hunter = createHunter(place, { preset: rules.preset, seed: Math.floor(luck() * 1e6) + 1, crew: rules.crew, tune: rules.tune, shut: locks.flatMap((l, k) => l.stage === 'used' ? [] : [k]) })
+  const far = den.reduce((a, b) => Math.abs(ways.between(a, place.start)[0] - 120) <= Math.abs(ways.between(b, place.start)[0] - 120) ? a : b)
+  const beast = { space: far.space, at: [...far.at], stage: 'Asleep', until: Math.max(game.wake, rules.quiet * 60), chase: null, hunt: null, tried: 0 }
+  const S = { time: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
   for (const k of kept?.restored || []) { art[k].stage = 'restored'; S.before++ }
   for (const p of crew) for (const k of kept?.found[p.id] || []) p.found.add(k)
   const finished = () => S.before + S.restored === art.length
@@ -222,6 +284,7 @@ export function createNight(place, rules, measured, seed = 1, kept = undefined) 
     let left = speed * dt
     while (who.way?.length) {
       const leg = who.way[0], d = flat(who.at, leg.at)
+      if (d > 0.01) who.face = [(leg.at[0] - who.at[0]) / d, (leg.at[1] - who.at[1]) / d]
       who.space = leg.space
       if (d > left) { who.at = who.at.map((v, k) => v + (leg.at[k] - v) * left / d); return false }
       left -= d
@@ -230,35 +293,48 @@ export function createNight(place, rules, measured, seed = 1, kept = undefined) 
     }
     return true
   }
-  const go = (who, spot) => { who.way = place.route(who, spot) || []; if (who.way.length) return true }
-  // How strong it is. At first only a part (WEAK), while the night builds up: it sees and hears less, lets more people get
-  // away, hunts for a shorter time and stays away longer. Every painting makes it bolder: it sees more, and stays away less.
+  // From corner to corner, and round the props between them.
+  const go = (who, spot) => {
+    let from = { space: who.space, at: who.at }
+    who.way = (ways.route(who, spot) || []).flatMap(leg => { const round = hunter.around(from, leg) || [leg.at]; from = leg; return round.map(at => ({ space: leg.space, at })) })
+  }
+  // How strong it is (hunter.strength). At first only a part (WEAK), while the night builds up. Every painting makes it bolder: it sees
+  // and hears further, and stays away less.
   const built = () => rules.build ? Math.max(WEAK, Math.min(1, WEAK + (1 - WEAK) * (S.time - Math.max(game.wake, rules.quiet * 60)) / 60 / rules.build)) : 1
-  const boldness = () => (1 + rules.bold / 100 * S.restored / 10) * built()
+  const boldness = () => 1 + rules.bold / 100 * S.restored / 10
 
   // ---------------------------------------------------------------- The crew
   function letGo(p) {
     if (p.piece) { const { piece } = p; piece.by = null; if (piece.stage !== 'restored') piece.spot = { space: p.space, at: [...p.at] }; if (piece.stage === 'wiping') piece.stage = 'webbed' }
     if (p.easel) p.easel.by = null
     p.piece = p.easel = null
+    for (const l of locks) if (l.by === p && l.stage === 'dropped') l.by = null // it was only on its way to it
   }
   function pick(p) {
+    const held = !S.leaving && locks.find(l => l.by === p && l.stage === 'held')
+    if (held) { // to the nearest of its doors
+      p.doing = 'unlock'
+      go(p, held.fronts.reduce((a, b) => ways.between(p, a)[0] <= ways.between(p, b)[0] ? a : b))
+      return
+    }
     // What it dropped comes first if it is near: paintings off their walls are done before others.
     let best, least = Infinity
-    for (const a of art) if (!a.by && a.stage !== 'restored') { const d = place.between(p, a.spot)[0] - (a.spot !== a.home ? 40 : 0); if (d < least) { least = d; best = a } }
+    for (const a of art) if (!a.by && a.stage !== 'restored') { const d = ways.between(p, a.spot)[0] - (a.spot !== a.home ? 40 : 0); if (d < least) { least = d; best = a } }
+    const lying = !S.leaving && locks.find(l => l.stage === 'dropped' && !l.by && ways.between(p, l.spot)[0] - 60 < least) // a key that someone lost
+    if (lying) { lying.by = p; p.doing = 'key'; go(p, lying.spot); return }
     if (!best) { p.doing = S.leaving || finished() ? 'leave' : 'idle'; p.wait = 1; return }
     p.piece = best; best.by = p; p.doing = 'fetch'; go(p, best.spot)
   }
   const speedWith = p => WALK * (p.piece && p.piece.stage !== 'webbed' || p.doing === 'carry' ? (p.piece.tier.heavy ? 1 - rules.heavy / 100 : 1) : 1)
   function toEasel(p) {
     let best, least = Infinity
-    for (const e of easels) if (!e.by) { const d = place.between(p, e)[0]; if (d < least) { least = d; best = e } }
+    for (const e of easels) if (!e.by) { const d = ways.between(p, e)[0]; if (d < least) { least = d; best = e } }
     if (!best) { p.wait = 1; return } // all taken: it waits
     p.easel = best; best.by = p; p.doing = 'carry'; go(p, best)
   }
   function hideFrom(p) { // the nearest hiding place, unless the monster is nearer to it
     let best, least = HIDE_NEAR
-    for (const h of place.hides) { const d = place.between(p, h)[0]; if (d < least && !crew.some(o => o !== p && o.hide === h) && place.between(beast, h)[0] > d) { least = d; best = h } }
+    for (const h of place.hides) { const d = ways.between(p, h)[0]; if (d < least && !crew.some(o => o !== p && o.hide === h) && ways.between(beast, h)[0] > d) { least = d; best = h } }
     return best
   }
   function getAway(p, chased) { // drops everything and hides
@@ -268,7 +344,10 @@ export function createNight(place, rules, measured, seed = 1, kept = undefined) 
     p.hide = spot || null
     p.doing = 'flee'
     if (spot) go(p, spot)
-    else { const away = any(den.filter(d => place.between(beast, d)[0] > place.between(p, d)[0])) || place.start; go(p, away) }
+    else { // to somewhere else, that it isn't nearer to; or else to where it is furthest from
+      const far = d => ways.between(beast, d)[0], others = den.filter(d => ways.between(p, d)[0] > RUN && far(d) < Infinity)
+      go(p, any(others.filter(d => far(d) > ways.between(p, d)[0])) || others.reduce((a, b) => far(b) > far(a) ? b : a, others[0] || place.start))
+    }
     return true
   }
   const near = p => S.beast.stage !== 'Asleep' && flat(p.at, beast.at) < game.flicker // the lights flicker
@@ -280,10 +359,10 @@ export function createNight(place, rules, measured, seed = 1, kept = undefined) 
   }
   function person(p, dt) {
     if (p.doing !== 'out') p.found.add(p.space)
-    const bucket = { fetch: 'walking', carry: 'walking', hang: 'walking', leave: 'walking', pick: 'walking', wipe: 'wiping', lift: 'walking', flee: 'hiding', hidden: 'hiding', out: 'out', gone: 'out', idle: 'waiting', aboard: 'waiting' }[p.doing]
+    const bucket = { fetch: 'walking', carry: 'walking', hang: 'walking', leave: 'walking', pick: 'walking', wipe: 'wiping', lift: 'walking', key: 'walking', unlock: 'walking', turn: 'walking', flee: 'hiding', hidden: 'hiding', out: 'out', gone: 'out', idle: 'waiting', aboard: 'waiting' }[p.doing]
     p.busy[bucket] = (p.busy[bucket] || 0) + dt
     p.moving = false
-    if (p.doing === 'gone' || p.doing === 'aboard' || beast.chase?.held && beast.chase.who === p) return
+    if (p.doing === 'gone' || p.doing === 'aboard' || p.held || p.stun > S.time) return
     if (p.doing === 'out') {
       if ((p.wait -= dt) > 0) return
       const spot = comesBack(p)
@@ -292,10 +371,15 @@ export function createNight(place, rules, measured, seed = 1, kept = undefined) 
       note('respawn', { who: p.id, space: spot.space, beast: beast.space })
     }
     const hunted = beast.chase?.who === p
+    if (hunted && S.time - beast.chase.from > NOTICE && p.doing !== 'flee' && p.doing !== 'hidden') getAway(p, true)
     if (!hunted && rules.plan === 'careful' && p.doing !== 'flee' && p.doing !== 'hidden' && near(p) && S.time > p.warned) { if (!getAway(p, false)) p.warned = S.time + 5 }
     if (p.doing === 'flee') {
       p.moving = true
-      if (walk(p, WALK, dt) && !hunted) { p.doing = p.hide ? 'hidden' : 'pick'; p.wait = p.hide ? HIDE_FOR : 0 }
+      if (walk(p, WALK, dt)) {
+        if (p.hide) { p.doing = 'hidden'; p.wait = HIDE_FOR }
+        else if (hunted) getAway(p, true) // still after them: on to somewhere else
+        else p.doing = 'pick'
+      }
       return
     }
     if (p.doing === 'hidden') {
@@ -310,7 +394,18 @@ export function createNight(place, rules, measured, seed = 1, kept = undefined) 
     p.moving = false
     const { piece } = p
     if (p.doing === 'fetch') { p.wait = rules.fumble / 2; p.doing = 'lift' }
-    else if (p.doing === 'lift') { if (piece.stage === 'clean') { p.doing = 'hang'; go(p, piece.home) } else toEasel(p) }
+    else if (p.doing === 'key') { p.doing = 'pick'; for (const l of locks) if (l.by === p && l.stage === 'dropped') { l.stage = 'held'; note('key', { who: p.id, name: l.name }) } }
+    else if (p.doing === 'unlock') { p.doing = 'turn'; p.wait = TURN }
+    else if (p.doing === 'turn') {
+      p.doing = 'pick'
+      for (const l of locks) if (l.by === p && l.stage === 'held') { l.stage = 'used'; l.by = null; S.opened++; note('unlocked', { who: p.id, name: l.name, room: l.room }); break }
+      locks.forEach((l, k) => { if (l.stage === 'used') hunter.unlock(k) })
+      opened()
+    }
+    else if (p.doing === 'lift') {
+      const behind = locks.find(l => l.stage === 'hidden' && art[l.art] === piece)
+      if (behind) { behind.stage = 'held'; behind.by = p; note('key', { who: p.id, name: behind.name }) }
+       if (piece.stage === 'clean') { p.doing = 'hang'; go(p, piece.home) } else toEasel(p) }
     else if (p.doing === 'carry') { p.doing = 'wipe'; piece.stage = 'wiping'; p.wait = rules.wipe * (0.7 + luck() * 0.6) + game.shine; note('easel') }
     else if (p.doing === 'wipe') { piece.stage = 'clean'; p.easel.by = null; p.easel = null; p.doing = 'hang'; go(p, piece.home); note('clean') }
     else if (p.doing === 'hang') {
@@ -323,119 +418,63 @@ export function createNight(place, rules, measured, seed = 1, kept = undefined) 
 
   // ---------------------------------------------------------------- The monster
   const alive = () => crew.filter(p => p.doing !== 'out' && p.doing !== 'gone' && p.doing !== 'aboard')
-  function goAway(rest = 0) { // rest: seconds more, in which it leaves everyone alone
-    Object.assign(beast, { stage: 'Away', pace: c.WithdrawPace, until: S.time + (TRAVEL + some([c.AwayMin, c.AwayMax])) / boldness(), left: S.time, arrived: false, scares: 0, peak: 0, after: null, wait: 0 })
-    const from = d => Math.min(...alive().map(p => flat(p.at, d.at)), 1e9), spots = den.filter(d => from(d) >= c.AwayDistance)
-    go(beast, spots.length ? spots.reduce((a, b) => place.between(beast, a)[0] <= place.between(beast, b)[0] ? a : b) : den.reduce((a, b) => from(a) >= from(b) ? a : b))
-    beast.calm = rest && S.time + rest
-    note('away')
-  }
-  function comeBack() {
-    Object.assign(beast, { stage: 'Front', until: S.time + some([c.SweepMin, c.SweepMax]) * built(), trace: S.time, hintAt: S.time + c.Cooldown, home: { space: beast.space, at: [...beast.at] }, way: null, wait: 0, pace: c.SweepPace })
-    note('back')
-  }
-  const within = (spot, radius, least = 0) => { // a tile round a spot
-    for (let k = 0; k < 12; k++) { const space = k < 6 ? any(den).space : spot.space, at = any(place.middle[space].tiles), d = flat(at, spot.at); if (d <= radius && d >= least) return { space, at } }
-    const near = den.filter(d => flat(d.at, spot.at) <= radius)
-    return near.length ? any(near) : spot
-  }
-  // Chance that it sees someone in a second, by where and how they are (seen: per second).
-  function seesIn(p) {
-    const how = p.doing === 'hidden' ? 'hidden' : p.moving ? 'moving' : 'still', d = flat(p.at, beast.at)
-    const where = p.space === beast.space ? 'same' : d < NEXT_DOOR ? 'next' : null
-    return where ? odds.seen[where][how] * (odds.fit ?? 1) : 0
+  // How far off to the side of where they look it is: 0 is straight ahead, 180 behind them.
+  const besides = (p, at) => { const d = flat(p.at, at); return !p.face || d < 0.1 ? 0 : Math.acos(Math.max(-1, Math.min(1, ((at[0] - p.at[0]) * p.face[0] + (at[1] - p.at[1]) * p.face[1]) / d))) * 180 / Math.PI }
+  function caught(who) {
+    letGo(who)
+    for (const l of locks) if (l.by === who) Object.assign(l, { stage: 'dropped', by: null, spot: { space: who.space, at: [...who.at] } }) // its keys lie where it was caught
+    S.caught++; who.caught++
+    S.first ??= S.time / 60
+    if (S.time - who.back < AGAIN) S.again++
+    const fine = S.fees * rules.fine / 100
+    S.fees -= fine; S.lost += fine
+    who.hide = null; who.held = false
+    who.doing = rules.lives && who.caught >= rules.lives ? 'gone' : 'out'
+    who.wait = RESPAWN
+    if (who.doing === 'gone') who.left = S.time
+    note('caught', { fine, out: who.doing === 'gone' })
+    if (rules.breather) hunter.calm(rules.breather)
   }
   function monster(dt) {
-    const awake = beast.stage !== 'Asleep', bold = boldness()
-    if (!awake) {
+    if (beast.stage === 'Asleep') {
       if (S.time < beast.until) return
       if (rules.quiet) { // after a quiet start it comes in where it is furthest from everyone
         const off = d => Math.min(...alive().map(p => flat(p.at, d.at)), 1e9), from = den.reduce((a, b) => off(a) >= off(b) ? a : b)
         beast.space = from.space; beast.at = [...from.at]
       }
-      return comeBack()
+      hunter.wake(beast)
+      beast.stage = 'Front'
+      note('back')
     }
-    // How much each has to bear (HuntDirector).
-    if (S.time >= beast.look) for (const p of crew) {
-      const d = place.between(p, beast)[0], gone = p.doing === 'out' || p.doing === 'gone' || p.doing === 'aboard'
-      let up = 0
-      if (!gone) {
-        if (d < c.MenaceNearRange) up += c.MenaceNear * (p.space === beast.space ? 1 : c.MenaceBehindWalls)
-        if (p.space === beast.space && d < c.ViewRange && p.doing !== 'hidden') up += c.MenaceView
-        if (beast.chase?.who === p) up += c.MenaceChase
-      }
-      p.menace = Math.max(0, Math.min(100, p.menace + (up || -c.MenaceFall) * LOOK))
-    }
-    if (S.time >= beast.look) beast.look = S.time + LOOK
-    const { chase } = beast
-    if (chase) { // the outcome was drawn as it began: it rushes in and grabs them, or eases off and loses them
-      const { who } = chase, off = place.between(beast, who)[0], near = chase.held ? HOLD_AT : c.GrabFrom
-      if (off > near && S.time - chase.from > 0.3) {
-        if (!beast.way?.length || !chase.to || flat(chase.to, who.at) > 3) { go(beast, who); chase.to = [...who.at] } // a new way only once they have moved on
-        walk(beast, Math.min(game.monsterWalk * (chase.caught ? c.RushPace : c.EasePace), (off - near) / dt), dt) }
-      if (chase.caught && !chase.held && off <= c.GrabFrom + 0.5) { chase.held = S.time; who.way = null }
-      if (chase.caught && !chase.held && S.time > chase.end + GIVES_UP) chase.caught = false // it never got near
-      if (S.time < (chase.held ? Math.max(chase.end, chase.held + c.SnatchHold + TEAR) : chase.end) || chase.caught && !chase.held) return
-      beast.chase = null
-      if (chase.caught) {
-        letGo(who)
-        S.caught++; who.caught++
-        S.first ??= S.time / 60
-        if (S.time - who.back < AGAIN) S.again++
-        const fine = S.fees * rules.fine / 100
-        S.fees -= fine; S.lost += fine
-        who.hide = null
-        who.doing = rules.lives && who.caught >= rules.lives ? 'gone' : 'out'
-        who.wait = RESPAWN
-        if (who.doing === 'gone') who.left = S.time
-        note('caught', { fine, out: who.doing === 'gone' })
-      } else { S.escaped++; note('escaped') }
-      beast.scares++
-      if (chase.caught || beast.scares >= c.Scares) goAway(chase.caught ? rules.breather : 0)
-      else { beast.after = { space: who.space, at: [...who.at] }; beast.trace = S.time; beast.way = null; beast.wait = 0; beast.pace = c.StalkPace; beast.searching = S.time + SEARCH }
-      return
-    }
-    const grace = beast.stage === 'Away' && S.time < Math.max(beast.left + c.LeaveGrace, beast.calm)
-    if (!grace) for (const p of alive()) {
-      const rate = seesIn(p) * bold
-      if (!rate || luck() >= 1 - Math.exp(-rate * dt)) continue
-      const caught = luck() < odds.caught * built()
-      beast.chase = { who: p, from: S.time, caught, end: S.time + any(caught ? odds.catchTimes : odds.escapeTimes) }
-      if (beast.stage === 'Away') { beast.stage = 'Front'; beast.until = S.time + some([c.SweepMin, c.SweepMax]) }
-      beast.trace = S.time
+    hunter.strength(built(), boldness())
+    const h = beast.hunt = hunter.step(crew, dt)
+    beast.at = h.at; beast.space = h.space
+    if (h.stage !== beast.stage) { beast.stage = h.stage; note(h.stage === 'Away' ? 'away' : 'back') }
+    crew.forEach((p, k) => {
+      p.menace = h.menaces[k]
+      if (p.doing === 'out' || p.doing === 'gone' || p.doing === 'aboard') return
+      if (h.held[k] && !p.held) p.way = null
+      p.held = h.held[k]
+      if (h.thrown[k] && p.hide) { p.at = [monster3(k)[0], monster3(k)[2]]; p.hide = null; p.doing = 'pick'; p.stun = S.time + STUNNED } // pulled out: up, and off again
+    })
+    const { chase } = beast, after = ['Chase', 'Flank', 'Grab', 'Gather', 'CheckHiding'].includes(h.job) && (h.target >= 0 || ['Flank', 'CheckHiding'].includes(h.job) && chase), who = after && (crew[h.target] || chase.who)
+    for (const [k, p] of crew.entries()) if (h.dead[k] && p.doing !== 'out' && p.doing !== 'gone') { if (chase?.who === p) beast.chase = null; caught(p) }
+    if (!after || who.doing === 'out' || who.doing === 'gone') { if (beast.chase) { beast.chase = null; S.escaped++; note('escaped') } return }
+    if (!beast.chase) {
+      beast.chase = { who, from: S.time }
       S.chases++
       const minute = Math.floor(S.time / 60)
       S.hunts[minute] = (S.hunts[minute] || 0) + 1
       note('seen')
-      getAway(p, true)
-      return
-    }
-    const there = walk(beast, game.monsterWalk * beast.pace, dt)
-    if (beast.stage === 'Away') {
-      if (there && !beast.arrived) { beast.arrived = true; beast.until = S.time + some([c.AwayMin, c.AwayMax]) / bold }
-      if (S.time >= beast.until && (Math.max(...crew.map(p => p.menace)) < c.AwayCalm || S.time >= beast.until + c.AwayOver) && S.time >= beast.calm) comeBack()
-      return
-    }
-    beast.peak = Math.max(...crew.map(p => p.menace)) >= 100 ? beast.peak + dt : 0
-    if (beast.peak >= c.PeakTime || S.time >= beast.until && !(S.time < beast.searching)) return goAway()
-    // It hears steps, and goes to look.
-    for (const p of alive()) if (p.moving && flat(p.at, beast.at) < c.WalkLoudness * (p.space === beast.space ? 1 : 0.5) && S.time - (beast.heard || -99) > 8 && luck() < 1 - Math.exp(-dt / c.HearFill * built())) {
-      beast.heard = beast.trace = S.time; beast.pace = c.StalkPace; beast.wait = 0; beast.searching = S.time + SEARCH; beast.after = { space: p.space, at: [...p.at] }; go(beast, beast.after)
-      return
-    }
-    if (!there || (beast.wait -= dt) > 0) return
-    if (S.time - beast.trace > c.HintAfter && S.time > beast.hintAt && alive().length) { // a vague hint
-      const who = any(alive()), to = within(who, c.HintMax, c.HintMin)
-      Object.assign(beast, { home: to, hintAt: S.time + c.HintAfter, after: null, pace: c.SweepPace })
-      go(beast, to)
-      note('hint')
-      return
-    }
-    const round = S.time < beast.searching && beast.after
-    beast.pace = round ? c.StalkPace : c.SweepPace
-    beast.wait = round ? c.LookTime : some([c.SweepRestMin, c.SweepRestMax])
-    go(beast, round ? within(round, 24) : within(beast.home, c.SweepRadius))
+    } else if (beast.chase.who !== who) Object.assign(beast.chase, { who, from: S.time, trail: 0 })
+    // How long it is right behind someone who can't see it.
+    const on = beast.chase, behind = h.job === 'Chase' && who.moving && besides(who, beast.at) > c.GrabFront && flat(who.at, beast.at) < HEELS
+    S.chasing += dt
+    if (behind) S.trailing += dt
+    on.trail = behind ? (on.trail || 0) + dt : 0
+    S.longest = Math.max(S.longest, on.trail)
   }
+  const monster3 = k => hunter.monster.crew[k].at()
 
   function step(dt) {
     if (S.over) return
@@ -461,24 +500,24 @@ export function createNight(place, rules, measured, seed = 1, kept = undefined) 
   function result() {
     const busy = {}
     for (const p of crew) for (const [k, v] of Object.entries(p.busy)) busy[k] = (busy[k] || 0) + v / crew.length / 60
-    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, paid: S.paid, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first }
+    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, paid: S.paid, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, locks: locks.length, opened: S.opened, trailing: S.chasing ? S.trailing / S.chasing : 0, longest: S.longest, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first }
   }
-  const keep = () => ({ restored: art.flatMap((a, k) => a.stage === 'restored' ? [k] : []), found: crew.map(p => [...p.found]) })
-  return { state: S, rules, place, step, counts, built, result, keep }
+  const keep = () => ({ restored: art.flatMap((a, k) => a.stage === 'restored' ? [k] : []), found: crew.map(p => [...p.found]), locks: locks.map(l => l.stage === 'hidden' || l.stage === 'used' ? l.stage : 'dropped') }) // a key nobody used lies under its painting the next night
+  return { state: S, rules, place, step, counts, built, result, keep, hunter }
 }
 
-export const STEP = 0.25 // seconds
-export function playNight(place, rules, measured, seed) {
-  const night = createNight(place, rules, measured, seed)
+export const STEP = 0.1 // seconds: Hunt thinks as often
+export function playNight(place, rules, numbers, seed) {
+  const night = createNight(place, rules, numbers, seed)
   while (!night.state.over) night.step(STEP)
   return night.result()
 }
 // Many nights in a row, by the rule for keeping the museum. A new museum is this one again, all webbed: only its layout would differ.
-export function playRow(place, rules, measured, seed, many) {
+export function playRow(place, rules, numbers, seed, many) {
   const nights = [], museums = [{ nights: 0 }]
   let kept
   for (let k = 0; k < many; k++) {
-    const night = createNight(place, rules, measured, seed * 1000 + k, kept), here = museums.at(-1)
+    const night = createNight(place, rules, numbers, seed * 1000 + k, kept), here = museums.at(-1)
     while (!night.state.over) night.step(STEP)
     const { over, out, paid, minutes, total } = night.result()
     nights.push({ over, out, paid, minutes })
@@ -493,13 +532,19 @@ export const middleOf = list => { const all = [...list].sort((a, b) => a - b), n
 export const spread = (list, share) => { const all = [...list].sort((a, b) => a - b); return all[Math.min(all.length - 1, Math.floor(all.length * share))] ?? 0 }
 
 // ---------------------------------------------------------------- Many nights, in a web worker of the page
-// { museum: museumFor(L, PROPS), numbers, jobs: [[name, rules, seed, nights in a row, if more than one]] } -> each { name, seed, result }
-export const museumFor = (L, PROPS) => ({ // only what placeOf reads, and no functions: it is sent to the workers
+// { museum: museumFor(L, PROPS, lair), numbers }, then { job: [name, rules, seed, nights in a row, if more than one] } one at a time -> each { name, seed, result }
+export const museumFor = (L, PROPS, lair) => ({ // only what placeOf reads, and no functions: it is sent to the workers
   L: { tile: L.tile, spaces: L.spaces.map(({ name, box, kind }) => ({ name, box, kind })), openings: L.openings.map(({ a, b, axis, line, s0, s1 }) => ({ a, b, axis, line, s0, s1 })), floors: new Map([...L.floors].map(([name, tiles]) => [name, tiles.map(({ i, j, shape }) => ({ i, j, shape }))])),
-    hung: L.hung.map(({ room, o, u, n, a0, a1, y0, y1 }) => ({ room, o, u, n, a0, a1, y0, y1 })), examples: L.examples.map(({ room, kind, x, z, face }) => ({ room, kind, x, z, face })), walls: { owner: new Map() } },
+    hung: L.hung.map(({ room, o, u, n, a0, a1, y0, y1 }) => ({ room, o, u, n, a0, a1, y0, y1 })), locks: (L.locks || []).map(({ name, color, sides, room, doors, key }) => ({ name, color, sides, room, doors: doors.map(({ opening }) => ({ opening })), key: { hung: key.hung } })), examples: L.examples.map(({ room, kind, x, z, face }) => ({ room, kind, x, z, face })), walls: { owner: L.walls.owner } },
+  lair: { ...lair, data: { ...lair.data, navs: undefined } },
   PROPS: Object.fromEntries(Object.entries(PROPS).map(([kind, { role }]) => [kind, { role }])),
 })
-if (typeof WorkerGlobalScope !== 'undefined') onmessage = ({ data: { museum, numbers, jobs } }) => {
-  const place = placeOf(museum.L, museum.PROPS)
-  for (const [name, rules, seed, row] of jobs) postMessage({ name, seed, result: row ? playRow(place, rules, numbers, seed, row) : playNight(place, rules, numbers, seed) })
+if (typeof WorkerGlobalScope !== 'undefined') {
+  let place, numbers
+  onmessage = ({ data }) => {
+    if (data.museum) { place = placeOf(data.museum.L, data.museum.PROPS, data.museum.lair); numbers = data.numbers }
+    if (!data.job) return
+    const [name, rules, seed, row] = data.job
+    postMessage({ name, seed, result: row ? playRow(place, rules, numbers, seed, row) : playNight(place, rules, numbers, seed) })
+  }
 }

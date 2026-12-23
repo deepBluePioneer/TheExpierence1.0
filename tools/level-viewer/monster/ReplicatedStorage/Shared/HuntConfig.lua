@@ -69,7 +69,7 @@ local Base = {
 	DartMax = 1.4,
 	DartAngleMin = 35, -- degrees off the straight way to them, either side...
 	DartAngleMax = 70,
-	DartWeave = 0.2, -- behind someone who runs, x those angles
+	DartWeave = 0.55, -- behind someone who runs, x those angles
 	DartBackChance = 0.1, -- ...or now and then back, twice that far round
 	DartLengthMin = 13, -- studs it aims; it turns in again DartTurn before that
 	DartLengthMax = 19,
@@ -142,6 +142,49 @@ local Base = {
 	FakeChance = 0.25, -- a warning with no arm behind it, never two running
 	FakeRest = 0.7, -- seconds before it may try again
 
+	-- Seen coming: it grabs only from where they look, and doesn't stay behind them for long
+	GrabFront = 110, -- degrees, the whole width of what they see: it must be in there to grab
+	GrabBeside = 230, -- ...or in here, once they have stood still for GrabPatience with it this close (they may face a wall)
+	GrabPatience = 4, -- seconds
+	GrabAnyway = 8, -- seconds they have stood still with it this close: from any side (they face a dead end)
+	GrabTouch = 5, -- studs: right on top of someone who stands still (in a corner)...
+	GrabTouchAfter = 0.8, -- ...it needs only this many seconds, from any side
+	GrabPulled = 3, -- seconds after it pulled someone out of hiding: from any side, they were looking at it
+	GrabSteep = 60, -- degrees over them at most
+	CircleFrom = 30, -- someone who stands still, closer than this: it goes round to in front of them...
+	CircleAt = 13, -- ...this far from them
+	CirclePace = 2.25, -- 18 studs a second
+	TrailMin = 1.5, -- seconds it stays out of sight behind someone on the move...
+	TrailMax = 3.5, -- ...before it does something else, never the same twice running if there is room for another:
+	Surprises = { Pass = 1, Around = 2, Pause = 0.5 }, -- how often each, of those there is room for
+	PassSides = { 10, 7 }, -- Pass: by them, this far to one side (the first there is room for)...
+	PassLeads = { 26, 18 }, -- ...to this far ahead, where it turns on them (so too)
+	PassPace = 4, -- 32 studs a second
+	PassMost = 4, -- seconds before it gives up on it
+	AroundLeads = { 45, 60, 32 }, -- Around: another way, to a spot this far ahead of them and out of their sight...
+	AroundClear = 20, -- ...at least this far from them...
+	AroundTries = 5, -- places it looks at, for each of those
+	AroundVias = 4, -- places it may go there by way of...
+	AroundWide = 70, -- ...this far from them at most
+	AroundFurthest = 170, -- studs it goes for it at most
+	AroundBeside = 12, -- never by a way that goes past them closer than this
+	AroundMost = 8, -- seconds it may take
+	AroundWaitMin = 2, -- seconds it waits there for them
+	AroundWaitMax = 4,
+	PauseMin = 1.2, -- Pause: stands still, seconds, and lets them run
+	PauseMax = 2.2,
+	HintFront = 6, -- of this many places for a hint, the one most in front of them
+
+	-- Never straight at them
+	ApproachFrom = 24, -- it sees someone further off than this: how it sets off after them, how often each...
+	Approaches = { Straight = 1, Aside = 3, Around = 2 }, -- at them; a dart to one side first; or off, to come from ahead of them
+	RoundChance = 0.75, -- to a hint it goes by another way than the shortest, when there is one...
+	RoundFrom = 40, -- ...and it is this far to walk
+	RoundOff = 24, -- a way is another one if it passes this far from the shortest...
+	RoundLonger = 2.2, -- ...and it is at most this many times as long
+	RoundTries = 6, -- places it looks at for that
+	HearOff = 0.3, -- steps: it goes to somewhere this far from them, x how far away they were (a loud noise: right there)
+
 	-- Losing them
 	ChaseMemory = 1.5, -- seconds out of sight before a chase counts as lost
 	ChaseReplan = 0.3, -- seconds between new ways to a moving player...
@@ -207,8 +250,8 @@ local Base = {
 	Cooldown = 10, -- seconds after it comes back before the first hint
 
 	HintAfter = 25, -- seconds without a trace of anyone
-	HintMin = 12, -- a hint is this far off at least...
-	HintMax = 30, -- ...and at most
+	HintMin = 20, -- a hint is this far off at least...
+	HintMax = 45, -- ...and at most
 
 	AmbushChance = 0.5, -- (unlocked) waits in ambush instead of resting
 	AmbushLeads = { 40, 55, 28 }, -- studs ahead, tried in turn, of the way they are going
