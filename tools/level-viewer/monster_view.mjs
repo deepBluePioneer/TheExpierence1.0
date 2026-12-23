@@ -4,9 +4,10 @@
 //
 //   const view = createMonsterView(scene)
 //   view.draw(monster, { player })   what it looks like now
+//   view.put(view.take(monster, bodies), next, share)   the same in two goes, for what was a moment ago; bodies: parts of people
 import * as THREE from '/vendor/three/three.module.js'
 
-const MEAT = [122, 38, 40], EYE = [24, 18, 18]
+const MEAT = [122, 38, 40], DREAD = [98, 48, 140], EYE = [24, 18, 18]
 
 // A box with its edges well rounded, 1 stud each way, in one colour.
 function rounded(edge, color = [255, 255, 255], [x, y, z] = [0, 0, 0], size = [1, 1, 1], detail = [18, 14]) {
@@ -52,23 +53,39 @@ export function createMonsterView(scene) {
     return made
   }
   const set = ({ Position: p, x, y, z }, w = 1, h = 1, d = 1) => place.set(x.X * w, y.X * h, z.X * d, p.X, x.Y * w, y.Y * h, z.Y * d, p.Y, x.Z * w, y.Z * h, z.Z * d, p.Z, 0, 0, 0, 1)
-  function draw(monster, { player }) {
-    const kinds = { ball: [monster.ball], limb: [], head: [], box: monster.cracks() }
-    for (const part of [...monster.limbs(), ...player ? monster.body() : []]) {
-      const { props } = part
-      if (props.Transparency >= 1 || props.CFrame.Position.Y < -900) continue // parked out of sight
-      kinds[props.Shape?.Name === 'Ball' ? 'ball' : props.Name === 'Head' || part.attributes.PartName === 'Head' ? 'head' : 'limb'].push(part)
+  // How these parts look now, kept to be drawn (later): { kind: { parts, at: their matrices, tone: their colours } }
+  const kindOf = part => part.props.Shape?.Name === 'Ball' ? 'ball' : part.props.Name === 'Head' || part.attributes?.PartName === 'Head' ? 'head' : 'limb'
+  function take(monster, bodies) {
+    const raw = monster?.ball.attributes.HuntTerror ? DREAD : MEAT // red while it hunts, purple while it is only out to scare
+    const kinds = { ball: monster ? [monster.ball] : [], limb: [], head: [], box: monster ? monster.cracks() : [] }, kept = {}
+    for (const part of [...monster ? monster.limbs() : [], ...bodies]) {
+      if (part.props.Transparency >= 1 || part.props.CFrame.Position.Y < -900) continue // parked out of sight
+      kinds[kindOf(part)].push(part)
     }
     for (const [kind, parts] of Object.entries(kinds)) {
-      const drawn = mesh(kind, parts.length)
-      drawn.count = parts.length
+      const at = new Float32Array(parts.length * 16), tones = new Float32Array(parts.length * 3)
       parts.forEach(({ props }, k) => {
-        drawn.setMatrixAt(k, set(props.CFrame, props.Size.X, props.Size.Y, props.Size.Z))
+        at.set(set(props.CFrame, props.Size.X, props.Size.Y, props.Size.Z).elements, k * 16)
         const meat = props.MaterialVariant === 'RawMeat', shade = meat ? 0.82 + (k * 37 % 19) / 50 : 1
-        drawn.setColorAt(k, tone.setRGB(...(meat ? MEAT : props.Color || MEAT).map(v => v * shade / 255)))
+        tones.set((meat ? raw : props.Color || raw).map(v => v * shade / 255), k * 3)
       })
+      kept[kind] = { parts, at, tone: tones }
+    }
+    return kept
+  }
+  // Draws what was kept; or, with the next one and a share from 0 to 1, what is in between.
+  function put(kept, next, share = 0) {
+    for (const [kind, { parts, at, tone }] of Object.entries(kept)) {
+      const drawn = mesh(kind, parts.length), to = next?.[kind], array = drawn.instanceMatrix.array
+      drawn.count = parts.length
+      if (share && to.parts.length === parts.length && parts.every((p, k) => p === to.parts[k])) for (let k = 0; k < at.length; k++) array[k] = at[k] + (to.at[k] - at[k]) * share
+      else array.set(at)
+      drawn.instanceColor.array.set(tone)
       drawn.instanceMatrix.needsUpdate = drawn.instanceColor.needsUpdate = true
     }
+  }
+  function draw(monster, { player }) {
+    put(take(monster, player ? monster.body() : []))
     const flying = new Set(monster.shards())
     for (const [shard, piece] of shards) if (!flying.has(shard)) { scene.remove(piece); piece.geometry.dispose(); shards.delete(shard) }
     for (const shard of flying) {
@@ -84,5 +101,5 @@ export function createMonsterView(scene) {
       piece.matrixWorldNeedsUpdate = true
     }
   }
-  return { draw }
+  return { draw, take, put }
 }

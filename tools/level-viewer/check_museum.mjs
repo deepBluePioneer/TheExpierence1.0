@@ -73,6 +73,7 @@ function check({ L, stairs }) {
   }
 
   m.roam(true)
+  m.hunt().config.set('ShowRange', 0) // up to every ceiling and along every wall it can, seen or not: that is what is checked here
   const jobs = new Set(), where = p => L.walls.owner.get(`${Math.floor(p[0] / T)},${Math.floor(p[2] / T)}`)
   let deep = 0, at = '', low = 0, still = 0, stuck = 0, stay = '', stood = m.ball.props.CFrame.Position.all, lost = 0, walked = 0, last = m.at(), through = 0, caught = 0, health = 100, ups = 0, hung = 0, before = {}, around, middle = [1e9, 0, 0]
   for (let n = 0; n < SECONDS * 60; n++) {

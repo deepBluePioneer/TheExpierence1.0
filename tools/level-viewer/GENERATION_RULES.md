@@ -415,19 +415,19 @@ Players see in first person, so what is behind them can't be seen or judged. All
 6. **Checks:** `check_hunt.mjs` ("seen coming: …") fails if it grabs from behind, stays behind for 6 seconds, or never gets someone in a corner or a cabinet.
 
 #### Hauling itself along walls
-1. **When:** at least 36 studs of straight, level way ahead, at most every 9 to 18 seconds, and never within 34 studs of a player it is after.
+1. **When:** at least 36 studs of straight, level way ahead, at most every 6 to 12 seconds, and never within 34 studs of a player it is after. **Only where a player can see it:** a clear line to someone within 90 studs (`ShowRange`). Never while it only scares, as it would be too easy to follow.
 2. **How:** it stops, shoots its arms at walls on both sides up to 48 studs ahead, and hauls itself along: about 36 studs a second in a chase, 24 otherwise. It shoots again while 26 studs of the straight are left, at most 5 times.
 3. **It lets go 14 studs before the straight ends,** and an arm needs a clear line to its spot. With no wall in reach it walks on.
 
 #### On ceilings
-1. **Up:** where it stands under a ceiling at most 44 studs high that goes on for 20 studs or more, with room for its whole body all the way up. It stops, grapples the ceiling and hauls itself up. It stays 9 to 20 seconds, then 12 to 28 on the floor.
+1. **Up:** where it stands under a ceiling at most 44 studs high that goes on for 20 studs or more, with room for its whole body all the way up. It stops, grapples the ceiling and hauls itself up. It stays 9 to 20 seconds, then 12 to 28 on the floor. **Only where a player can see it,** as with hauling. The one exception is climbing up to lie in wait (see "Terror"), which nobody may see.
 2. **Along:** it goes the way it would walk, lifted up to the ceiling (`CeilingWay`), and patrols, searches and hunts as on the floor. In Roblox that way comes from the navmesh, so ceilings need no links of their own.
 3. **At a doorway** it climbs down the wall, goes under the header and up again. A ledge too narrow for its body counts as part of the wall. On slopes and domes it hangs a little lower.
 4. **Glass doesn't hold it.** It never goes up under a glass roof, nor along one.
 5. **What hangs is no obstacle:** it passes through lamps, cords and hanging models. Anything new that hangs needs `hanging: true` in `museumLevel`; in Roblox, tag its folder or model `Hanging`. Walls, headers and roofs always stop it.
 6. **Down:** it lets go only where its whole fall and its landing are clear. It lands, gathers itself for 0.35 seconds and carries on.
 7. **Dangling:** 7 times in 10 that it rests on patrol or is about to drop with nothing going on, 14 to 30 studs up, it lets 4 to 6 limbs hang to 1 to 3 studs over the floor for 9 to 20 seconds. **It then waits for a touch, and leaves be whom it only sees.** Whoever comes within 3.5 studs of a tip is grabbed with no warning. A loud noise makes it pull them in and go to look. This is the one exception to "it sees at once".
-8. **Checks:** `check_hunt.mjs` ("ceilings: …") and `check_museum.mjs` fail if its body is more than 1 stud into a wall, header or roof.
+8. **Checks:** `check_hunt.mjs` ("ceilings: …") and `check_museum.mjs` fail if its body is more than 1 stud into a wall, header or roof. `check_night.mjs` ("showing off") fails if it hauls or climbs with nobody there to see it.
 
 #### Always on the move
 1. **It remembers what it has looked at** (`HuntSearch.Look`): the squares of 10 studs that its eyes pass over, up to 45 studs ahead, as far as the first wall. For 60 seconds (`LookAgain`) it doesn't search or patrol there again. A noise, or losing someone, makes it forget what it saw round there.
@@ -441,12 +441,20 @@ Behaviors that only scare: it never chases or grabs during them. `TerrorDirector
 1. **Terror first.** After the quiet start it does nothing else for 3 minutes (`TerrorFirst`, "Then only terror" under pacing), whatever players do. Then it hunts, and does this only while it is away: often at first, less as the night builds up to its full strength.
 2. **Whom:** someone whose menace is below 60, rather one who stands still, never one in a hiding place.
 3. **Show:** it stands in the next room, 24 to 70 studs off, where they can see it through a doorway, best 45 degrees to the side of where they look. It stares at them for 6 to 11 seconds. If they never look, or walk off, it tries another spot, 3 more at most.
-4. **Haunt:** it paces about in the next room for 7 to 14 seconds, out of their sight and at most 55 studs off, so that the lights flicker where they are. Half of the times (`HauntShare`).
-5. **It scurries off** at 34 studs a second, to the nearest place out of their sight, once they have looked its way for 0.2 seconds (within 35 degrees of straight ahead, nothing in between) or come within 18 studs.
+4. **Haunt:** it paces about in the next room for 7 to 14 seconds, out of their sight and at most 55 studs off, so that the lights flicker where they are. About two times in three that it picks one (`HauntShare`); it often gets spotted on its way there.
+5. **It scurries off** at 34 studs a second, to a place out of their sight (see 13), once they have looked its way for 0.2 seconds (within 35 degrees of straight ahead, nothing in between) or come within 18 studs.
 6. **It sneaks there:** by a way that keeps 18 studs from everyone, and the lights stay steady round it until it is in place (`HuntQuiet` on the ball). The game's `LightingController` has to heed that when this is taken over.
 7. **What is the next room:** there is wall between them 18 studs up (`TerrorLintel`), over the 16-stud doorways. It needs no list of rooms, so it works the same in Roblox. For Haunt it is also at most 100 studs to walk.
 8. **Check:** `check_night.mjs` ("terror") fails if it attacks anyone meanwhile or in those first minutes, shows itself too seldom, or stands in their own room more than 3 times in 10 (they may walk in just then).
 9. **Scares put off its return once, not for ever:** by 18 seconds at most past the time it would have come back (`TerrorApartMin`). It doesn't start one with someone who has followed it and is looking at it.
+10. **Whoever comes into its sight makes it scurry away** (`Startle`), all the time it is only out to scare: the first minutes, and any scare later on. Whoever comes after it in the open sets it off too, even from behind it. The exception is the one it is showing itself to: it stands there until they look its way or come within 18 studs. It has no targets then, hears no noises, checks no hiding places and lies in no ambush.
+11. **Its colour tells:** purple while it is only out to scare, red while it hunts (pale red while it keeps away in between), on the map and in 3D, its sight too. The ball carries `HuntTerror` for that; in Roblox, `TentacleBall` still has to use it.
+12. **Check:** `check_night.mjs` ("whoever comes into its sight") fails if it does anything of hunting meanwhile, keeps someone in its sight for more than half a second, or isn't further from them after it 3 times in 4.
+13. **Chased, it runs until they lose sight of it.** It picks a place in another room, best 130 studs from everyone, whose way nobody can cut off (they are about half as fast), and picks the next one 24 studs before it gets there. It calms down only once nobody has seen it for a second and nobody is within 45 studs, or after 25 seconds. If every way is cut off it takes the best place all the same.
+14. **Lurk:** about 4 times in 10 (`LurkShare`) it lies in wait instead. It climbs out of sight to the ceiling of the next room, 16 to 44 studs up, best one ahead of them where nobody has been yet. The lights stay steady round it. It waits 25 to 45 seconds, and gives up once everyone is more than 130 studs off. With no ceiling to hold it, it does a Haunt.
+15. **Someone comes in under it,** within 24 studs. If they don't look its way, the lights flicker for 0.7 seconds, and then 7 times in 10 it drops and hunts them (`LurkAttack`); otherwise it scurries off. In the first minutes, when it only scares, it never attacks.
+16. **If they are that close and look its way, it always scurries off, at once:** half the time along the ceiling (`LurkCling`), half the time it drops first. Where the ceiling ends it drops as well. Looking its way is within 35 degrees to either side, and no steeper than 42 degrees over them: above that it is over their head.
+17. **Checks:** `check_night.mjs` ("lose sight of it") has a player run after it all the time: it fails if they are within 10 studs more than a tenth of the time, or see it for 7 seconds at a time on average. "Ceiling next door" fails if the lights give it away, if it attacks in the first minutes, or if it never does one of the things in 15 and 16.
 
 #### Never the shortest line
 1. **Pathfinding still finds the way; `LooseWay` then loosens it.** It drifts up to 9 studs to either side, going over about every 26 studs, wobbles up to 5 more three times as quickly, and swings about 9 studs to the outside of a right-angled corner, now more and now less.
@@ -508,6 +516,12 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 
 **What it senses, on the map:** its eyes (red ahead, yellow for the corner of its eye), how far it hears steps, the way it means to go, where it last saw someone, and where it is searching. "What it senses" switches them off.
 
+**3D beside it:** the button puts the 3D level under the map, playing the very same night (`createMirror` in `museum_view.mjs`). It has no monster or crew of its own: it draws the simulator's.
+- It starts in real time (1 x) and follows the speed after that. Above 1 x the limbs are only worked out once a frame.
+- It shows the monster in its colour, the crew, flickering lamps, webs and bare spots on the walls, paintings being carried, locked doors and keys that were found.
+- Whoever the map follows, the 3D camera follows too. "Walk inside" lets you look round by yourself.
+- **Drawing must never change the night.** `check_night.mjs` ("3D beside it") fails if a night goes differently with its limbs drawn. So nothing the 3D view does may call the monster's brain or use up its random numbers.
+
 **Where players look, on the map:** a blue cone for each, 90° wide and 40 studs far, up to walls and props. It shows the way they last walked. They don't act on it, but the monster does: looked at while it only wants to scare, it scurries off.
 
 **Tuning it:** under Monster, sliders change its numbers from `HuntConfig` while the night plays. What was changed is listed, with a button that copies it. To keep a value, put it in `monster/ReplicatedStorage/Shared/HuntConfig.lua`. A new slider is a line in `TUNES` in `night.mjs`.
@@ -530,12 +544,13 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 - **When the lights start to flicker** someone who stands still looks round before they go. So they may catch sight of it.
 - They only know where it is while the lights flicker round them. `check_night.mjs` ("the crew leaves") fails if they are within 45 studs of it more than 6% of the time.
 
-**What it leaves out:** loud noises, throwing paintings, players helping each other, and what a real player learns. So trust it to compare rules and monster numbers, not to say what a night will really pay. The monster is worked out 30 times a second here, 60 in 3D, and without its limbs drawn.
+**What it leaves out:** loud noises, throwing paintings, players helping each other, and what a real player learns. So trust it to compare rules and monster numbers, not to say what a night will really pay. The monster is worked out 30 times a second here, 60 in the 3D view's own hunt, and without its limbs unless the 3D view is open beside it.
 
 **Pacing** (not in the game yet, where the monster wakes after 10 seconds at full strength):
 - **Quiet start:** the monster isn't in the museum. It then comes in through the room furthest from everyone, or, to scare them first, within 200 studs.
 - **Then only terror:** it shows itself and makes lights flicker, but attacks nobody.
-- **Build-up:** from the end of the quiet start on, it starts at a quarter of its strength and grows evenly to all of it. While weak it sees and hears less far, rushes slower, hunts for a shorter time and stays away longer.
+- **Build-up:** from the end of the quiet start on, it starts at a quarter of its strength and grows evenly to all of it. While weak it sees and hears less far, moves slower, hunts for a shorter time and stays away longer.
+- **Faster the stronger it is** ("Monster faster at full strength by", 20%): in a chase about 21 studs a second when it wakes and 32 at full strength; every painting adds a little, up to 1.4 times its normal speed. Patrols, searches and walks away speed up alike. **Its slow spells in a chase stay at 12 studs a second,** slower than people walk: they are what someone gets away in. Its scurrying doesn't change either.
 - **Breather:** after a catch it goes off, and nobody is chased for at least this long.
 
 **Out of lives, they watch:** the players who are still in, one after the other, then the monster, 15 seconds each. In the page the arrows do the same for you: the map follows whoever you pick, and goes on to the next one if they are out too.

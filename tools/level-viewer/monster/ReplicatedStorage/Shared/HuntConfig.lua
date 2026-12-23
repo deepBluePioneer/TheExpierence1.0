@@ -91,11 +91,14 @@ local Base = {
 	ClimbLonger = 1.6, -- the way there by it is at most this many times as long
 	ClimbPatience = 9, -- seconds before it gives up on one
 
+	ShowRange = 90, -- studs: it hauls itself along or up to a ceiling only with a clear line to a player this close, for them
+	-- to see it (0: at any time). Not when it climbs up to lie in wait (Lurk): that nobody may see
+
 	-- Down a long straight: it stops, grapples the walls ahead and hauls itself along (NavHaul)
 	HaulFrom = 36, -- studs of straight, level way ahead that are worth it
-	HaulChance = 0.5, -- when there are (asked twice a second)
-	HaulApartMin = 9, -- seconds between two
-	HaulApartMax = 18,
+	HaulChance = 0.9, -- when there are (asked twice a second)
+	HaulApartMin = 6, -- seconds between two
+	HaulApartMax = 12,
 	HaulClear = 34, -- not with a player it is after closer than this
 	HaulBrake = 60, -- studs a second, each second: how sharply it stops for it...
 	HaulBrace = 0.45, -- ...and it takes at least this long
@@ -114,7 +117,7 @@ local Base = {
 	-- On ceilings: it hauls itself up to one, does its jobs from up there for a while, and drops (NavCeiling)
 	CeilFrom = 20, -- studs of the way ahead that must have a ceiling to go along
 	CeilReach = 44, -- studs it hauls itself up at most
-	CeilChance = 0.4, -- when there is one (asked once a second)
+	CeilChance = 0.7, -- when there is one (asked once a second)
 	CeilApartMin = 12, -- seconds on the floor between two
 	CeilApartMax = 28,
 	CeilBrace = 0.35, -- seconds it stands before its arms fly
@@ -299,12 +302,38 @@ local Base = {
 	TerrorLook = 70, -- degrees, the whole width: looking its way
 	TerrorGlimpse = 0.2, -- seconds they do before it scurries off
 	ScurryPace = 4.25, -- 34 studs a second
-	TerrorScurryMost = 5, -- seconds
-	HauntShare = 0.5, -- of the times: it stays out of sight, and only the lights tell
+	TerrorScurryMost = 25, -- seconds, with someone after it all the time
+	ScurryFar = 160, -- studs: how far off it looks for somewhere they can't see...
+	ScurryOff = 130, -- ...best this far from them, or more
+	ScurryOn = 24, -- with someone still behind it, it picks the next one this far before it is there
+	ScurryAgain = 0.7, -- seconds before it changes its mind about where to, if they would be there first
+	ChasedSpeed = 6, -- studs a second towards it, in the open: someone is after it
+	ScurryHidden = 1, -- seconds out of everyone's sight, and...
+	ScurryCalm = 45, -- ...studs from them, before it calms down
+	HauntShare = 0.65, -- of the times: it stays out of sight, and only the lights tell
 	HauntFar = 55, -- studs from them at most: well within LightingConfig's BallRange
 	HauntWalk = 100, -- studs to walk from there to them at most: next door
 	HauntMin = 7, -- seconds
 	HauntMax = 14,
+	LurkShare = 0.4, -- of the times, before those two: it waits on the ceiling of the next room for someone to come in
+	LurkAttack = 0.7, -- of the times someone does without looking its way, it goes for them; else it drops and scurries off. Never in those first minutes
+	LurkFar = 100, -- studs from them at most, where it goes up: the lights needn't flicker, so further off than HauntFar...
+	LurkWalk = 150, -- ...and to walk from there to them
+	LurkFrom = 16, -- studs the ceiling is over the floor there, at least (at most CeilReach)
+	LurkAhead = 0.4, -- studs nearer that count as much as a degree nearer to where they look
+	LurkNew = 60, -- ...and as somewhere nobody has been yet
+	LurkSize = 3.5, -- studs round its middle that must be free, all the way up
+	LurkCrawl = 30, -- studs it crawls along the ceiling at most, to where it waits
+	LurkCrawlMost = 12, -- seconds
+	LurkRiseMost = 8, -- seconds to get up there
+	LurkPace = 1.25, -- 10 studs a second
+	LurkMin = 25, -- seconds it waits, if they neither come nor go away
+	LurkMax = 45,
+	LurkReach = 24, -- studs over the floor from under it: someone this close, in its sight, has come in
+	LurkSteep = 42, -- degrees: further up than this it is over their head, and they don't notice it
+	LurkCling = 0.5, -- of the times it scurries off from up there: along the ceiling, not down first
+	LurkLeave = 130, -- everyone further off than this: it gives up
+	LurkTell = 0.7, -- seconds the lights flicker before it drops
 
 	AmbushChance = 0.5, -- (unlocked) waits in ambush instead of resting
 	AmbushLeads = { 40, 55, 28 }, -- studs ahead, tried in turn, of the way they are going

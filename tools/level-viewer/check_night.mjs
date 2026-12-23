@@ -2,6 +2,7 @@
 // they can be, and that its rules do what they say. About two minutes, on 8 cores:
 //     node check_night.mjs [words]     only the checks with one of these words in their names
 import fs from 'node:fs'
+import { createMonster } from './monster.mjs'
 import { createRequire } from 'node:module'
 import { fork } from 'node:child_process' // not worker threads: those slow each other down
 import { makeLevel, fitOut, artList } from './make_level.mjs'
@@ -117,7 +118,7 @@ const CHECKS = {
         night.step(STEP)
         const h = beast.hunt
         if (!h) continue
-        const slow = was && Math.hypot(beast.at[0] - was[0], beast.at[1] - was[1]) / STEP < 1.5, busy = h.dangling || h.ambush || ['Chase', 'Grab', 'Gather', 'Flank', 'CheckHiding'].includes(h.job)
+        const slow = was && Math.hypot(beast.at[0] - was[0], beast.at[1] - was[1]) / STEP < 1.5, busy = h.dangling || h.ambush || ['Lurk', 'Spring'].includes(h.terror.phase) || ['Chase', 'Grab', 'Gather', 'Flank', 'CheckHiding'].includes(h.job)
         was = [...beast.at]; steps++
         idle = slow && h.stage === 'Away' && !h.ambush && h.job === 'Away' ? idle + STEP : 0; away = Math.max(away, idle) // hanging from a ceiling too
         if (!slow || busy) { if (slow) still++; stand = side = 0; yaw = undefined; continue }
@@ -132,12 +133,13 @@ const CHECKS = {
         }
       }
     }
-    const ten = 600 / STEP / steps, told = `still ${Math.round(still / steps * 100)}% of the time, grabs and hanging from ceilings too, ${longest.toFixed(0)} s at most, ${away.toFixed(0)} when it was sent away; ${Math.round(again / stops * 100)}% of its stops where it stood within a minute; ${(turns * ten).toFixed(0)} looks back and forth in ten minutes`
+    const ten = 600 / STEP / steps, told = `still ${Math.round(still / steps * 100)}% of the time, grabs and hanging from ceilings too, ${longest.toFixed(0)} s at most but for those, ${away.toFixed(0)} when it was sent away; ${Math.round(again / stops * 100)}% of its stops where it stood within a minute; ${(turns * ten).toFixed(0)} looks back and forth in ten minutes`
     need(still / steps < 0.33 && longest < 30 && away < 8 && again / stops < 0.35 && turns * ten < 20, told)
     return told
   },
   'the monster seldom walks a straight line, and still grapples its way down corridors': () => {
-    const went = [{}, { StrayOff: 0, StrayWobble: 0, CornerOff: 0 }].map(tune => {
+    const went = [{}, { StrayOff: 0, StrayWobble: 0, CornerOff: 0 }].map(ways => {
+      const tune = { ...ways, ShowRange: 0 } // seen or not (see 'showing off'): whether its ways leave it room to
       let all = 0, straight = 0, hauls = 0
       for (const k of [0, 3, 5]) {
         const night = createNight(places[k], { ...defaults(), ...balanced(2), crew: 2, patience: 15, tune }, numbers, k + 1), { state } = night
@@ -231,7 +233,7 @@ const CHECKS = {
     return `${lost} of ${given} lost, ${again} of them taken on`
   },
   'terror: it scares people from the next room, first of all, and never attacks then': () => {
-    let shown = 0, seen = 0, haunted = 0, early = 0, stands = 0, near = 0, lit = 0, rooms = 0, aways = 0, first = Infinity
+    let shown = 0, seen = 0, haunted = 0, lurked = 0, early = 0, stands = 0, near = 0, lit = 0, rooms = 0, aways = 0, first = Infinity
     for (const [k, place] of places.entries()) {
       const rules = { ...defaults(), ...balanced(2), crew: 2, patience: 16 }, night = createNight(place, rules, numbers, k + 1), { state } = night, { beast } = state, gentle = (rules.quiet + rules.terror) * 60
       let was = 'None', stage, visited, t
@@ -242,7 +244,7 @@ const CHECKS = {
         t = h.terror
         const busy = t.phase !== 'None', who = state.crew[t.who]
         need(!(busy || state.time < gentle) || h.target < 0 && !h.held.some(Boolean) && !beast.chase, `it attacks after ${state.time.toFixed(0)} s, ${h.job} ${t.phase} (museum ${k + 1})`)
-        need(h.quiet === (h.job === 'Terror' && ['Sneak', 'None'].includes(t.phase)), `the lights are ${h.quiet ? 'steady' : 'not steady'}: ${h.job} ${t.phase}`)
+        need(h.quiet === (h.job === 'Terror' && ['Sneak', 'None', 'Rise', 'Crawl', 'Lurk'].includes(t.phase)), `the lights are ${h.quiet ? 'steady' : 'not steady'}: ${h.job} ${t.phase}`)
         if (state.chases) first = Math.min(first, state.time)
         if (who && ['Show', 'Haunt'].includes(t.phase) && t.phase !== was) {
           stands++
@@ -250,15 +252,122 @@ const CHECKS = {
           if (Math.hypot(who.at[0] - beast.at[0], who.at[1] - beast.at[1]) < numbers.game.flicker) lit++
         }
         was = t.phase
-        if (state.time < 300 && state.time >= 300 - STEP) early += t.shown + t.haunted
+        if (state.time < 300 && state.time >= 300 - STEP) early += t.shown + t.haunted + t.lurked
         if (h.stage === 'Away' && state.time > gentle) { if (stage !== 'Away') { aways++; visited = new Set() } visited.add(beast.space) } else if (stage === 'Away' && visited) { rooms += visited.size; visited = undefined }
         stage = state.time > gentle ? h.stage : undefined
       }
-      shown += t.shown; seen += t.seen; haunted += t.haunted
+      shown += t.shown; seen += t.seen; haunted += t.haunted; lurked += t.lurked
     }
-    const told = `${shown} times in their sight, looked at ${seen} times, and ${haunted} times out of it, in ${places.length} nights; ${early} of those in the first five minutes; ${Math.round(near / stands * 100)}% from another room, ${Math.round(lit / stands * 100)}% with their lights flickering; first chase after ${(first / 60).toFixed(1)} minutes; ${(rooms / aways).toFixed(1)} rooms each time it goes away`
-    need(shown + haunted > places.length * 3 && haunted > 3 && seen > shown * 0.25 && early > places.length * 1.5 && near > stands * 0.7 && lit > stands * 0.9 && rooms > aways * 3, told)
+    const told = `${shown} times in their sight, looked at ${seen} times, ${haunted} times out of it, and ${lurked} times on a ceiling, in ${places.length} nights; ${early} of those in the first five minutes; ${Math.round(near / stands * 100)}% from another room, ${Math.round(lit / stands * 100)}% with their lights flickering; first chase after ${(first / 60).toFixed(1)} minutes; ${(rooms / aways).toFixed(1)} rooms each time it goes away`
+    need(lurked > 1 && shown + haunted + lurked > places.length * 3 && haunted > 3 && seen > shown * 0.25 && early > places.length * 1.5 && near > stands * 0.7 && lit > stands * 0.9 && rooms > aways * 3, told)
     return told
+  },
+  'terror: whoever comes into its sight makes it scurry away': () => {
+    let startled = 0, ends = [], longest = 0
+    for (const [k, place] of places.entries()) {
+      const rules = { ...defaults(), ...balanced(2), crew: 2, patience: 16 }, night = createNight(place, rules, numbers, k + 1), { state } = night, { beast } = state
+      let was = 0, from, by, seen = 0
+      while (!state.over && state.time < 900) {
+        night.step(STEP)
+        const h = beast.hunt
+        if (!h) continue
+        const t = h.terror, who = state.crew[t.who], shows = t.kind === 'Show' && ['Sneak', 'Show'].includes(t.phase) || ['Rise', 'Crawl', 'Lurk', 'Spring'].includes(t.phase)
+        need(!h.scaring || h.target < 0 && !h.held.some(Boolean) && !h.dangling && !h.ambush && ['Terror', 'Away'].includes(h.job), `it hunts while it only scares, after ${state.time.toFixed(0)} s: ${h.job}`)
+        seen = h.scaring && h.sees && !shows && t.phase !== 'Scurry' ? seen + STEP : 0; longest = Math.max(longest, seen)
+        if (from !== undefined && (t.phase !== 'Scurry' || !by)) { if (by) ends.push(Math.hypot(by.at[0] - beast.at[0], by.at[1] - beast.at[1]) - from); from = undefined }
+        if (t.startled > was) { was = t.startled; by = who; from = by ? Math.hypot(by.at[0] - beast.at[0], by.at[1] - beast.at[1]) : undefined }
+      }
+      startled += was
+    }
+    const off = ends.filter(d => d > 0).length / ends.length, told = `${startled} times in ${places.length} nights, further from them after it ${Math.round(off * 100)}% of the time, by ${(ends.reduce((a, b) => a + b, 0) / ends.length).toFixed(0)} studs; in its sight ${longest.toFixed(1)} s at most before it was off`
+    need(startled > 3 && off > 0.75 && longest <= 0.5, told)
+    return told
+  },
+  'terror: it waits on the ceiling next door, and attacks who comes in under it, or scurries off': () => {
+    let waits = 0, sprung = 0, struck = 0, after = 0, looked = 0, off = 0, along = 0, high = Infinity, up = 0
+    for (const [k, { data }] of lairs.entries()) for (const [seed, gentle] of [[1, true], [2, false], [3, false], [4, false]]) {
+      const lobby = data.stations[0].at, rooms = data.stations.filter(s => Math.hypot(s.at[0] - lobby[0], s.at[2] - lobby[2]) > 60), at = rooms[seed * 3 % rooms.length].at
+      const m = createMonster({ data, sources, behavior: 'Hunt', at, player: lobby, seed: k * 4 + seed, limbs: false }), c = m.brain().own('Config'), terror = m.brain().own('Director').own('Terror')
+      for (const [key, value] of [['TerrorFirst', 60], ['LurkShare', 1], ['TerrorApartMin', 2], ['TerrorApartMax', 4]]) c.set(key, value)
+      let was = 'None', again = 0, hit = 0, seen = 0
+      for (let t = 0; t < 150; t += 1 / 30) {
+        m.step(1 / 30)
+        const h = m.hunt(), { phase } = h.terror, ball = m.ball.props.CFrame.Position.all
+        if (phase === 'Lurk' && was !== 'Lurk') { waits++; if (!gentle) { c.set('TerrorFirst', 0); terror.set('_first', false) } }
+        if (phase === 'Lurk') { high = Math.min(high, ball[1] - m.at()[1]); need(h.quiet && h.ceiling === 'Aloft', `it waits with ${h.quiet ? 'steady' : 'flickering'} lights, ${h.ceiling}`) }
+        if (phase === 'Lurk' && t >= again) { again = t + 1; m.goTo(m.brain().own('_state').get('Feet').all) } // in they come
+        if (phase === 'Spring' && was !== 'Spring') sprung++
+        if (phase === 'Scurry' && was === 'Lurk') sprung++
+        if (h.terror.seen > seen) { seen = h.terror.seen; if (['Lurk', 'Spring', 'Crawl'].includes(was)) looked++ }
+        if (phase === 'Scurry' && ['Lurk', 'Spring', 'Crawl'].includes(was)) { off++; if (h.terror.aloft) along++ }
+        if (phase === 'Scurry' && h.terror.aloft && h.ceiling === 'Aloft') up += 1 / 30
+        if (h.terror.struck && !hit) { need(!gentle, 'it attacks in the first minutes'); hit = t }
+        if (hit && (h.target >= 0 || h.job === 'Chase' || m.held())) { after++; break }
+        if (hit && t > hit + 5) break
+        was = phase
+      }
+      if (hit) struck++
+    }
+    const told = `${waits} times, at least ${high.toFixed(0)} studs up; ${sprung} times someone came in: attacked ${struck} of them (${after} times after them within 5 s), scurried off ${off} times, ${looked} of those as they looked its way, ${along} of them along the ceiling (${up.toFixed(0)} s in all)`
+    need(waits > 20 && high > 8 && sprung > waits * 0.6 && struck > 2 && after >= struck - 1 && off > 4 && looked && along, told)
+    return told
+  },
+  'terror: chased while it only scares, it keeps running until they lose sight of it': () => {
+    let seen = 0, all = 0, longest = 0, close = 0, runs = 0, spells = []
+    for (const [k, { data }] of lairs.entries()) for (const seed of [1, 2]) {
+      const rooms = data.stations.filter(s => Math.hypot(s.at[0] - data.stations[0].at[0], s.at[2] - data.stations[0].at[2]) > 60), at = rooms[seed * 3 % rooms.length].at
+      const m = createMonster({ data, sources, behavior: 'Hunt', at, player: data.stations[0].at, seed: k * 2 + seed, limbs: false })
+      m.brain().own('Config').set('TerrorFirst', 60)
+      let on = 0, t = 0, again = 0
+      for (; t < 90; t += 1 / 30) { // someone who knows where it is, and goes after it all the time
+        if (t >= again) { again = t + 0.5; m.goTo(m.ball.props.CFrame.Position.all) }
+        m.step(1 / 30)
+        const h = m.hunt(), a = m.at(), b = m.ball.props.CFrame.Position.all
+        need(t < 1 || h.target < 0 && h.stage === 'Away' && !m.held(), `it turns on them after ${t.toFixed(0)} s: ${h.job}`)
+        if (t < 10) continue
+        all++
+        if (h.watched) { seen++; on += 1 / 30; longest = Math.max(longest, on) } else { if (on) { spells.push(on); runs++ } on = 0 }
+        if (Math.hypot(a[0] - b[0], a[2] - b[2]) < 10) close++
+      }
+    }
+    const told = `in their sight ${Math.round(seen / all * 100)}% of the time, ${runs} times, for ${(spells.reduce((a, b) => a + b, 0) / spells.length).toFixed(1)} s on average and ${longest.toFixed(1)} s at most; within 10 studs ${(close / all * 100).toFixed(1)}% of the time`
+    need(runs && seen < all * 0.85 && spells.reduce((a, b) => a + b, 0) / spells.length < 7 && close < all * 0.1, told) // (it is 97% and 62% if it only hides once)
+    return told
+  },
+  'showing off: it hauls itself along and up to ceilings only where someone can see it': () => {
+    let hauls = 0, ups = 0, hidden = 0
+    for (const [k, place] of places.entries()) {
+      const night = createNight(place, { ...defaults(), ...balanced(2), crew: 2, patience: 14 }, numbers, k + 1), { state } = night
+      let before, seen = false
+      while (!state.over) {
+        night.step(STEP)
+        const h = state.beast.hunt
+        if (!h) continue
+        const starts = (key, phase) => before && h[key] === phase && before[key] === 'None'
+        if (starts('haul', 'Brace')) { hauls++; need(seen || h.watched, `a haul nobody sees after ${state.time.toFixed(0)} s (museum ${k + 1})`) }
+        if (starts('ceiling', 'Brace')) { if (h.job === 'Terror') { hidden++; need(h.terror.kind === 'Lurk', 'up without lying in wait') } else { ups++; need(seen || h.watched, `up to a ceiling where nobody sees it after ${state.time.toFixed(0)} s (museum ${k + 1})`) } }
+        before = h; seen = h.watched
+      }
+    }
+    const told = `${hauls} hauls and ${ups} times up to a ceiling in ${places.length} nights, all in sight; ${hidden} more up in secret, to lie in wait`
+    need(hauls >= places.length && ups >= places.length / 2, told)
+    return told
+  },
+  '3D beside it: the night goes just the same with its monster drawn, at any speed': () => {
+    for (const place of places.slice(0, 2)) {
+      const trails = ['map only', 'every tick', 'now and then'].map((how, on) => {
+        const night = createNight(place, { ...defaults(), ...balanced(2), crew: 2 }, numbers, 5), { state, hunter: { monster } } = night, trail = []
+        for (let n = 0; state.time < 190 && !state.over; n++) {
+          if (on && state.time >= 150 && !trail.drawn) { trail.drawn = true; monster.grow(); monster.lazy = on === 2 } // opened while it plays
+          night.step(STEP)
+          if (on === 2 && n % 5 === 0) monster.catchUp()
+          trail.push([...state.beast.at, ...state.crew.flatMap(p => p.at)].join())
+        }
+        if (on) need(monster.limbs().length > 100, `no limbs to draw: ${how}`)
+        return trail
+      })
+      for (const k of [1, 2]) { const off = trails[0].findIndex((v, i) => v !== trails[k][i]); need(off < 0 && trails[k].length === trails[0].length, `another night when drawn (${k === 1 ? 'every tick' : 'now and then'}), from ${off / 10} s`) }
+    }
   },
   'pacing: quiet first, then building up, with a breather after a catch': () => {
     let early = 0, late = 0, soonest = Infinity
@@ -316,7 +425,10 @@ const CHECKS = {
     const night = createNight(places[0], { ...defaults(), bold: 50, build: 10, crew: 1 }, numbers, 1), sees = () => night.hunter.monster.hunt().config.get('SightRange'), { hunter } = night
     hunter.strength(0.25, 1); const weak = sees(); hunter.strength(1, 1); const whole = sees(); hunter.strength(1, 1.5)
     need(weak < whole * 0.6 && Math.abs(whole - numbers.presets.Normal.hunt.SightRange) < 1e-6 && sees() > whole * 1.2, `it sees ${weak}, ${whole}, ${sees()}`)
-    return `a fine of 25% leaves ${Math.round(of(fined, 'fees') / of(now, 'fees') * 100)}% of the fees, twice the crew restores ${(of(many, 'restored') / of(now, 'restored')).toFixed(1)} x as much`
+    // And it moves faster and faster, but for its slow spells: they are the way out.
+    const pace = key => night.hunter.monster.hunt().config.get(key), rush = [[0.25, 1], [0.6, 1.1], [1, 1.2], [1, 1.5]].map(([part, bold]) => { hunter.strength(part, bold, 0.2); return ['RushPace', 'SweepPace', 'EasePace'].map(pace) }), most = numbers.presets.Normal.hunt.RushPace * 1.4
+    need(rush.every((r, i) => !i || r[0] > rush[i - 1][0] && r[1] > rush[i - 1][1] && r[2] === rush[0][2]) && rush[3][0] <= most + 1e-6 && rush[0][2] * 8 < 16, `its paces: ${JSON.stringify(rush)}`)
+    return `a fine of 25% leaves ${Math.round(of(fined, 'fees') / of(now, 'fees') * 100)}% of the fees, twice the crew restores ${(of(many, 'restored') / of(now, 'restored')).toFixed(1)} x as much; it rushes at ${rush.map(r => Math.round(r[0] * 8)).join(', ')} studs a second as it gets stronger`
   },
   'each rule does what it says: lives and going home': () => {
     const base = { crew: 2, patience: 20 }, some = places.slice(0, 3), all = more => nights({ ...base, ...more }, 2, some), of = (list, key) => mean(list.map(r => r[key]))
@@ -358,7 +470,7 @@ const CHECKS = {
   },
 }
 // The balanced rules: nights shared out one by one, and looked at together.
-const CREWS = [1, 2, 4, 6], PLANS = ['greedy', 'careful', 'target'], MANY = { 1: 18, 2: 12, 4: 12, 6: 12 } // nights of each, by the crew: short ones differ most
+const CREWS = [1, 2, 4, 6], PLANS = ['greedy', 'careful', 'target'], MANY = { 1: 18, 2: 18, 4: 12, 6: 12 } // nights of each, by the crew: short ones differ most
 const balance = ([crew, plan, k]) => playNight(places[k % places.length], { ...defaults(), ...balanced(crew), crew, plan }, numbers, k + 1)
 function judge(crew, found) {
   const wins = Object.fromEntries(PLANS.map(n => [n, 0])), pay = list => middleOf(list.map(r => r.paid))

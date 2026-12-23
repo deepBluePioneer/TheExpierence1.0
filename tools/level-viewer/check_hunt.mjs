@@ -79,7 +79,7 @@ function roofed(more, hall = HALL) {
   const m = hunt({ data: { ...data, parts: [...data.parts, ...hall] }, player: [150, 0, -80], ...more })
   m.teleport([-60, 3, 75])
   const c = m.hunt().config
-  for (const [k, v] of [['CeilChance', 1], ['CeilApartMin', 1], ['CeilApartMax', 2], ['CeilMin', 14], ['CeilMax', 16], ['DangleChance', 0], ['HaulChance', 0], ['HintAfter', 999]]) c.set(k, v)
+  for (const [k, v] of [['ShowRange', 0], ['CeilChance', 1], ['CeilApartMin', 1], ['CeilApartMax', 2], ['CeilMin', 14], ['CeilMax', 16], ['DangleChance', 0], ['HaulChance', 0], ['HintAfter', 999]]) c.set(k, v)
   m.brain().own('Ceiling').set('_readyAt', 0)
   return m
 }
@@ -356,7 +356,7 @@ const CHECKS = {
       let was = 'None', ended = -99, from, stood = false
       m.until(h => {
         const at = m.where()
-        if (h.haul === 'Brace' && was === 'None') { hauls++; need(m.time - ended >= 8.9, `again after ${(m.time - ended).toFixed(1)} s`); from = at; stood = false }
+        if (h.haul === 'Brace' && was === 'None') { hauls++; need(m.time - ended >= 5.9, `again after ${(m.time - ended).toFixed(1)} s`); from = at; stood = false }
         if (h.haul === 'Brace') stood ||= m.speed() < 1.5
         if (h.haul === 'Shoot' && was !== 'Shoot') {
           shots++

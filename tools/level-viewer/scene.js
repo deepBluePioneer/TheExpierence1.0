@@ -1078,7 +1078,7 @@ export function createScene(root, onPick) {
     const b = [0, 1, 2, 3].map(k => Math[k % 2 ? 'max' : 'min'](...L.spaces.map(s => s.box[k])) * T)
     const tall = canvas.clientHeight / Math.max(1, canvas.clientWidth)
     Object.assign(cam, { x: (b[0] + b[1]) / 2, y: 0, z: (b[2] + b[3]) / 2, yaw: 0.35, pitch: 0.95,
-      dist: Math.max((b[1] - b[0]) * Math.max(tall, 0.6), b[3] - b[2]) * 1.15 })
+      dist: Math.max((b[1] - b[0]) * Math.max(tall, 0.6), b[3] - b[2]) * (made.guests?.fit || 1.15) })
     redraw()
   }
   // Stand in a room, on the tile nearest its middle that is kept clear of props.

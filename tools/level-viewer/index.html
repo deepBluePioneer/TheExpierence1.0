@@ -56,6 +56,9 @@
   body.night #map text { opacity: .55; }
   body.night #map .nightmap text { opacity: 1; }
   #map .space { transition: fill .4s; }
+  body.twin #mapLegend, body.twin .scene .edit { display: none !important; }
+  body.twin #view { flex: 1.3; }
+  body.twin #scene { flex: 1.6; border-top: 1px solid #d2cdc3; }
   body.night #map .space.unseen { fill: #a5a19a; }
   body.night #map .fitting { display: none !important; }
   .legendbox { box-sizing: border-box; padding: 10px 16px; font-size: 13px; line-height: 1.4; }
@@ -95,7 +98,7 @@
     main { flex-direction: column; }
     body.night main { overflow-y: auto; display: block; }
     body.night #view { display: block; }
-    body.night #map { height: 45vh; }
+    body.night #map, body.twin #scene { height: 45vh; }
     #mapLegend { max-height: none; }
     #view { flex: 3; min-height: 0; }
     aside { flex: 2; width: auto; border-left: 0; border-top: 1px solid #d2cdc3; }
@@ -126,23 +129,23 @@
       <div class="labels"></div>
       <div class="tools">
         <button id="walk">Walk inside</button>
-        <label><input id="hunted" type="checkbox"> Ball monster</label>
+        <label class="edit"><input id="hunted" type="checkbox"> Ball monster</label>
         <label><input id="roofs" type="checkbox" checked> Roofs</label>
-        <label><input id="textures" type="checkbox" checked> Textures</label>
-        <label><input id="trim" type="checkbox" checked> Trim</label>
-        <label><input id="signs" type="checkbox" checked> Door signs</label>
-        <label><input id="locks" type="checkbox" checked> Locked doors</label>
-        <label title="Takes down the paintings they are hidden behind"><input id="keyed" type="checkbox"> Show keys</label>
+        <label class="edit"><input id="textures" type="checkbox" checked> Textures</label>
+        <label class="edit"><input id="trim" type="checkbox" checked> Trim</label>
+        <label class="edit"><input id="signs" type="checkbox" checked> Door signs</label>
+        <label class="edit"><input id="locks" type="checkbox" checked> Locked doors</label>
+        <label class="edit" title="Takes down the paintings they are hidden behind"><input id="keyed" type="checkbox"> Show keys</label>
         <label><input id="lighting" type="checkbox"> Lighting</label>
-        <label><input id="gizmos" type="checkbox"> Light gizmos</label>
-        <label><input id="audio" type="checkbox"> Audio locations</label>
-        <label><input id="glazing" type="checkbox"> Glass labels</label>
-        <label><input id="art" type="checkbox" checked> Paintings</label>
-        <label><input id="paintings" type="checkbox"> Painting grid</label>
-        <label><input id="sightlines" type="checkbox"> Sightlines</label>
-        <label><input id="props" type="checkbox"> Prop grid</label>
-        <label><input id="examples" type="checkbox" checked> Example props</label>
-        <span id="roles"></span>
+        <label class="edit"><input id="gizmos" type="checkbox"> Light gizmos</label>
+        <label class="edit"><input id="audio" type="checkbox"> Audio locations</label>
+        <label class="edit"><input id="glazing" type="checkbox"> Glass labels</label>
+        <label class="edit"><input id="art" type="checkbox" checked> Paintings</label>
+        <label class="edit"><input id="paintings" type="checkbox"> Painting grid</label>
+        <label class="edit"><input id="sightlines" type="checkbox"> Sightlines</label>
+        <label class="edit"><input id="props" type="checkbox"> Prop grid</label>
+        <label class="edit"><input id="examples" type="checkbox" checked> Example props</label>
+        <span id="roles" class="edit"></span>
         <span id="heat" hidden><i style="background:#4573d9"></i>no door sees it <i style="background:#4da85c"></i>little seen <i style="background:#f5d652"></i><i style="background:#db4233"></i>exposed</span>
         <span id="key" hidden><i style="background:#40ad61"></i>by a wall <i style="background:#3d80db"></i>open floor <i style="background:#eda845"></i>keep clear</span>
         <span id="panes" hidden></span>
@@ -294,6 +297,7 @@ function render3D() { if (scene && !$('scene').hidden) scene.update(L, at(), sel
 const KEYS = { over: 'Drag to turn, scroll to zoom, right-drag or WASD to move, Q and E for down and up', walk: 'Drag to look around, WASD to walk, Shift to run' }
 function overview() {
   scene.fit()
+  if (document.body.classList.contains('twin')) mirror?.near()
   $('walk').textContent = 'Walk inside'
   $('keys').textContent = KEYS.over
 }
@@ -337,16 +341,20 @@ $('hunted').onchange = async e => {
   guests.on(on)
   if (on && $('locks').checked) $('locks').click()
 }
+async function load3D() { // Three.js loads the first time it is needed -> whether it is there
+  if (scene) return true
+  $('mode').disabled = true
+  try { scene = (await import('/scene.js')).createScene($('scene'), name => document.body.classList.contains('night') || select(name)) } catch (e) {
+    console.error(e)
+    $('error').textContent = "Couldn't load the 3D view. If the viewer was just updated, restart its server and reload."
+    return false
+  } finally { $('mode').disabled = false }
+  if (!scene) $('error').textContent = "This browser can't show 3D (no WebGL)."
+  return !!scene
+}
 $('mode').onclick = async () => {
   const on = $('scene').hidden
-  if (on && !scene) { // Three.js loads the first time it is needed
-    $('mode').disabled = true
-    try { scene = (await import('/scene.js')).createScene($('scene'), name => select(name)) } catch (e) {
-      console.error(e)
-      return $('error').textContent = "Couldn't load the 3D view. If the viewer was just updated, restart its server and reload."
-    } finally { $('mode').disabled = false }
-  }
-  if (!scene) return $('error').textContent = "This browser can't show 3D (no WebGL)."
+  if (on && !await load3D()) return
   $('scene').hidden = !on
   $('map').toggleAttribute('hidden', on)
   $('mode').textContent = on ? '2D map' : '3D view'
@@ -361,7 +369,22 @@ $('panes').append('Glass:', ...Object.values(GLASS).flatMap(({ label, color }) =
 $('roles').append('Props:', ...Object.entries(ROLES).flatMap(([role, color]) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), role]))
 
 // ---------------------------------------------------------------- A night's work, as numbers (night_view.mjs)
-let night
+let night, mirror, boxes // boxes: what was ticked in the 3D view before
+// The 3D view under the map, showing the simulator's own night -> createMirror's (museum_view.mjs), or undefined.
+async function beside(on) {
+  if (on) {
+    if (!await load3D()) return
+    mirror ??= (await import('/museum_view.mjs')).createMirror(scene)
+  }
+  if (!mirror || on === document.body.classList.contains('twin')) return mirror
+  document.body.classList.toggle('twin', on)
+  if (on) boxes = ['roofs', 'locks', 'keyed'].filter(id => $(id).checked)
+  for (const id of on ? boxes : ['roofs', 'locks', 'keyed'].filter(id => $(id).checked !== boxes.includes(id))) $(id).click() // the night has its own locked doors and keys
+  $('scene').hidden = !on
+  mirror.on(on)
+  if (on) { render3D(); overview() }
+  return mirror
+}
 $('nightMode').onclick = async () => {
   const on = !document.body.classList.contains('night')
   $('nightMode').blur()
@@ -369,7 +392,7 @@ $('nightMode').onclick = async () => {
   if (on && !night) {
     $('nightMode').disabled = true
     try {
-      night = await (await import('/night_view.mjs')).createNightView({ map: $('map'), box: $('night'), panel: $('nightPanel'), legend: $('mapLegend'), renew: () => $('generate').click() }, PROPS, CRAFTS)
+      night = await (await import('/night_view.mjs')).createNightView({ map: $('map'), box: $('night'), panel: $('nightPanel'), legend: $('mapLegend'), renew: () => $('generate').click(), beside }, PROPS, CRAFTS)
       if (L) night.level(L)
     } catch (e) {
       console.error(e)

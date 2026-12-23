@@ -3,17 +3,20 @@
 //
 //   const lair = lairOf(L, PROPS, CRAFTS, sources)   the museum as it meets it; plain data, so that it can be sent to a worker. sources: FILES' text
 //   const hunter = createHunter(place, { preset, seed, crew, tune })   place: placeOf(L, PROPS, lair); tune: { a number of HuntConfig: its value }
-//   hunter.wake(spot)   it comes in there      hunter.strength(part, bold)   how strong it is now
+//   hunter.wake(spot)   it comes in there      hunter.strength(part, bold, faster)   how strong it is now
 //   hunter.tune(name, value)   changes one of HuntConfig's numbers from now on
 //   hunter.step(crew, seconds) -> what it is up to (hunt() of monster.mjs, with at, space, held, dead, thrown)
 //   hunter.calm(seconds)   goes off now, and leaves everyone alone that long      hunter.unlock(k)   a room's doors, for good
-//   hunter.monster   monster.mjs's own, to draw from
+//   hunter.monster   monster.mjs's own, to draw from      hunter.onTick = share => {}   told after each small part of a step, for the 3D view beside it
 import { createMonster, FILES } from './monster.mjs'
 import { museumLevel } from './museum.mjs'
 
 export { FILES }
 export const TICK = 1 / 30 // seconds: twice the game's 1/60, for speed
 const DOOR = 0.5 // studs thick
+// How fast it goes about, searches and rushes grows with its strength, up to FASTEST times as much. Not EasePace, its slow spells
+// in a chase: they are what someone who runs gets away in.
+const PACES = ['SweepPace', 'StalkPace', 'HurryPace', 'WithdrawPace', 'AwayPace', 'RushPace', 'CirclePace'], FASTEST = 1.4
 
 export const lairOf = (L, PROPS, CRAFTS, sources) => ({
   data: museumLevel(L, PROPS, CRAFTS), sources,
@@ -41,13 +44,14 @@ export function createHunter(place, { preset, seed, crew, tune = {}, shut = [] }
     eyes: s => spot3(s)[1] + 4.5, // a player's, at a spot
     wake(spot) { monster.teleport(spot3(spot)); space = spot.space },
     // part: 0 to 1, while the night builds up; bold: 1, and more with every painting. It sees and hears less far, rushes slower,
-    // hunts for a shorter time and stays away longer.
-    strength(part, bold) {
+    // hunts for a shorter time and stays away longer. faster: by so much more it moves at full strength, 0.2 for 20%.
+    strength(part, bold, faster = 0) {
       const all = part * bold
       if (Math.abs(all - last) < 0.01) return
       last = all
       for (const key of ['SightRange', 'WalkLoudness']) change(key, 0.4 + 0.6 * all)
-      change('RushPace', 0.7 + 0.3 * part)
+      const speed = Math.min(FASTEST, 0.7 + 0.3 * part + faster * all)
+      for (const key of PACES) change(key, speed)
       change('TerrorChance', 1.4 - 0.6 * part) // rather scares than hunts, at first
       for (const key of ['SweepMin', 'SweepMax']) change(key, part)
       for (const key of ['AwayMin', 'AwayMax']) change(key, 1 / all)
@@ -81,7 +85,7 @@ export function createHunter(place, { preset, seed, crew, tune = {}, shut = [] }
         if (boss.own('Stage') === 'Away' && boss.own('_until') < till) boss.set('_until', till)
       }
       const n = Math.max(1, Math.round(dt / TICK))
-      for (let k = 0; k < n; k++) monster.step(dt / n)
+      for (let k = 0; k < n; k++) { monster.step(dt / n); this.onTick?.((k + 1) / n) }
       if (calmTo && now >= calmTo) { calmTo = 0; config.set('LeaveGrace', base.grace); config.set('ProvokeRange', base.provoke) }
       const h = monster.hunt(), [x, , z] = monster.ball.props.CFrame.Position.all, director = monster.brain().own('Director').own('Menace')
       space = place.spaceAt([x, z]) ?? space

@@ -11,6 +11,8 @@
 	  Down    lets go, and falls
 	  Land    a moment on the floor to gather itself
 
+	Sent up (Rise), it goes at once, by itself, and stays up there until it is let go (Release) or told to Drop.
+
 	Aloft it may Dangle: it hangs still and lets a few limbs down to just over the
 	floor, and waits for someone to walk into them (DangleTips; Touched).
 
@@ -38,6 +40,7 @@ type NavCeilingData = {
 	_askAt: number,
 	_phaseEnd: number,
 	_downAt: number,
+	_sent: boolean, -- up there because it was sent
 	_hung: boolean, -- it has dangled this time up, or decided not to
 	_dangle: { Start: number, Until: number, Floor: number, Count: number }?,
 }
@@ -68,6 +71,7 @@ function NavCeiling.new(
 		_askAt = 0,
 		_phaseEnd = 0,
 		_downAt = 0,
+		_sent = false,
 		_hung = false,
 		_dangle = nil,
 	}
@@ -97,14 +101,35 @@ function NavCeiling._end(self: NavCeiling, rest: number)
 	if self.Phase == "Shoot" or self.Phase == "Up" then
 		self.Ball:SetAttribute("Grapple", "")
 	end
-	self.Phase, self.Stuck = "None", false
+	self.Phase, self.Stuck, self._sent = "None", false, false
 	self._readyAt = clock() + rest
 end
 
 -- Down again, as soon as there is room below.
 function NavCeiling.Drop(self: NavCeiling)
-	self._downAt = 0
+	self._downAt, self._sent = 0, false
 	self:Gather()
+end
+
+-- Up from here, whatever the way ahead is like. False: there is no ceiling in reach. Ask again until it is up.
+function NavCeiling.Rise(self: NavCeiling, state: any): boolean
+	if self.Phase ~= "None" or not state.OnFloor or state.Busy then
+		return true
+	end
+	local perch = state.Overhead()
+	if perch == nil or perch.Y - state.Center.Y > self._config.CeilReach then
+		return false
+	end
+	self._sent = true
+	self:_setPhase("Brace", self._config.CeilBrace)
+	return true
+end
+
+-- Nothing holds it up there any more: down as soon as it can, if it was sent.
+function NavCeiling.Release(self: NavCeiling)
+	if self._sent then
+		self:Drop()
+	end
 end
 
 -- ---------------------------------------------------------------- dangling
@@ -183,6 +208,7 @@ end
 function NavCeiling.Step(self: NavCeiling, state: any, may: boolean, leave: boolean, calm: boolean): string?
 	local config, now, phase = self._config, clock(), self.Phase
 	local up = state.OnCeiling
+	may = may or self._sent
 	if phase == "None" then
 		if
 			not may
@@ -230,7 +256,7 @@ function NavCeiling.Step(self: NavCeiling, state: any, may: boolean, leave: bool
 		if up then
 			self.Ball:SetAttribute("Grapple", "")
 			self:_setPhase("Aloft", 0)
-			self._downAt = now + self:_between("Ceil")
+			self._downAt = if self._sent then math.huge else now + self:_between("Ceil")
 			self._hung = false
 		elseif state.OnFloor and not state.Busy or now > self._phaseEnd then
 			self:_end(2) -- something came in between

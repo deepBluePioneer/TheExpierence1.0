@@ -33,6 +33,7 @@ export const RULES = [
   { key: 'breather', name: 'Breather after a catch', unit: 's', from: 'pace', value: 0, min: 0, max: 180, step: 10 },
   { key: 'locks', name: 'Locked rooms', zero: 'none', from: 'new', value: 0, min: 0, max: 6, step: 1 }, // at most: a small museum has fewer
   { key: 'fine', name: 'Fees lost when caught', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
+  { key: 'faster', name: 'Monster faster at full strength by', unit: '%', from: 'pace', value: 0, min: 0, max: 40, step: 5 },
   { key: 'bold', name: 'Monster bolder for every 10 paintings', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
   { key: 'heavy', name: 'Slower with a large or grand painting', unit: '%', from: 'new', value: 0, min: 0, max: 80, step: 5 },
 ]
@@ -58,7 +59,10 @@ export const TUNES = [
     { key: 'TerrorChance', name: 'Does it while it is away', unit: '% of the times it could', x: 100, min: 0, max: 1, step: 0.05 },
     { key: 'TerrorApartMin', name: 'Then not again for at least', unit: 's', min: 5, max: 120, step: 1 },
     { key: 'TerrorApartMax', name: 'Then not again for at most', unit: 's', min: 10, max: 180, step: 1 },
-    { key: 'HauntShare', name: 'Out of sight, only flickering their lights', unit: '% of them', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'LurkShare', name: 'Waits on the ceiling next door', unit: '% of them', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'HauntShare', name: 'Out of sight, only flickering their lights', unit: '% of the others', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'LurkAttack', name: 'Goes for whoever comes in under it, and else scurries off', unit: '% of the times', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'LurkMax', name: 'Waits up there for at most', unit: 's', min: 25, max: 120, step: 1 },
     { key: 'TerrorGlimpse', name: 'Scurries off once looked at for', unit: 's', min: 0, max: 3, step: 0.1 },
   ]],
   ['How it walks', [
@@ -99,7 +103,7 @@ export const defaults = () => ({ plan: 'greedy', preset: 'Normal', tune: {}, res
 // And paced: a quiet start, a slow build-up, a breather after each catch, so that a typical night takes 10 minutes or more.
 // By crew size, from 1 to 6: a small one is caught more often each, and gets less done before it should leave.
 const LEAVE_AT = [22, 50, 80, 110, 140, 170]
-export const balanced = crew => ({ quiet: 2, terror: 3, build: 10, breather: 60, fine: 25, bold: 10, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
+export const balanced = crew => ({ quiet: 2, terror: 3, build: 10, breather: 60, faster: 20, fine: 25, bold: 10, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
 export const ENDS = { done: 'Everything restored', left: 'Went home', tired: 'Stopped playing', out: 'Everyone out of lives' }
 
 const WALK = 16, RESPAWN = 5 // studs a second, seconds: Roblox's own
@@ -532,7 +536,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
       beast.stage = 'Front'
       note('back')
     }
-    hunter.strength(built(), boldness())
+    hunter.strength(built(), boldness(), rules.faster / 100)
     const h = beast.hunt = hunter.step(crew, dt)
     beast.at = h.at; beast.space = h.space
     if (h.stage !== beast.stage) { beast.stage = h.stage; note(h.stage === 'Away' ? 'away' : 'back') }

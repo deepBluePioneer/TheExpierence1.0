@@ -231,7 +231,7 @@ end
 function NavHunt.Arrived(self: NavHunt, ok: boolean)
 	if self._goal and self._order == nil then
 		local there = ok and self._state ~= nil and flat(self.Ball.Position - self._goal).Magnitude <= THERE * 2.5
-		if not there and self._state and self._state.OnCeiling then
+		if not there and self._state and self._state.OnCeiling and self.Phase ~= "Terror" then
 			-- The ceiling ends here, or doesn't lead there: on over the floor.
 			self._goal = nil
 			self.Ceiling:Drop()
@@ -315,7 +315,7 @@ function NavHunt._hearNoise(self: NavHunt)
 	end
 	local director = self.Director
 	local away = director.Stage == "Away"
-	if (away or director.Wants or self.Ceiling.Dangling) and not noise.Loud or away and (director.Terror.Phase ~= "None" or director:IsGentle()) then
+	if (away or director.Wants or self.Ceiling.Dangling) and not noise.Loud or director:IsTerror() then
 		return
 	end
 	if away then
@@ -377,8 +377,13 @@ function NavHunt._pickTarget(self: NavHunt)
 		end
 		self.Ceiling:Gather()
 	end
-	if director.Stage == "Away" and (director.Terror.Phase ~= "None" or director:IsGentle()) then
-		self.Target, self.Contact = nil, nil -- it only wants to be seen
+	if director:IsTerror() then
+		self.Target, self.Contact = nil, nil -- it only wants to be seen, by the one it picked
+		for player, seen in self.Senses.Contacts do
+			if seen.Visible then
+				director:Startle(player, self._state.Feet)
+			end
+		end
 		return
 	end
 	local player, contact = self.Senses:Target(center)
@@ -892,6 +897,9 @@ end
 
 -- ---------------------------------------------------------------- the jobs
 
+-- In these phases of Terror the lights stay steady round it: they are not to know yet.
+local STEADY = { None = true, Sneak = true, Rise = true, Crawl = true, Lurk = true }
+
 local function isJob(
 	name: string,
 	test: (self: any) -> boolean,
@@ -1117,10 +1125,25 @@ local ROOT = BT.Selector("Hunt", {
 		if terror.Phase == "Show" then
 			self._attend = terror:Face()
 			self:_stand()
+		elseif terror.Phase == "Strike" then
+			self.Ceiling:Drop() -- down, and after them
+			self.Director:Return(true)
+		elseif terror.Phase == "Rise" then
+			if state.OnCeiling then
+				terror:Risen(state.Feet)
+			elseif self:_stand() and not self.Ceiling:Rise(state) then
+				terror:Failed(state.Feet)
+			end
+		elseif terror.Phase == "Lurk" or terror.Phase == "Spring" then
+			self._attend = terror:Face()
+			self:_stand()
+		elseif scurry and state.OnCeiling and not terror.Aloft then
+			self.Ceiling:Drop() -- first of all down
+			self:_stand()
 		elseif terror.Phase == "Haunt" and goal == nil then
 			self:_stand()
 		elseif terror.Phase ~= "None" and goal then
-			local pace = if scurry then config.ScurryPace elseif terror.Phase == "Haunt" then config.SweepPace else config.TerrorPace
+			local pace = if scurry then config.ScurryPace elseif terror.Phase == "Crawl" then config.LurkPace elseif terror.Phase == "Haunt" then config.SweepPace else config.TerrorPace
 			local result = self:_go(goal, pace, if scurry then config.RushAccel else nil)
 			if result ~= "Going" then
 				terror:Arrived(result == "There", state.Feet)
@@ -1129,6 +1152,7 @@ local ROOT = BT.Selector("Hunt", {
 	end, function(self)
 		self._goal = nil
 	end, function(self)
+		self.Ceiling:Release()
 		self._goal, self.Doing = nil, ""
 	end),
 
@@ -1511,14 +1535,14 @@ end
 -- Down a long straight, by the walls: its pace is NavHaul's then.
 function NavHunt._haulOn(self: NavHunt)
 	local config, haul, contact = self.Config, self.Haul, self.Contact
-	if self._climb or self._grabbing or self.Snatch.Phase ~= "None" or self.Feeler.Phase ~= "None" then
+	if self._climb or self._grabbing or self.Director.Terror.Phase == "Scurry" or self.Snatch.Phase ~= "None" or self.Feeler.Phase ~= "None" then
 		haul:End() -- it needs its arms
 		return
 	end
 	local far = contact == nil or (contact.LastSeen - self._state.Center).Magnitude > config.HaulClear
 	local pace, accel = haul:Step(
 		self._state,
-		far and self._dart == nil and self._goal ~= nil and self._order ~= "Halt",
+		far and self._dart == nil and self._goal ~= nil and self._order ~= "Halt" and self.Phase ~= "Terror" and self.Director:IsShow(),
 		if contact then config.HaulPace else config.HaulCalmPace
 	)
 	if pace then
@@ -1537,10 +1561,11 @@ function NavHunt._ceilingOn(self: NavHunt): (boolean, any)
 		and self.Haul.Phase == "None"
 		and self.Suspect == nil
 		and self.Phase ~= "Terror"
+		and self.Director.Terror.Phase == "None"
 	local flatly = if contact then flat(contact.LastSeen - state.Center).Magnitude else math.huge
 	local order = ceiling:Step(
 		state,
-		free and flatly > config.HaulClear,
+		free and flatly > config.HaulClear and self.Director:IsShow(),
 		self.Suspect ~= nil
 			or contact ~= nil
 				and self.Snatch.Phase == "None"
@@ -1602,9 +1627,13 @@ function NavHunt.Steer(self: NavHunt, state: any, dt: number): any
 			self.Phase = job
 			self.Ball:SetAttribute("Hunt", job)
 		end
-		local quiet = job == "Terror" and (self.Director.Terror.Phase == "Sneak" or self.Director.Terror.Phase == "None")
+		local quiet = job == "Terror" and STEADY[self.Director.Terror.Phase] == true
 		if quiet ~= (self.Ball:GetAttribute("HuntQuiet") == true) then
 			self.Ball:SetAttribute("HuntQuiet", if quiet then true else nil)
+		end
+		local terror = self.Director:IsTerror()
+		if terror ~= (self.Ball:GetAttribute("HuntTerror") == true) then
+			self.Ball:SetAttribute("HuntTerror", if terror then true else nil) -- to tell by its colour
 		end
 		local shown = self.Ball:GetAttribute("HuntLook")
 		if typeof(shown) ~= "Vector3" or shown:Dot(self.Look) < 0.996 then

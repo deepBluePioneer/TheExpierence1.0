@@ -35,6 +35,7 @@ export const BODY = [
   ...mirrored('UpperLeg', [1, 1.2, 1], [0.5, 1.6, 0]), ...mirrored('LowerLeg', [0.95, 1.1, 0.95], [0.5, 0.7, 0]), ...mirrored('Foot', [1, 0.4, 1.1], [0.5, 0.2, -0.05]),
 ]
 const SHIRT = [62, 108, 178], TROUSERS = [56, 62, 74], SKIN = [226, 178, 144]
+export const toneOf = name => /Arm|Hand|Head/.test(name) ? SKIN : /Leg|Foot|Lower/.test(name) ? TROUSERS : SHIRT // of someone's part
 export const LAMP_OFF = [30, 26, 22].map(v => v / 255) // LightingController's
 const v3 = p => new V(p[0], p[1], p[2])
 
@@ -155,7 +156,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     const body = new Instance('Model', name)
     place(body, new Instance('Humanoid', 'Humanoid', { Health: 100, MaxHealth: 100, RigType: { Name: 'R15', kind: 'EnumItem' } }))
     for (const [name, size, middle] of BODY) {
-      const part = place(body, new Instance('MeshPart', name, { Size: v3(size), CFrame: root.times(new CF(v3(middle))), CanCollide: false, Color: /Arm|Hand|Head/.test(name) ? SKIN : /Leg|Foot|Lower/.test(name) ? TROUSERS : SHIRT, AssemblyMass: 12 }))
+      const part = place(body, new Instance('MeshPart', name, { Size: v3(size), CFrame: root.times(new CF(v3(middle))), CanCollide: false, Color: toneOf(name), AssemblyMass: 12 }))
       part.middle = v3(middle)
     }
     return body
@@ -262,7 +263,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
         at = from = to = v3(which.at).plus(new V(0, -which.size[1] / 2)); left = 0; turn = Math.atan2(-which.out[0], -which.out[2])
         for (const [name, value] of [['HideSpotId', which.spot.attributes.HideId], ['HideType', 'Cabinet'], ['HideSince', world.time]]) root().SetAttribute(name, value)
       },
-      here: () => !!at, at: () => at?.all, held: () => !!who.props.Character?.all().some(o => o.props.ClassName === 'AlignPosition'), dead: () => !!at && human().Health <= 0,
+      here: () => !!at, at: () => at?.all, body: () => at && who.props.Character ? who.props.Character.children.filter(p => p.part && p.props.Name !== 'HumanoidRootPart') : [], held: () => !!who.props.Character?.all().some(o => o.props.ClassName === 'AlignPosition'), dead: () => !!at && human().Health <= 0,
       thrown() { const was = thrown; thrown = false; return was },
       own: contacts => contacts.entries().find(([p]) => p === who)?.[1], is: player => player === who,
       live(dt) {
@@ -297,7 +298,14 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
   const crawler = load('ServerStorage/Components/NavCrawler.lua').get('new')(ball)
   const controllers = FILES.filter(f => f.includes('ClientControllers')).map(load)
   for (const c of controllers) c.get('KnitInit')(c)
-  if (limbs) for (const c of controllers) c.get('KnitStart')(c) // without: the brain alone, for long checks
+  // Without limbs it is the brain alone, for long checks. grow() puts them on after all; grow(false): they stay as they are.
+  let grown = false, started = false, owed = 0
+  function grow(yes = true) {
+    grown = yes
+    owed = 0
+    if (yes && !started) { started = true; for (const c of controllers) c.get('KnitStart')(c) }
+  }
+  if (limbs) grow()
   let last = {}
   const FALL = new V(0, -workspace.props.Gravity, 0)
   const settle = (part, dt) => { // AlignPosition and AlignOrientation, as good as
@@ -393,10 +401,10 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       const d = h.own('Director'), c = h.own('Contact'), s = h.own('Stalk'), of = o => o?.all, known = h.own('Senses').own('Contacts').entries().map(([, o]) => o)[0]
       return {
         job: h.own('Phase'), target: crew.findIndex(p => p.is(h.own('Target'))), look: of(h.own('Look')), config: h.own('Config'), goal: of(h.own('_goal')), going: h.own('_goal') !== undefined && h.own('_result') === undefined && h.own('_order') === undefined, home: of(h.own('Home')), lost: h.own('_lostSince') !== undefined, chasing: !!c,
-        sight: known?.own('Sight') || 0, hearing: known?.own('Hearing') || 0, certain: !!known?.own('Certain'), visible: !!known?.own('Visible'), cone: known?.own('Cone') || '', lastSeen: of(known?.own('LastSeen')),
+        sight: known?.own('Sight') || 0, hearing: known?.own('Hearing') || 0, certain: !!known?.own('Certain'), visible: !!known?.own('Visible'), sees: h.own('Senses').own('Contacts').entries().some(([, o]) => o.own('Visible')), cone: known?.own('Cone') || '', lastSeen: of(known?.own('LastSeen')),
         stalk: s && { center: of(s.own('Center')), radius: s.own('Radius'), inner: s.own('Inner'), pass: s.own('Pass'), left: s.own('Left'), cause: s.own('Cause'), spot: s.own('Spot') && { at: of(s.own('Spot').own('Position')), kind: s.own('Spot').own('Kind') }, spots: s.own('Spots').arr.map(p => ({ at: of(p.own('Position')), kind: p.own('Kind') })) },
         suspect: h.own('Suspect')?.props.Name, tip: of(R.first(h.own('Feeler').get('Tip')(h.own('Feeler')))), doing: h.own('Doing'), snatch: h.own('Snatch').own('Phase'), haul: h.own('Haul').own('Phase'), ceiling: h.own('Ceiling').own('Phase'), dangling: h.own('Ceiling').own('Dangling'), faking: h.own('Snatch').own('Faking'), dart: of(h.own('_dart')?.own('Goal')), climbing: !!h.own('_climb'),
-        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), quiet: !!ball.attributes.HuntQuiet, terror: (t => ({ phase: t.own('Phase'), goal: of(t.own('Goal')), who: crew.findIndex(p => p.is(t.own('Player'))), shown: t.own('Shown'), seen: t.own('Seen'), haunted: t.own('Haunted'), kind: t.own('Kind') }))(d.own('Terror')), scares: d.own('Scares'),
+        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), quiet: !!ball.attributes.HuntQuiet, scaring: !!ball.attributes.HuntTerror, watched: d.own('Watched'), terror: (t => ({ phase: t.own('Phase'), goal: of(t.own('Goal')), who: crew.findIndex(p => p.is(t.own('Player'))), shown: t.own('Shown'), seen: t.own('Seen'), haunted: t.own('Haunted'), startled: t.own('Startled'), lurked: t.own('Lurked'), sprung: t.own('Sprung'), struck: t.own('Struck'), aloft: t.own('Aloft'), kind: t.own('Kind') }))(d.own('Terror')), scares: d.own('Scares'),
         menace: d.own('Menace').entries()[0]?.[1] || 0, unlocked: Object.fromEntries(d.own('Unlocked').entries()), counts: Object.fromEntries(d.own('Counts').entries()), unlock: name => d.get('Unlock')(d, name),
       }
     },
@@ -412,6 +420,8 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       return last.points
     },
     health: () => player.props.Character?.find('Humanoid').props.Health,
+    grow, lazy: false, // lazy: its limbs move only when asked to (catchUp), however many steps went by
+    catchUp(dt = owed) { if (grown && dt > 0) run.signal('PreRender').Fire(Math.min(dt, 0.1)); owed = 0 },
     step(dt) {
       world.advance(dt)
       live(dt)
@@ -422,7 +432,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       for (const p of crew) p.settle(dt)
       shards(dt)
       camera.props.CFrame = ball.props.CFrame
-      run.signal('PreRender').Fire(dt)
+      if (grown) this.lazy ? owed += dt : run.signal('PreRender').Fire(dt)
       if (world.faults.length) throw Error(world.faults[0])
     },
   }

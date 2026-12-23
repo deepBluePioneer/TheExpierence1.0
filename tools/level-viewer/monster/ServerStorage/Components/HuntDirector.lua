@@ -36,6 +36,7 @@ type DirectorData = {
 	Force: boolean,
 	Goal: Vector3?,
 	Ambushing: boolean,
+	Watched: boolean, -- someone could see it now (whichever way they look)
 	Hint: Vector3?,
 	Menace: { [Player]: number },
 	Unlocked: { [string]: boolean },
@@ -80,6 +81,7 @@ function HuntDirector.new(
 		Force = false,
 		Goal = nil,
 		Ambushing = false,
+		Watched = false,
 		Hint = nil,
 		Menace = {},
 		Unlocked = {},
@@ -254,7 +256,7 @@ function HuntDirector.Leave(self: HuntDirector, center: Vector3, rest: boolean?)
 	self.Goal = self:_awaySpot(center)
 	self.Terror:Reset(rest == true)
 	-- Or an ambush: it looks out for a corner on the way there (Step).
-	self._planning = not rest and self.Unlocked.Ambush == true and self._random:NextNumber() < self._config.AmbushChance
+	self._planning = not rest and not self:IsGentle() and self.Unlocked.Ambush == true and self._random:NextNumber() < self._config.AmbushChance
 end
 
 -- It is there (or can't get there): `ok` false picks somewhere else.
@@ -287,6 +289,20 @@ end
 -- Its first minutes: only terror, no hunting, whatever they do.
 function HuntDirector.IsGentle(self: HuntDirector): boolean
 	return Workspace:GetServerTimeNow() - self._bornAt < self._config.TerrorFirst * 60
+end
+
+-- Is it only out to scare? Then it hunts nobody, and runs from whoever comes into its sight.
+function HuntDirector.IsTerror(self: HuntDirector): boolean
+	return self.Stage == "Away" and (self.Terror.Phase ~= "None" or self:IsGentle())
+end
+
+-- Is there anyone to show off to? It keeps its best moves for when they can be seen.
+function HuntDirector.IsShow(self: HuntDirector): boolean
+	return self.Watched or self._config.ShowRange <= 0
+end
+
+function HuntDirector.Startle(self: HuntDirector, player: Player, feet: Vector3)
+	self.Terror:Startle(feet, player, living())
 end
 
 -- Back to hunting: its time away is over, a loud noise called it, or it was provoked.
@@ -334,6 +350,7 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 	local config = self._config
 	local now = Workspace:GetServerTimeNow()
 	local roots = living()
+	self.Terror:Track(roots)
 
 	for name, unlock in config.Unlocks do
 		if not self.Unlocked[name] and now - self._bornAt >= unlock.Minutes * 60 then
@@ -343,13 +360,16 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 
 	-- Menace.
 	local most, least, calmest = 0, math.huge, nil
+	local watched = false
+	local terror = self:IsTerror()
 	for player, root in roots do
 		local position = root.Position
 		self._lastAt[player] = position
 		local distance = (position - center).Magnitude
 		local rise = 0
-		local open = distance <= config.ViewRange
+		local clear = distance <= math.max(config.ViewRange, config.ShowRange)
 			and Workspace:Raycast(position, center - position, self._params()) == nil
+		local open = clear and distance <= config.ViewRange
 		if distance <= config.MenaceNearRange then
 			self:_measure(player, feet, root)
 			if (self._walks[player] or math.huge) <= config.MenaceNearRange then
@@ -377,7 +397,15 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 			self:Count("CheckHiding")
 		end
 		self._hiding[player] = hiding
+		watched = watched or clear and distance <= config.ShowRange and not hiding
+		if terror and open and not hiding then
+			local way = Vector3.new(center.X - position.X, 0, center.Z - position.Z)
+			if way.Magnitude > 1 and root.AssemblyLinearVelocity:Dot(way.Unit) > config.ChasedSpeed then
+				self.Terror:Startle(feet, player, roots) -- they come after it, though it may not see them: from behind
+			end
+		end
 	end
+	self.Watched = watched
 	for player in self._lastAt do
 		if player.Parent == nil then
 			self._lastAt[player] = nil

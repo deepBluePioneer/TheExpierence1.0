@@ -1,6 +1,6 @@
 // The night simulator in the page: the map with everyone on it, the night as a Machinations diagram, its rules, and
 // what hundreds of nights come to. The night itself is night.mjs.
-//   const view = await createNightView({ map, box, panel, legend, renew }, PROPS, CRAFTS)   view.on(true)   view.level(L)
+//   const view = await createNightView({ map, box, panel, legend, renew, beside }, PROPS, CRAFTS)   view.on(true)   view.level(L)
 import { ENDS, FROM, MUSEUMS, PLANS, RESPAWNS, RULES, STEP, TUNES, balanced, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, spread, stays } from './night.mjs'
 import { FILES, lairOf } from './hunter.mjs'
 import { doing } from './hunt_words.mjs'
@@ -30,7 +30,7 @@ const MARKS = {
 }
 
 // renew(): makes a new museum, which then comes in through level(L)
-export async function createNightView({ map, box, panel, legend, renew }, PROPS, CRAFTS) {
+export async function createNightView({ map, box, panel, legend, renew, beside }, PROPS, CRAFTS) {
   const get = async url => { const res = await fetch(url); if (!res.ok) throw Error(`${url}: ${res.status}`); return res }
   const sources = Object.fromEntries(await Promise.all([...new Set([...FROM, ...FILES])].map(async f => [f, await (await get(`/game/${f}`)).text()])))
   const numbers = numbersOf(sources)
@@ -139,6 +139,8 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
   for (const s of SPEEDS) html(fast, 'option', { value: s, textContent: `${s} x` })
   fast.value = speed
   fast.onchange = () => { speed = +fast.value }
+  const twin = html(bar, 'button', { textContent: '3D beside it', title: 'The same night in the 3D level, as it happens. It starts in real time: 1 x', onclick: () => setMirror(!mirror) })
+  twin.setAttribute('aria-pressed', 'false')
   const status = html(bar, 'span', { role: 'status' })
   // Watching: the map follows a player who is still in, or the monster, as someone who is out would.
   const eyes = html(box, 'div', { className: 'nightbar' })
@@ -161,6 +163,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     if (key !== 'all' && watched === 'all') { home = map.getAttribute('viewBox'); view = home.split(' ').map(Number) }
     if (key === 'all' && home) { map.setAttribute('viewBox', home); home = undefined }
     watched = key
+    mirror?.watch(key)
   }
   // Whom someone who is out watches now: the others one by one, then the monster.
   const watches = p => { const list = watchable(); return list[Math.floor((night.state.time - p.left) / WATCH) % list.length] }
@@ -280,13 +283,14 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
       ['Player', person(), () => 'One of the crew, by number. Goes a bit pale while in a hiding place, and very pale after being caught. Out of lives, they go along small and pale with whoever they are watching.'],
       ['Where a player looks', g => svg(g, 'path', { d: 'M-1.2 0L.8 -1.1L1.2 0L.8 1.1z', fill: BLUE, 'fill-opacity': 0.35, stroke: BLUE, 'stroke-width': 0.12 }), () => `The way they face, ${VIEW.wide}° wide and ${VIEW.far} studs far, up to walls and props. It is the way they last walked. The monster only grabs from in front of them. They notice it by the lights, not by this cone.`],
       ['Hearts', g => { svg(g, 'text', { y: 0.7, 'text-anchor': 'middle' }, '♥').style.cssText = `font-size:2.2px;fill:${RED}` }, () => rules.lives ? 'Lives that player has left: a number, or a heart each for the last three. Each catch costs one; with none left, they don\'t come back.' : 'Lives a player has left. Hidden now, as there is no limit: set "Lives each" to use them.'],
-      ['Monster', disc(RED, 1), () => 'The ball monster. Solid while it hunts, pale while it sleeps or keeps away.'],
+      ['Monster, hunting', disc(RED, 1), () => 'The ball monster while it hunts: it goes for whomever it sees. Pale red while it sleeps, or keeps away in between.'],
+      ['Monster, terrorizing', disc(DREAD, 1), () => 'It is only out to scare: it chases and grabs nobody, and scurries away from whoever comes into its sight. The one it shows itself to has to look at it first, or come close. Someone who runs after it only makes it run on, until they lose sight of it. The one time it may attack is after lying in wait on a ceiling, and never in the first minutes. Its sight and its way are purple then too.'],
       ['What it sees', g => { svg(g, 'path', { d: 'M-1.2 0L.4 -1.2L.4 1.2z', fill: GOLD, 'fill-opacity': 0.4 }); svg(g, 'path', { d: 'M-1.2 0L1.2 -.7L1.2 .7z', fill: RED, 'fill-opacity': 0.45 }) }, () => `Its eyes, as in 3D: red ahead, up to ${Math.round(60 * (rules.tune.SightRange ?? c().SightRange))} studs, and yellow for the corner of its eye. Walls, props and shut doors stop them. It goes for whoever is in there at once.`],
       ['What it hears', g => svg(g, 'circle', { r: 1.1, fill: 'none', stroke: BLUE, 'stroke-width': 0.2, 'stroke-dasharray': '.5 .35' }), () => `Steps inside this ring reach it, ${Math.round(rules.tune.WalkLoudness ?? c().WalkLoudness)} studs, or half that through a wall. It then goes to look about there.`],
       ['Where it is going', g => svg(g, 'path', { d: 'M-1.3 .6L0 .6L1.2 -.8', fill: 'none', stroke: RED, 'stroke-width': 0.3, 'stroke-dasharray': '.5 .3' }), () => 'The way it means to walk now.'],
       ['Last seen', g => svg(g, 'circle', { r: 0.9, fill: 'none', stroke: RED, 'stroke-width': 0.35 }), () => 'Where it last saw the one it is after. Out of its sight, that is all it knows.'],
       ['Search', g => svg(g, 'circle', { r: 1.1, fill: 'none', stroke: TEAL, 'stroke-width': 0.25 }), () => 'The part it is searching, and the places in it that it still wants to look at.'],
-      ['Terror', g => { svg(g, 'circle', { cx: -0.6, cy: 0.4, r: 0.7, fill: 'none', stroke: DREAD, 'stroke-width': 0.3 }); svg(g, 'path', { d: 'M0 0L1.3 -1', stroke: DREAD, 'stroke-width': 0.25, 'stroke-dasharray': '.3 .2' }) }, () => `Whom it is out to scare, and where it goes for that: the next room. It stands there in their sight, or paces about out of it so that their lights flicker. It attacks nobody meanwhile, and scurries off once they look. ${rules.terror ? `For ${rules.terror} minutes after the quiet start it does nothing else; later` : 'It does this'} only while it keeps away.`],
+      ['Terror', g => { svg(g, 'circle', { cx: -0.6, cy: 0.4, r: 0.7, fill: 'none', stroke: DREAD, 'stroke-width': 0.3 }); svg(g, 'path', { d: 'M0 0L1.3 -1', stroke: DREAD, 'stroke-width': 0.25, 'stroke-dasharray': '.3 .2' }) }, () => `Whom it is out to scare, and where it goes for that: the next room. It stands there in their sight, or paces about out of it so that their lights flicker, or waits on the ceiling for them to come in. It scurries off once they look; only from the ceiling it may drop on someone who doesn't. ${rules.terror ? `For ${rules.terror} minutes after the quiet start it does nothing else; later` : 'It does this'} only while it keeps away.`],
       ['Flickering lights', g => svg(g, 'circle', { r: 1.1, fill: RED, 'fill-opacity': 0.12, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.4 .3' }), () => `Lights flicker inside this ring, ${game.flicker} studs around the monster. They stay steady while it sneaks up to scare someone. Players it reaches leave for where the lights are steady; careful ones hide if they can.`],
       ['Webbed painting', disc(STAGE.webbed), () => 'Still covered in web: on its wall, being carried to an easel, or dropped where someone was chased.'],
       ['Painting on an easel', disc(STAGE.wiping), () => 'Its web is being wiped off now. If the player runs, it has to be started again.'],
@@ -371,6 +375,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
   }
 
   // ---------------------------------------------------------------- The map
+  let mirror // the same night in 3D, beside the map (museum_view.mjs)
   let layer, floors = [], dots = [], people = [], bolts = [], keys = [], looks, mind, beast, flicker, big = 1
   function drawMap() {
     layer?.remove()
@@ -408,8 +413,8 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     mind.replaceChildren()
     if (!minds || !h || over) return
     const { monster } = night.hunter, p = ([x, z]) => `${(x / T).toFixed(2)} ${(z / T).toFixed(2)}`, c = key => h.config.get(key), wide = 0.18 * big
-    const ring = ([x, z], r, color, more) => svg(mind, 'circle', { cx: x / T, cy: z / T, r: r / T, fill: 'none', stroke: color, 'stroke-width': wide, ...more })
-    for (const { name, points } of monster.sight()) svg(mind, 'path', { d: `M${points.map(p).join('L')}z`, fill: name === 'Edge' ? GOLD : RED, 'fill-opacity': name === 'Edge' ? 0.22 : 0.3 })
+    const tone = h.scaring ? DREAD : RED, ring = ([x, z], r, color, more) => svg(mind, 'circle', { cx: x / T, cy: z / T, r: r / T, fill: 'none', stroke: color, 'stroke-width': wide, ...more })
+    for (const { name, points } of monster.sight()) svg(mind, 'path', { d: `M${points.map(p).join('L')}z`, fill: name === 'Edge' ? GOLD : tone, 'fill-opacity': name === 'Edge' ? 0.22 : 0.3 })
     ring(b.at, c('WalkLoudness'), BLUE, { 'stroke-dasharray': `${wide * 4} ${wide * 3}` })
     if (h.stalk) { ring([h.stalk.center[0], h.stalk.center[2]], h.stalk.radius, TEAL); for (const s of h.stalk.spots) ring([s.at[0], s.at[2]], 4, TEAL) }
     if (h.terror.phase !== 'None') { // where it goes to scare someone, and whom
@@ -418,7 +423,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
       if (who) svg(mind, 'path', { d: `M${p(b.at)}L${p(who.at)}`, stroke: DREAD, 'stroke-width': wide * 1.6, 'stroke-dasharray': `${wide * 1.5} ${wide * 2}` })
     }
     const track = h.going ? monster.track() : undefined, left = track?.slice(track.reduce((best, q, k) => Math.hypot(q[0] - b.at[0], q[2] - b.at[1]) < Math.hypot(track[best][0] - b.at[0], track[best][2] - b.at[1]) ? k : best, 0))
-    if (left?.length > 1) svg(mind, 'path', { d: `M${left.map(q => p([q[0], q[2]])).join('L')}`, fill: 'none', stroke: RED, 'stroke-width': wide * 1.6, 'stroke-dasharray': `${wide * 3} ${wide * 2}` })
+    if (left?.length > 1) svg(mind, 'path', { d: `M${left.map(q => p([q[0], q[2]])).join('L')}`, fill: 'none', stroke: tone, 'stroke-width': wide * 1.6, 'stroke-dasharray': `${wide * 3} ${wide * 2}` })
     if (h.lastSeen && b.chase) ring([h.lastSeen[0], h.lastSeen[2]], 3, RED, { 'stroke-width': wide * 2 })
   }
 
@@ -457,7 +462,9 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
       keys[k].firstChild.setAttribute('transform', `scale(${big * zoom * 0.8})`)
       keys[k].style.opacity = l.stage === 'hidden' ? 0.55 : 1
     })
-    beast.setAttribute('fill-opacity', S.beast.stage === 'Front' ? 1 : 0.45)
+    const scaring = !S.over && S.beast.hunt?.scaring // purple while it is only out to scare, red while it hunts
+    beast.setAttribute('fill', scaring ? DREAD : RED)
+    beast.setAttribute('fill-opacity', scaring || S.beast.stage === 'Front' ? 1 : 0.45)
     for (const el of [beast, flicker]) el.style.display = rules.quiet && S.beast.stage === 'Asleep' ? 'none' : '' // not in the museum yet
     if (S.beast.hunt?.quiet) flicker.style.display = 'none' // it sneaks up on someone: the lights stay steady
     S.crew.forEach((p, k) => {
@@ -478,7 +485,21 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     night = createNight(place, rules, numbers, seed, kept)
     seen = 0
     owed = 0
+    mirror?.night(night, level, lair)
     if (shown) { drawMap(); draw(); setPlaying(playing) }
+  }
+  async function setMirror(on) {
+    twin.disabled = true
+    const made = await beside(on)
+    twin.disabled = false
+    if (on && (!made || !shown || !place)) return on && made && beside(false)
+    mirror = on ? made : undefined
+    twin.textContent = on ? 'Map only' : '3D beside it'
+    twin.setAttribute('aria-pressed', on)
+    if (!on) return
+    fast.value = speed = 1
+    mirror.night(night, level, lair)
+    mirror.watch(watched)
   }
   function setPlaying(on) {
     playing = on
@@ -497,7 +518,11 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     }
     if (playing && shown) {
       owed += Math.min(0.1, (now - last) / 1000) * speed
-      for (const from = performance.now(); owed >= STEP && !night.state.over;) { night.step(STEP); owed -= STEP; if (performance.now() - from > BUDGET) owed = 0 }
+      const lazy = speed > 1
+      let went = false
+      for (const from = performance.now(); owed >= STEP && !night.state.over; went = true) { mirror?.before(STEP, lazy); night.step(STEP); if (!lazy) mirror?.after(lazy); owed -= STEP; if (performance.now() - from > BUDGET) owed %= STEP }
+      if (lazy && went) mirror?.after(lazy)
+      mirror?.time(night.state.over ? night.state.time : night.state.time - STEP + owed)
       const S = night.state
       for (const e of S.log) if (e.time > seen) {
         if (e.kind === 'easel') send('easel', STAGE.webbed)
@@ -687,7 +712,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
 
   return {
     level(L) { level = L; if (shown) build(); else { stop(); place = undefined } },
-    on(yes) { shown = yes; if (!yes) { if (playing) setPlaying(false); watch('all'); layer?.remove() } else if (!level) return; else if (!place) build(); else { drawMap(); draw() } },
+    on(yes) { shown = yes; if (!yes) { if (mirror) setMirror(false); if (playing) setPlaying(false); watch('all'); layer?.remove() } else if (!level) return; else if (!place) build(); else { drawMap(); draw() } },
     get night() { return night }, rules, runAll, results: () => results,
   }
 }

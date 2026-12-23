@@ -16,7 +16,7 @@ import { FILES } from '/monster.mjs'
 import { doing, spaced } from '/hunt_words.mjs'
 
 export const EYE = 5.5 // studs: eye height
-export const RED = '#c9372c', GOLD = '#e0a11b', TEAL = '#0f8a80', BLUE = '#2868c8'
+export const RED = '#c9372c', DREAD = '#7b3fa0', GOLD = '#e0a11b', TEAL = '#0f8a80', BLUE = '#2868c8'
 export const vec = p => new THREE.Vector3(p[0], p[1], p[2])
 export { spaced }
 
@@ -111,7 +111,7 @@ export function createHunt(world, host) {
         const far = Math.min(rules.cast(near, at, to)?.t ?? 1, host.ground !== undefined && to[1] < 0 ? (host.ground + 0.2 - Y) / to[1] : 1)
         return at.map((v, k) => v + to[k] * far)
       }
-      const AROUND = 28, RINGS = 3, [color, opacity] = CONES[name]
+      const AROUND = 28, RINGS = 3, [own, opacity] = CONES[name], color = h.scaring && own === RED ? DREAD : own // it runs from whom it sees, then
       const rings = Array.from({ length: RINGS }, (_, n) => Array.from({ length: AROUND }, (_, k) => end(Math.cos(k / AROUND * 2 * Math.PI) * (n + 1) / RINGS, Math.sin(k / AROUND * 2 * Math.PI) * (n + 1) / RINGS)))
       const middle = end(0, 0), rim = rings.at(-1), faces = []
       for (let k = 0; k < AROUND; k++) {

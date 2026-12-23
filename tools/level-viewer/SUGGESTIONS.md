@@ -113,12 +113,15 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Something to buy with cash.** Cash is saved but never spent; upgrades would link one night to the next. The simulator plays single nights only so far. (2026-12-22)
 - **Big paintings that make noise.** Only slowing you down can be tried so far. (2026-12-22)
 - **Time a few real players.** Wiping a web, finding the next painting and how long they play are guesses in the simulator. (2026-12-22)
+- **A sound for what lurks overhead.** A creak or drip from the ceiling (bought sounds only) as someone comes near, so that looking up is a skill and pays off. (2026-12-23)
+- **Know where the player's camera points.** The monster only knows which way their body faces; with the camera's own direction, looking up at it on a ceiling would count too. The game has to send it to the server. (2026-12-23)
 - **More terror behaviors.** Darting across a doorway as someone looks up; scratching or a dragging sound from the next room (bought sounds only); a limb feeling round a door frame; a lamp going out behind them. (2026-12-22)
+- **Its colour in the game.** The viewer tints the raw meat purple while it only scares; in Roblox players would learn to read it. Or keep it a secret there, and give it a sound instead. (2026-12-22)
 - **More directors.** One for sound, one that picks which lights fail, one that opens or shuts a way; `HuntDirector` would say whose turn it is. (2026-12-22)
 - **Steadier way over stepped ceilings.** In 2 of 18 more museums (seeds 25 and 27) the ball dips 1.3 to 1.6 studs into a stepped ceiling as it goes along it. (2026-12-22)
 - **Players who act on what they see.** Their cone is only drawn; they could turn back when the monster walks into it, before the lights tell them. (2026-12-22)
 - **Players who warn each other.** Each one in the simulator only knows what the lights near them tell; with voice or a marker the whole crew would. (2026-12-22)
-- **Watch a simulated night in 3D.** The simulator now runs the 3D view's own monster, so the same night could be shown in the museum, crew and all. (2026-12-22)
+- **See the night through a player's eyes.** The 3D view beside the simulator follows from above; the camera could sit in the watched player's head instead. (2026-12-22)
 
 ### Bringing a level into the game
 The game's level builder can't make these yet:
@@ -138,6 +141,12 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **Faster the stronger it gets:** its speed grows with the night and with every painting; its slow spells don't. (2026-12-23)
+- **Chased while it only scares, it runs** until they lose sight of it, by ways they can't cut off. (2026-12-23)
+- **Lying in wait on a ceiling** in the next room: it drops on whoever comes in, or scurries off, always if they look its way. (2026-12-23)
+- **Hauling and climbing only where a player sees it.** (2026-12-22)
+- **Watch a simulated night in 3D,** beside the map, as it happens. (2026-12-22)
+- **Terror only scares:** purple while it does, and whoever comes into its sight makes it scurry away. (2026-12-22)
 - **Terror: a director of its own.** It shows itself from the next room and scurries off when looked at, or makes the lights flicker from there; first of all in the night, before it hunts. (2026-12-22)
 - **Away means on the move,** to other parts of the museum. (2026-12-22)
 - **A vision cone for each player** on the simulator's map. (2026-12-22)

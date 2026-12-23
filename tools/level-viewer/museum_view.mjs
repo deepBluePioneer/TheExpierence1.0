@@ -6,11 +6,19 @@
 //   guests.enter()   guests.exit()   the camera has gone inside, as the player; and it is about to come back out
 //   guests.monster()
 //
+//   const mirror = createMirror(scene)   the night simulator's own night in 3D, beside its map: nothing here runs by itself
+//   mirror.on(yes)   takes the place of the guests, and gives it back
+//   mirror.night(night, L, lair)   another night (night.mjs) is on
+//   mirror.before(step, lazy)   mirror.after(lazy)   round every step of it: how it looks is kept, at every tick of the monster, or
+//                               (lazy, for high speeds) only after the last step      mirror.time(t)   shows it as it was then
+//   mirror.watch(key)   the camera goes along with 'monster' or a player's number; 'all': it stays put      mirror.near()   close to them again
+//
 // It runs as in the proving grounds (monster.mjs), on the solid parts of the museum (museum.mjs).
 import * as THREE from '/vendor/three/three.module.js'
 import * as rules from '/proving_rules.mjs'
 import { museumLevel } from '/museum.mjs'
-import { createMonster, LAMP_OFF } from '/monster.mjs'
+import { createMonster, BODY, toneOf, LAMP_OFF } from '/monster.mjs'
+import { CF, V } from '/roblox.mjs'
 import { createMonsterView } from '/monster_view.mjs'
 import { createHunt, createNavMap, readCode, EYE, ring, clear, add, ask } from '/hunt_view.mjs'
 
@@ -156,5 +164,135 @@ export async function createGuests(scene, panel, PROPS, CRAFTS) {
       redraw()
     },
     exit() { if (here) hunt.exit() },
+  }
+}
+
+// ---------------------------------------------------------------- The night simulator, in 3D
+const WEB = '#b9b6ad', GONE = '#3a3833', STAGE = { webbed: '#8d877b', wiping: '#f2a600', clean: '#257de0', restored: '#008a17' }
+const LIMBS = BODY.filter(([name]) => name !== 'HumanoidRootPart')
+export function createMirror(scene) {
+  const { cam, walking } = scene, world = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff4e0', 2), sky = new THREE.HemisphereLight('#ffffff', '#8a8580', 2.2), view = createMonsterView(world)
+  sun.position.set(90, 260, 120)
+  world.add(sun, sky)
+  const box = new THREE.BoxGeometry(), tone = new THREE.Color(), put = new THREE.Matrix4()
+  const over = add('div', { className: 'labels who' })
+  over.append(...['Monster', 1, 2, 3, 4, 5, 6].map(k => add('span', { textContent: +k ? `Player ${k}` : k, hidden: true })))
+  scene.root.querySelector('.labels').after(over)
+  let night, L, lair, here = false, before, frames = [], shown = 0, watched = 'all', people = [], bodies = [], covers, things
+  // Boxes, all in one go: each { at, along (the way its width goes, [x, z]), size, color }.
+  function boxes(old, list, look) {
+    let made = old
+    if (!made || made.instanceMatrix.count < list.length) {
+      if (made) { world.remove(made); made.dispose() }
+      made = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(look), Math.max(32, list.length))
+      made.frustumCulled = false
+      world.add(made)
+    }
+    made.count = list.length
+    list.forEach(({ at: [x, y, z], along: [a, b], size: [w, h, d], color }, k) => {
+      made.setMatrixAt(k, put.set(a * w, 0, -b * d, x, 0, h, 0, y, b * w, 0, a * d, z, 0, 0, 0, 1))
+      made.setColorAt(k, tone.set(color))
+    })
+    made.instanceMatrix.needsUpdate = true
+    if (made.instanceColor) made.instanceColor.needsUpdate = true
+    return made
+  }
+  // Someone's body before the monster has come in: from then on it has them in its own world, as it may pull them about.
+  function figure(k, [x, y, z], [a, b]) {
+    const own = bodies[k] ??= LIMBS.map(([name, size, middle]) => ({ middle, props: { Name: name, Size: new V(...size), Color: toneOf(name) } }))
+    for (const { middle: [p, q, r], props } of own) props.CFrame = new CF(new V(x - b * p - a * r, y + q, z + a * p - b * r), new V(-b, 0, a), new V(0, 1, 0), new V(-a, 0, -b)) // it looks along -z
+    return own
+  }
+  const beast = () => night.hunter.monster, awake = () => night.state.beast.stage !== 'Asleep' && !!night.state.beast.hunt
+  const inside = p => !['out', 'gone', 'aboard'].includes(p.doing)
+  function keep(time) {
+    const on = awake(), monster = beast(), at = night.state.crew.map((p, k) => !inside(p) ? undefined : on && monster.crew[k].at() || [p.at[0], night.hunter.eyes(p) - 4.5, p.at[1]])
+    const parts = night.state.crew.flatMap((p, k) => on && monster.crew[k].here() ? monster.crew[k].body() : !at[k] ? [] : figure(k, at[k], p.face || [0, 1]))
+    frames.push({ time, look: view.take(on ? monster : undefined, parts), at, beast: on ? monster.ball.props.CFrame.Position.all : undefined, scaring: !!monster.ball.attributes.HuntTerror })
+    if (frames.length > 40) frames.shift()
+  }
+  // The museum as far as they have got with it: webs, bare spots, what is carried about, doors still locked and keys.
+  function museum() {
+    const { art, crew, locks } = night.state, front = (p, up, size, color) => { const [a, b] = p.face || [0, 1], y = night.hunter.eyes(p) - 4.5; return { at: [p.at[0] + a * 1.6, y + up, p.at[1] + b * 1.6], along: [-b, a], size, color } }
+    const flat = [], solid = []
+    for (const a of art) {
+      if (a.stage === 'restored') continue
+      const { o, u, n, a0, a1, y0, y1, frame } = L.hung[a.hung], mid = (a0 + a1) / 2, deep = (frame?.deep || 0.3) + 0.12, taken = a.by?.piece === a && !['fetch', 'lift'].includes(a.by.doing), home = a.stage === 'webbed' && !taken && a.spot === a.home
+      flat.push({ at: [o[0] + u[0] * mid + n[0] * deep / 2, (y0 + y1) / 2, o[1] + u[1] * mid + n[1] * deep / 2], along: u, size: [a1 - a0 + 0.1, y1 - y0 + 0.1, deep], color: home ? WEB : GONE })
+      if (taken) solid.push(front(a.by, 3.2, [2.6, 2.2, 0.25], STAGE[a.stage]))
+      else if (!home) solid.push({ at: [a.spot.at[0], night.hunter.eyes(a.spot) - 4.5 + 1.1, a.spot.at[1]], along: [1, 0], size: [2.6, 2.2, 0.25], color: STAGE[a.stage] })
+    }
+    locks.forEach((l, k) => {
+      if (l.stage !== 'used') for (const { at, size } of lair.doors[k]) solid.push({ at, along: [1, 0], size, color: l.color })
+      if (l.stage === 'held') solid.push(front(l.by, 5.8, [0.5, 1, 0.3], l.color))
+      else if (l.stage === 'dropped') solid.push({ at: [l.spot.at[0], night.hunter.eyes(l.spot) - 4, l.spot.at[1]], along: [1, 0], size: [0.5, 1, 0.3], color: l.color })
+    })
+    covers = boxes(covers, flat, { transparent: true, opacity: 0.85 })
+    things = boxes(things, solid, {})
+  }
+  const now = () => { // the two moments that `shown` is between
+    let k = frames.length - 1
+    while (k > 0 && frames[k].time > shown) k--
+    const a = frames[k], b = frames[k + 1]
+    return a && { a, b, share: b ? Math.max(0, Math.min(1, (shown - a.time) / (b.time - a.time))) : 0 }
+  }
+  const between = (p, q, share) => p && q && Math.hypot(p[0] - q[0], p[2] - q[2]) < 8 ? p.map((v, k) => v + (q[k] - v) * share) : p
+  const guest = {
+    world, fit: 1.45, // it is seen in a small, low window
+    frame(_, dark) {
+      sun.intensity = dark ? 0.5 : 2
+      sky.intensity = dark ? 0.7 : 2.2
+      const at = night && now()
+      world.visible = here && !!at
+      if (!world.visible) return
+      view.put(at.a.look, at.b?.look, at.share)
+      people = [between(at.a.beast, at.b?.beast, at.share), ...at.a.at.map((p, k) => between(p, at.b?.at[k], at.share))]
+      over.firstChild.style.background = at.a.scaring ? '#7b3fa0' : ''
+      museum()
+      const to = watched === 'all' || walking() ? undefined : people[watched === 'monster' ? 0 : +watched + 1]
+      if (to) { const far = Math.hypot(to[0] - cam.x, to[2] - cam.z) > 60 ? 1 : 0.2; cam.x += (to[0] - cam.x) * far; cam.y += (to[1] - cam.y) * far; cam.z += (to[2] - cam.z) * far }
+    },
+    lights: () => here && night && awake() && { factor: ({ x, y, z }) => beast().lampAt([x, y, z]), off: LAMP_OFF, deep: beast().lampDark },
+    show(place) { [...over.children].forEach((tag, k) => { const at = here && people[k]; tag.hidden = !at || !place(tag, [at[0], at[1] + (k ? 7 : 6), at[2]]) }) },
+    holds: () => false,
+  }
+  return {
+    on(yes) {
+      if (yes === here) return
+      here = yes
+      if (yes) { before = scene.guests; scene.guests = guest } else {
+        scene.guests = before
+        people = []
+        for (const tag of over.children) tag.hidden = true
+        if (night) { night.hunter.onTick = undefined; beast().grow(false) }
+        night = undefined; frames = []
+      }
+      scene.redraw()
+    },
+    night(next, layout, where) {
+      if (night && night !== next) { night.hunter.onTick = undefined; beast().grow(false) }
+      night = next; L = layout; lair = where; frames = []
+      beast().grow()
+      beast().catchUp(1 / 60)
+      keep(night.state.time)
+      shown = night.state.time
+    },
+    // About to go on by `step` seconds; lazy: too fast to draw every tick, so done() tells when to look.
+    before(step, lazy) {
+      const from = night.state.time
+      beast().lazy = lazy
+      night.hunter.onTick = lazy ? undefined : share => keep(from + step * share)
+    },
+    after(lazy) { if (lazy) beast().catchUp(); if (lazy || !awake()) keep(night.state.time) },
+    time(t) { shown = t; scene.redraw() },
+    near() { if (watched !== 'all') Object.assign(cam, { dist: Math.min(cam.dist, 90), pitch: Math.max(cam.pitch, 1.2) }) },
+    watch(key) {
+      const was = watched
+      watched = key
+      if (walking()) return
+      if (key !== 'all' && was === 'all') this.near()
+      else if (key === 'all' && was !== 'all') scene.fit()
+      scene.redraw()
+    },
   }
 }
