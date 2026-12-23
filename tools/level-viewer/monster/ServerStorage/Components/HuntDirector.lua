@@ -188,6 +188,29 @@ function HuntDirector._awaySpot(self: HuntDirector, center: Vector3): Vector3?
 	return good[self._random:NextInteger(1, math.min(3, #good))]
 end
 
+-- Places near by to walk to while it is away, as far from everyone: those it hasn't looked at lately first.
+function HuntDirector.Prowl(self: HuntDirector, center: Vector3): { Vector3 }
+	local fresh, seen, near = {}, {}, {}
+	local off = self:_nearest(center)
+	local keep = math.min(self._config.AwayDistance, off * 0.9)
+	for _, spot in self._search:Around(center, 25, 110, 16, 80) do
+		if self._search:IsPlace(spot) then
+			local distance = self:_nearest(spot)
+			local list = if distance < keep then near elseif self._search:Fresh(spot) then fresh else seen
+			if distance >= keep or distance >= off * 0.6 then
+				table.insert(list, spot)
+			end
+		end
+	end
+	-- Nearer to someone only if there is nothing else: better than standing about.
+	for _, others in { seen, near } do
+		for _, spot in others do
+			table.insert(fresh, spot)
+		end
+	end
+	return fresh
+end
+
 -- NavHunt is leaving. `rest`: no ambush this time.
 function HuntDirector.Leave(self: HuntDirector, center: Vector3, rest: boolean?)
 	local now = Workspace:GetServerTimeNow()

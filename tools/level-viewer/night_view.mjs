@@ -12,6 +12,7 @@ const money = v => `$${Math.round(v).toLocaleString('en-US')}`, whole = v => Mat
 const times = v => Math.round(v) === 1 ? 'once' : `${whole(v)} times`
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const COLOR = { greedy: '#257de0', careful: '#f47230', target: '#00b894' } // the plans', always
+const VIEW = { wide: 90, far: 40 } // degrees, studs: a player's cone on the map
 const GOLD = '#e0a11b', TEAL = '#0f8a80', BLUE = '#2868c8' // as in 3D: seen from the corner of its eye, where it searches, what it hears
 const STAGE = { webbed: '#8d877b', wiping: '#f2a600', clean: '#257de0', restored: '#008a17' }, INK = '#2b2a28', SOFT = '#55524c', RED = '#c9372c'
 const SPEEDS = [1, 5, 20, 60, 200], NIGHTS = 40, ROWS = 4, ROW = 12 // of nights in a row: how many, and how long
@@ -225,7 +226,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
   link('lose', 'M478 191L374 230')
   // The crew.
   pool('working', 60, 320, 'Working')
-  pool('hiding', 200, 320, 'Running, hiding')
+  pool('hiding', 200, 320, 'Leaving, hiding')
   pool('caught', 350, 320, 'Caught')
   link('aboard', 'M60 292V220', 'leave', [66, 262, 'start'])
   link('seen', 'M87 312H172', undefined)
@@ -276,6 +277,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     html(legend, 'h2', { textContent: 'On the map' })
     list(legend, '', [
       ['Player', person(), () => 'One of the crew, by number. Goes a bit pale while in a hiding place, and very pale after being caught. Out of lives, they go along small and pale with whoever they are watching.'],
+      ['Where a player looks', g => svg(g, 'path', { d: 'M-1.2 0L.8 -1.1L1.2 0L.8 1.1z', fill: BLUE, 'fill-opacity': 0.35, stroke: BLUE, 'stroke-width': 0.12 }), () => `The way they face, ${VIEW.wide}° wide and ${VIEW.far} studs far, up to walls and props. It is the way they last walked. The monster only grabs from in front of them. They notice it by the lights, not by this cone.`],
       ['Hearts', g => { svg(g, 'text', { y: 0.7, 'text-anchor': 'middle' }, '♥').style.cssText = `font-size:2.2px;fill:${RED}` }, () => rules.lives ? 'Lives that player has left: a number, or a heart each for the last three. Each catch costs one; with none left, they don\'t come back.' : 'Lives a player has left. Hidden now, as there is no limit: set "Lives each" to use them.'],
       ['Monster', disc(RED, 1), () => 'The ball monster. Solid while it hunts, pale while it sleeps or keeps away.'],
       ['What it sees', g => { svg(g, 'path', { d: 'M-1.2 0L.4 -1.2L.4 1.2z', fill: GOLD, 'fill-opacity': 0.4 }); svg(g, 'path', { d: 'M-1.2 0L1.2 -.7L1.2 .7z', fill: RED, 'fill-opacity': 0.45 }) }, () => `Its eyes, as in 3D: red ahead, up to ${Math.round(60 * (rules.tune.SightRange ?? c().SightRange))} studs, and yellow for the corner of its eye. Walls, props and shut doors stop them. It goes for whoever is in there at once.`],
@@ -283,7 +285,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
       ['Where it is going', g => svg(g, 'path', { d: 'M-1.3 .6L0 .6L1.2 -.8', fill: 'none', stroke: RED, 'stroke-width': 0.3, 'stroke-dasharray': '.5 .3' }), () => 'The way it means to walk now.'],
       ['Last seen', g => svg(g, 'circle', { r: 0.9, fill: 'none', stroke: RED, 'stroke-width': 0.35 }), () => 'Where it last saw the one it is after. Out of its sight, that is all it knows.'],
       ['Search', g => svg(g, 'circle', { r: 1.1, fill: 'none', stroke: TEAL, 'stroke-width': 0.25 }), () => 'The part it is searching, and the places in it that it still wants to look at.'],
-      ['Flickering lights', g => svg(g, 'circle', { r: 1.1, fill: RED, 'fill-opacity': 0.12, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.4 .3' }), () => `Lights flicker inside this ring, ${game.flicker} studs around the monster. A careful player hides when it reaches them.`],
+      ['Flickering lights', g => svg(g, 'circle', { r: 1.1, fill: RED, 'fill-opacity': 0.12, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.4 .3' }), () => `Lights flicker inside this ring, ${game.flicker} studs around the monster. Players it reaches leave for where the lights are steady; careful ones hide if they can.`],
       ['Webbed painting', disc(STAGE.webbed), () => 'Still covered in web: on its wall, being carried to an easel, or dropped where someone was chased.'],
       ['Painting on an easel', disc(STAGE.wiping), () => 'Its web is being wiped off now. If the player runs, it has to be started again.'],
       ['Clean painting', disc(STAGE.clean), () => 'Wiped, and on its way back to its own spot on the wall. It pays nothing until it hangs there.'],
@@ -327,7 +329,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
       ],
       'The crew': [
         ['Working', pool(INK), () => 'Players fetching, carrying, wiping or hanging paintings, or walking to the elevator.', 25, 292, 70, 76],
-        ['Running, hiding', pool(INK), () => `Players the monster is after, or who are lying low. They come out about 10 seconds after it loses them.`, 150, 292, 100, 76],
+        ['Leaving, hiding', pool(INK), () => `Players the monster is after, who are leaving because the lights flicker, or who are lying low. They come out about 10 seconds after it loses them.`, 150, 292, 100, 76],
         ['Caught', pool(INK), () => `Players who were just caught. They come back after 5 seconds, if they have a life left, ${rules.respawn === 'known' ? "in a room they have been in before and the monster isn't in. If there is none, they wait until it leaves" : 'in the elevator'}.`, 322, 292, 56, 76],
         ['Out', shape(DRAINS, RED), () => rules.lives ? `Players who have used all ${rules.lives} of their lives. They don't come back tonight, but watch the others, one after the other, and the monster. The night ends if everyone is here.` : 'Players with no lives left. Nobody ends up here now, as there is no limit: set "Lives each" to use it.', 402, 300, 46, 66],
         ['In the elevator', pool(INK), () => 'Players ready to go home. The night ends when everyone who is still in has come aboard.', 10, 143, 104, 76],
@@ -367,7 +369,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
   }
 
   // ---------------------------------------------------------------- The map
-  let layer, floors = [], dots = [], people = [], bolts = [], keys = [], mind, beast, flicker, big = 1
+  let layer, floors = [], dots = [], people = [], bolts = [], keys = [], looks, mind, beast, flicker, big = 1
   function drawMap() {
     layer?.remove()
     layer = svg(map, 'g', { class: 'nightmap' })
@@ -381,9 +383,21 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     dots = S.art.map(a => ({ stage: '', el: svg(layer, 'circle', { ...at(a.home.at), r: 0.45, stroke: '#fff', 'stroke-width': 0.12 }) }))
     keys = S.locks.map(l => { const g = svg(svg(layer, 'g'), 'g'); MARKS.key(g, 0, 0, l, 1); return g.parentNode })
     flicker = svg(layer, 'circle', { r: numbers.game.flicker / T, fill: RED, 'fill-opacity': 0.07, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.6 .6' })
+    looks = svg(layer, 'g', { 'pointer-events': 'none' })
     mind = svg(layer, 'g', { 'pointer-events': 'none' })
     beast = svg(layer, 'circle', { r: 1.7 * big, fill: RED, stroke: '#fff', 'stroke-width': 0.3 })
     people = S.crew.map((_, k) => { const g = svg(svg(layer, 'g'), 'g', { transform: `scale(${big})` }); svg(g, 'circle', { r: 1.3, fill: INK, stroke: '#fff', 'stroke-width': 0.3 }); svg(g, 'text', { y: 0.55, 'text-anchor': 'middle' }, k + 1).style.cssText = 'font-size:1.6px;fill:#fff;font-weight:700'; svg(g, 'text', { y: 3.2, 'text-anchor': 'middle', class: 'lives' }).style.cssText = `font-size:1.8px;fill:${RED};font-weight:700`; return g.parentNode })
+  }
+
+  // The way each player looks: a cone, up to the first wall. Only to see by; they don't act on it.
+  function drawLooks() {
+    looks.replaceChildren()
+    if (night.state.over) return
+    for (const p of night.state.crew) {
+      if (!p.face || ['out', 'gone', 'aboard', 'hidden'].includes(p.doing)) continue
+      const points = night.hunter.monster.fan([p.at[0], night.hunter.eyes(p), p.at[1]], Math.atan2(p.face[1], p.face[0]), VIEW.wide * Math.PI / 180, VIEW.far, 16)
+      svg(looks, 'path', { d: `M${points.map(([x, z]) => `${(x / T).toFixed(2)} ${(z / T).toFixed(2)}`).join('L')}z`, fill: BLUE, 'fill-opacity': 0.3, stroke: BLUE, 'stroke-opacity': 0.6, 'stroke-width': 0.1 * big })
+    }
   }
 
   // What it sees and hears, where it is going and what it looks for: as it is drawn in 3D, from above.
@@ -395,14 +409,14 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
     const ring = ([x, z], r, color, more) => svg(mind, 'circle', { cx: x / T, cy: z / T, r: r / T, fill: 'none', stroke: color, 'stroke-width': wide, ...more })
     for (const { name, points } of monster.sight()) svg(mind, 'path', { d: `M${points.map(p).join('L')}z`, fill: name === 'Edge' ? GOLD : RED, 'fill-opacity': name === 'Edge' ? 0.22 : 0.3 })
     ring(b.at, c('WalkLoudness'), BLUE, { 'stroke-dasharray': `${wide * 4} ${wide * 3}` })
-    if (h.stalk) { ring([h.stalk.center[0], h.stalk.center[2]], h.stalk.radius, TEAL); for (const s of h.stalk.spots) ring([s.at[0], s.at[2]], 2, TEAL) }
+    if (h.stalk) { ring([h.stalk.center[0], h.stalk.center[2]], h.stalk.radius, TEAL); for (const s of h.stalk.spots) ring([s.at[0], s.at[2]], 4, TEAL) }
     const track = h.going ? monster.track() : undefined, left = track?.slice(track.reduce((best, q, k) => Math.hypot(q[0] - b.at[0], q[2] - b.at[1]) < Math.hypot(track[best][0] - b.at[0], track[best][2] - b.at[1]) ? k : best, 0))
     if (left?.length > 1) svg(mind, 'path', { d: `M${left.map(q => p([q[0], q[2]])).join('L')}`, fill: 'none', stroke: RED, 'stroke-width': wide * 1.6, 'stroke-dasharray': `${wide * 3} ${wide * 2}` })
     if (h.lastSeen && b.chase) ring([h.lastSeen[0], h.lastSeen[2]], 3, RED, { 'stroke-width': wide * 2 })
   }
 
   // ---------------------------------------------------------------- Now
-  const DOING = { working: ['key', 'unlock', 'turn', 'fetch', 'lift', 'carry', 'wipe', 'hang', 'pick', 'idle', 'leave'], hiding: ['flee', 'hidden'], caught: ['out'], gone: ['gone'], aboard: ['aboard'] }
+  const DOING = { working: ['key', 'unlock', 'turn', 'fetch', 'lift', 'carry', 'wipe', 'hang', 'pick', 'idle', 'leave'], hiding: ['flee', 'dodge', 'hidden'], caught: ['out'], gone: ['gone'], aboard: ['aboard'] }
   const lifeOf = p => { const left = Math.max(0, rules.lives - p.caught); return !rules.lives ? '' : left > 3 ? `♥ ${left}` : '♥'.repeat(left) }
   function draw() {
     if (!shown || !night) return
@@ -445,6 +459,7 @@ export async function createNightView({ map, box, panel, legend, renew }, PROPS,
       people[k].firstChild.setAttribute('transform', `scale(${big * zoom * (by ? 0.7 : 1)})`)
       people[k].style.opacity = p.doing === 'gone' || p.doing === 'out' ? 0.3 : p.doing === 'hidden' ? 0.6 : 1
     })
+    drawLooks()
     drawMind()
     const it = S.beast.hunt ? doing(S.beast.hunt).replace(/\byou\b/g, 'them').replace(/^./, a => a.toLowerCase()) : 'asleep'
     const same = S.over && stays(rules, night.result(), nights), up = `${S.before + S.restored} of ${S.art.length}`

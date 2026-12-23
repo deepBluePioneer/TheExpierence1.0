@@ -75,6 +75,7 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local SPIDER = Config.Gait == "Spider"
 local CeilingWay = require(script.Parent.CeilingWay)
 local ClimbRoutes = require(script.Parent.ClimbRoutes)
+local LooseWay = require(script.Parent.LooseWay)
 local NavArm = require(script.Parent.NavArm)
 local NavGrapple = require(script.Parent.NavGrapple)
 local NavCage = require(script.Parent.NavCage)
@@ -102,7 +103,7 @@ local NavHunt = require(script.Parent.NavHunt)
 -- is no way or it got stuck. It never cuts straight through walls.
 -- An order may also say: Accel, how sharply it speeds up and slows down, and Turn,
 -- how sharply it can turn at speed (studs/s^2, see _carry; less: it swings wider);
--- Climb, a climb route's points to go by on the way. { Pace, Accel } without a Goal only changes the speed of the walk
+-- Climb, a climb route's points to go by on the way; Stray, how loosely it keeps to the shortest way (LooseWay). { Pace, Accel } without a Goal only changes the speed of the walk
 -- it is on, on walls and ceilings too (Pace 0: it stops there until the next one).
 -- Ceilings: "Up" lifts it straight up to the ceiling over it, and "Down" lets it fall; Busy until
 -- it is there. Up there OnCeiling stands for OnFloor, Feet is the floor under it, and an order with
@@ -129,6 +130,7 @@ type Order = {
 	Accel: number?,
 	Turn: number?,
 	Climb: { ClimbRoutes.Point }?,
+	Stray: LooseWay.Stray?,
 	Ceiling: boolean?,
 }
 type StayBehavior = {
@@ -999,7 +1001,8 @@ function NavCrawler._footing(self: NavCrawler): (boolean, Vector3)
 	return holds, if way.Magnitude > 1e-3 then way.Unit else Vector3.zero
 end
 
-local STRAIGHT_OFF = 2 -- studs a way may stray from a line and still be straight
+local STRAIGHT_OFF = 2 -- studs a way may stray from a line and still be straight...
+local STRAIGHT_STRAY = 10 -- ...and one that drifts anyway (Stray)
 local STRAIGHT_MOST = 150 -- studs it looks ahead
 
 -- How far its way goes on straight and level from here, and the way that is.
@@ -1009,7 +1012,8 @@ function NavCrawler._straight(self: NavCrawler): (number, Vector3)
 		return 0, Vector3.zAxis
 	end
 	local from = self:_sampleAt(track, self._s, true)
-	local way = levelled(self:_sampleAt(track, math.min(self._s + 10, track.Length), true) - from)
+	local strays = self._steered ~= nil and self._steered.Stray ~= nil
+	local way = levelled(self:_sampleAt(track, math.min(self._s + (if strays then 34 else 10), track.Length), true) - from)
 	if way.Magnitude < 5 then
 		return 0, Vector3.zAxis
 	end
@@ -1022,8 +1026,8 @@ function NavCrawler._straight(self: NavCrawler): (number, Vector3)
 		if forward < along then
 			continue
 		end
-		local strays = (levelled(offset) - way * forward).Magnitude > STRAIGHT_OFF
-		if strays or math.abs(offset.Y) > 1 or sample.Normal.Y < 0.95 or along > STRAIGHT_MOST then
+		local off = (levelled(offset) - way * forward).Magnitude
+		if off > (if strays then STRAIGHT_STRAY else STRAIGHT_OFF) or math.abs(offset.Y) > 1 or sample.Normal.Y < 0.95 or along > STRAIGHT_MOST then
 			break
 		end
 		along = forward
@@ -1049,6 +1053,14 @@ end
 function NavCrawler._route(self: NavCrawler, order: Order)
 	local goal, climb = order.Goal :: Vector3, order.Climb
 	self._routing = true
+	local function loose(points: { Point }): { Point }
+		if order.Stray == nil then
+			return points
+		end
+		return LooseWay.Bend(points, order.Stray, self:_room(), function(position)
+			return self:_floorAt(position)
+		end)
+	end
 	self._trove:AddPromise(Promise.new(function(resolve, reject)
 		if climb then
 			-- To its foot, over it, and on from its other end.
@@ -1077,7 +1089,21 @@ function NavCrawler._route(self: NavCrawler, order: Order)
 				end
 				table.insert(floors, waypoint.Position)
 			end
-			local points = CeilingWay.Way(floors, self:_room())
+			local points, whole = CeilingWay.Way(floors, self:_room())
+			if whole and order.Stray and #floors >= 2 then
+				local lines: { Point } = {}
+				for _, floor in floors do
+					table.insert(lines, { Position = floor, Normal = UP })
+				end
+				local bends = {}
+				for _, point in loose(lines) do
+					table.insert(bends, point.Position)
+				end
+				local others, all = CeilingWay.Way(bends, self:_room())
+				if all then
+					points = others
+				end
+			end
 			if #points >= 2 then
 				resolve(points)
 			else
@@ -1086,7 +1112,7 @@ function NavCrawler._route(self: NavCrawler, order: Order)
 			return
 		end
 		if waypoints and #waypoints >= 2 then
-			resolve(self:_pointsFrom(waypoints))
+			resolve(loose(self:_pointsFrom(waypoints)))
 			return
 		end
 		local below = if self._track == nil then self:_below() else nil

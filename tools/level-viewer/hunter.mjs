@@ -36,6 +36,9 @@ export function createHunter(place, { preset, seed, crew, tune = {}, shut = [] }
   let space, last = -1, calmTo = 0, now = 0
   return {
     monster,
+    // Is there a way for its body from one spot to the other? Props can shut it in.
+    free: (a, b) => !!monster.nav()({ radius: monster.agent[0], height: monster.agent[1], spacing: 4, cost: 1, shut: monster.shutNow() }, spot3(a), spot3(b)),
+    eyes: s => spot3(s)[1] + 4.5, // a player's, at a spot
     wake(spot) { monster.teleport(spot3(spot)); space = spot.space },
     // part: 0 to 1, while the night builds up; bold: 1, and more with every painting. It sees and hears less far, rushes slower,
     // hunts for a shorter time and stays away longer.

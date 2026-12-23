@@ -113,6 +113,8 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Something to buy with cash.** Cash is saved but never spent; upgrades would link one night to the next. The simulator plays single nights only so far. (2026-12-22)
 - **Big paintings that make noise.** Only slowing you down can be tried so far. (2026-12-22)
 - **Time a few real players.** Wiping a web, finding the next painting and how long they play are guesses in the simulator. (2026-12-22)
+- **Players who act on what they see.** Their cone is only drawn; they could turn back when the monster walks into it, before the lights tell them. (2026-12-22)
+- **Players who warn each other.** Each one in the simulator only knows what the lights near them tell; with voice or a marker the whole crew would. (2026-12-22)
 - **Watch a simulated night in 3D.** The simulator now runs the 3D view's own monster, so the same night could be shown in the museum, crew and all. (2026-12-22)
 
 ### Bringing a level into the game
@@ -133,6 +135,11 @@ The game's level builder can't make these yet:
 - Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
 
 ## Done
+- **A vision cone for each player** on the simulator's map. (2026-12-22)
+- **No idling when sent away, and a wider search round a hint.** (2026-12-22)
+- **A monster that doesn't walk in straight lines.** It drifts, and swings wide round corners. (2026-12-22)
+- **A crew that keeps clear of the monster** in the simulator: flickering lights make them leave, and they work where it isn't. (2026-12-22)
+- **A monster that keeps moving.** It remembers what it has looked at, prowls while it is away, and no longer looks back and forth in an empty room. (2026-12-22)
 - **The real monster in the night simulator**, with its eyes, ears and plans on the map and sliders for its numbers; it no longer goes straight at people. (2026-12-22)
 - **Locked rooms with coloured keys**, each hidden in an alcove behind a painting in a room next door; on the plan, in 3D and in the simulator. (2026-12-22)
 - **A monster you see coming.** It grabs only from in front and never stays long on your heels: it runs past, goes round or stops. In the simulator too. (2026-12-22)

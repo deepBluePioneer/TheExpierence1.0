@@ -46,6 +46,14 @@ local Base = {
 	HurryRange = 35,
 	WithdrawPace = 1.5,
 
+	-- It doesn't walk the shortest way: it drifts, and takes corners wide (LooseWay)
+	StrayOff = 9, -- studs to either side at most, where there is room...
+	StrayLength = 26, -- ...going over about this many studs from one side to the other
+	StrayWobble = 5, -- studs more, to and fro three times as quickly
+	StrayTime = 25, -- seconds after which it drifts another way at the same place
+	CornerOff = 9, -- studs it swings out round a right-angled corner, more or less
+	RushStray = 0.75, -- x both while it is after someone
+
 	Legs = 16, -- legs it walks on, all round it (the other limbs haul and row: TentacleBall)
 
 	-- Chase: rushes, with slow spells between them
@@ -193,14 +201,19 @@ local Base = {
 	CutOffSide = 18, -- ...by way of a spot this far to the side
 
 	-- Stalk: a search round a noise or where it lost someone, tighter each time
-	StalkPasses = { 30, 20, 12 }, -- radius of each pass
-	StalkSpotsMin = 5, -- spots in all
-	StalkSpotsMax = 7,
+	StalkPasses = { 45, 32, 20 }, -- radius of each pass
+	StalkSpotsMin = 6, -- spots in all
+	StalkSpotsMax = 9,
 	StalkRingChance = 0.4, -- chance a pass leaves out the middle
 	StalkLookChance = 0.35, -- a spot it can see from where it is, it may only look at
-	StalkFeelChance = 0.5, -- a spot out of sight, it may feel for with an arm
+	StalkFeelChance = 0.5, -- a spot out of sight, it may feel for with an arm...
+	StalkFeels = 1, -- ...this many times in one search
 	StalkGuess = 1.5, -- it starts this many seconds on from where it lost them
-	LookTime = 1.3, -- seconds it looks round at a spot
+	LookTime = 1.3, -- seconds it looks round at a spot, at most: only at what it hasn't seen yet
+	LookAgain = 60, -- seconds before it looks at the same place again, without a reason
+	LookFar = 45, -- studs its eyes take in at a glance...
+	LookWide = 90, -- ...this many degrees wide
+	LookEye = 5, -- ...from this high at most
 	DoubleBackChance = 0.35, -- (unlocked) turns back to the spot it just left
 	AvoidTime = 45, -- seconds it keeps away from a spot it found no way to
 
@@ -224,8 +237,8 @@ local Base = {
 	SweepRadius = 45, -- round where it came in
 	SweepMin = 60, -- seconds a sweep lasts before it goes away for a while
 	SweepMax = 120,
-	SweepRestMin = 0.8, -- seconds it stands and looks between walks
-	SweepRestMax = 2.5,
+	SweepRestMin = 0.6, -- seconds it stands between walks at most, while there is something it hasn't seen
+	SweepRestMax = 1.4,
 
 	-- The director: how much each player has had to bear, 0 to 100
 	MenaceNearRange = 45, -- studs of walking that count as near
@@ -252,12 +265,13 @@ local Base = {
 	HintAfter = 25, -- seconds without a trace of anyone
 	HintMin = 20, -- a hint is this far off at least...
 	HintMax = 45, -- ...and at most
+	HintArea = 1.75, -- x StalkPasses: how wide it searches round one
 
 	AmbushChance = 0.5, -- (unlocked) waits in ambush instead of resting
 	AmbushLeads = { 40, 55, 28 }, -- studs ahead, tried in turn, of the way they are going
 	AmbushClear = 25, -- at least this far from them, and out of their sight
-	AmbushMin = 15, -- seconds before it gives up
-	AmbushMax = 30,
+	AmbushMin = 8, -- seconds before it gives up
+	AmbushMax = 16,
 
 	-- What it "learns": after Count of what the player does, or by itself after Minutes.
 	-- Never because someone died.

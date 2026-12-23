@@ -20,7 +20,7 @@ import { R } from './luau.mjs'
 
 const CLIENT = 'StarterPlayerScripts', SHARED = 'ReplicatedStorage/Shared', CONFIG = `${SHARED}/NavCrawlerConfig.lua`
 export const FILES = [
-  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'NavFeeler'].map(f => `ServerStorage/Components/${f}.lua`),
+  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'LooseWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'NavFeeler'].map(f => `ServerStorage/Components/${f}.lua`),
   ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
   ...['VerletChain', 'DistanceField', 'SpatialHash'].map(f => `ReplicatedStorage/Verlet/${f}.lua`),
   ...['TentacleBall', 'LimbLibrary'].map(f => `${CLIENT}/Components/${f}.lua`),
@@ -194,6 +194,11 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     const { at } = data.stations[1 + Math.floor(luck() * (data.stations.length - 1))]
     going = wayTo(at) || []
     rest = 1 + luck() * 5
+  }
+  // What can be seen from a spot, from above: [[x, z], ...], the spot first. ahead, wide: radians; as far as walls, props and shut doors let it.
+  function fan(at, ahead, wide, range, steps = 24) {
+    const near = [...solids.filter(p => !p.overhead && Math.hypot(p.at[0] - at[0], p.at[2] - at[2]) < range + Math.hypot(...p.size) / 2), ...[...doors.values()].map(({ part }) => ({ shape: 'Block', at: part.props.CFrame.Position.all, size: part.props.Size.all }))]
+    return [[at[0], at[2]], ...Array.from({ length: steps + 1 }, (_, k) => { const a = ahead + (k / steps - 0.5) * wide, to = [Math.cos(a) * range, 0, Math.sin(a) * range], far = cast(near, at, to)?.t ?? 1; return [at[0] + to[0] * far, at[2] + to[2] * far] })]
   }
   // The way on foot, round what is in it: points, or undefined.
   const wayTo = at => navs.get(navOf())({ ...PERSON, shut: shutNow() }, feet.all, at)?.filter(w => !w.link).map(w => w.p).slice(1)
@@ -370,14 +375,14 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       doors.set(name, { part, box: [at[0] - size[0] / 2, at[0] + size[0] / 2, at[2] - size[2] / 2, at[2] + size[2] / 2] })
     },
     unlock(name) { doors.get(name)?.part.Destroy(); doors.delete(name) },
+    fan,
     // What its cones reach, seen from above: [{ name, points: [[x, z], ...] }], as far as walls let them.
     sight(steps = 24) {
       const h = crawler.own('_arm'), c = h.own('Config'), look = h.own('Look'), from = ball.props.CFrame.Position, at = from.all, ahead = Math.atan2(look.Z, look.X)
-      const near = [...solids.filter(p => !p.overhead && Math.hypot(p.at[0] - at[0], p.at[2] - at[2]) < 100 + Math.hypot(p.size[0], p.size[2]) / 2), ...[...doors.values()].map(({ part }) => ({ shape: 'Block', at: part.props.CFrame.Position.all, size: part.props.Size.all }))]
       return c.get('Cones').arr.map(cone => {
         const all = cone.get('Angle') >= 360, range = cone.get('Range') * (all ? 1 : c.get('SightRange')), wide = cone.get('Angle') * Math.PI / 180
-        const points = Array.from({ length: steps + 1 }, (_, k) => { const a = ahead + (k / steps - 0.5) * wide, to = [Math.cos(a) * range, 0, Math.sin(a) * range], far = cast(near, at, to)?.t ?? 1; return [at[0] + to[0] * far, at[2] + to[2] * far] })
-        return { name: cone.get('Name'), points: all ? points : [[at[0], at[2]], ...points] }
+        const points = fan(at, ahead, wide, range, steps)
+        return { name: cone.get('Name'), points: all ? points.slice(1) : points }
       })
     },
     brain: () => crawler.own('_arm'), speed: () => ball.props.AssemblyLinearVelocity.Magnitude, drawn: () => controllers[0].own('_balls').entries()[0][1], // the client's TentacleBall
@@ -396,7 +401,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       }
     },
     // What ways are found on, to draw: the same one until something in the way changes. agent (the ball), person: [radius, height] as they ask for it.
-    nav: () => navs.get(navOf()), routes, agent: [ball.props.Size.X / 2 + config.get('AgentPadding'), ball.props.Size.X + config.get('SurfaceGap')], person: [PERSON.radius, PERSON.height],
+    nav: () => navs.get(navOf()), shutNow, routes, agent: [ball.props.Size.X / 2 + config.get('AgentPadding'), ball.props.Size.X + config.get('SurfaceGap')], person: [PERSON.radius, PERSON.height],
     facing: () => about(new V(0, 1), turn).LookVector.all, // the way the player looks
     moving: () => !!heading || going.length > 0,
     lampAt, lampRange: lighting.get('BallRange'), lampDark: lighting.get('DarkColorBlend'), // lampDark: how far a dimmed lamp's own colour goes to LAMP_OFF

@@ -5,7 +5,11 @@
 
 	  Stand(point)      the nearest one to `point` (nil: none close by)
 	  Around(center, inner, outer, count)   random ones in a ring
-	  Spots(...)        the spots of one search pass, hidden corners first, in an
+	  Look(center, look)   remembers what lies that way as looked at (every thought)
+	  Fresh(point)      has it not looked there for a while (LookAgain)?
+	  Unseen(center)    something in sight of there that is Fresh (nil: nothing left to look at)
+	  Forget(point, radius)   there is a reason to look there again
+	  Spots(...)        the spots of one search pass, only Fresh ones, hidden corners first, in an
 	                    order that isn't quite the shortest: { Position, Kind }
 	                      "Walk" go there   "Look" look at it from afar
 	                      "Feel" send the feeler arm
@@ -38,6 +42,7 @@ type SearchData = {
 	_random: Random,
 	_params: () -> RaycastParams,
 	_avoid: { { Position: Vector3, Until: number } },
+	_looked: { [number]: number }, -- by square: when it last looked there
 }
 
 local HuntSearch = {}
@@ -58,6 +63,7 @@ function HuntSearch.new(
 		_random = random,
 		_params = params,
 		_avoid = {},
+		_looked = {},
 	}
 	return setmetatable(self, HuntSearch)
 end
@@ -99,6 +105,66 @@ function HuntSearch._avoided(self: HuntSearch, point: Vector3): boolean
 		end
 	end
 	return false
+end
+
+-- ---------------------------------------------------------------- what it has looked at
+
+local SQUARE, STOREY = 10, 14 -- studs
+
+local function squareOf(point: Vector3): number
+	return (math.floor(point.X / SQUARE) * 10000 + math.floor(point.Z / SQUARE)) * 100 + math.floor(point.Y / STOREY + 0.5)
+end
+
+-- Its eyes pass over what is ahead of it, up to the first wall: one ray straight on and one to either side, never the same.
+function HuntSearch.Look(self: HuntSearch, feet: Vector3, center: Vector3, look: Vector3)
+	local config, now = self._config, Workspace:GetServerTimeNow()
+	self._looked[squareOf(feet)] = now
+	local ahead = Vector3.new(look.X, 0, look.Z)
+	if ahead.Magnitude < 1e-3 then
+		return
+	end
+	local eye = feet + UP * math.min(center.Y - feet.Y, config.LookEye)
+	for side = -1, 1 do
+		local turn = math.rad(side * self._random:NextNumber(0.2, 1) * config.LookWide / 2)
+		local way = CFrame.fromAxisAngle(UP, turn):VectorToWorldSpace(ahead.Unit)
+		local hit = Workspace:Raycast(eye, way * config.LookFar, self._params())
+		local far = if hit then (hit.Position - eye).Magnitude else config.LookFar
+		for at = SQUARE / 2, far, SQUARE / 2 do
+			self._looked[squareOf(feet + way * at)] = now
+		end
+	end
+end
+
+function HuntSearch.Fresh(self: HuntSearch, point: Vector3): boolean
+	return Workspace:GetServerTimeNow() - (self._looked[squareOf(point)] or -math.huge) > self._config.LookAgain
+end
+
+function HuntSearch.Unseen(self: HuntSearch, feet: Vector3, look: Vector3): Vector3?
+	local eye = feet + UP * 4
+	local best, most = nil, -math.huge
+	for k = 0, 7 do
+		local way = Vector3.new(math.cos(k * math.pi / 4), 0, math.sin(k * math.pi / 4))
+		for _, far in { 14, 26 } do
+			local point = feet + way * far
+			-- The nearest to where it looks already: one sweep round, not to and fro.
+			local ahead = way:Dot(look)
+			if ahead > most and self:Fresh(point) then
+				if Workspace:Raycast(eye, way * (far + 3), self._params()) == nil then
+					best, most = point + UP * 4, ahead
+				end
+				break
+			end
+		end
+	end
+	return best
+end
+
+function HuntSearch.Forget(self: HuntSearch, point: Vector3, radius: number)
+	for x = -radius, radius, SQUARE / 2 do
+		for z = -radius, radius, SQUARE / 2 do
+			self._looked[squareOf(point + Vector3.new(x, 0, z))] = nil
+		end
+	end
 end
 
 local function overlap(at: Vector3, radius: number, rays: RaycastParams): { BasePart }
@@ -217,7 +283,7 @@ function HuntSearch.Spots(
 	local eye = center + UP * 4
 	local scored = {}
 	for _, floor in self:Around(center, inner, outer, count * 5, count * 10) do
-		if not self:IsPlace(floor) then
+		if not self:Fresh(floor) or not self:IsPlace(floor) then
 			continue
 		end
 		-- Hidden from the middle, and closed in by walls: somewhere to hide.

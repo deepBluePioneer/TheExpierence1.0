@@ -108,8 +108,82 @@ const CHECKS = {
     need(blind.state.chases < open.chases, `nearly blind and deaf: ${blind.state.chases} chases, ${open.chases} as it is`)
     return `sent round, it goes round ${Math.round(went.Around * 100)}% of those it sees from afar, else ${Math.round(went.Straight * 100)}%; nearly blind and deaf ${blind.state.chases} chases, else ${open.chases}`
   },
+  'the monster keeps moving, and does not look at the same place over and over': () => {
+    let steps = 0, still = 0, stops = 0, again = 0, turns = 0, longest = 0, idle = 0, away = 0
+    for (const [k, place] of places.entries()) {
+      const night = createNight(place, { ...defaults(), ...balanced(2), crew: 2, patience: 18 }, numbers, k + 1), { state } = night, { beast } = state
+      let was, stand = 0, spots = [], yaw, side = 0
+      while (!state.over) {
+        night.step(STEP)
+        const h = beast.hunt
+        if (!h) continue
+        const slow = was && Math.hypot(beast.at[0] - was[0], beast.at[1] - was[1]) / STEP < 1.5, busy = h.dangling || h.ambush || ['Chase', 'Grab', 'Gather', 'Flank', 'CheckHiding'].includes(h.job)
+        was = [...beast.at]; steps++
+        idle = slow && h.stage === 'Away' && !h.ambush && h.job === 'Away' ? idle + STEP : 0; away = Math.max(away, idle) // hanging from a ceiling too
+        if (!slow || busy) { if (slow) still++; stand = side = 0; yaw = undefined; continue }
+        still++; stand += STEP; longest = Math.max(longest, stand)
+        const look = night.hunter.monster.ball.attributes.HuntLook, now = Math.atan2(look.X, look.Z), by = yaw === undefined ? 0 : Math.atan2(Math.sin(now - yaw), Math.cos(now - yaw))
+        yaw = now
+        if (Math.abs(by) > 0.02) { if (side === -Math.sign(by)) turns++; side = Math.sign(by) }
+        if (stand >= 0.5 && stand < 0.5 + STEP) {
+          stops++; spots = spots.filter(s => state.time - s.time < 60)
+          if (spots.some(s => Math.hypot(s.at[0] - was[0], s.at[1] - was[1]) < 14)) again++
+          spots.push({ at: was, time: state.time })
+        }
+      }
+    }
+    const ten = 600 / STEP / steps, told = `still ${Math.round(still / steps * 100)}% of the time, grabs and hanging from ceilings too, ${longest.toFixed(0)} s at most, ${away.toFixed(0)} when it was sent away; ${Math.round(again / stops * 100)}% of its stops where it stood within a minute; ${(turns * ten).toFixed(0)} looks back and forth in ten minutes`
+    need(still / steps < 0.33 && longest < 30 && away < 8 && again / stops < 0.35 && turns * ten < 20, told)
+    return told
+  },
+  'the monster seldom walks a straight line, and still grapples its way down corridors': () => {
+    const went = [{}, { StrayOff: 0, StrayWobble: 0, CornerOff: 0 }].map(tune => {
+      let all = 0, straight = 0, hauls = 0
+      for (const k of [0, 3, 5]) {
+        const night = createNight(places[k], { ...defaults(), ...balanced(2), crew: 2, patience: 15, tune }, numbers, k + 1), { state } = night
+        let run = [], haul
+        while (!state.over) {
+          night.step(STEP)
+          const { hunt: h, at } = state.beast, was = run.at(-1)
+          if (!h) continue
+          if (h.haul === 'Pull' && haul !== 'Pull') hauls++
+          haul = h.haul
+          if (was && Math.hypot(at[0] - was[0], at[1] - was[1]) < 0.15 || ['Chase', 'Grab', 'Flank'].includes(h.job)) { run = []; continue }
+          run.push([...at])
+          if (run.reduce((sum, q, n) => n ? sum + Math.hypot(q[0] - run[n - 1][0], q[1] - run[n - 1][1]) : 0, 0) < 30) continue
+          const [a, z] = [run[0], at], far = Math.hypot(z[0] - a[0], z[1] - a[1]) || 1
+          all++; if (run.every(q => Math.abs((z[0] - a[0]) * (q[1] - a[1]) - (z[1] - a[1]) * (q[0] - a[0])) / far < 0.6)) straight++
+          run = []
+        }
+      }
+      return { straight: straight / all, hauls }
+    })
+    const told = `${Math.round(went[0].straight * 100)}% of 30 studs walked are straight, ${Math.round(went[1].straight * 100)}% if it kept to the shortest way; ${went[0].hauls} grapples down corridors, else ${went[1].hauls}`
+    need(went[0].straight < 0.1 && went[1].straight > 0.25 && went[0].hauls > 45, told) // more than one a minute
+    return told
+  },
+  'the crew leaves when the lights flicker': () => {
+    let awake = 0, near = 0, lit = 0, left = 0, stays = []
+    for (const [k, place] of places.entries()) {
+      const crew = [1, 2, 4][k % 3], night = createNight(place, { ...defaults(), ...balanced(crew), crew, patience: 18 }, numbers, k + 1), { state } = night, since = state.crew.map(() => 0)
+      while (!state.over) {
+        night.step(STEP)
+        if (state.beast.stage === 'Asleep') continue
+        for (const p of state.crew) {
+          if (['out', 'gone', 'aboard'].includes(p.doing)) { since[p.id] = 0; continue }
+          const off = Math.hypot(p.at[0] - state.beast.at[0], p.at[1] - state.beast.at[1])
+          awake++; if (off < 45) near++
+          if (off < numbers.game.flicker) { lit++; since[p.id] += STEP } else if (since[p.id]) { stays.push(since[p.id]); since[p.id] = 0 }
+          if (p.doing === 'dodge') left++
+        }
+      }
+    }
+    const told = `within 45 studs of it ${(near / awake * 100).toFixed(1)}% of the time, in flickering light ${Math.round(lit / awake * 100)}%, for ${middleOf(stays).toFixed(0)} s at a time`
+    need(near / awake < 0.06 && lit / awake < 0.22 && left, told)
+    return told
+  },
   'locked rooms: nobody gets in before the key does': () => {
-    let opened = 0, all = 0, dropped = 0, handed = 0, kept = 0
+    let opened = 0, all = 0, found = 0, dropped = 0, handed = 0, kept = 0
     for (const [k, place] of places.slice(1, 5).entries()) for (const [crew, preset] of [[2, 'Relentless'], [6, 'Normal']]) {
       let held, was
       for (let n = 0; n < 2; n++) { // the second night goes on in the same museum
@@ -126,6 +200,7 @@ const CHECKS = {
             need((l.stage === 'held') === !!(l.by && l.stage !== 'dropped'), `a key ${l.stage}, by ${l.by?.id}`)
             if (l.stage === 'held') { need(!['out', 'gone'].includes(l.by.doing), 'someone who is out has a key'); if (finder.has(i) && finder.get(i) !== l.by) handed++; finder.set(i, l.by) }
             if (l.stage === 'dropped' && before[i] === 'held') dropped++
+            if (!n && before[i] === 'hidden' && l.stage !== 'hidden' && state.time < 17 * 60) found++ // in time to use it
             if (l.stage === 'hidden') need(state.art[l.art].stage === 'webbed', 'its painting is down and its key still hidden')
           }
         }
@@ -133,8 +208,27 @@ const CHECKS = {
         held = night.keep(); was = held.locks
       }
     }
-    need(opened > all * 0.3 && dropped > 0, `${opened} of ${all} opened, ${dropped} keys dropped, ${handed} taken on by another`)
-    return `${opened} of ${all} opened in 20 minutes, ${dropped} keys lost to the monster, ${handed} of them brought by someone else; ${kept} still open the next night`
+    need(opened >= 4 && opened > found * 0.6, `${opened} of ${all} opened, ${found} keys found in time, ${dropped} keys dropped, ${handed} taken on by another`)
+    return `${found} keys of ${all} found within 17 minutes and ${opened} used within 20, ${dropped} keys lost to the monster, ${handed} of them brought by someone else; ${kept} still open the next night`
+  },
+  'a key lies where its carrier was caught, for others to take on': () => {
+    let lost = 0, again = 0, given = 0
+    for (const [k, place] of places.slice(1, 4).entries()) {
+      const night = createNight(place, { ...defaults(), ...balanced(3), crew: 3, preset: 'Relentless', lives: 0, quiet: 0, build: 0, breather: 0, patience: 20 }, numbers, k + 1), { state } = night
+      while (!state.over) {
+        // Whoever is chased is given one that isn't found yet.
+        const who = state.beast.chase?.who, free = who && !state.locks.some(l => l.by === who) && state.locks.find(l => l.stage === 'hidden')
+        if (free) { Object.assign(free, { stage: 'held', by: who }); given++ }
+        const were = state.locks.map(l => l.stage === 'held' ? l.by : null)
+        night.step(STEP)
+        for (const [i, l] of state.locks.entries()) {
+          if (were[i]?.doing === 'out') { need(l.stage === 'dropped' && !l.by && Math.hypot(l.spot.at[0] - were[i].at[0], l.spot.at[1] - were[i].at[1]) < 0.1, `the key of someone caught is ${l.stage}`); l.was = true; lost++ }
+          else if (l.was && l.stage === 'held') { l.was = false; again++ }
+        }
+      }
+    }
+    need(lost > 1 && again, `${given} given, ${lost} lost, ${again} taken on`)
+    return `${lost} of ${given} lost, ${again} of them taken on`
   },
   'pacing: quiet first, then building up, with a breather after a catch': () => {
     let early = 0, late = 0, soonest = Infinity
@@ -184,7 +278,7 @@ const CHECKS = {
     const base = { crew: 2, patience: 15 }, some = places.slice(0, 3), all = more => nights({ ...base, ...more }, 2, some), now = all({}), of = (list, key) => mean(list.map(r => r[key]))
     need(now.every(r => r.lost === 0 && r.over !== 'out'), 'being caught costs something as the game is now')
     const fined = all({ fine: 25 }), heavy = all({ heavy: 60 }), many = all({ crew: 4 }), slow = all({ wipe: 40 })
-    need(fined.every(r => r.lost > 0 || !r.caught) && of(fined, 'fees') < of(now, 'fees'), `a fine leaves ${of(fined, 'fees')} of ${of(now, 'fees')}`)
+    need(fined.every(r => (r.lost > 0) === (r.fined > 0)) && fined.filter(r => r.lost).length > fined.length / 2 && of(fined, 'fees') < of(now, 'fees'), `${fined.filter(r => r.lost).length} of ${fined.length} fined; a fine leaves ${of(fined, 'fees')} of ${of(now, 'fees')}`)
     need(of(heavy, 'restored') < of(now, 'restored'), 'heavy paintings slow nobody down')
     need(of(slow, 'restored') < of(now, 'restored') * 0.8, 'slower wiping changes nothing')
     need(of(many, 'restored') > of(now, 'restored') * 1.4, 'more players get no more done')
@@ -234,7 +328,7 @@ const CHECKS = {
   },
 }
 // The balanced rules: nights shared out one by one, and looked at together.
-const CREWS = [1, 2, 4, 6], PLANS = ['greedy', 'careful', 'target'], MANY = { 1: 18, 2: 12, 4: 6, 6: 6 } // nights of each, by the crew: short ones differ most
+const CREWS = [1, 2, 4, 6], PLANS = ['greedy', 'careful', 'target'], MANY = { 1: 18, 2: 12, 4: 6, 6: 12 } // nights of each, by the crew: short ones differ most
 const balance = ([crew, plan, k]) => playNight(places[k % places.length], { ...defaults(), ...balanced(crew), crew, plan }, numbers, k + 1)
 function judge(crew, found) {
   const wins = Object.fromEntries(PLANS.map(n => [n, 0])), pay = list => middleOf(list.map(r => r.paid))
@@ -242,9 +336,8 @@ function judge(crew, found) {
   const all = PLANS.flatMap(n => found[n]), long = PLANS.map(n => middleOf(found[n].map(r => r.minutes))), stay = all.flatMap(r => r.stays), ten = stay.filter(m => m >= 10).length / stay.length, most = Math.max(...all.map(r => r.longest))
   const told = `best for ${PLANS.map(n => `${n} ${wins[n]}`).join(', ')} of ${MANY[crew]}; pays ${PLANS.map(n => Math.round(pay(found[n]))).join('/')}; ${long.map(m => m.toFixed(0)).join('/')} minutes, 10 or more for ${Math.round(ten * 100)}% of players; behind someone ${most.toFixed(1)} s at most, ${Math.round(mean(all.map(r => r.trailing)) * 100)}% of a chase; caught ${mean(all.map(r => r.caught)).toFixed(1)} times in ${mean(all.map(r => r.chases)).toFixed(1)} chases`
   need(PLANS.every(n => wins[n] < MANY[crew]), `one plan always wins: ${told}`)
-  // Alone it is close, and 18 nights can't tell: over 72, leaving in time paid 8% more than never leaving, and 8 in 10 got ten minutes.
-  need(pay(found.target) > pay(found.greedy) * (crew > 1 ? 1 : 0.9), `never leaving pays most: ${told}`)
-  need(long.every(m => m >= 10) && ten > (crew > 1 ? 0.75 : 0.65), `too short: ${told}`)
+  need(pay(found.target) > pay(found.greedy), `never leaving pays most: ${told}`)
+  need(long.every(m => m >= 10) && ten > 0.75, `too short: ${told}`)
   need(most <= numbers.presets.Normal.hunt.TrailMax + 3, `long behind someone: ${told}`)
   return told
 }

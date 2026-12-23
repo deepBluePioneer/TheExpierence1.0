@@ -14,8 +14,8 @@ import { R } from './luau.mjs'
 import { createHunter } from './hunter.mjs'
 
 export const PLANS = {
-  greedy: { name: 'Greedy', about: 'Works until every painting is up. Only hides when chased.' },
-  careful: { name: 'Careful', about: 'Hides whenever the lights flicker. With lives, the crew goes home once someone is down to their last.' },
+  greedy: { name: 'Greedy', about: 'Works until every painting is up. Leaves when the lights flicker, and hides only when chased.' },
+  careful: { name: 'Careful', about: 'Hides when the lights flicker, or leaves if there is no hiding place near. With lives, the crew goes home once someone is down to their last.' },
   target: { name: 'Target', about: 'Heads home once the crew has restored a set number of paintings.' },
 }
 // from: 'game' (read from its settings), 'guess' (about people), 'pace' and 'new' (rules the game doesn't have: 0 is as it is now)
@@ -46,10 +46,18 @@ export const TUNES = [
     { key: 'HintAfter', name: 'A hint after this long without a trace', unit: 's', min: 5, max: 120, step: 1 },
     { key: 'HintMin', name: 'Hints are off by at least', unit: 'studs', min: 0, max: 60, step: 1 },
     { key: 'HintMax', name: 'Hints are off by at most', unit: 'studs', min: 10, max: 120, step: 1 },
+    { key: 'HintArea', name: 'Searches round a hint within', unit: 'studs', x: 45, min: 0.5, max: 4, step: 0.05 },
     { key: 'RoundChance', name: 'Goes there by a roundabout way', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
+    { key: 'LookAgain', name: 'Looks at the same place again after', unit: 's', min: 0, max: 180, step: 5 },
     { key: 'SweepMax', name: 'Hunts for at most', unit: 's', min: 60, max: 300, step: 5 },
     { key: 'AwayMin', name: 'Then stays away for at least', unit: 's', min: 0, max: 120, step: 1 },
     { key: 'AwayMax', name: 'Then stays away for at most', unit: 's', min: 5, max: 180, step: 1 },
+  ]],
+  ['How it walks', [
+    { key: 'StrayOff', name: 'Drifts off the shortest way by', unit: 'studs', min: 0, max: 15, step: 0.5 },
+    { key: 'StrayWobble', name: 'Wobbles on top of that by', unit: 'studs', min: 0, max: 12, step: 0.5 },
+    { key: 'CornerOff', name: 'Swings wide round corners by', unit: 'studs', min: 0, max: 20, step: 0.5 },
+    { key: 'RushStray', name: 'As much of both in a chase', unit: '%', x: 100, min: 0, max: 1, step: 0.05 },
   ]],
   ['How it comes at them', [
     { key: 'Approaches.Straight', name: 'From afar: straight at them', unit: 'parts', min: 0, max: 5, step: 0.5 },
@@ -82,13 +90,18 @@ export const defaults = () => ({ plan: 'greedy', preset: 'Normal', tune: {}, res
 // Rules under which no plan nearly always wins (check_night.mjs): worth leaving after a while, not at once and not never.
 // And paced: a quiet start, a slow build-up, a breather after each catch, so that a typical night takes 10 minutes or more.
 // By crew size, from 1 to 6: a small one is caught more often each, and gets less done before it should leave.
-const LEAVE_AT = [22, 50, 75, 100, 110, 140]
+const LEAVE_AT = [22, 50, 75, 100, 135, 170]
 export const balanced = crew => ({ quiet: 2, build: 10, breather: 60, fine: 25, bold: 10, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
 export const ENDS = { done: 'Everything restored', left: 'Went home', tired: 'Stopped playing', out: 'Everyone out of lives' }
 
 const WALK = 16, RESPAWN = 5 // studs a second, seconds: Roblox's own
 const EASEL_PER = 25, EASEL_MOST = 3 // LevelBuilder's: one easel for every 25 paintings in a room, 1 to 3
 const FLICKER_MOST = 60 // seconds a careful player stays hidden for flickering lights: a guess
+const STAY = 40 // studs: in hiding, they wait for it to get further off than this
+const ALERT = [0.5, 1.5] // seconds before they act on flickering lights: a guess
+const RECALL = 25 // seconds they keep clear of where they last knew it to be: a guess
+const HOLD_OUT = 45 // seconds they wait for a safe way to what they were doing, before they risk it: a guess
+const KEY_WORTH = 150 // studs they go out of their way for a key that someone lost: a guess
 const HIDE_NEAR = 60 // studs: no hiding place further off than this is run for
 const AGAIN = 30 // seconds: caught this soon after coming back counts as caught again
 const WEAK = 0.25 // of its strength when it wakes, if the night builds up
@@ -273,7 +286,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   const hunter = createHunter(place, { preset: rules.preset, seed: Math.floor(luck() * 1e6) + 1, crew: rules.crew, tune: rules.tune, shut: locks.flatMap((l, k) => l.stage === 'used' ? [] : [k]) })
   const far = den.reduce((a, b) => Math.abs(ways.between(a, place.start)[0] - 120) <= Math.abs(ways.between(b, place.start)[0] - 120) ? a : b)
   const beast = { space: far.space, at: [...far.at], stage: 'Asleep', until: Math.max(game.wake, rules.quiet * 60), chase: null, hunt: null, tried: 0 }
-  const S = { time: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
+  const S = { time: 0, fined: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
   for (const k of kept?.restored || []) { art[k].stage = 'restored'; S.before++ }
   for (const p of crew) for (const k of kept?.found[p.id] || []) p.found.add(k)
   const finished = () => S.before + S.restored === art.length
@@ -305,30 +318,73 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
 
   // ---------------------------------------------------------------- The crew
   function letGo(p) {
-    if (p.piece) { const { piece } = p; piece.by = null; if (piece.stage !== 'restored') piece.spot = { space: p.space, at: [...p.at] }; if (piece.stage === 'wiping') piece.stage = 'webbed' }
+    if (p.piece) { const { piece } = p; piece.by = null; if (piece.stage !== 'restored' && p.doing !== 'fetch' && p.doing !== 'lift') piece.spot = { space: p.space, at: [...p.at] }; if (piece.stage === 'wiping') piece.stage = 'webbed' }
     if (p.easel) p.easel.by = null
     p.piece = p.easel = null
     for (const l of locks) if (l.by === p && l.stage === 'dropped') l.by = null // it was only on its way to it
   }
+  // Where it is, they know while the lights flicker round them (hardest nearest to it), and for a while after (saw).
+  const near = p => S.beast.stage !== 'Asleep' && flat(p.at, beast.at) < game.flicker // the lights flicker
+  const wary = p => p.saw && S.time - p.saw.time < RECALL
+  // How near the way to a spot comes to where they know it is, in studs.
+  function comesTo(p, spot) {
+    let from = p.at, least = Infinity
+    for (const { at } of ways.route(p, spot) || []) {
+      const [x, z] = [at[0] - from[0], at[1] - from[1]], t = Math.max(0, Math.min(1, ((p.saw.at[0] - from[0]) * x + (p.saw.at[1] - from[1]) * z) / (x * x + z * z || 1)))
+      least = Math.min(least, flat([from[0] + x * t, from[1] + z * t], p.saw.at)); from = at
+    }
+    return least
+  }
+  // Can they go there without going nearer to it, to where the lights are steady?
+  const safe = (p, spot) => !wary(p) || flat(spot.at, p.saw.at) > game.flicker && comesTo(p, spot) > Math.min(game.flicker * 0.7, flat(p.at, p.saw.at) - 5)
+  // The nearest of these it is safe to go to: [it, studs], or [].
+  function nearest(p, list, at = o => o, less = () => 0) {
+    const all = list.map(o => [o, ways.between(p, at(o))[0] - less(o)]).filter(([, d]) => d < Infinity).sort((a, b) => a[1] - b[1])
+    if (!wary(p)) return all[0] || []
+    return all.filter(([o]) => flat(at(o).at, p.saw.at) > game.flicker).slice(0, 6).find(([o]) => safe(p, at(o))) || []
+  }
+  // Out of the flickering lights, with what they have in hand. then: what they do after.
+  function leaveArea(p) {
+    if (p.doing !== 'dodge') {
+      p.then = p.doing === 'hang' ? 'hang' : p.doing === 'carry' || p.doing === 'wipe' ? 'carry' : p.doing === 'leave' ? 'leave' : 'pick'
+      if (p.then === 'pick') letGo(p)
+      if (p.then === 'carry') { p.piece.stage = 'webbed'; if (p.easel) p.easel.by = null; p.easel = null }
+      p.since = S.time
+    }
+    p.doing = 'dodge'; p.look = S.time + 1
+    const [spot] = nearest(p, den)
+    if (spot) return go(p, spot)
+    // Nowhere steady that way: to where it is furthest off, but not past it.
+    const off = flat(p.at, p.saw.at), ok = den.filter(d => flat(d.at, p.saw.at) > off + 10).sort((a, b) => ways.between(p, a)[0] - ways.between(p, b)[0]).slice(0, 8).filter(d => comesTo(p, d) > off - 5)
+    if (ok.length) go(p, ok.reduce((a, b) => flat(a.at, p.saw.at) >= flat(b.at, p.saw.at) ? a : b))
+  }
+  // On with what they were doing, if that is safe by now.
+  function goOn(p) {
+    if (S.time - p.since > HOLD_OUT) { p.saw = null; p.calm = S.time + 15 }
+    if (p.then === 'carry') { if (nearest(p, easels.filter(e => !e.by))[0]) toEasel(p) }
+    else if (p.then === 'hang') { if (safe(p, p.piece.home)) { p.doing = 'hang'; go(p, p.piece.home) } }
+    else if (p.then === 'leave' || S.leaving) { if (safe(p, place.start)) { p.doing = 'leave'; go(p, place.start) } }
+    else pick(p)
+    return p.doing !== 'dodge'
+  }
   function pick(p) {
-    const held = !S.leaving && locks.find(l => l.by === p && l.stage === 'held')
+    const held = !S.leaving && locks.find(l => l.by === p && l.stage === 'held' && nearest(p, l.fronts)[0])
     if (held) { // to the nearest of its doors
       p.doing = 'unlock'
-      go(p, held.fronts.reduce((a, b) => ways.between(p, a)[0] <= ways.between(p, b)[0] ? a : b))
+      go(p, nearest(p, held.fronts)[0])
       return
     }
     // What it dropped comes first if it is near: paintings off their walls are done before others.
-    let best, least = Infinity
-    for (const a of art) if (!a.by && a.stage !== 'restored') { const d = ways.between(p, a.spot)[0] - (a.spot !== a.home ? 40 : 0); if (d < least) { least = d; best = a } }
-    const lying = !S.leaving && locks.find(l => l.stage === 'dropped' && !l.by && ways.between(p, l.spot)[0] - 60 < least) // a key that someone lost
+    const [best, least = Infinity] = nearest(p, art.filter(a => !a.by && a.stage !== 'restored'), a => a.spot, a => a.spot !== a.home ? 40 : 0)
+    const lying = !S.leaving && locks.find(l => l.stage === 'dropped' && !l.by && ways.between(p, l.spot)[0] - KEY_WORTH < least && safe(p, l.spot)) // a key that someone lost
     if (lying) { lying.by = p; p.doing = 'key'; go(p, lying.spot); return }
-    if (!best) { p.doing = S.leaving || finished() ? 'leave' : 'idle'; p.wait = 1; return }
+    if (!best) { if (p.doing !== 'dodge' || !wary(p)) p.doing = S.leaving || finished() ? 'leave' : 'idle'; p.wait = 1; return }
     p.piece = best; best.by = p; p.doing = 'fetch'; go(p, best.spot)
   }
-  const speedWith = p => WALK * (p.piece && p.piece.stage !== 'webbed' || p.doing === 'carry' ? (p.piece.tier.heavy ? 1 - rules.heavy / 100 : 1) : 1)
+  const speedWith = p => WALK * (p.piece && (p.piece.stage !== 'webbed' || p.doing === 'carry' || p.doing === 'dodge') ? (p.piece.tier.heavy ? 1 - rules.heavy / 100 : 1) : 1)
   function toEasel(p) {
-    let best, least = Infinity
-    for (const e of easels) if (!e.by) { const d = ways.between(p, e)[0]; if (d < least) { least = d; best = e } }
+    const [best] = nearest(p, easels.filter(e => !e.by))
+    if (!best && wary(p) && easels.some(e => !e.by)) { p.doing = 'carry'; return leaveArea(p) } // the free ones are all near it
     if (!best) { p.wait = 1; return } // all taken: it waits
     p.easel = best; best.by = p; p.doing = 'carry'; go(p, best)
   }
@@ -345,12 +401,13 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     p.doing = 'flee'
     if (spot) go(p, spot)
     else { // to somewhere else, that it isn't nearer to; or else to where it is furthest from
-      const far = d => ways.between(beast, d)[0], others = den.filter(d => ways.between(p, d)[0] > RUN && far(d) < Infinity)
-      go(p, any(others.filter(d => far(d) > ways.between(p, d)[0])) || others.reduce((a, b) => far(b) > far(a) ? b : a, others[0] || place.start))
+      p.saw = { at: [...beast.at], time: S.time }
+      const off = flat(p.at, beast.at), far = d => ways.between(beast, d)[0], others = den.filter(d => ways.between(p, d)[0] > RUN && far(d) < Infinity)
+      const good = others.filter(d => far(d) > ways.between(p, d)[0])
+      go(p, any(good.filter(d => comesTo(p, d) > off - 5)) || any(good) || others.reduce((a, b) => far(b) > far(a) ? b : a, others[0] || place.start))
     }
     return true
   }
-  const near = p => S.beast.stage !== 'Asleep' && flat(p.at, beast.at) < game.flicker // the lights flicker
   // A room they have been in themselves (never a corridor), any but the one the monster is in.
   function comesBack(p) {
     if (rules.respawn === 'elevator') return place.start
@@ -359,7 +416,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   }
   function person(p, dt) {
     if (p.doing !== 'out') p.found.add(p.space)
-    const bucket = { fetch: 'walking', carry: 'walking', hang: 'walking', leave: 'walking', pick: 'walking', wipe: 'wiping', lift: 'walking', key: 'walking', unlock: 'walking', turn: 'walking', flee: 'hiding', hidden: 'hiding', out: 'out', gone: 'out', idle: 'waiting', aboard: 'waiting' }[p.doing]
+    const bucket = { fetch: 'walking', carry: 'walking', hang: 'walking', leave: 'walking', pick: 'walking', wipe: 'wiping', lift: 'walking', key: 'walking', unlock: 'walking', turn: 'walking', flee: 'hiding', dodge: 'hiding', hidden: 'hiding', out: 'out', gone: 'out', idle: 'waiting', aboard: 'waiting' }[p.doing]
     p.busy[bucket] = (p.busy[bucket] || 0) + dt
     p.moving = false
     if (p.doing === 'gone' || p.doing === 'aboard' || p.held || p.stun > S.time) return
@@ -370,9 +427,26 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
       Object.assign(p, { space: spot.space, at: [...spot.at], doing: 'pick', way: null, wait: 0, back: S.time })
       note('respawn', { who: p.id, space: spot.space, beast: beast.space })
     }
-    const hunted = beast.chase?.who === p
+    const hunted = beast.chase?.who === p, flickers = near(p)
+    if (flickers) p.saw = { at: [...beast.at], time: S.time }
     if (hunted && S.time - beast.chase.from > NOTICE && p.doing !== 'flee' && p.doing !== 'hidden') getAway(p, true)
     if (!hunted && rules.plan === 'careful' && p.doing !== 'flee' && p.doing !== 'hidden' && near(p) && S.time > p.warned) { if (!getAway(p, false)) p.warned = S.time + 5 }
+    // The lights flicker: out of here, unless the way they are on leads out by itself, or they are all but done.
+    if (!flickers) p.alert = 0
+    else if (!['flee', 'hidden', 'dodge'].includes(p.doing) && !(S.time < p.calm)) {
+      p.alert ||= S.time + some(ALERT)
+      if (S.time >= p.alert) {
+        p.alert = S.time + 1 // they look again
+        if (!(p.doing === 'wipe' && p.wait < 3) && !(p.way?.length && safe(p, p.way.at(-1)))) leaveArea(p)
+      }
+    }
+    if (p.doing === 'dodge') {
+      p.moving = !walk(p, speedWith(p), dt)
+      if (S.time < p.look) return
+      p.look = S.time + 1
+      if (!goOn(p) && !p.moving && flickers) leaveArea(p) // it comes after them
+      return
+    }
     if (p.doing === 'flee') {
       p.moving = true
       if (walk(p, WALK, dt)) {
@@ -383,7 +457,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
       return
     }
     if (p.doing === 'hidden') {
-      if ((p.wait -= dt) > 0 || hunted || rules.plan === 'careful' && near(p) && p.wait > -FLICKER_MOST) return
+      if ((p.wait -= dt) > 0 || hunted || p.wait > -FLICKER_MOST && flickers && (rules.plan === 'careful' || flat(p.at, beast.at) < STAY)) return
       p.hide = null; p.warned = S.time + 10; p.doing = 'pick'; p.wait = 0
     }
     if ((p.wait -= dt) > 0) return
@@ -427,6 +501,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     S.first ??= S.time / 60
     if (S.time - who.back < AGAIN) S.again++
     const fine = S.fees * rules.fine / 100
+    if (S.fees) S.fined++
     S.fees -= fine; S.lost += fine
     who.hide = null; who.held = false
     who.doing = rules.lives && who.caught >= rules.lives ? 'gone' : 'out'
@@ -439,7 +514,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     if (beast.stage === 'Asleep') {
       if (S.time < beast.until) return
       if (rules.quiet) { // after a quiet start it comes in where it is furthest from everyone
-        const off = d => Math.min(...alive().map(p => flat(p.at, d.at)), 1e9), from = den.reduce((a, b) => off(a) >= off(b) ? a : b)
+        const off = d => Math.min(...alive().map(p => flat(p.at, d.at)), 1e9), from = den.filter(d => hunter.free(d, place.start)).reduce((a, b) => off(a) >= off(b) ? a : b, place.start)
         beast.space = from.space; beast.at = [...from.at]
       }
       hunter.wake(beast)
@@ -500,7 +575,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   function result() {
     const busy = {}
     for (const p of crew) for (const [k, v] of Object.entries(p.busy)) busy[k] = (busy[k] || 0) + v / crew.length / 60
-    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, paid: S.paid, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, locks: locks.length, opened: S.opened, trailing: S.chasing ? S.trailing / S.chasing : 0, longest: S.longest, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first }
+    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, fined: S.fined, paid: S.paid, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, locks: locks.length, opened: S.opened, trailing: S.chasing ? S.trailing / S.chasing : 0, longest: S.longest, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first }
   }
   const keep = () => ({ restored: art.flatMap((a, k) => a.stage === 'restored' ? [k] : []), found: crew.map(p => [...p.found]), locks: locks.map(l => l.stage === 'hidden' || l.stage === 'used' ? l.stage : 'dropped') }) // a key nobody used lies under its painting the next night
   return { state: S, rules, place, step, counts, built, result, keep, hunter }

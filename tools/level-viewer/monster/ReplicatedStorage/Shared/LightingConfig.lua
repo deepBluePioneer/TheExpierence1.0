@@ -13,7 +13,7 @@ return table.freeze({
 	DropoutChance = 0.25, -- chance a slot goes dark (Dying lamps)
 	DropoutTime = 2.2, -- seconds fully dark
 	SputterTime = 0.9, -- seconds of sputtering back on after a dropout
-	BallRange = 60, -- lamps within this many studs of the tentacle ball flicker hard
+	BallRange = 90, -- lamps within this many studs of the tentacle ball flicker hard
 	BallFlicker = 0.9, -- how hard (0..1) at point-blank range
 	DarkColorBlend = 0.85, -- how far a dimmed lamp's glowing panel darkens
 

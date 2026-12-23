@@ -77,6 +77,8 @@ type Stalk = {
 	Pace: number,
 	Via: (Vector3 | boolean)?, -- it goes there by way of this; false: it has been
 	LookUntil: number?,
+	Wide: number, -- x StalkPasses: round a hint it searches a bigger area
+	Feels: number?, -- times it felt about with an arm
 	Felt: boolean?,
 }
 
@@ -151,7 +153,9 @@ type HuntData = {
 	_checked: { [string]: number },
 	_restUntil: number,
 	_sweepGoal: Vector3?,
-	_hung: boolean, -- away, and there: it has asked itself whether to dangle
+	_stray: number, -- which way it drifts off the shortest one (LooseWay's Seed)
+	_seek: { Vector3 }?, -- it is finding out which of these it can walk to
+	_prowlAt: number, -- away: no new place to walk to before this
 }
 
 local NavHunt = {}
@@ -171,6 +175,8 @@ end
 -- Walks to `goal`: "Going", "There" or "Failed". Ask again every thought; a new goal takes over.
 -- With `accel` it goes sharply, and changes pace on the way. Fast, it takes that long to turn, too.
 function NavHunt._go(self: NavHunt, goal: Vector3, pace: number, accel: number?, climb: { any }?): string
+	local config = self.Config
+	local loose = if accel then config.RushStray else 1
 	self._pace, self._accel = pace, accel
 	local current = self._goal
 	if current == nil or (current - goal).Magnitude > 1 then
@@ -185,6 +191,13 @@ function NavHunt._go(self: NavHunt, goal: Vector3, pace: number, accel: number?,
 			Accel = accel,
 			Turn = if accel then self.Config.RushTurn else nil,
 			Climb = climb,
+			Stray = {
+				Off = config.StrayOff * loose,
+				Length = config.StrayLength,
+				Wobble = config.StrayWobble * loose,
+				Corner = config.CornerOff * loose,
+				Seed = self._stray + clock() / config.StrayTime,
+			},
 		}
 	end
 	if self._result == "Failed" then
@@ -224,13 +237,18 @@ end
 function NavHunt._stalk(self: NavHunt, center: Vector3, cause: string, pace: number)
 	local config = self.Config
 	local at = self.Search:Stand(center) or center
+	if cause ~= "Hint" then
+		self.Search:Forget(at, config.StalkPasses[1]) -- someone is there now: what it saw before counts for nothing
+	end
+	local wide = if cause == "Hint" then config.HintArea else 1
 	self.Stalk = {
 		Center = at,
+		Wide = wide,
 		Cause = cause,
 		Pass = 0,
-		Radius = config.StalkPasses[1],
+		Radius = config.StalkPasses[1] * wide,
 		Inner = 0,
-		Left = self._random:NextInteger(config.StalkSpotsMin, config.StalkSpotsMax),
+		Left = math.round(self._random:NextInteger(config.StalkSpotsMin, config.StalkSpotsMax) * math.sqrt(wide)),
 		Spots = {},
 		Spot = { Position = at, Kind = "Walk" }, -- the place itself first
 		Previous = nil,
@@ -311,6 +329,7 @@ function NavHunt._hearNoise(self: NavHunt)
 	elseif (noise.Position - stalk.Center).Magnitude > 6 then
 		-- Within the search: it closes in on it, a pass tighter.
 		stalk.Center = self.Search:Stand(noise.Position) or stalk.Center
+		stalk.Wide = 1
 		stalk.Pass = math.min(stalk.Pass + 1, #config.StalkPasses - 1)
 		stalk.Spots = {}
 		stalk.Spot = { Position = stalk.Center, Kind = "Walk" }
@@ -1084,12 +1103,22 @@ local ROOT = BT.Selector("Hunt", {
 		end
 		local goal = director.Goal
 		if goal == nil or director:HasArrived() then
-			if not self._hung and self:_stand() then
-				self._hung = true
-				self.Ceiling:Dangle(self._state)
-			end
 			director:Arrived(center, true)
-			return -- waits, and watches
+			if director.Ambushing then
+				self:_stand() -- lies in wait
+				return
+			end
+			-- It prowls about, far from everyone. (It doesn't dangle: there is nobody to walk into it.)
+			local now, walk = clock(), self._sweepGoal
+			if walk == nil and self._seek == nil and now >= self._prowlAt then
+				self._prowlAt = now + 0.5
+				self:_seekOf(director:Prowl(self._state.Feet))
+				walk = self._sweepGoal
+			end
+			if walk and self:_go(walk, config.SweepPace) ~= "Going" then
+				self._sweepGoal, self._goal = nil, nil
+			end
+			return
 		end
 		local result = self:_go(goal, config.WithdrawPace)
 		if result == "There" then
@@ -1099,9 +1128,9 @@ local ROOT = BT.Selector("Hunt", {
 			self._goal = nil
 		end
 	end, function(self)
-		self._goal, self._hung = nil, false
+		self._goal, self._sweepGoal, self._seek, self._prowlAt = nil, nil, nil, 0
 	end, function(self)
-		self.Home = nil
+		self.Home, self._sweepGoal, self._seek = nil, nil, nil
 	end),
 
 	isJob("Hint", function(self)
@@ -1119,35 +1148,79 @@ local ROOT = BT.Selector("Hunt", {
 	end, function(self)
 		local config, now, feet = self.Config, clock(), self._state.Feet
 		self.Home = self.Home or feet
-		if now < self._restUntil or self.Ceiling.Dangling then
+		if self.Ceiling.Dangling then
 			return
+		elseif now < self._restUntil then
+			-- It stopped to look at what it hasn't seen yet, and goes on once there is nothing left.
+			self._attend = if self._state.OnFloor then self.Search:Unseen(feet, self.Look) else nil
+			if self._attend then
+				return
+			end
+			self._restUntil = 0
 		end
 		local goal = self._sweepGoal
 		if goal == nil then
-			for _, spot in self.Search:Around(self.Home, 0, config.SweepRadius, 6, 30) do
-				if (spot - feet).Magnitude > 12 and self.Search:IsPlace(spot) then
-					goal = spot
-					break
-				end
-			end
-			if goal == nil then
-				self._restUntil = now + 1
-				self.Home = nil
+			if self._seek then
 				return
 			end
-			self._sweepGoal = goal
+			local spots = self:_sweepSpots(self.Home, 0, config.SweepRadius)
+			if #spots == 0 then
+				-- It has looked at all of that: on to somewhere else.
+				spots = self:_sweepSpots(feet, config.SweepRadius * 0.5, config.SweepRadius * 2.5)
+				if #spots == 0 then
+					spots = self:_sweepSpots(feet, 15, config.SweepRadius * 2.5, true)
+				end
+				self.Home = spots[1]
+			end
+			self:_seekOf(spots)
+			goal = self._sweepGoal
+			if goal == nil then
+				return
+			end
 		end
 		if self:_go(goal, config.SweepPace) ~= "Going" then
 			self._sweepGoal, self._goal = nil, nil
 			self._restUntil = now + self._random:NextNumber(config.SweepRestMin, config.SweepRestMax)
-			if self._random:NextNumber() < config.DangleChance then
+			if self._state.OnCeiling and self._random:NextNumber() < config.DangleChance then
 				self.Ceiling:Dangle(self._state)
 			end
 		end
 	end, function(self)
-		self._sweepGoal, self._goal, self._restUntil = nil, nil, 0
+		self._sweepGoal, self._seek, self._goal, self._restUntil = nil, nil, nil, 0
 	end),
 })
+
+-- Places to patrol to that it hasn't looked at lately (`any`: or that it has).
+function NavHunt._sweepSpots(self: NavHunt, center: Vector3, inner: number, outer: number, any: boolean?): { Vector3 }
+	local feet, search = self._state.Feet, self.Search
+	local spots = {}
+	for _, spot in search:Around(center, inner, outer, 12, 40) do
+		if #spots < 4 and (spot - feet).Magnitude > 12 and (any or search:Fresh(spot)) and search:IsPlace(spot) then
+			table.insert(spots, spot)
+		end
+	end
+	return spots
+end
+
+-- It walks to the first of `spots` that there is a way to. In its own time: _sweepGoal.
+function NavHunt._seekOf(self: NavHunt, spots: { Vector3 })
+	local spot = table.remove(spots, 1)
+	self._seek = if spot then spots else nil
+	if spot == nil then
+		self.Home = nil -- none: it looks round where it is
+		return
+	end
+	self.Search:Way(self._state.Feet, spot):andThen(function(way)
+		if self._seek ~= spots then
+			return -- it has something else to do by now
+		elseif way.Points then
+			self._sweepGoal, self._seek = spot, nil
+		else
+			self.Search:Avoid(spot)
+			self:_seekOf(spots)
+		end
+	end)
+end
 
 -- The next pass of a search, tighter than the last. False: it has looked enough.
 function NavHunt._nextPass(self: NavHunt, stalk: Stalk): boolean
@@ -1157,7 +1230,7 @@ function NavHunt._nextPass(self: NavHunt, stalk: Stalk): boolean
 		return false
 	end
 	stalk.Pass += 1
-	stalk.Radius = passes[stalk.Pass]
+	stalk.Radius = passes[stalk.Pass] * stalk.Wide
 	stalk.Inner = if random:NextNumber() < config.StalkRingChance then stalk.Radius * 0.5 else 0
 	local count = if stalk.Pass == #passes
 		then stalk.Left
@@ -1194,7 +1267,12 @@ function NavHunt._stalkOn(self: NavHunt)
 			self:_endStalk()
 			return
 		end
-		stalk.Spot = table.remove(stalk.Spots, 1)
+		local following = table.remove(stalk.Spots, 1)
+		if following and not self.Search:Fresh(following.Position) then
+			stalk.Left -= 1 -- it has seen that one from here or on its way
+			return
+		end
+		stalk.Spot = following
 		stalk.LookUntil, stalk.Felt = nil, nil
 		return
 	end
@@ -1236,8 +1314,9 @@ function NavHunt._stalkOn(self: NavHunt)
 			return
 		end
 		stalk.Pace = config.StalkPace -- it hurries to the place, not round it
-		if spot.Kind == "Feel" and not stalk.Felt and self._state.OnFloor then
+		if spot.Kind == "Feel" and not stalk.Felt and self._state.OnFloor and (stalk.Feels or 0) < config.StalkFeels then
 			stalk.Felt = true
+			stalk.Feels = (stalk.Feels or 0) + 1
 			if (spot.Position - self._state.Feet).Magnitude < config.FeelMaxLength * 0.8 then
 				feeler:Send(self._state.Feet, self._state.Center, spot.Position)
 				return
@@ -1246,13 +1325,19 @@ function NavHunt._stalkOn(self: NavHunt)
 		stalk.LookUntil = now + config.LookTime * random:NextNumber(0.8, 1.3)
 	elseif spot.Kind == "Look" then
 		self._attend = spot.Position + Vector3.new(0, 3, 0)
+	else
+		-- Round to what it hasn't seen yet, and on once there is nothing left.
+		self._attend = if self._state.OnFloor then self.Search:Unseen(self._state.Feet, self.Look) else nil
+		if self._attend == nil then
+			stalk.LookUntil = now
+		end
 	end
 	if now >= (stalk.LookUntil :: number) then
 		local before = stalk.Previous
 		stalk.Previous = spot.Position
 		stalk.Left -= 1
 		stalk.Spot = nil
-		if before and self.Director.Unlocked.DoubleBack and random:NextNumber() < config.DoubleBackChance then
+		if before and stalk.Cause == "Lost" and self.Director.Unlocked.DoubleBack and random:NextNumber() < config.DoubleBackChance then
 			table.insert(stalk.Spots, 1, { Position = before, Kind = "Walk" })
 			stalk.Previous = nil -- only once
 			stalk.Left += 1
@@ -1332,13 +1417,14 @@ function NavHunt.new(ball: BasePart): NavHunt
 		_checked = {},
 		_restUntil = 0,
 		_sweepGoal = nil,
-		_hung = false,
+		_stray = random:NextNumber(0, 1000),
+		_prowlAt = 0,
 	}
 	return setmetatable(self, NavHunt)
 end
 
--- Turns its look: to what it attends to, the way it walks, or slowly from side to
--- side and up and down. From a wall or ceiling it looks down.
+-- Turns its look: to what it attends to or the way it walks. With neither it only looks
+-- slowly up and down. From a wall or ceiling it looks down.
 function NavHunt._turnLook(self: NavHunt, dt: number)
 	local state, attend, config = self._state, self._attend, self.Config
 	local facing = flat(self.Look).Unit
@@ -1358,7 +1444,6 @@ function NavHunt._turnLook(self: NavHunt, dt: number)
 	elseif state.Moving then
 		toward(state.Heading)
 	else
-		wanted = CFrame.fromAxisAngle(Vector3.yAxis, math.sin(clock() * 0.9) * 2.4 * dt):VectorToWorldSpace(facing)
 		lift = math.sin(clock() * 0.6) * config.LookSweep
 	end
 	lift = math.clamp(lift, -config.LookLimit, config.LookLimit)
@@ -1436,6 +1521,7 @@ function NavHunt.Steer(self: NavHunt, state: any, dt: number): any
 	local think = self.Config.ThinkTime
 	if self._due >= think then
 		self.Senses:Step(self._due, state.Center, self.Look)
+		self.Search:Look(state.Feet, state.Center, self.Look)
 		self._due = 0
 		self:_pickTarget()
 		local held = self._grabbing

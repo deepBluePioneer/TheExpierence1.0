@@ -377,12 +377,12 @@ Not generated: it is the game's own test level, the same every time. Choose it a
 6. **Three cabinets to hide in, for Hunt only** (`cabinetsOf` in `proving_rules.mjs`). They aren't in the game's level. Each stands flat against a wall at least 24 studs long, one to a station, 12 studs or more from any pad, 6 from any other part, with floor in front for the ball. Every wall is covered in climb routes, so a cabinet goes where it closes the fewest, and never closes a hand-made one.
 
 ### How the monster hunts
-After Alien: Isolation. The code is in `monster/ServerStorage/Components/`: `NavHunt`, `HuntSenses`, `HuntSearch`, `HuntDirector`, `NavFeeler`, `NavSnatch`, `NavHaul`, `NavCeiling` and `CeilingWay`. It is one monster: all of these are its moves, and it picks among them. Every number is in `monster/ReplicatedStorage/Shared/HuntConfig.lua`.
+After Alien: Isolation. The code is in `monster/ServerStorage/Components/`: `NavHunt`, `HuntSenses`, `HuntSearch`, `HuntDirector`, `NavFeeler`, `NavSnatch`, `NavHaul`, `NavCeiling`, `CeilingWay` and `LooseWay`. It is one monster: all of these are its moves, and it picks among them. Every number is in `monster/ReplicatedStorage/Shared/HuntConfig.lua`.
 1. **Two brains.** The director always knows where players are, but only sets the pace. The monster knows what it senses, plus the director's vague hints (at least 12 studs off).
 2. **It sees at once.** A player in any of its three cones, with nothing in between, is seen that moment and attacked, whatever it is doing: standing, patrolling, resting or lying in wait. Close is 8 studs all round, Normal 60 studs ahead (70° wide, 45° high), Edge 25 studs to the sides (150° by 70°). They tilt with its look: up or down at what it attends to, slowly up and down as it stands, and down while it climbs. So being well above or below its gaze, behind it or behind something hides you. A flashlight is seen 1.5 times as far. It thinks 10 times a second, so "at once" is within 0.2 seconds. Hearing still fills up and fades: steps carry up to 35 studs, half as far through a wall; standing still is silent. Touch is certain at once.
 3. **It attacks only when sight or touch is certain.** A noise makes it come and search.
 4. **The first job that applies wins:** grab, leave when told, get ahead of them ("Flank"), chase, check a hiding spot, search, go away, follow a hint, patrol.
-5. **A search** is 5 to 7 spots in passes of 30, 20 and 12 studs. At some spots it only looks; round some corners it feels with an arm. Parts tagged `HuntIgnore` are left out.
+5. **A search** is 6 to 9 spots in passes of 45, 32 and 20 studs. Round a director's hint, which is only a rough idea, it is 8 to 12 spots within 79, 56 and 35 studs (`HintArea`). At some spots it only looks; once in a search it may feel round a corner with an arm. Parts tagged `HuntIgnore` are left out.
 6. **It always lets up.** After 8 seconds at full menace, 3 scares, or a finished patrol it is told to go at least 80 studs away, and it goes within 45 seconds. For its first 8 seconds of leaving it ignores whom it sees, so that it does get away, unless they come within 8 studs. After that it attacks on sight again, resting or not. A loud noise brings it back too. It waits for you to calm down at most 15 seconds past its break, so standing near it unseen can't keep it there.
 7. **It learns from what players do, or in time, never from a death:** to check cabinets, double back, cut you off and lie in ambush.
 8. **It turns off or stops only on open floor,** 7 studs past the foot of a climb, never on top of a wall. It never takes a straight line through walls: with no path, it does something else.
@@ -426,12 +426,27 @@ Players see in first person, so what is behind them can't be seen or judged. All
 4. **Glass doesn't hold it.** It never goes up under a glass roof, nor along one.
 5. **What hangs is no obstacle:** it passes through lamps, cords and hanging models. Anything new that hangs needs `hanging: true` in `museumLevel`; in Roblox, tag its folder or model `Hanging`. Walls, headers and roofs always stop it.
 6. **Down:** it lets go only where its whole fall and its landing are clear. It lands, gathers itself for 0.35 seconds and carries on.
-7. **Dangling:** 7 times in 10 that it rests or is about to drop with nothing going on, 14 to 30 studs up, it lets 4 to 6 limbs hang to 1 to 3 studs over the floor for 9 to 20 seconds. **It then waits for a touch, and leaves be whom it only sees.** Whoever comes within 3.5 studs of a tip is grabbed with no warning. A loud noise makes it pull them in and go to look. This is the one exception to "it sees at once".
+7. **Dangling:** 7 times in 10 that it rests on patrol or is about to drop with nothing going on, 14 to 30 studs up, it lets 4 to 6 limbs hang to 1 to 3 studs over the floor for 9 to 20 seconds. **It then waits for a touch, and leaves be whom it only sees.** Whoever comes within 3.5 studs of a tip is grabbed with no warning. A loud noise makes it pull them in and go to look. This is the one exception to "it sees at once".
 8. **Checks:** `check_hunt.mjs` ("ceilings: …") and `check_museum.mjs` fail if its body is more than 1 stud into a wall, header or roof.
 
+#### Always on the move
+1. **It remembers what it has looked at** (`HuntSearch.Look`): the squares of 10 studs that its eyes pass over, up to 45 studs ahead, as far as the first wall. For 60 seconds (`LookAgain`) it doesn't search or patrol there again. A noise, or losing someone, makes it forget what it saw round there.
+2. **It stands only while there is something in sight that it hasn't looked at,** 1.4 seconds at most on patrol. It turns once round to those places, never back and forth, and goes on. An empty room gets one look.
+3. **Patrol:** the nearest places it hasn't seen, within 45 studs of where it came in, then further and further away. It checks that there is a way before it picks a place.
+4. **Sent away, it prowls** far from everyone instead of standing, and doesn't dangle there, as nobody would walk into it. It still stands still to lie in wait, to hang from a ceiling while it hunts, to feel with an arm and to grab.
+5. **Check:** `check_night.mjs` ("keeps moving") fails if it is still more than a third of the time, stands longer than 30 seconds, is idle for 8 when it was sent away, or looks back and forth.
+
+#### Never the shortest line
+1. **Pathfinding still finds the way; `LooseWay` then loosens it.** It drifts up to 9 studs to either side, going over about every 26 studs, wobbles up to 5 more three times as quickly, and swings about 9 studs to the outside of a right-angled corner, now more and now less.
+2. **Only where its body fits:** every 2 studs of the bent way must have floor at the same height and room for its body and 0.3 studs more. In doorways and on stairs it keeps to the way it was given.
+3. **It isn't jitter:** the drift comes from the place and slowly changes over time, so a way asked for again on the run goes on smoothly, and the same room is crossed another way a minute later.
+4. **In a chase it strays 75% as much.** On ceilings it does the same as on the floor.
+5. **In Roblox** it works on `PathfindingService`'s waypoints, with the same rays and overlap checks. Numbers: `StrayOff`, `StrayLength`, `StrayWobble`, `StrayTime`, `CornerOff`, `RushStray` in `HuntConfig`; sliders under "How it walks".
+6. **Check:** `check_night.mjs` ("seldom walks a straight line"), and `check_museum.mjs` for walls.
+
 #### Lights near it
-1. **Every lamp within 60 studs of the ball flickers,** harder the nearer it is, walls or not, so it warns of what is next door. Past that it burns as before at once. This is for the museum's room lights, spotlights and floodlights, and the lab's light strips. Lit door signs stay steady.
-2. **The maths and numbers are the game's own:** `LightFlicker` and `LightingConfig` (`BallRange`, `BallFlicker`), but for the range: 35 in the game, 60 in the viewer's copy. The viewer only asks them for each lamp (`lampAt` in `monster.mjs`).
+1. **Every lamp within 90 studs of the ball flickers,** harder the nearer it is, walls or not, so it warns of what is next door. Past that it burns as before at once. This is for the museum's room lights, spotlights and floodlights, and the lab's light strips. Lit door signs stay steady.
+2. **The maths and numbers are the game's own:** `LightFlicker` and `LightingConfig` (`BallRange`, `BallFlicker`), but for the range: 35 in the game, 90 in the viewer's copy. The viewer only asks them for each lamp (`lampAt` in `monster.mjs`).
 3. **In Roblox** `LightingController` already does this, but only for lamps tagged `FlickerLight`. A new kind of lamp needs that tag. Those lamps also buzz faintly all the time, which the viewer leaves out.
 
 **Never straight at them**
@@ -481,6 +496,8 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 
 **What it senses, on the map:** its eyes (red ahead, yellow for the corner of its eye), how far it hears steps, the way it means to go, where it last saw someone, and where it is searching. "What it senses" switches them off.
 
+**Where players look, on the map:** a blue cone for each, 90° wide and 40 studs far, up to walls and props. It shows the way they last walked. They don't act on it: only the lights tell them where the monster is.
+
 **Tuning it:** under Monster, sliders change its numbers from `HuntConfig` while the night plays. What was changed is listed, with a button that copies it. To keep a value, put it in `monster/ReplicatedStorage/Shared/HuntConfig.lua`. A new slider is a line in `TUNES` in `night.mjs`.
 
 **Where its numbers come from**
@@ -493,7 +510,14 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 - **Locked rooms:** Step 28's, as many as the slider says (0 is the game as it is). Shut doors stop everyone, the monster too. Whoever takes down the right painting has the key, finishes that painting, and opens the nearest door of that room, which opens them all. Someone who is caught drops it where they were, for anyone to pick up. In a kept museum, opened rooms stay open, and a key nobody used lies where it was found. Nobody looks for keys on purpose.
 - **Guesses about people:** how long wiping takes, lifting and looking for the next, how long they play. They are marked in the panel.
 
-**What it leaves out:** loud noises, throwing paintings, players helping each other, and what a real player learns. The pretend players run for the nearest hiding place, or else to somewhere the monster isn't nearer to. So trust it to compare rules and monster numbers, not to say what a night will really pay. The monster is worked out 30 times a second here, 60 in 3D, and without its limbs drawn.
+**How the crew keeps clear of the monster**
+- **Flickering lights are the alarm.** After 0.5 to 1.5 seconds they leave for where the lights are steady, by a way that doesn't come nearer to the monster. They take a painting they hold along, and finish a wipe that needs less than 3 more seconds.
+- **They remember where it was** for 25 seconds, and pick paintings, easels and doors away from there. After 45 seconds of waiting they risk it.
+- **Careful** players hide instead, if there is a hiding place near.
+- **When chased** they drop everything and run for the nearest hiding place, or else to somewhere the monster isn't nearer to, not past it. They stay hidden while it is within 40 studs.
+- They only know where it is while the lights flicker round them. `check_night.mjs` ("the crew leaves") fails if they are within 45 studs of it more than 6% of the time.
+
+**What it leaves out:** loud noises, throwing paintings, players helping each other, and what a real player learns. So trust it to compare rules and monster numbers, not to say what a night will really pay. The monster is worked out 30 times a second here, 60 in 3D, and without its limbs drawn.
 
 **Pacing** (not in the game yet, where the monster wakes after 10 seconds at full strength):
 - **Quiet start:** the monster isn't in the museum. It then comes in through the room furthest from everyone.
