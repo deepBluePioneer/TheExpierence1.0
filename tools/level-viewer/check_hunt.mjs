@@ -11,6 +11,8 @@ import { V, CF } from './roblox.mjs'
 const here = new URL('.', import.meta.url), read = file => { const changed = new URL(`monster/${file}`, here); return fs.readFileSync(fs.existsSync(changed) ? changed : new URL(`../../src/${file}`, here), 'utf8') }
 const TICK = 1 / 60, flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2])
 let data, sources, solid
+// How likely a move is (HuntMoves), or one of HuntConfig's numbers.
+const adjust = (c, k, v) => { const move = c.get('Moves').get(k); move ? move.set('Share', v) : c.set(k, v) }, share = (m, k, v) => adjust(m.hunt().config, k, v)
 function hunt({ station = 'Start', ...more } = {}) {
   const m = createMonster({ data, sources, behavior: 'Hunt', at: data.stations.find(s => s.name === station).at, limbs: false, seed: 3, ...more })
   m.time = 0
@@ -23,10 +25,11 @@ function hunt({ station = 'Start', ...more } = {}) {
 }
 const need = (so, text) => { if (!so) throw Error(text) }
 // Senses alone: the ball stands at `at` looking along `look`, the player wherever `move(time)` puts them. Seconds until `test`, or Infinity.
-function sense({ at = [0, 5, 0], look = [0, 0, -1], player, move = () => player, torch, most = 8, test = c => c.own('Certain') }) {
+function sense({ at = [0, 5, 0], look = [0, 0, -1], player, move = () => player, torch, wide = 0, most = 8, test = c => c.own('Certain') }) {
   const m = hunt({ player: move(0) }), config = m.load('ReplicatedStorage/Shared/HuntConfig.lua').get('For')(), made = m.load('ServerStorage/Components/HuntSenses.lua')
   m.ball.props.CFrame = m.ball.props.CFrame.plus(new V(...at).plus(m.ball.props.CFrame.Position.by(-1)))
   if (torch) m.torch(true)
+  config.set('SightWide', wide)
   const senses = made.get('new')(m.ball, config)
   for (let t = 0; t < most; t += 0.1) {
     for (let k = 0; k < 6; k++) { const p = move(t + k * TICK); m.put(p); m.world.advance(TICK); m.live(TICK) }
@@ -39,10 +42,10 @@ function sense({ at = [0, 5, 0], look = [0, 0, -1], player, move = () => player,
 const HEARD = () => false
 const s = t => t === Infinity ? 'never' : `${t.toFixed(1)} s`
 
-// It at `at`, looking at the player, who is certain to be seen. approach: how it sets off (HuntConfig.Approaches), or 'any'.
+// It at `at`, looking at the player, who is certain to be seen. approach: how it sets off (HuntMoves' Approach), or 'any'.
 function chase({ at, player, approach = 'Straight', ...more }) {
   const m = hunt({ player, ...more })
-  for (const kind of ['Straight', 'Aside', 'Around']) if (approach !== 'any') m.hunt().config.get('Approaches').set(kind, +(kind === approach)) // how it sets off
+  for (const kind of ['Straight', 'Aside', 'Ahead']) if (approach !== 'any') share(m, kind, +(kind === approach)) // how it sets off
   m.teleport(at)
   need(m.until(h => { if (h.job !== 'Chase') m.face(player); return h.job === 'Chase' }, 10), 'it never went after them')
   return m
@@ -54,7 +57,7 @@ function arms(...scenes) {
     const m = hunt({ player, limbs: true, seed: 2 })
     m.teleport(at)
     m.hunt().config.set('FakeChance', 0)
-    for (const kind of ['Aside', 'Around']) m.hunt().config.get('Approaches').set(kind, 0) // straight at them: this is about its arms
+    for (const kind of ['Aside', 'Ahead']) share(m, kind, 0) // straight at them: this is about its arms
     // It looks up or down at them too, and goes on until it has torn something off.
     const hurt = m.until(h => {
       if (h.job !== 'Chase' && h.job !== 'Grab') { const from = m.where(), way = m.at().map((v, k) => v + (k === 1 ? 3 : 0) - from[k]), far = Math.hypot(...way); m.brain().set('Look', new V(...way.map(v => v / far))) }
@@ -79,7 +82,7 @@ function roofed(more, hall = HALL) {
   const m = hunt({ data: { ...data, parts: [...data.parts, ...hall] }, player: [150, 0, -80], ...more })
   m.teleport([-60, 3, 75])
   const c = m.hunt().config
-  for (const [k, v] of [['ShowRange', 0], ['CeilChance', 1], ['CeilApartMin', 1], ['CeilApartMax', 2], ['CeilMin', 14], ['CeilMax', 16], ['DangleChance', 0], ['HaulChance', 0], ['HintAfter', 999]]) c.set(k, v)
+  for (const [k, v] of [['ShowRange', 0], ['Climb', 1], ['CeilApartMin', 1], ['CeilApartMax', 2], ['CeilMin', 14], ['CeilMax', 16], ['Dangle', 0], ['Haul', 0], ['HintAfter', 999]]) adjust(c, k, v)
   m.brain().own('Ceiling').set('_readyAt', 0)
   return m
 }
@@ -254,7 +257,7 @@ const CHECKS = {
     let round = 0, all = 0
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const m = hunt({ player: [0, 0, 110], seed }), c = m.hunt().config
-      for (const [k, v] of [['HintAfter', 5], ['RoundChance', 1], ['CeilChance', 0]]) c.set(k, v)
+      for (const [k, v] of [['HintAfter', 5], ['RoundChance', 1], ['Climb', 0]]) adjust(c, k, v)
       let was
       m.until(h => { const s = m.brain().own('Stalk'); if (s && s !== was && h.stalk.cause === 'Hint') { all++; if (s.own('Via')?.all) round++ } was = s; return false }, 40)
     }
@@ -425,7 +428,7 @@ const CHECKS = {
     let lowest = 99, highest = 0, most = 0, stray = 0, least = 99
     for (const seed of [1, 2, 3, 4]) {
       const m = roofed({ seed, limbs: true, player: [-60, 0, 40] }), c = m.hunt().config
-      for (const [k, v] of [['DangleChance', 1], ['DangleMin', 30], ['DangleMax', 30], ['CeilMin', 40], ['CeilMax', 40], ['SightRange', 0.01]]) c.set(k, v)
+      for (const [k, v] of [['Dangle', 1], ['DangleMin', 30], ['DangleMax', 30], ['CeilMin', 40], ['CeilMax', 40], ['SightRange', 0.01]]) adjust(c, k, v)
       need(m.until(h => { if (h.ceiling !== 'Aloft') m.brain().set('_sweepGoal', new V(-60, 0, 50)); else if (!h.dangling) m.brain().set('_sweepGoal', new V(-60, 0, 78)); return h.dangling }, 40), 'it never let its limbs down')
       c.set('SightRange', 1)
       const start = m.time, health = m.health()
@@ -451,7 +454,7 @@ const CHECKS = {
   },
   'ceilings: a loud noise calls it off': () => {
     const m = roofed({ seed: 2 }), c = m.hunt().config
-    for (const [k, v] of [['DangleChance', 1], ['DangleMin', 30], ['DangleMax', 30], ['CeilMin', 40], ['CeilMax', 40]]) c.set(k, v)
+    for (const [k, v] of [['Dangle', 1], ['DangleMin', 30], ['DangleMax', 30], ['CeilMin', 40], ['CeilMax', 40]]) adjust(c, k, v)
     need(m.until(h => { if (!h.dangling) m.brain().set('_sweepGoal', new V(-60, 0, h.ceiling === 'Aloft' ? 78 : 50)); return h.dangling }, 40), 'it never let its limbs down')
     m.load('ServerStorage/Components/HuntSenses.lua').get('Make')(new V(-60, 3, 40), 60)
     need(m.until(h => !h.dangling && h.job === 'Stalk', 2), 'it stayed')
@@ -530,7 +533,9 @@ const CHECKS = {
     for (const [x, z, more] of unseen) { const t = see(x, z, more); need(t === Infinity, `${x}, ${z}: ${s(t)}`) }
     const lit = see(0, -70, { torch: true })
     need(lit <= 0.11, `with a flashlight, 70 ahead: ${s(lit)}`)
-    return 'at once anywhere in its view, 60 studs ahead; 15 behind or 70 ahead never; 70 ahead with a flashlight, at once'
+    // Grown strong, its sight widens, until it sees all round.
+    for (const [x, z, wide, so] of [[0, 40, 0, false], [0, 40, 0.5, false], [0, 40, 1, true], [40, -10, 0, false], [40, -10, 0.5, true], [40, 10, 1, true], [0, 70, 1, false]]) need((see(x, z, { wide }) <= 0.11) === so, `${x}, ${z}, widened by ${wide}: ${so ? 'not ' : ''}seen`)
+    return 'at once anywhere in its view, 60 studs ahead; all round once it has widened; else 15 behind or 70 ahead never; 70 ahead with a flashlight, at once'
   },
   'sight: it goes for them at once, whatever it is doing': () => {
     // Someone appears 28 studs ahead of it in the open, once it is doing each thing. Until it is after them, and until it comes at them.
@@ -704,10 +709,10 @@ const open = up => !rules.cast(solid, m.where(), m.at().map((v, k) => v + (k ===
     const m = hunt({ player: [-60, 0, 60] }), when = {}, learned = () => { for (const k of Object.keys(m.hunt().unlocked)) when[k] ??= m.time }
     for (let k = 0; k < 3; k++) { need(!m.hunt().unlocked.CheckHiding, `it checks cabinets after ${k} times`); m.hide(m.cabinets[0]); m.until(() => false, 1.2); m.unhide(); m.until(() => false, 1.2) }
     need(m.hunt().unlocked.CheckHiding, 'hiding three times taught it nothing')
-    const n = hunt({}), minutes = n.hunt().config.get('Unlocks')
+    const n = hunt({}), minutes = new Map(['CheckHiding', 'DoubleBack', 'CutOff', 'Ambush'].map(k => [k, n.hunt().config.get('Moves').get(k).get('After')]))
     n.until(() => { for (const k of Object.keys(n.hunt().unlocked)) when[k] ??= n.time }, 250)
     need(Math.abs(when.CheckHiding - 240) < 2 && !when.DoubleBack, `by itself: ${JSON.stringify(when)}`)
-    for (const [name, minute] of [['DoubleBack', 7], ['CutOff', 10], ['Ambush', 13]]) need(minutes.own(name).own('Minutes') === minute, name)
+    for (const [name, minute] of [['DoubleBack', 7], ['CutOff', 10], ['Ambush', 13]]) need(minutes.get(name).get('Minutes') === minute, name)
     return 'to check cabinets, after hiding three times or after 4 minutes'
   },
   'it learns to wait in ambush': () => {
@@ -717,7 +722,7 @@ const open = up => !rules.cast(solid, m.where(), m.at().map((v, k) => v + (k ===
       m.roam(true)
       m.hunt().unlock('Ambush')
       m.until(() => m.moving(), 12)
-      director.own('_config').set('AmbushChance', 1)
+      director.own('_config').get('Moves').get('Ambush').set('Share', 1)
       director.set('Force', true)
       m.hunt().config.set('LeaveGrace', 999) // until it is there, it lets be whom it sees
       if (!m.until(h => h.ambush && h.arrived, 40)) continue

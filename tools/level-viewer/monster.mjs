@@ -20,8 +20,8 @@ import { R } from './luau.mjs'
 
 const CLIENT = 'StarterPlayerScripts', SHARED = 'ReplicatedStorage/Shared', CONFIG = `${SHARED}/NavCrawlerConfig.lua`
 export const FILES = [
-  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'LooseWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'TerrorDirector', 'NavFeeler'].map(f => `ServerStorage/Components/${f}.lua`),
-  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
+  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'LooseWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'TerrorDirector', 'NavFeeler', 'MoveDeck', 'HuntHabits', 'Scares/Show', 'Scares/Haunt', 'Scares/Lurk', 'Scares/Dart', 'Scares/Feel', 'Scares/Follow'].map(f => `ServerStorage/Components/${f}.lua`),
+  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'HuntMoves', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
   ...['VerletChain', 'DistanceField', 'SpatialHash'].map(f => `ReplicatedStorage/Verlet/${f}.lua`),
   ...['TentacleBall', 'LimbLibrary'].map(f => `${CLIENT}/Components/${f}.lua`),
   `${CLIENT}/ClientControllers/Monster/TentacleBallController.lua`, `${CLIENT}/ClientControllers/ProvingGrounds/CrackController.lua`,
@@ -201,6 +201,12 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     const near = [...solids.filter(p => !p.overhead && Math.hypot(p.at[0] - at[0], p.at[2] - at[2]) < range + Math.hypot(...p.size) / 2), ...[...doors.values()].map(({ part }) => ({ shape: 'Block', at: part.props.CFrame.Position.all, size: part.props.Size.all }))]
     return [[at[0], at[2]], ...Array.from({ length: steps + 1 }, (_, k) => { const a = ahead + (k / steps - 0.5) * wide, to = [Math.cos(a) * range, 0, Math.sin(a) * range], far = cast(near, at, to)?.t ?? 1; return [at[0] + to[0] * far, at[2] + to[2] * far] })]
   }
+  // Nothing in between, of what is solid?
+  const open = (a, b) => {
+    const mid = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2], far = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2
+    if ([...doors.values()].some(({ part }) => cast([{ shape: 'Block', at: part.props.CFrame.Position.all, size: part.props.Size.all }], a, b.map((v, k) => v - a[k])))) return false
+    return !cast(solids.filter(p => Math.hypot(p.at[0] - mid[0], p.at[2] - mid[1]) < far + Math.hypot(...p.size) / 2), a, b.map((v, k) => v - a[k]))
+  }
   // The way on foot, round what is in it: points, or undefined.
   const wayTo = at => navs.get(navOf())({ ...PERSON, shut: shutNow() }, feet.all, at)?.filter(w => !w.link).map(w => w.p).slice(1)
   const luck = seed === undefined ? Math.random : (n => () => { n = n * 16807 % 2147483647; return n / 2147483647 })(seed + 77)
@@ -265,6 +271,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       },
       here: () => !!at, at: () => at?.all, body: () => at && who.props.Character ? who.props.Character.children.filter(p => p.part && p.props.Name !== 'HumanoidRootPart') : [], held: () => !!who.props.Character?.all().some(o => o.props.ClassName === 'AlignPosition'), dead: () => !!at && human().Health <= 0,
       thrown() { const was = thrown; thrown = false; return was },
+      worth(v) { if (who.attributes.HuntWorth !== v) who.SetAttribute('HuntWorth', v) },
       own: contacts => contacts.entries().find(([p]) => p === who)?.[1], is: player => player === who,
       live(dt) {
         const body = who.props.Character
@@ -383,12 +390,12 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
       doors.set(name, { part, box: [at[0] - size[0] / 2, at[0] + size[0] / 2, at[2] - size[2] / 2, at[2] + size[2] / 2] })
     },
     unlock(name) { doors.get(name)?.part.Destroy(); doors.delete(name) },
-    fan,
+    fan, open,
     // What its cones reach, seen from above: [{ name, points: [[x, z], ...] }], as far as walls let them.
     sight(steps = 24) {
       const h = crawler.own('_arm'), c = h.own('Config'), look = h.own('Look'), from = ball.props.CFrame.Position, at = from.all, ahead = Math.atan2(look.Z, look.X)
       return c.get('Cones').arr.map(cone => {
-        const all = cone.get('Angle') >= 360, range = cone.get('Range') * (all ? 1 : c.get('SightRange')), wide = cone.get('Angle') * Math.PI / 180
+        const near = cone.get('Angle') >= 360, range = cone.get('Range') * (near ? 1 : c.get('SightRange')), angle = cone.get('Angle') + (360 - cone.get('Angle')) * c.get('SightWide'), all = angle > 359.5, wide = angle * Math.PI / 180
         const points = fan(at, ahead, wide, range, steps)
         return { name: cone.get('Name'), points: all ? points.slice(1) : points }
       })
@@ -398,14 +405,14 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     hunt() {
       const h = crawler.own('_arm')
       if (!h?.own('Director')) return
-      const d = h.own('Director'), c = h.own('Contact'), s = h.own('Stalk'), of = o => o?.all, known = h.own('Senses').own('Contacts').entries().map(([, o]) => o)[0]
+      const d = h.own('Director'), deck = h.own('Deck'), times = Object.fromEntries(deck.own('Times').entries()), c = h.own('Contact'), s = h.own('Stalk'), of = o => o?.all, known = h.own('Senses').own('Contacts').entries().map(([, o]) => o)[0]
       return {
         job: h.own('Phase'), target: crew.findIndex(p => p.is(h.own('Target'))), look: of(h.own('Look')), config: h.own('Config'), goal: of(h.own('_goal')), going: h.own('_goal') !== undefined && h.own('_result') === undefined && h.own('_order') === undefined, home: of(h.own('Home')), lost: h.own('_lostSince') !== undefined, chasing: !!c,
         sight: known?.own('Sight') || 0, hearing: known?.own('Hearing') || 0, certain: !!known?.own('Certain'), visible: !!known?.own('Visible'), sees: h.own('Senses').own('Contacts').entries().some(([, o]) => o.own('Visible')), cone: known?.own('Cone') || '', lastSeen: of(known?.own('LastSeen')),
         stalk: s && { center: of(s.own('Center')), radius: s.own('Radius'), inner: s.own('Inner'), pass: s.own('Pass'), left: s.own('Left'), cause: s.own('Cause'), spot: s.own('Spot') && { at: of(s.own('Spot').own('Position')), kind: s.own('Spot').own('Kind') }, spots: s.own('Spots').arr.map(p => ({ at: of(p.own('Position')), kind: p.own('Kind') })) },
         suspect: h.own('Suspect')?.props.Name, tip: of(R.first(h.own('Feeler').get('Tip')(h.own('Feeler')))), doing: h.own('Doing'), snatch: h.own('Snatch').own('Phase'), haul: h.own('Haul').own('Phase'), ceiling: h.own('Ceiling').own('Phase'), dangling: h.own('Ceiling').own('Dangling'), faking: h.own('Snatch').own('Faking'), dart: of(h.own('_dart')?.own('Goal')), climbing: !!h.own('_climb'),
-        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), quiet: !!ball.attributes.HuntQuiet, scaring: !!ball.attributes.HuntTerror, watched: d.own('Watched'), terror: (t => ({ phase: t.own('Phase'), goal: of(t.own('Goal')), who: crew.findIndex(p => p.is(t.own('Player'))), shown: t.own('Shown'), seen: t.own('Seen'), haunted: t.own('Haunted'), startled: t.own('Startled'), lurked: t.own('Lurked'), sprung: t.own('Sprung'), struck: t.own('Struck'), aloft: t.own('Aloft'), kind: t.own('Kind') }))(d.own('Terror')), scares: d.own('Scares'),
-        menace: d.own('Menace').entries()[0]?.[1] || 0, unlocked: Object.fromEntries(d.own('Unlocked').entries()), counts: Object.fromEntries(d.own('Counts').entries()), unlock: name => d.get('Unlock')(d, name),
+        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), quiet: !!ball.attributes.HuntQuiet, scaring: !!ball.attributes.HuntTerror, watched: d.own('Watched'), terror: (t => ({ phase: t.own('Phase'), goal: of(t.own('Goal')), who: crew.findIndex(p => p.is(t.own('Player'))), shown: times.Show || 0, seen: t.own('Seen'), haunted: times.Haunt || 0, startled: t.own('Startled'), lurked: times.Lurk || 0, sprung: t.own('Sprung'), struck: t.own('Struck'), aloft: t.own('Aloft'), kind: t.own('Kind') }))(d.own('Terror')), scares: d.own('Scares'),
+        menace: d.own('Menace').entries()[0]?.[1] || 0, times, habits: Object.fromEntries(['Hide', 'Exit', 'Up'].map(k => [k, R.first(deck.own('Habits').get('Level')(deck.own('Habits'), k))])), unlocked: Object.fromEntries(deck.own('Learned').entries()), counts: Object.fromEntries(deck.own('Counts').entries()), unlock: name => deck.get('Learn')(deck, name), // times: how often it made each move (HuntMoves)
       }
     },
     // What ways are found on, to draw: the same one until something in the way changes. agent (the ball), person: [radius, height] as they ask for it.

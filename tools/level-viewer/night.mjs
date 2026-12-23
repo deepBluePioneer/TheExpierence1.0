@@ -26,6 +26,7 @@ export const RULES = [
   { key: 'wipe', name: 'Wiping one web', unit: 's', from: 'guess', value: 12, min: 1, max: 60, step: 1 },
   { key: 'fumble', name: 'Lifting, aiming, looking for the next', unit: 's', from: 'guess', value: 5, min: 0, max: 30, step: 1 },
   { key: 'patience', name: 'Players stop after', unit: 'min', from: 'guess', value: 45, min: 5, max: 180, step: 5 },
+  { key: 'odd', name: 'Not working: looking for the monster, teasing it, wandering off', unit: '% of their time', from: 'guess', value: 20, min: 0, max: 100, step: 5 }, // see ODD
   { key: 'daily', name: 'Nights they play in a day', from: 'guess', value: 2, min: 1, max: 10, step: 1 }, // only matters to a museum that changes every day
   { key: 'quiet', name: 'Quiet start: the monster sleeps', unit: 'min', from: 'pace', value: 0, min: 0, max: 10, step: 0.5 },
   { key: 'terror', name: 'Then only terror: it shows itself, but attacks nobody', unit: 'min', from: 'pace', value: 0, min: 0, max: 10, step: 0.5 },
@@ -34,7 +35,14 @@ export const RULES = [
   { key: 'locks', name: 'Locked rooms', zero: 'none', from: 'new', value: 0, min: 0, max: 6, step: 1 }, // at most: a small museum has fewer
   { key: 'fine', name: 'Fees lost when caught', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
   { key: 'faster', name: 'Monster faster at full strength by', unit: '%', from: 'pace', value: 0, min: 0, max: 40, step: 5 },
+  { key: 'senses', name: 'Sees and hears further at full strength by', unit: '%', from: 'pace', value: 0, min: 0, max: 60, step: 5 },
+  { key: 'round', name: 'Its sight widens at full strength, to all round at 100', unit: '%', from: 'pace', value: 0, min: 0, max: 100, step: 5 },
+  { key: 'scares', name: 'Scares them more often at full strength by', unit: '%', from: 'pace', value: 0, min: 0, max: 200, step: 10 },
   { key: 'bold', name: 'Monster bolder for every 10 paintings', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
+  { key: 'explore', name: 'Monster bolder once they have discovered every room by', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 }, // half of them: half of that
+  { key: 'moods', name: 'Groups of rooms it is fierce or wild in: how much', zero: 'none', unit: '%', from: 'new', value: 0, min: 0, max: 200, step: 10 }, // HuntTempers
+  { key: 'own', name: 'Paid for what each restored, not in equal shares', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 10 },
+  { key: 'grudge', name: 'Monster goes rather for who restored the most (below 0: the least)', unit: '%', from: 'new', value: 0, min: -100, max: 100, step: 10 },
   { key: 'heavy', name: 'Slower with a large or grand painting', unit: '%', from: 'new', value: 0, min: 0, max: 80, step: 5 },
 ]
 // The monster's own numbers (HuntConfig) worth trying out here. x: a number is that many of the unit.
@@ -59,8 +67,6 @@ export const TUNES = [
     { key: 'TerrorChance', name: 'Does it while it is away', unit: '% of the times it could', x: 100, min: 0, max: 1, step: 0.05 },
     { key: 'TerrorApartMin', name: 'Then not again for at least', unit: 's', min: 5, max: 120, step: 1 },
     { key: 'TerrorApartMax', name: 'Then not again for at most', unit: 's', min: 10, max: 180, step: 1 },
-    { key: 'LurkShare', name: 'Waits on the ceiling next door', unit: '% of them', x: 100, min: 0, max: 1, step: 0.05 },
-    { key: 'HauntShare', name: 'Out of sight, only flickering their lights', unit: '% of the others', x: 100, min: 0, max: 1, step: 0.05 },
     { key: 'LurkAttack', name: 'Goes for whoever comes in under it, and else scurries off', unit: '% of the times', x: 100, min: 0, max: 1, step: 0.05 },
     { key: 'LurkMax', name: 'Waits up there for at most', unit: 's', min: 25, max: 120, step: 1 },
     { key: 'TerrorGlimpse', name: 'Scurries off once looked at for', unit: 's', min: 0, max: 3, step: 0.1 },
@@ -72,24 +78,15 @@ export const TUNES = [
     { key: 'RushStray', name: 'As much of both in a chase', unit: '%', x: 100, min: 0, max: 1, step: 0.05 },
   ]],
   ['How it comes at them', [
-    { key: 'Approaches.Straight', name: 'From afar: straight at them', unit: 'parts', min: 0, max: 5, step: 0.5 },
-    { key: 'Approaches.Aside', name: 'From afar: darting aside first', unit: 'parts', min: 0, max: 5, step: 0.5 },
-    { key: 'Approaches.Around', name: 'From afar: off, to come from ahead', unit: 'parts', min: 0, max: 5, step: 0.5 },
     { key: 'RushPace', name: 'Rushes at', unit: 'studs a second', x: 8, min: 1.5, max: 5, step: 0.125 },
     { key: 'EasePace', name: 'Slow spells at', unit: 'studs a second', x: 8, min: 0.5, max: 3, step: 0.125 },
     { key: 'DartWeave', name: 'Weaves behind a runner', unit: '% of a full dart', x: 100, min: 0, max: 1, step: 0.05 },
     { key: 'FreezeChance', name: 'Stops dead instead of slowing', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
     { key: 'TrailMax', name: 'Right behind someone for at most', unit: 's', min: 1.5, max: 10, step: 0.5 },
-    { key: 'Surprises.Pass', name: 'Then: runs past them', unit: 'parts', min: 0, max: 5, step: 0.5 },
-    { key: 'Surprises.Around', name: 'Then: takes another way', unit: 'parts', min: 0, max: 5, step: 0.5 },
-    { key: 'Surprises.Pause', name: 'Then: stops and lets them run', unit: 'parts', min: 0, max: 5, step: 0.5 },
   ]],
   ['How it grabs and climbs', [
     { key: 'GrabFrom', name: 'Grabs from', unit: 'studs', min: 8, max: 34, step: 1 },
     { key: 'FakeChance', name: 'Fakes a grab', unit: '% of the time', x: 100, min: 0, max: 0.45, step: 0.05 },
-    { key: 'HaulChance', name: 'Hauls itself down long straights', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
-    { key: 'CeilChance', name: 'Goes up to the ceiling', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
-    { key: 'DangleChance', name: 'Dangles its limbs when it rests there', unit: '% of the time', x: 100, min: 0, max: 1, step: 0.05 },
   ]],
 ]
 // Where caught players come back. The game has only its spawn, in the elevator.
@@ -102,9 +99,23 @@ export const defaults = () => ({ plan: 'greedy', preset: 'Normal', tune: {}, res
 // Rules under which no plan nearly always wins (check_night.mjs): worth leaving after a while, not at once and not never.
 // And paced: a quiet start, a slow build-up, a breather after each catch, so that a typical night takes 10 minutes or more.
 // By crew size, from 1 to 6: a small one is caught more often each, and gets less done before it should leave.
-const LEAVE_AT = [22, 50, 80, 110, 140, 170]
-export const balanced = crew => ({ quiet: 2, terror: 3, build: 10, breather: 60, faster: 20, fine: 25, bold: 10, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
+const LEAVE_AT = [12, 28, 44, 60, 80, 100]
+export const balanced = crew => ({ quiet: 2, terror: 3, build: 10, breather: 60, faster: 20, senses: 15, round: 100, scares: 60, fine: 25, bold: 10, explore: 20, moods: 100, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
 export const ENDS = { done: 'Everything restored', left: 'Went home', tired: 'Stopped playing', out: 'Everyone out of lives' }
+
+// What people do besides the work: they are curious, or bored, or scared. for: seconds; late: seconds before they run from it when it
+// comes after them; near: only when it is in sight, or the lights flicker. All of this is guesswork, and there to try the monster out.
+export const ODD = {
+  look: { name: 'looks for the monster', for: [20, 45] },
+  wander: { name: 'wanders about', for: [15, 40] },
+  together: { name: 'sticks to someone', for: [15, 45] },
+  camp: { name: 'hides, just in case', for: [15, 40] },
+  follow: { name: 'follows the monster', for: [15, 40], near: true, late: 1.2 },
+  dare: { name: 'runs right at the monster', for: [6, 15], near: true, late: 2.5 },
+  tease: { name: 'teases the monster', for: [10, 25], near: true, late: 0.2 },
+  freeze: { name: 'stands frozen, staring at it', for: [3, 8], near: true, late: 4 },
+}
+const FOLLOW = 25, TEASE = 35 // studs from it: as near as they follow it; as near as they come before they run
 
 const WALK = 16, RESPAWN = 5 // studs a second, seconds: Roblox's own
 const EASEL_PER = 25, EASEL_MOST = 3 // LevelBuilder's: one easel for every 25 paintings in a room, 1 to 3
@@ -135,8 +146,9 @@ export function random(seed) {
 }
 
 // The game's own numbers: FROM's files, as text, by name. presets: all of HuntConfig's numbers, for each.
-export const FROM = ['RestorationConfig', 'GameFlowConfig', 'NavCrawlerConfig', 'LightingConfig', 'HuntConfig'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
+export const FROM = ['RestorationConfig', 'GameFlowConfig', 'NavCrawlerConfig', 'LightingConfig', 'HuntConfig', 'HuntMoves', 'HuntTempers'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
 export const PRESETS = ['Calm', 'Normal', 'Relentless']
+const inside = (table, before = '') => table.entries().flatMap(([k, v]) => ['number', 'boolean'].includes(typeof v) ? [[before + k, v]] : v?.entries && !v.arr?.length ? inside(v, `${before}${k}.`) : [])
 export function numbersOf(sources) {
   const { load } = createRoblox({ sources }), file = name => load(`ReplicatedStorage/Shared/${name}.lua`), hunt = file('HuntConfig')
   return {
@@ -144,7 +156,11 @@ export function numbersOf(sources) {
       tiers: file('RestorationConfig').get('Tiers').arr.map(t => ({ name: t.get('Name'), below: t.get('Below'), fee: t.get('Fee'), heavy: ['Large', 'Grand'].includes(t.get('Name')) })),
       shine: file('RestorationConfig').get('CleanPause'), wake: file('GameFlowConfig').get('WakeAfterExit'), flicker: file('LightingConfig').get('BallRange'), monsterWalk: file('NavCrawlerConfig').get('SpiderFloorSpeed'),
     },
-    presets: Object.fromEntries(PRESETS.map(name => [name, { hunt: Object.fromEntries(R.first(hunt.get('For')(name)).entries().flatMap(([k, v]) => typeof v === 'number' ? [[k, v]] : v?.entries && !v.arr?.length ? v.entries().filter(([, w]) => typeof w === 'number').map(([n, w]) => [`${k}.${n}`, w]) : [])) }])),
+    // Every number and switch, also those in tables in it, as 'Moves.Lurk.Share'. Not what is in lists.
+    presets: Object.fromEntries(PRESETS.map(name => [name, { hunt: Object.fromEntries(inside(R.first(hunt.get('For')(name)))) }])),
+    tempers: Object.fromEntries(file('HuntTempers').entries().map(([name, t]) => [name, { title: t.get('Title'), about: t.get('About'), times: Object.fromEntries(t.get('Times').entries()) }])),
+    // The moves it can make, by group (HuntMoves): what they are, in words.
+    moves: file('HuntMoves').get('Groups').arr.map(g => ({ title: g.get('Title'), one: ['Scare', 'Approach', 'Surprise'].includes(g.get('Name')), list: file('HuntMoves').get('List').arr.filter(m => m.get('Group') === g.get('Name')).map(m => ({ name: m.get('Name'), title: m.get('Title'), about: m.get('About') })) })),
   }
 }
 
@@ -276,18 +292,23 @@ export function placeOf(L, PROPS, lair) {
   })
   const hides = L.examples.filter(p => PROPS[p.kind].role === 'hide').map(({ room, kind, x, z, face }) => ({ space: index.get(room), at: [x + face[0] * 3, z + face[1] * 3], kind })).filter(p => between(start, p)[0] < Infinity)
   const reach = names.map((_, k) => middle[k].tiles.length > 0 && between(start, { space: k, at: middle[k].mid })[0] < Infinity)
+  // Groups of spaces next to each other, about four rooms each. Where they start it is itself; the furthest group is Fierce, the next Wild, then none again.
+  const groups = [start], off = (g, k) => between(g, { space: k, at: middle[k].mid })[0], TEMPERS = [undefined, 'Fierce', 'Wild'], all = names.map((_, k) => k).filter(k => reach[k])
+  for (let n = Math.max(3, Math.round(L.spaces.filter(s => s.kind === 'Room').length / 4)); groups.length < n;) { const least = k => Math.min(...groups.map(g => off(g, k))), k = all.reduce((a, b) => least(b) > least(a) ? b : a); groups.push({ space: k, at: middle[k].mid }) }
+  const tempers = names.map((_, k) => reach[k] ? TEMPERS[groups.reduce((a, g, n) => off(g, k) < off(groups[a], k) ? n : a, 0) % 3] : undefined)
   const rooms = L.spaces.flatMap((s, k) => s.kind === 'Room' && reach[k] ? [k] : [])
-  return { tile: T, lair, names, rooms, doors, locks, ways, art, easels, hides, start, middle, reach, between, route, onFloor: ({ space, at: [x, z] }) => [0, 0.05, -0.05].some(d => ground[space].has(x + d, z + d) || ground[space].has(x + d, z - d)), spaceAt: ([x, z]) => index.get(L.walls.owner.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)) }
+  return { tile: T, lair, names, tempers, rooms, doors, locks, ways, art, easels, hides, start, middle, reach, between, route, onFloor: ({ space, at: [x, z] }) => [0, 0.05, -0.05].some(d => ground[space].has(x + d, z + d) || ground[space].has(x + d, z - d)), spaceAt: ([x, z]) => index.get(L.walls.owner.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)) }
 }
 
 // ---------------------------------------------------------------- One night
 // kept: what an earlier night left in this museum (its keep())
 export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   const luck = random(seed), some = ([a, b]) => a + luck() * (b - a), any = list => list[Math.floor(luck() * list.length)]
+  const whim = random(seed + 4242) // apart from luck: without odd things a night goes as it would
   const { game, presets } = numbers, c = { ...presets[rules.preset].hunt, ...rules.tune }
   const feeOf = size => game.tiers.find(t => size < t.below) || game.tiers.at(-1)
   const art = place.art.map(p => ({ ...p, home: p, stage: 'webbed', by: null, spot: p, tier: feeOf(p.size) })), easels = place.easels.map(e => ({ ...e, by: null }))
-  const crew = Array.from({ length: rules.crew }, (_, k) => ({ id: k, space: place.start.space, at: [...place.start.at], doing: 'pick', wait: k * 1.5, way: null, piece: null, easel: null, hide: null, caught: 0, menace: 0, moving: false, busy: {}, warned: 0, found: new Set([place.start.space]), back: -99 }))
+  const crew = Array.from({ length: rules.crew }, (_, k) => ({ id: k, space: place.start.space, at: [...place.start.at], doing: 'pick', wait: k * 1.5, way: null, piece: null, easel: null, hide: null, caught: 0, menace: 0, moving: false, busy: {}, warned: 0, found: new Set([place.start.space]), back: -99, done: 0, earned: 0, worth: 0, odd: null, tastes: Object.fromEntries(Object.keys(ODD).map(kind => [kind, 0.1 + whim() ** 2])) })) // tastes: some dare more than others
   // Locked rooms. A key: hidden behind its painting, dropped where someone was caught, held by someone, or used: then every door of its room is open.
   const locks = place.locks.slice(0, rules.locks).map((l, k) => ({ ...l, stage: kept?.locks[k] || 'hidden', by: null, spot: place.art[l.art] }))
   let ways, den // as the doors are now: the ways, and the middles of the spaces one can get to
@@ -299,7 +320,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   const hunter = createHunter(place, { preset: rules.preset, seed: Math.floor(luck() * 1e6) + 1, crew: rules.crew, tune: { TerrorFirst: rules.terror, ...rules.tune }, shut: locks.flatMap((l, k) => l.stage === 'used' ? [] : [k]) })
   const far = den.reduce((a, b) => Math.abs(ways.between(a, place.start)[0] - 120) <= Math.abs(ways.between(b, place.start)[0] - 120) ? a : b)
   const beast = { space: far.space, at: [...far.at], stage: 'Asleep', until: Math.max(game.wake, rules.quiet * 60), chase: null, hunt: null, tried: 0 }
-  const S = { time: 0, fined: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
+  const S = { time: 0, fined: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, odd: {}, pays: [], log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
   for (const k of kept?.restored || []) { art[k].stage = 'restored'; S.before++ }
   for (const p of crew) for (const k of kept?.found[p.id] || []) p.found.add(k)
   const finished = () => S.before + S.restored === art.length
@@ -327,10 +348,12 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   // How strong it is (hunter.strength). At first only a part (WEAK), while the night builds up. Every painting makes it bolder: it sees
   // and hears further, and stays away less.
   const built = () => rules.build ? Math.max(WEAK, Math.min(1, WEAK + (1 - WEAK) * (S.time - Math.max(game.wake, rules.quiet * 60)) / 60 / rules.build)) : 1
-  const boldness = () => 1 + rules.bold / 100 * S.restored / 10
+  const discovered = () => place.rooms.filter(k => crew.some(p => p.found.has(k))).length / place.rooms.length
+  const boldness = () => 1 + rules.bold / 100 * S.restored / 10 + rules.explore / 100 * discovered()
 
   // ---------------------------------------------------------------- The crew
   function letGo(p) {
+    p.odd = null
     if (p.piece) { const { piece } = p; piece.by = null; if (piece.stage !== 'restored' && p.doing !== 'fetch' && p.doing !== 'lift') piece.spot = { space: p.space, at: [...p.at] }; if (piece.stage === 'wiping') piece.stage = 'webbed' }
     if (p.easel) p.easel.by = null
     p.piece = p.easel = null
@@ -421,6 +444,62 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     }
     return true
   }
+  // ---- Something else than the work
+  const sees = p => beast.stage !== 'Asleep' && flat(p.at, beast.at) <= 90 && besides(p, beast.at) < 60 && hunter.inView(p)
+  const face = (p, at) => { const d = flat(p.at, at); if (d > 0.1) p.face = [(at[0] - p.at[0]) / d, (at[1] - p.at[1]) / d] }
+  function begin(p, kind) {
+    letGo(p) // drops what it was at
+    p.doing = 'odd'; p.way = null; p.wait = 0
+    p.odd = { kind, until: S.time + ODD[kind].for[0] + whim() * (ODD[kind].for[1] - ODD[kind].for[0]), plan: 0, seen: S.time }
+    S.odd[kind] = (S.odd[kind] || 0) + 1
+    note('odd', { who: p.id, what: kind })
+    if (kind !== 'camp') return
+    const spot = hideFrom(p)
+    if (spot) { p.camp = p.odd.until - S.time; p.odd = null; p.hide = spot; p.doing = 'flee'; go(p, spot) } else p.odd.kind = 'wander'
+  }
+  // Every half second: does it get the better of them? So that it takes up that much of their time.
+  function tempted(p) {
+    if (!rules.odd || S.leaving || S.time < p.back + 3) return
+    const now = Math.floor(S.time * 2)
+    if (p.asked === now) return
+    p.asked = now
+    const seen = sees(p), close = seen || near(p), part = Math.min(rules.odd / 100, 0.98), first = seen && !p.watching
+    p.watching = seen
+    const can = Object.keys(ODD).filter(k => !ODD[k].near === !close && (k !== 'together' || crew.some(o => o !== p && present(o))) && (k !== 'look' || beast.stage !== 'Asleep')), weigh = p.tastes
+    // Mostly just as it comes into sight: that is when people do something about it.
+    if (whim() >= (first ? Math.min(1, part * 1.5) : part / (1 - part) / 25 / 2)) return
+    let pick = whim() * can.reduce((sum, k) => sum + weigh[k], 0)
+    begin(p, can.find(k => (pick -= weigh[k]) <= 0) || can.at(-1))
+  }
+  const present = o => !['out', 'gone', 'aboard', 'hidden'].includes(o.doing)
+  function oddly(p, dt) {
+    const { odd } = p, { kind } = odd, seen = sees(p), stop = () => { p.odd = null; p.doing = 'pick'; p.way = null }
+    if (seen) odd.seen = S.time
+    if (S.time > odd.until) return stop()
+    if (seen && kind === 'look') { const can = Object.keys(ODD).filter(k => ODD[k].near); return begin(p, can.reduce((a, b) => p.tastes[b] * whim() > p.tastes[a] * whim() ? b : a)) } // there it is
+    if (kind === 'freeze') return face(p, beast.at)
+    const off = flat(p.at, beast.at)
+    if (kind === 'tease' && seen && off < TEASE) return void getAway(p, true) // and off they run
+    if (S.time >= odd.plan) {
+      odd.plan = S.time + 1
+      if (ODD[kind].near) {
+        if (S.time - odd.seen > 6 && !near(p)) return stop() // lost it
+        if (kind === 'follow' && seen && off < FOLLOW || kind === 'dare' && off < 4) p.way = null
+        else if (seen || near(p)) go(p, beast) // else on to where it last was
+      } else if (kind === 'together') {
+        const other = crew.filter(o => o !== p && present(o)).sort((a, b) => flat(a.at, p.at) - flat(b.at, p.at))[0]
+        if (!other) return stop()
+        if (flat(other.at, p.at) > 8 || other.space !== p.space) go(p, other); else p.way = null
+      } else if (!p.way?.length) { // to where the lights flicker or it was last; else anywhere, best where they haven't been
+        const last = kind === 'look' && (near(p) ? beast : p.saw && den.reduce((a, b) => flat(b.at, p.saw.at) < flat(a.at, p.saw.at) ? b : a)), fresh = den.filter(d => !p.found.has(d.space))
+        const from = fresh.length && kind === 'wander' ? fresh : den, to = last && flat(last.at, p.at) > 15 ? last : from[Math.floor(whim() * from.length)]
+        if (last && to === last) p.saw = null // looked there
+        go(p, to)
+      }
+    }
+    p.moving = !!p.way?.length && !walk(p, WALK, dt)
+    if (!p.moving && ODD[kind].near) face(p, beast.at)
+  }
   // A room they have been in themselves (never a corridor), any but the one the monster is in.
   function comesBack(p) {
     if (rules.respawn === 'elevator') return place.start
@@ -429,7 +508,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   }
   function person(p, dt) {
     if (p.doing !== 'out') p.found.add(p.space)
-    const bucket = { fetch: 'walking', carry: 'walking', hang: 'walking', leave: 'walking', pick: 'walking', wipe: 'wiping', lift: 'walking', key: 'walking', unlock: 'walking', turn: 'walking', flee: 'hiding', dodge: 'hiding', hidden: 'hiding', out: 'out', gone: 'out', idle: 'waiting', aboard: 'waiting' }[p.doing]
+    const bucket = { fetch: 'walking', carry: 'walking', hang: 'walking', leave: 'walking', pick: 'walking', wipe: 'wiping', lift: 'walking', key: 'walking', unlock: 'walking', turn: 'walking', flee: 'hiding', dodge: 'hiding', hidden: 'hiding', odd: 'odd', out: 'out', gone: 'out', idle: 'waiting', aboard: 'waiting' }[p.doing]
     p.busy[bucket] = (p.busy[bucket] || 0) + dt
     p.moving = false
     if (p.doing === 'gone' || p.doing === 'aboard' || p.held || p.stun > S.time) return
@@ -442,11 +521,11 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     }
     const hunted = beast.chase?.who === p, flickers = near(p)
     if (flickers) p.saw = { at: [...beast.at], time: S.time }
-    if (hunted && S.time - beast.chase.from > NOTICE && p.doing !== 'flee' && p.doing !== 'hidden') getAway(p, true)
-    if (!hunted && rules.plan === 'careful' && p.doing !== 'flee' && p.doing !== 'hidden' && near(p) && S.time > p.warned) { if (!getAway(p, false)) p.warned = S.time + 5 }
+    if (hunted && S.time - beast.chase.from > (p.odd ? ODD[p.odd.kind].late ?? NOTICE : NOTICE) && p.doing !== 'flee' && p.doing !== 'hidden') getAway(p, true)
+    if (!hunted && rules.plan === 'careful' && p.doing !== 'odd' && p.doing !== 'flee' && p.doing !== 'hidden' && near(p) && S.time > p.warned) { if (!getAway(p, false)) p.warned = S.time + 5 }
     // The lights flicker: out of here, unless the way they are on leads out by itself, or they are all but done.
     if (!flickers) p.alert = 0
-    else if (!['flee', 'hidden', 'dodge'].includes(p.doing) && !(S.time < p.calm)) {
+    else if (!['flee', 'hidden', 'dodge', 'odd'].includes(p.doing) && !(S.time < p.calm)) {
       p.alert ||= S.time + some(ALERT)
       if (S.time < p.alert && !p.moving && !hunted && p.face) { const a = Math.atan2(p.face[1], p.face[0]) + dt * GLANCE; p.face = [Math.cos(a), Math.sin(a)] } // what was that? They look round
       if (S.time >= p.alert) {
@@ -454,6 +533,8 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
         if (!(p.doing === 'wipe' && p.wait < 3) && !(p.way?.length && safe(p, p.way.at(-1)))) leaveArea(p)
       }
     }
+    if (!hunted && !['flee', 'hidden', 'odd'].includes(p.doing)) tempted(p)
+    if (p.doing === 'odd') return oddly(p, dt)
     if (p.doing === 'dodge') {
       p.moving = !walk(p, speedWith(p), dt)
       if (S.time < p.look) return
@@ -464,7 +545,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     if (p.doing === 'flee') {
       p.moving = true
       if (walk(p, WALK, dt)) {
-        if (p.hide) { p.doing = 'hidden'; p.wait = HIDE_FOR }
+        if (p.hide) { p.doing = 'hidden'; p.wait = p.camp || HIDE_FOR; p.camp = 0 }
         else if (hunted) getAway(p, true) // still after them: on to somewhere else
         else p.doing = 'pick'
       }
@@ -499,6 +580,8 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     else if (p.doing === 'hang') {
       piece.stage = 'restored'; piece.by = null; piece.spot = piece.home; p.piece = null
       S.restored++; S.fees += piece.tier.fee
+      p.done++; p.earned += piece.tier.fee
+      { const most = Math.max(...crew.map(o => o.done)); for (const o of crew) o.worth = o.done / most }
       p.doing = 'pick'; p.wait = rules.fumble / 2
       note('restored', { fee: piece.tier.fee })
     } else if (p.doing === 'leave') p.doing = 'aboard'
@@ -524,6 +607,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     note('caught', { fine, out: who.doing === 'gone' })
     if (rules.breather) hunter.calm(rules.breather)
   }
+  let grudge = 0
   function monster(dt) {
     if (beast.stage === 'Asleep') {
       if (S.time < beast.until) return
@@ -536,7 +620,13 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
       beast.stage = 'Front'
       note('back')
     }
-    hunter.strength(built(), boldness(), rules.faster / 100)
+    hunter.strength(built(), boldness(), { faster: rules.faster / 100, senses: rules.senses / 100, round: rules.round / 100, scares: rules.scares / 100 })
+    const mood = rules.moods ? place.tempers[beast.space] : undefined
+    if (mood !== beast.mood || beast.moods !== rules.moods) {
+      beast.mood = mood; beast.moods = rules.moods
+      hunter.temper(mood && Object.fromEntries(Object.entries(numbers.tempers[mood].times).map(([key, x]) => [key, Math.max(0.1, 1 + (x - 1) * rules.moods / 100)])))
+    }
+    if (grudge !== rules.grudge) hunter.tune('Grudge', (grudge = rules.grudge) / 100)
     const h = beast.hunt = hunter.step(crew, dt)
     beast.at = h.at; beast.space = h.space
     if (h.stage !== beast.stage) { beast.stage = h.stage; note(h.stage === 'Away' ? 'away' : 'back') }
@@ -579,7 +669,12 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     if (!in_.length) S.over = 'out'
     else if (S.leaving && in_.every(p => p.doing === 'aboard')) S.over = finished() ? 'done' : 'left'
     else if (S.time >= rules.patience * 60) S.over = 'tired'
-    if (S.over) { S.paid = Math.floor(S.fees / rules.crew); note('over', { how: S.over }) }
+    if (S.over) { S.paid = Math.floor(S.fees / rules.crew); S.pays = pays(); note('over', { how: S.over }) }
+  }
+  // What each takes home: an equal share, or (rules.own) more or less of it by what they earned themselves.
+  function pays() {
+    const own = rules.own / 100, all = crew.reduce((sum, p) => sum + p.earned, 0)
+    return crew.map(p => Math.floor(S.fees * (all ? (1 - own) / crew.length + own * p.earned / all : 1 / crew.length)))
   }
   function counts() { // where the paintings are
     const n = { webbed: 0, carried: 0, wiping: 0, clean: 0, restored: S.before + S.restored }
@@ -590,7 +685,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   function result() {
     const busy = {}
     for (const p of crew) for (const [k, v] of Object.entries(p.busy)) busy[k] = (busy[k] || 0) + v / crew.length / 60
-    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, fined: S.fined, paid: S.paid, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, locks: locks.length, opened: S.opened, trailing: S.chasing ? S.trailing / S.chasing : 0, longest: S.longest, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first }
+    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, fined: S.fined, paid: S.paid, pays: S.pays, odd: S.odd, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, locks: locks.length, opened: S.opened, trailing: S.chasing ? S.trailing / S.chasing : 0, longest: S.longest, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first }
   }
   const keep = () => ({ restored: art.flatMap((a, k) => a.stage === 'restored' ? [k] : []), found: crew.map(p => [...p.found]), locks: locks.map(l => l.stage === 'hidden' || l.stage === 'used' ? l.stage : 'dropped') }) // a key nobody used lies under its painting the next night
   return { state: S, rules, place, step, counts, built, result, keep, hunter }

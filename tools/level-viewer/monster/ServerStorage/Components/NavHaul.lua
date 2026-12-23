@@ -18,6 +18,8 @@
 
 local Workspace = game:GetService("Workspace")
 
+local MoveDeck = require(script.Parent.MoveDeck)
+
 local ANGLES = { 12, 17, 23, 30, 38, 47 } -- degrees off the way it goes at which it looks for a wall, the furthest spot first
 local LIFTS = { 9, 3 } -- degrees up
 local STOPPED = 1.5 -- studs/s that count as standing
@@ -29,6 +31,7 @@ type NavHaulData = {
 	_config: { [string]: any },
 	_params: () -> RaycastParams,
 	_random: Random,
+	_deck: MoveDeck.MoveDeck,
 	_readyAt: number,
 	_askAt: number,
 	_phaseEnd: number,
@@ -42,7 +45,7 @@ local NavHaul = {}
 NavHaul.__index = NavHaul
 export type NavHaul = typeof(setmetatable({} :: NavHaulData, NavHaul))
 
-function NavHaul.new(ball: BasePart, config: { [string]: any }, params: () -> RaycastParams, random: Random): NavHaul
+function NavHaul.new(ball: BasePart, config: { [string]: any }, params: () -> RaycastParams, random: Random, deck: MoveDeck.MoveDeck): NavHaul
 	local now = Workspace:GetServerTimeNow()
 	local self: NavHaulData = {
 		Ball = ball,
@@ -50,6 +53,7 @@ function NavHaul.new(ball: BasePart, config: { [string]: any }, params: () -> Ra
 		_config = config,
 		_params = params,
 		_random = random,
+		_deck = deck,
 		_readyAt = now + random:NextNumber(0, config.HaulApartMin),
 		_askAt = 0,
 		_phaseEnd = 0,
@@ -144,13 +148,14 @@ function NavHaul.Step(self: NavHaul, state: any, may: boolean, pace: number): (n
 		end
 		self._askAt = now + 0.5
 		local along, way = state.Straight()
-		if along < config.HaulFrom or self._random:NextNumber() >= config.HaulChance then
+		if along < config.HaulFrom or not self._deck:May("Haul") then
 			return nil, nil
 		end
 		if not (self:_wall(center, way, 1, along) or self:_wall(center, way, -1, along)) then
 			return nil, nil
 		end
 		self.Phase, self._way, self._pace, self._shots = "Brace", way, pace, 0
+		self._deck:Used("Haul")
 		self._phaseEnd = now + config.HaulBrace
 	end
 

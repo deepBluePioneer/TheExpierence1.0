@@ -7,9 +7,14 @@
 
 	Preset picks a set that changes several of them together; For(name) gives
 	the numbers with that set laid over them.
+
+	Which moves it makes, and how often: HuntMoves, in Moves.
 ]]
+local HuntMoves = require(script.Parent.HuntMoves)
+
 local Base = {
 	ThinkTime = 0.1, -- seconds between thoughts (senses and jobs)
+	Grudge = 0, -- 0 to 1: hints and scares go rather to whoever has got the most done (HuntWorth on the player, 0 to 1); below 0: the least
 
 	-- Sight: a player in any cone, with nothing in between, is seen at once and it
 	-- goes for them. Angle is the whole width in degrees and Height the whole
@@ -23,6 +28,7 @@ local Base = {
 	LookClimb = -0.5, -- on a wall or ceiling it looks down this far (radians)
 	LookLimit = 1.35, -- never further up or down than this (radians)
 	SightRange = 1, -- x every cone's range but Close's
+	SightWide = 0, -- 0 to 1: how much of the way each of those has widened, to all round at 1. It is a ball
 	SightFade = 3, -- out of its sight: seconds until it has nothing left to go by...
 	SightKeep = 0.35, -- ...and it is certain of them until only this part is left
 	FlashlightRange = 1.5, -- a flashlight that is on is seen this many times as far (not in Close)
@@ -96,7 +102,6 @@ local Base = {
 
 	-- Down a long straight: it stops, grapples the walls ahead and hauls itself along (NavHaul)
 	HaulFrom = 36, -- studs of straight, level way ahead that are worth it
-	HaulChance = 0.9, -- when there are (asked twice a second)
 	HaulApartMin = 6, -- seconds between two
 	HaulApartMax = 12,
 	HaulClear = 34, -- not with a player it is after closer than this
@@ -117,7 +122,6 @@ local Base = {
 	-- On ceilings: it hauls itself up to one, does its jobs from up there for a while, and drops (NavCeiling)
 	CeilFrom = 20, -- studs of the way ahead that must have a ceiling to go along
 	CeilReach = 44, -- studs it hauls itself up at most
-	CeilChance = 0.7, -- when there is one (asked once a second)
 	CeilApartMin = 12, -- seconds on the floor between two
 	CeilApartMax = 28,
 	CeilBrace = 0.35, -- seconds it stands before its arms fly
@@ -129,7 +133,6 @@ local Base = {
 	CeilOver = 10, -- too high up to grab them, it drops this close to over them
 	-- ...hanging still, with limbs down to just over the floor. It waits for a touch: it does not go
 	-- for whom it only sees, but a loud noise still draws it
-	DangleChance = 0.7, -- when it comes to rest up there, or is about to drop with nothing going on
 	DangleMin = 9, -- seconds
 	DangleMax = 20,
 	DangleFrom = 14, -- studs its middle is over the floor, at least (lower, its other limbs reach down as far)...
@@ -168,7 +171,6 @@ local Base = {
 	CirclePace = 2.25, -- 18 studs a second
 	TrailMin = 1.5, -- seconds it stays out of sight behind someone on the move...
 	TrailMax = 3.5, -- ...before it does something else, never the same twice running if there is room for another:
-	Surprises = { Pass = 1, Around = 2, Pause = 0.5 }, -- how often each, of those there is room for
 	PassSides = { 10, 7 }, -- Pass: by them, this far to one side (the first there is room for)...
 	PassLeads = { 26, 18 }, -- ...to this far ahead, where it turns on them (so too)
 	PassPace = 4, -- 32 studs a second
@@ -189,7 +191,6 @@ local Base = {
 
 	-- Never straight at them
 	ApproachFrom = 24, -- it sees someone further off than this: how it sets off after them, how often each...
-	Approaches = { Straight = 1, Aside = 3, Around = 2 }, -- at them; a dart to one side first; or off, to come from ahead of them
 	RoundChance = 0.75, -- to a hint it goes by another way than the shortest, when there is one...
 	RoundFrom = 40, -- ...and it is this far to walk
 	RoundOff = 24, -- a way is another one if it passes this far from the shortest...
@@ -218,7 +219,6 @@ local Base = {
 	LookFar = 45, -- studs its eyes take in at a glance...
 	LookWide = 90, -- ...this many degrees wide
 	LookEye = 5, -- ...from this high at most
-	DoubleBackChance = 0.35, -- (unlocked) turns back to the spot it just left
 	AvoidTime = 45, -- seconds it keeps away from a spot it found no way to
 
 	-- The feeler arm
@@ -233,7 +233,6 @@ local Base = {
 	SawHideRange = 18, -- ...within this distance of it
 	PryTime = 1.6, -- seconds it takes to get a cabinet open
 	PryReach = 3, -- from this close to the front
-	CheckChance = 0.45, -- (unlocked) chance per pass that it checks a cabinet near by
 	CheckRange = 30,
 	CheckAgain = 60, -- seconds before it checks the same one again
 
@@ -284,6 +283,7 @@ local Base = {
 	TerrorAfterMax = 14,
 	TerrorApartMin = 18, -- ...and from one time to the next
 	TerrorApartMax = 40,
+	TerrorVain = 0.3, -- ...x this if nobody got scared
 	TerrorOften = 0.5, -- ...x this in those first minutes
 	TerrorRetry = 1.5, -- seconds before it looks again, if there was nowhere to do it from
 	TerrorCalm = 60, -- only to someone whose menace is below this
@@ -310,12 +310,10 @@ local Base = {
 	ChasedSpeed = 6, -- studs a second towards it, in the open: someone is after it
 	ScurryHidden = 1, -- seconds out of everyone's sight, and...
 	ScurryCalm = 45, -- ...studs from them, before it calms down
-	HauntShare = 0.65, -- of the times: it stays out of sight, and only the lights tell
 	HauntFar = 55, -- studs from them at most: well within LightingConfig's BallRange
 	HauntWalk = 100, -- studs to walk from there to them at most: next door
 	HauntMin = 7, -- seconds
 	HauntMax = 14,
-	LurkShare = 0.4, -- of the times, before those two: it waits on the ceiling of the next room for someone to come in
 	LurkAttack = 0.7, -- of the times someone does without looking its way, it goes for them; else it drops and scurries off. Never in those first minutes
 	LurkFar = 100, -- studs from them at most, where it goes up: the lights needn't flicker, so further off than HauntFar...
 	LurkWalk = 150, -- ...and to walk from there to them
@@ -333,22 +331,43 @@ local Base = {
 	LurkSteep = 42, -- degrees: further up than this it is over their head, and they don't notice it
 	LurkCling = 0.5, -- of the times it scurries off from up there: along the ceiling, not down first
 	LurkLeave = 130, -- everyone further off than this: it gives up
+	DartPace = 4.25, -- 34 studs a second across the doorway
+	DartAccel = 90, -- studs a second, each second
+	DartSeenMin = 0.3, -- seconds they can see it...
+	DartSeenMax = 1,
+	DartWait = 8, -- seconds it waits for them to look
+	LimbIn = 2.6, -- studs along the wall of their room, at most
+	LimbHold = 4, -- seconds it feels about there
+	LimbMost = 9, -- seconds in all
+	LimbGlimpse = 1, -- seconds they look at it before it slips back
+	LimbNear = 12, -- ...or once they are this near to it
+	FollowNear = 22, -- studs behind them at least
+	FollowPace = 1.5, -- 12 studs a second
+	FollowFast = 2.4, -- ...19 when they get away from it
+	FollowMost = 40, -- seconds
+	FollowSeen = 60, -- studs from under it: from further off nobody notices it up there
+	FollowStill = 3, -- seconds it stops dead when they turn, the first time
+	FollowScare = 13, -- this close it is off at once
 	LurkTell = 0.7, -- seconds the lights flicker before it drops
 
-	AmbushChance = 0.5, -- (unlocked) waits in ambush instead of resting
 	AmbushLeads = { 40, 55, 28 }, -- studs ahead, tried in turn, of the way they are going
 	AmbushClear = 25, -- at least this far from them, and out of their sight
 	AmbushMin = 8, -- seconds before it gives up
 	AmbushMax = 16,
 
-	-- What it "learns": after Count of what the player does, or by itself after Minutes.
-	-- Never because someone died.
-	Unlocks = {
-		CheckHiding = { Count = 3, Minutes = 4 }, -- times players hid
-		DoubleBack = { Count = 2, Minutes = 7 }, -- searches after a chase that found no one
-		CutOff = { Count = 3, Minutes = 10 }, -- chases that lost sight of them
-		Ambush = { Count = 3, Minutes = 13 }, -- noises that led to nothing
-	},
+	-- Never the same twice: in a group that varies (HuntMoves), a move it made is that much less likely...
+	MoveStale = 0.25, -- x its share, growing back over...
+	MoveFresh = 180, -- ...these seconds
+	MoveNew = 1.5, -- x the share of one it hasn't made tonight
+
+	-- What people do again and again (HuntHabits), from 0 to 1.
+	HabitStep = 0.35, -- how much one time adds
+	HabitHalf = 240, -- seconds until half of it is forgotten
+	ExitStep = 0.5, -- the same for a way out they took...
+	ExitKnown = 0.8, -- ...it goes by those from here on: twice within a few minutes
+	ExitNear = 90, -- studs from where they are
+
+	Strength = 1, -- 0 to 1: how strong it is now, for the moves that take some (HuntMoves: From)
 }
 
 local Presets: { [string]: { [string]: any } } = {
@@ -392,6 +411,7 @@ function HuntConfig.For(name: string?): { [string]: any }
 	for key, value in Presets[name or HuntConfig.Preset] or {} do
 		all[key] = value
 	end
+	all.Moves = HuntMoves.New() -- which moves it makes, and how often
 	return all
 end
 

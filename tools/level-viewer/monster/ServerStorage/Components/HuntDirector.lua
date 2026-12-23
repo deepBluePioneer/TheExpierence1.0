@@ -15,8 +15,7 @@
 	Full for PeakTime, or Scares chases, or a sweep that found nothing for long
 	enough, and it is told to go.
 
-	Unlocked[name]: what the ball has "learned" (HuntConfig.Unlocks), from what
-	players do (Count) or by itself in time; never from anyone's death.
+	What people do teaches it moves (MoveDeck), never anyone's death.
 ]]
 
 local Players = game:GetService("Players")
@@ -25,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 
 local HidingSpots = require(ReplicatedStorage.Source.Shared.HidingSpots)
 local HuntSearch = require(script.Parent.HuntSearch)
+local MoveDeck = require(script.Parent.MoveDeck)
 local TerrorDirector = require(script.Parent.TerrorDirector)
 
 local STEP = 0.5 -- seconds between looks at the players
@@ -39,8 +39,6 @@ type DirectorData = {
 	Watched: boolean, -- someone could see it now (whichever way they look)
 	Hint: Vector3?,
 	Menace: { [Player]: number },
-	Unlocked: { [string]: boolean },
-	Counts: { [string]: number },
 	Terror: TerrorDirector.TerrorDirector, -- shows it to people while it is away
 	Scares: number,
 	LeftAt: number,
@@ -48,6 +46,7 @@ type DirectorData = {
 	_search: HuntSearch.HuntSearch,
 	_params: () -> RaycastParams,
 	_random: Random,
+	_deck: MoveDeck.MoveDeck,
 	_bornAt: number,
 	_due: number,
 	_peak: number, -- seconds someone's menace has been full
@@ -72,7 +71,8 @@ function HuntDirector.new(
 	config: { [string]: any },
 	search: HuntSearch.HuntSearch,
 	params: () -> RaycastParams,
-	random: Random
+	random: Random,
+	deck: MoveDeck.MoveDeck
 ): HuntDirector
 	local now = Workspace:GetServerTimeNow()
 	local self: DirectorData = {
@@ -84,15 +84,14 @@ function HuntDirector.new(
 		Watched = false,
 		Hint = nil,
 		Menace = {},
-		Unlocked = {},
-		Counts = {},
-		Terror = TerrorDirector.new(config, search, params, random),
+		Terror = TerrorDirector.new(config, search, params, random, deck),
 		Scares = 0,
 		LeftAt = 0,
 		_config = config,
 		_search = search,
 		_params = params,
 		_random = random,
+		_deck = deck,
 		_bornAt = now,
 		_due = 0,
 		_peak = 0,
@@ -124,20 +123,6 @@ local function living(): { [Player]: BasePart }
 	return found
 end
 
--- ---------------------------------------------------------------- unlocks
-
-function HuntDirector.Unlock(self: HuntDirector, name: string)
-	self.Unlocked[name] = true
-end
-
-function HuntDirector.Count(self: HuntDirector, name: string)
-	local count = (self.Counts[name] or 0) + 1
-	self.Counts[name] = count
-	if count >= self._config.Unlocks[name].Count then
-		self:Unlock(name)
-	end
-end
-
 -- ---------------------------------------------------------------- going and coming back
 
 function HuntDirector._nearest(self: HuntDirector, point: Vector3): number
@@ -156,8 +141,13 @@ function HuntDirector._ambushSpot(self: HuntDirector, roots: { [Player]: BasePar
 		if velocity.Magnitude < config.SilentSpeed then
 			continue
 		end
+		-- Best where they always go; else ahead of them.
+		local corners = self._deck.Habits:Exits(root.Position, velocity.Unit)
 		for _, lead in config.AmbushLeads do
-			for _, spot in self._search:Around(root.Position + velocity.Unit * lead, 0, 18, 8, 24) do
+			table.insert(corners, root.Position + velocity.Unit * lead)
+		end
+		for _, corner in corners do
+			for _, spot in self._search:Around(corner, 0, 18, 8, 24) do
 				local eye = spot + Vector3.new(0, 4, 0)
 				if
 					self:_nearest(spot) >= config.AmbushClear
@@ -226,6 +216,11 @@ function HuntDirector.Prowl(self: HuntDirector, center: Vector3): { Vector3 }
 	return fresh
 end
 
+-- How much it has against someone for what they got done (or didn't), as so much menace they have yet to bear.
+function HuntDirector.Owed(self: HuntDirector, player: Player): number
+	return (player:GetAttribute("HuntWorth") or 0) * self._config.Grudge * 100
+end
+
 -- Is it further off than it should be?
 function HuntDirector.IsFar(self: HuntDirector, center: Vector3): boolean
 	return self:_nearest(center) > self._config.AwayFar
@@ -256,7 +251,7 @@ function HuntDirector.Leave(self: HuntDirector, center: Vector3, rest: boolean?)
 	self.Goal = self:_awaySpot(center)
 	self.Terror:Reset(rest == true)
 	-- Or an ambush: it looks out for a corner on the way there (Step).
-	self._planning = not rest and not self:IsGentle() and self.Unlocked.Ambush == true and self._random:NextNumber() < self._config.AmbushChance
+	self._planning = not rest and not self:IsGentle() and self._deck:May("Ambush")
 end
 
 -- It is there (or can't get there): `ok` false picks somewhere else.
@@ -286,6 +281,17 @@ function HuntDirector.HasArrived(self: HuntDirector): boolean
 	return self._arrived
 end
 
+-- Someone hides in there? (Asked as it is opened: then it can tell.)
+function HuntDirector.IsInside(_self: HuntDirector, spot: BasePart): boolean
+	local id = HidingSpots.Id(spot)
+	for _, root in living() do
+		if HidingSpots.StateOf(root) == id then
+			return true
+		end
+	end
+	return false
+end
+
 -- Its first minutes: only terror, no hunting, whatever they do.
 function HuntDirector.IsGentle(self: HuntDirector): boolean
 	return Workspace:GetServerTimeNow() - self._bornAt < self._config.TerrorFirst * 60
@@ -293,7 +299,7 @@ end
 
 -- Is it only out to scare? Then it hunts nobody, and runs from whoever comes into its sight.
 function HuntDirector.IsTerror(self: HuntDirector): boolean
-	return self.Stage == "Away" and (self.Terror.Phase ~= "None" or self:IsGentle())
+	return self:IsGentle() or self.Stage == "Away" and self.Terror.Phase ~= "None"
 end
 
 -- Is there anyone to show off to? It keeps its best moves for when they can be seen.
@@ -352,11 +358,7 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 	local roots = living()
 	self.Terror:Track(roots)
 
-	for name, unlock in config.Unlocks do
-		if not self.Unlocked[name] and now - self._bornAt >= unlock.Minutes * 60 then
-			self:Unlock(name)
-		end
-	end
+	self._deck:Step()
 
 	-- Menace.
 	local most, least, calmest = 0, math.huge, nil
@@ -388,13 +390,14 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 			math.clamp((self.Menace[player] or 0) + (if rise > 0 then rise else -config.MenaceFall) * step, 0, 100)
 		self.Menace[player] = menace
 		most = math.max(most, menace)
-		if menace < least then
-			least, calmest = menace, root
+		local borne = menace - self:Owed(player)
+		if borne < least then
+			least, calmest = borne, root
 		end
 
 		local hiding = HidingSpots.StateOf(root) ~= ""
 		if hiding and not self._hiding[player] then
-			self:Count("CheckHiding")
+			self._deck:Count("CheckHiding")
 		end
 		self._hiding[player] = hiding
 		watched = watched or clear and distance <= config.ShowRange and not hiding
@@ -426,6 +429,7 @@ function HuntDirector.Step(self: HuntDirector, dt: number, feet: Vector3, center
 			local corner = self:_ambushSpot(roots)
 			if corner then
 				self.Goal, self.Ambushing, self._planning = corner, true, false
+				self._deck:Used("Ambush")
 			end
 		end
 		if self.Terror.Phase ~= "None" then

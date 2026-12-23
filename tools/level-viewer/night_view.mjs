@@ -1,7 +1,7 @@
 // The night simulator in the page: the map with everyone on it, the night as a Machinations diagram, its rules, and
 // what hundreds of nights come to. The night itself is night.mjs.
 //   const view = await createNightView({ map, box, panel, legend, renew, beside }, PROPS, CRAFTS)   view.on(true)   view.level(L)
-import { ENDS, FROM, MUSEUMS, PLANS, RESPAWNS, RULES, STEP, TUNES, balanced, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, spread, stays } from './night.mjs'
+import { ENDS, FROM, MUSEUMS, ODD, PLANS, RESPAWNS, RULES, STEP, TUNES, balanced, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, spread, stays } from './night.mjs'
 import { FILES, lairOf } from './hunter.mjs'
 import { doing } from './hunt_words.mjs'
 
@@ -13,6 +13,7 @@ const times = v => Math.round(v) === 1 ? 'once' : `${whole(v)} times`
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const COLOR = { greedy: '#257de0', careful: '#f47230', target: '#00b894' } // the plans', always
 const DREAD = '#7b3fa0' // the terror behavior
+const HATCH = { Fierce: 'M-.5 .5L.5 -.5M0 2L2 0M1.5 2.5L2.5 1.5', Wild: 'M0 1Q.5 0 1 1T2 1' } // stripes, waves
 const VIEW = { wide: 90, far: 40 } // degrees, studs: a player's cone on the map
 const GOLD = '#e0a11b', TEAL = '#0f8a80', BLUE = '#2868c8' // as in 3D: seen from the corner of its eye, where it searches, what it hears
 const STAGE = { webbed: '#8d877b', wiping: '#f2a600', clean: '#257de0', restored: '#008a17' }, INK = '#2b2a28', SOFT = '#55524c', RED = '#c9372c'
@@ -81,25 +82,65 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
   const wanted = html(html(panel, 'p'), 'output'), copy = html(panel, 'button', { textContent: 'Copy the changed numbers', onclick: () => navigator.clipboard?.writeText(changes()).then(() => { copy.textContent = 'Copied' }, () => {}) })
   const reset = html(panel, 'button', { textContent: "Back to the monster's own numbers", onclick: () => { for (const key of Object.keys(rules.tune)) night?.hunter.tune(key, own(key)); rules.tune = {}; for (const say of tuned) say(); stale() } })
   const own = key => numbers.presets[rules.preset].hunt[key], changes = () => Object.entries(rules.tune).map(([key, value]) => `${key} = ${value}`).join('\n')
+  // Another value for one of its numbers, from now on. Its own again: nothing changed.
+  function tune(key, value) {
+    if (value === own(key) || Math.abs(value - own(key)) < 1e-9) delete rules.tune[key]; else rules.tune[key] = value
+    night?.hunter.tune(key, value)
+    for (const say of tuned) say()
+    stale()
+  }
+  tuned.push(() => {
+    const some = Object.keys(rules.tune).length > 0
+    wanted.textContent = some ? `Changed: ${changes().replaceAll('\n', ', ')}` : ''
+    copy.hidden = reset.hidden = !some
+    copy.textContent = 'Copy the changed numbers'
+  })
+  const valueOf = key => rules.tune[key] ?? own(key)
+  function tuner(group, { key, name, unit, x = 1, min, max, step, title = `${key} in HuntConfig` }) {
+    const label = html(group, 'label', { className: 'rule' })
+    html(label, 'span', { textContent: name, title })
+    const out = html(label, 'output'), input = html(label, 'input', { type: 'range', min, max, step, oninput: () => tune(key, +input.value) })
+    tuned.push(() => {
+      const value = valueOf(key)
+      input.value = value
+      out.textContent = `${+(value * x).toFixed(2)}${unit === 'x' ? ' x' : unit.startsWith('%') ? unit : ` ${unit}`}`
+      label.classList.toggle('changed', key in rules.tune)
+    })
+  }
   for (const [title, list] of TUNES) {
     const group = html(panel, 'details')
     html(group, 'summary', { textContent: title })
-    for (const { key, name, unit, x = 1, min, max, step } of list) {
-      const label = html(group, 'label', { className: 'rule' })
-      html(label, 'span', { textContent: name, title: `${key} in HuntConfig` })
-      const out = html(label, 'output'), input = html(label, 'input', { type: 'range', min, max, step })
-      const say = () => {
-        const value = rules.tune[key] ?? own(key), text = `${+(value * x).toFixed(2)}${unit === 'x' ? ' x' : unit.startsWith('%') ? unit : ` ${unit}`}`
-        input.value = value
-        out.textContent = text
-        label.classList.toggle('changed', key in rules.tune)
-        wanted.textContent = Object.keys(rules.tune).length ? `Changed: ${changes().replaceAll('\n', ', ')}` : ''
-        copy.hidden = reset.hidden = !Object.keys(rules.tune).length
-        copy.textContent = 'Copy the changed numbers'
-      }
-      input.oninput = () => { const value = +input.value; if (Math.abs(value - own(key)) < 1e-9) delete rules.tune[key]; else rules.tune[key] = value; night?.hunter.tune(key, value); say(); stale() }
-      tuned.push(say)
+    for (const one of list) tuner(group, one)
+  }
+  // Its moves, from the list the monster itself picks from (HuntMoves).
+  html(panel, 'h2', { textContent: 'Its moves' })
+  html(panel, 'p', { textContent: 'Everything it picks at random. A move that is off never happens. The others come more or less often as you set them, and a scare or a surprise is never the same twice running.' })
+  const uses = {}, habits = {}
+  for (const { title, one, list } of numbers.moves) {
+    const group = html(panel, 'details', { className: 'moves' })
+    html(group, 'summary', { textContent: title })
+    for (const { name, title, about } of list) {
+      const key = field => `Moves.${name}.${field}`, move = html(group, 'fieldset', { title: about }), legend = html(html(move, 'legend'), 'label'), on = html(legend, 'input', { type: 'checkbox', onchange: () => tune(key('On'), on.checked) })
+      html(legend, 'span', { textContent: title })
+      uses[name] = html(move, 'span', { className: 'uses' })
+      html(move, 'p', { textContent: about })
+      tuner(move, one ? { key: key('Share'), name: 'How often, against the others here', unit: 'parts', min: 0, max: 8, step: 0.5 } : { key: key('Share'), name: 'How often, when it could', unit: '%', x: 100, min: 0, max: 1, step: 0.05 })
+      tuner(move, { key: key('From'), name: 'Only once it is this strong', unit: '%', x: 100, min: 0, max: 1, step: 0.05 })
+      tuner(move, { key: key('Rest'), name: 'Not again for', unit: 's', min: 0, max: 300, step: 5 })
+      tuned.push(() => { on.checked = valueOf(key('On')); move.classList.toggle('off', !on.checked); legend.classList.toggle('changed', key('On') in rules.tune) })
     }
+  }
+  html(panel, 'h3', { textContent: 'What it has learned about them tonight' })
+  for (const [key, name, title] of [['Hide', 'They hide', 'It checks cabinets more often'], ['Exit', 'They leave the same way', 'It cuts them off there, or waits there'], ['Up', 'They look up', 'It goes to the ceiling less often']]) {
+    const label = html(panel, 'label', { className: 'rule', title })
+    html(label, 'span', { textContent: name }); html(label, 'small', { textContent: title })
+    habits[key] = html(label, 'meter', { min: 0, max: 1, value: 0 })
+  }
+  // How often it made each move tonight, and how much of a habit each is.
+  function drawMoves() {
+    const h = night.state.beast.hunt
+    for (const [name, el] of Object.entries(uses)) { const n = h?.times[name] || 0, text = n ? `${n} x tonight` : ''; if (el.textContent !== text) el.textContent = text }
+    for (const [key, el] of Object.entries(habits)) el.value = h?.habits[key] || 0
   }
   for (const say of tuned) say()
   html(panel, 'h2', { textContent: 'Pacing' })
@@ -174,7 +215,9 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
     const options = ['all', ...watchable()]
     if (who.dataset.has !== options.join()) { who.dataset.has = options.join(); who.replaceChildren(); for (const value of options) html(who, 'option', { value, textContent: nameOf(value) }) }
     who.value = watched
-    const text = S.over || !gone.length ? '' : gone.map(p => `Player ${p.id + 1} is out, watching ${nameOf(watches(p)).replace('The', 'the')}`).join('. ') + '.'
+    let text = S.over || !gone.length ? '' : gone.map(p => `Player ${p.id + 1} is out, watching ${nameOf(watches(p)).replace('The', 'the')}`).join('. ') + '.'
+    const odd = S.over ? '' : S.crew.filter(p => p.odd).map(p => `Player ${p.id + 1} ${ODD[p.odd.kind].name}.`).join(' ')
+    text = [text, odd].filter(Boolean).join(' ')
     if (outs.textContent !== text) outs.textContent = text
     let zoom = 1
     if (watched !== 'all') {
@@ -290,7 +333,7 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
       ['Where it is going', g => svg(g, 'path', { d: 'M-1.3 .6L0 .6L1.2 -.8', fill: 'none', stroke: RED, 'stroke-width': 0.3, 'stroke-dasharray': '.5 .3' }), () => 'The way it means to walk now.'],
       ['Last seen', g => svg(g, 'circle', { r: 0.9, fill: 'none', stroke: RED, 'stroke-width': 0.35 }), () => 'Where it last saw the one it is after. Out of its sight, that is all it knows.'],
       ['Search', g => svg(g, 'circle', { r: 1.1, fill: 'none', stroke: TEAL, 'stroke-width': 0.25 }), () => 'The part it is searching, and the places in it that it still wants to look at.'],
-      ['Terror', g => { svg(g, 'circle', { cx: -0.6, cy: 0.4, r: 0.7, fill: 'none', stroke: DREAD, 'stroke-width': 0.3 }); svg(g, 'path', { d: 'M0 0L1.3 -1', stroke: DREAD, 'stroke-width': 0.25, 'stroke-dasharray': '.3 .2' }) }, () => `Whom it is out to scare, and where it goes for that: the next room. It stands there in their sight, or paces about out of it so that their lights flicker, or waits on the ceiling for them to come in. It scurries off once they look; only from the ceiling it may drop on someone who doesn't. ${rules.terror ? `For ${rules.terror} minutes after the quiet start it does nothing else; later` : 'It does this'} only while it keeps away.`],
+      ['Terror', g => { svg(g, 'circle', { cx: -0.6, cy: 0.4, r: 0.7, fill: 'none', stroke: DREAD, 'stroke-width': 0.3 }); svg(g, 'path', { d: 'M0 0L1.3 -1', stroke: DREAD, 'stroke-width': 0.25, 'stroke-dasharray': '.3 .2' }) }, () => `Whom it is out to scare, and where it goes for that: the next room. It stands there in their sight, paces about out of it so that their lights flicker, waits on the ceiling for them to come in, darts across a doorway, feels round the door frame with a limb, or follows them along the ceiling. It scurries off once they look; only waiting on the ceiling it may drop on someone who doesn't. All its moves are listed under "Its moves". ${rules.terror ? `For ${rules.terror} minutes after the quiet start it does nothing else; later` : 'It does this'} only while it keeps away.`],
       ['Flickering lights', g => svg(g, 'circle', { r: 1.1, fill: RED, 'fill-opacity': 0.12, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.4 .3' }), () => `Lights flicker inside this ring, ${game.flicker} studs around the monster. They stay steady while it sneaks up to scare someone. Players it reaches leave for where the lights are steady; careful ones hide if they can.`],
       ['Webbed painting', disc(STAGE.webbed), () => 'Still covered in web: on its wall, being carried to an easel, or dropped where someone was chased.'],
       ['Painting on an easel', disc(STAGE.wiping), () => 'Its web is being wiped off now. If the player runs, it has to be started again.'],
@@ -299,6 +342,7 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
       ['Easel', g => MARKS.easel(g, 0, 0).setAttribute('transform', 'scale(1.6)'), () => 'Where webs are wiped off, one painting at a time. Rooms get 1 for every 25 paintings, up to 3. The exact spots are my guess.'],
       ['Hiding place', g => MARKS.hide(g, 0, 0).setAttribute('transform', 'scale(1.7)'), () => 'Holds one player. People run for the nearest one they can reach before the monster. It can still find them inside.'],
       ['Grey room', g => svg(g, 'rect', { x: -1, y: -1, width: 2, height: 2, fill: '#a5a19a', stroke: '#2f2d2a', 'stroke-width': 0.2 }), () => `Nobody has been here yet tonight. It gets its colour when the first player walks in.${rules.respawn === 'known' ? ' Each player only comes back in rooms they have been in themselves.' : ''}`],
+      ...Object.entries(numbers.tempers).map(([name, { title, about }]) => [`${title} rooms`, g => { svg(g, 'rect', { x: -1.2, y: -1, width: 2.4, height: 2, fill: '#fff', stroke: '#2f2d2a', 'stroke-width': 0.15 }); svg(g, 'path', { d: name === 'Wild' ? 'M-1 -.3Q-.5 -.9 0 -.3T1 -.3M-1 .5Q-.5 -.1 0 .5T1 .5' : 'M-1 .2L.2 -1M-1 1L1 -1M-.2 1L1 -.2', fill: 'none', stroke: RED, 'stroke-width': 0.25 }) }, () => `${about}${rules.moods ? '' : ' None now: set "Groups of rooms it is fierce or wild in".'}`]),
       ['Locked doorway', g => { svg(g, 'path', { d: 'M-1.3 0H1.3', stroke: '#2f6fd0', 'stroke-width': 0.5 }); MARKS.badge(g, 0, 0, { sides: 4, color: '#2f6fd0' }, 0.8) }, () => rules.locks ? 'Nobody gets through, the monster neither, until someone brings the key with this colour and shape. It opens every door of that room for the rest of the night, and the monster can use them too.' : 'None now: set "Locked rooms" to use them.'],
       ['Key', g => MARKS.key(g, -0.1, -0.6, { sides: 4, color: '#2f6fd0' }, 0.7), () => 'Pale while hidden behind its painting, in a room next to the locked one: whoever takes that painting down finds it. They bring it to the door after that painting. If they are caught it lies there for someone else.'],
       ['Doorway', g => svg(g, 'path', { d: 'M-1.2 0H1.2', stroke: '#2e8b57', 'stroke-width': 0.5, 'stroke-dasharray': '.6 .2' }), () => 'An opening between two spaces. Everyone, the monster too, goes from doorway to doorway.'],
@@ -376,11 +420,15 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
 
   // ---------------------------------------------------------------- The map
   let mirror // the same night in 3D, beside the map (museum_view.mjs)
-  let layer, floors = [], dots = [], people = [], bolts = [], keys = [], looks, mind, beast, flicker, big = 1
+  let layer, moods = [], floors = [], dots = [], people = [], bolts = [], keys = [], looks, mind, beast, flicker, big = 1
   function drawMap() {
     layer?.remove()
     layer = svg(map, 'g', { class: 'nightmap' })
     floors = [...map.querySelectorAll('.space')].map(el => ({ el, space: place.names.indexOf(el.dataset.name) }))
+    // The groups of rooms it is fierce or wild in: hatched.
+    const tints = svg(layer, 'defs')
+    for (const [name, d] of Object.entries(HATCH)) svg(svg(tints, 'pattern', { id: `mood-${name}`, width: 2, height: 2, patternUnits: 'userSpaceOnUse' }), 'path', { d, stroke: RED, 'stroke-width': 0.28, fill: 'none', opacity: 0.55 })
+    moods = floors.map(({ el, space }) => { const mood = place.tempers[space], own = el.cloneNode(false); own.removeAttribute('class'); own.removeAttribute('style'); own.removeAttribute('data-name'); own.setAttribute('fill', `url(#mood-${mood})`); own.setAttribute('stroke', 'none'); if (mood) layer.append(own); return { el: own, mood } })
     big = Math.max(1, +(home || map.getAttribute('viewBox')).split(' ')[2] / 110)
     const S = night.state, at = p => ({ cx: p[0] / T, cy: p[1] / T })
     for (const h of place.hides) MARKS.hide(layer, h.at[0] / T, h.at[1] / T)
@@ -428,7 +476,7 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
   }
 
   // ---------------------------------------------------------------- Now
-  const DOING = { working: ['key', 'unlock', 'turn', 'fetch', 'lift', 'carry', 'wipe', 'hang', 'pick', 'idle', 'leave'], hiding: ['flee', 'dodge', 'hidden'], caught: ['out'], gone: ['gone'], aboard: ['aboard'] }
+  const DOING = { working: ['odd', 'key', 'unlock', 'turn', 'fetch', 'lift', 'carry', 'wipe', 'hang', 'pick', 'idle', 'leave'], hiding: ['flee', 'dodge', 'hidden'], caught: ['out'], gone: ['gone'], aboard: ['aboard'] }
   const lifeOf = p => { const left = Math.max(0, rules.lives - p.caught); return !rules.lives ? '' : left > 3 ? `♥ ${left}` : '♥'.repeat(left) }
   function draw() {
     if (!shown || !night) return
@@ -476,9 +524,11 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
     })
     drawLooks()
     drawMind()
+    drawMoves()
+    for (const { el, mood } of moods) el.style.display = rules.moods && mood ? '' : 'none'
     const it = S.beast.hunt ? doing(S.beast.hunt).replace(/\byou\b/g, 'them').replace(/^./, a => a.toLowerCase()) : 'asleep'
     const same = S.over && stays(rules, night.result(), nights), up = `${S.before + S.restored} of ${S.art.length}`
-    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${money(S.paid)} each, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · scared them ${times((S.beast.hunt?.terror.shown || 0) + (S.beast.hunt?.terror.haunted || 0))} · caught ${times(S.caught)}${S.locks.length ? ` · locked rooms opened ${S.locks.filter(l => l.stage === 'used').length} of ${S.locks.length}` : ''}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
+    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${rules.own ? `paid ${S.pays.map(money).join(', ')}` : `${money(S.paid)} each`}, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · scared them ${times(numbers.moves[0].list.reduce((sum, m) => sum + (S.beast.hunt?.times[m.name] || 0), 0))} · caught ${times(S.caught)}${S.locks.length ? ` · locked rooms opened ${S.locks.filter(l => l.stage === 'used').length} of ${S.locks.length}` : ''}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
   }
   function restart() {
     if (!place) return

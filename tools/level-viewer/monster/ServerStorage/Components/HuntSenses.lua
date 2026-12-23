@@ -158,8 +158,11 @@ function HuntSenses._view(self: HuntSenses, center: Vector3, look: Vector3, poin
 	local reach = config.SightRange * (if lit then config.FlashlightRange else 1)
 	for _, cone in config.Cones do
 		local range = cone.Range * (if cone.Angle >= 360 then 1 else reach)
-		local across, high = side / (cone.Angle / 2), up / (cone.Height / 2)
-		if distance <= range and (cone.Angle >= 360 or across * across + high * high <= 1) then
+		-- As it widens to all round, its ends fill out: behind it, it sees as far up and down as ahead.
+		local wide = config.SightWide
+		local across, high = math.abs(side) / ((cone.Angle + (360 - cone.Angle) * wide) / 2), up / (cone.Height / 2)
+		local round = if wide >= 1 then 0 else across ^ (2 / (1 - wide))
+		if distance <= range and (cone.Angle >= 360 or round + high * high <= 1) then
 			return cone.Name
 		end
 	end

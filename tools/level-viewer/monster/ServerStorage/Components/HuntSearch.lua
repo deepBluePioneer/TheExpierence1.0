@@ -37,8 +37,8 @@ export type Spot = { Position: Vector3, Kind: string }
 
 type SearchData = {
 	_config: { [string]: any },
-	_radius: number,
-	_lift: number, -- its middle over the floor
+	Radius: number,
+	Lift: number, -- its middle over the floor
 	_random: Random,
 	_params: () -> RaycastParams,
 	_avoid: { { Position: Vector3, Until: number } },
@@ -58,8 +58,8 @@ function HuntSearch.new(
 	local radius = ball.Size.X / 2
 	local self: SearchData = {
 		_config = config,
-		_radius = radius,
-		_lift = radius + (if MoveConfig.Gait == "Spider" then MoveConfig.SpiderLift else MoveConfig.SurfaceGap),
+		Radius = radius,
+		Lift = radius + (if MoveConfig.Gait == "Spider" then MoveConfig.SpiderLift else MoveConfig.SurfaceGap),
 		_random = random,
 		_params = params,
 		_avoid = {},
@@ -175,7 +175,7 @@ local function overlap(at: Vector3, radius: number, rays: RaycastParams): { Base
 end
 
 function HuntSearch.Clear(self: HuntSearch, floor: Vector3): boolean
-	for _, part in overlap(floor + UP * (self._lift + 0.2), self._radius + 0.5, self._params()) do
+	for _, part in overlap(floor + UP * (self.Lift + 0.2), self.Radius + 0.5, self._params()) do
 		if part.CanCollide then
 			return false
 		end
@@ -225,8 +225,8 @@ function HuntSearch.Open(self: HuntSearch, from: Vector3, to: Vector3): boolean
 		return true
 	end
 	local params = self._params()
-	local side = way:Cross(UP).Unit * (self._radius + 0.5)
-	for _, height in { 1, self._lift } do
+	local side = way:Cross(UP).Unit * (self.Radius + 0.5)
+	for _, height in { 1, self.Lift } do
 		for k = -1, 1 do
 			if Workspace:Raycast(from + UP * height + side * k, way, params) then
 				return false
@@ -357,8 +357,8 @@ end
 function HuntSearch.Way(self: HuntSearch, from: Vector3, to: Vector3): any
 	return Promise.new(function(resolve)
 		local path = PathfindingService:CreatePath({
-			AgentRadius = self._radius + MoveConfig.AgentPadding,
-			AgentHeight = self._radius * 2 + MoveConfig.SurfaceGap,
+			AgentRadius = self.Radius + MoveConfig.AgentPadding,
+			AgentHeight = self.Radius * 2 + MoveConfig.SurfaceGap,
 			AgentCanJump = false,
 			AgentCanClimb = false,
 			WaypointSpacing = 4,

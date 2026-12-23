@@ -25,6 +25,7 @@ local HIGHEST = 60
 local BESIDE = 1.5 -- studs to both sides where the ceiling must be as high: a lamp is no ceiling
 local STEP = 2 -- studs: ceilings this much apart in height from one stud to the next have a wall between them
 local LONGEST = 100 -- studs of a way at once
+local LOWER = 3 -- studs it hangs lower at most by a wall, where the ceiling comes down towards it
 local SMALL = 6 -- studs of the way that a gap in the ceiling may take up
 
 export type Room = { Offset: number, Radius: number, Params: RaycastParams }
@@ -285,6 +286,12 @@ function CeilingWay.Way(floors: { Vector3 }, room: Room): ({ Point }, boolean)
 			end
 			high = math.max(math.min(high, fits(clear)), low)
 			local face, out = faces[n].Spot, faces[n].Out
+			for lower = 0, math.min(LOWER, high - low), 0.5 do
+				if CeilingWay.Clear(at(face + out * offset, high - lower - offset), room) then
+					high -= lower
+					break
+				end
+			end
 			local wall = {}
 			local y = high - offset
 			while y > low + 0.5 do

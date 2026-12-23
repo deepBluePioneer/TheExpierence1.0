@@ -43,6 +43,7 @@ type FeelerData = {
 	_cumulative: { number },
 	_times: { number },
 	_count: number, -- points on the holder now
+	_hold: number?, -- seconds at the end (nil: FeelHold)
 }
 
 local NavFeeler = {}
@@ -68,6 +69,7 @@ function NavFeeler.new(ball: BasePart, config: { [string]: any }, params: () -> 
 		_cumulative = {},
 		_times = {},
 		_count = 0,
+		_hold = nil,
 	}
 	return setmetatable(self, NavFeeler)
 end
@@ -146,11 +148,28 @@ function NavFeeler._begin(self: NavFeeler, points: { Vector3 })
 	self:_setPhase("Rise", self._start)
 end
 
+-- Along these points, the first the ball's middle, wherever they go. It feels about at the end for `hold` seconds.
+function NavFeeler.Trace(self: NavFeeler, points: { Vector3 }, hold: number)
+	if self.Phase ~= "None" then
+		return
+	end
+	local cumulative = ProbeRoute.Measure(points)
+	local total = cumulative[#cumulative]
+	local count = math.clamp(math.ceil(total / 0.75) + 1, 2, MAX_POINTS)
+	local even = {}
+	for k = 0, count - 1 do
+		table.insert(even, (ProbeRoute.PointAt(points, cumulative, total * k / (count - 1))))
+	end
+	self:_begin(even)
+	self._hold = hold
+end
+
 -- Off to `goal`, from the floor under the ball.
 function NavFeeler.Send(self: NavFeeler, feet: Vector3, center: Vector3, goal: Vector3)
 	if self.Phase ~= "None" then
 		return
 	end
+	self._hold = nil
 	self:_setPhase("Plan", Workspace:GetServerTimeNow() + 4)
 	self._trove:AddPromise(Promise.new(function(resolve, reject)
 		local path = PathfindingService:CreatePath({
@@ -233,7 +252,7 @@ function NavFeeler.Step(self: NavFeeler)
 	if self.Phase == "Rise" then
 		self:_setPhase("Snake", self._start + self._times[#self._times])
 	elseif self.Phase == "Snake" then
-		self:_setPhase("Hold", now + self._config.FeelHold)
+		self:_setPhase("Hold", now + (self._hold or self._config.FeelHold))
 	elseif self.Phase == "Hold" then
 		self:Recall(false)
 	else

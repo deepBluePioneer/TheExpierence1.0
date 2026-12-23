@@ -105,14 +105,14 @@ export function createHunt(world, host) {
       const name = cone.get('Name'), range = cone.get('Range') * (name === 'Close' ? 1 : c('SightRange'))
       if (name === 'Close') { mind.add(ring([X, 0, Z], range, RED, low)); continue }
       // Where a look ends: `across` and `high` are parts of the cone's half width and height. The ground stops it too.
-      const wide = cone.get('Angle') * Math.PI / 360, tall = cone.get('Height') * Math.PI / 360
+      const grown = Math.min(0.99, c('SightWide')), wide = (cone.get('Angle') + (360 - cone.get('Angle')) * grown) * Math.PI / 360, tall = cone.get('Height') * Math.PI / 360
       const end = (across, high) => {
         const a = across * wide, b = high * tall, to = look.clone().multiplyScalar(Math.cos(a) * Math.cos(b)).addScaledVector(right, Math.sin(a) * Math.cos(b)).addScaledVector(up, Math.sin(b)).multiplyScalar(range).toArray()
         const far = Math.min(rules.cast(near, at, to)?.t ?? 1, host.ground !== undefined && to[1] < 0 ? (host.ground + 0.2 - Y) / to[1] : 1)
         return at.map((v, k) => v + to[k] * far)
       }
       const AROUND = 28, RINGS = 3, [own, opacity] = CONES[name], color = h.scaring && own === RED ? DREAD : own // it runs from whom it sees, then
-      const rings = Array.from({ length: RINGS }, (_, n) => Array.from({ length: AROUND }, (_, k) => end(Math.cos(k / AROUND * 2 * Math.PI) * (n + 1) / RINGS, Math.sin(k / AROUND * 2 * Math.PI) * (n + 1) / RINGS)))
+      const rings = Array.from({ length: RINGS }, (_, n) => Array.from({ length: AROUND }, (_, k) => end(Math.sign(Math.cos(k / AROUND * 2 * Math.PI)) * Math.abs(Math.cos(k / AROUND * 2 * Math.PI)) ** (1 - grown) * (n + 1) / RINGS, Math.sin(k / AROUND * 2 * Math.PI) * (n + 1) / RINGS)))
       const middle = end(0, 0), rim = rings.at(-1), faces = []
       for (let k = 0; k < AROUND; k++) {
         const l = (k + 1) % AROUND
@@ -146,7 +146,7 @@ export function createHunt(world, host) {
     const peak = h.config.get('Scares'), text = h.stage === 'Away' ? 'The director keeps it away to give them a break.' : h.wants ? 'The director wants it gone, once it is done here.' : `The director lets it hunt. Scares this visit: ${h.scares} of ${peak}.`
     if (director.textContent !== text) director.textContent = text
     for (const [name, button] of Object.entries(buttons)) {
-      const { Count, Minutes } = Object.fromEntries(['Count', 'Minutes'].map(k => [k, h.config.get('Unlocks').get(name).get(k)])), on = !!h.unlocked[name], text = on ? 'Learned' : `Learn now. By itself after ${Minutes} minutes, or ${h.counts[name] || 0} of ${Count} ${UNLOCKS[name][1]}`
+      const { Count, Minutes } = Object.fromEntries(['Count', 'Minutes'].map(k => [k, h.config.get('Moves').get(name).get('After').get(k)])), on = !!h.unlocked[name], text = on ? 'Learned' : `Learn now. By itself after ${Minutes} minutes, or ${h.counts[name] || 0} of ${Count} ${UNLOCKS[name][1]}`
       if (button.lastChild.textContent !== text) button.lastChild.textContent = text
       button.disabled = on
     }

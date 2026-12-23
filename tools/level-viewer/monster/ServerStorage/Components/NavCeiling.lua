@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local DangleTips = require(ReplicatedStorage.Source.Shared.DangleTips)
+local MoveDeck = require(script.Parent.MoveDeck)
 
 local ASIDE = 3.5 -- studs to both sides of its middle: where the arms hold on
 local LONGEST = 5 -- seconds a phase that waits for the ball lasts at most
@@ -36,6 +37,7 @@ type NavCeilingData = {
 	_config: { [string]: any },
 	_params: () -> RaycastParams,
 	_random: Random,
+	_deck: MoveDeck.MoveDeck,
 	_readyAt: number,
 	_askAt: number,
 	_phaseEnd: number,
@@ -57,7 +59,8 @@ function NavCeiling.new(
 	ball: BasePart,
 	config: { [string]: any },
 	params: () -> RaycastParams,
-	random: Random
+	random: Random,
+	deck: MoveDeck.MoveDeck
 ): NavCeiling
 	local self: NavCeilingData = {
 		Ball = ball,
@@ -67,6 +70,7 @@ function NavCeiling.new(
 		_config = config,
 		_params = params,
 		_random = random,
+		_deck = deck,
 		_readyAt = clock() + random:NextNumber(0, config.CeilApartMin),
 		_askAt = 0,
 		_phaseEnd = 0,
@@ -149,6 +153,7 @@ function NavCeiling.Dangle(self: NavCeiling, state: any): boolean
 		Count = self._random:NextInteger(config.DangleLimbsMin, config.DangleLimbsMax),
 	}
 	self._dangle, self.Dangling, self._hung = dangle, true, true
+	self._deck:Used("Dangle")
 	self._downAt = math.max(self._downAt, dangle.Until + 2)
 	self.Ball:SetAttribute("DangleFloor", dangle.Floor)
 	self.Ball:SetAttribute("DangleLimbs", dangle.Count)
@@ -221,7 +226,7 @@ function NavCeiling.Step(self: NavCeiling, state: any, may: boolean, leave: bool
 			return nil
 		end
 		self._askAt = now + 1
-		if self._random:NextNumber() >= config.CeilChance then
+		if not self._deck:May("Climb") then
 			return nil
 		end
 		local perch = state.Overhead()
@@ -229,6 +234,7 @@ function NavCeiling.Step(self: NavCeiling, state: any, may: boolean, leave: bool
 			return nil
 		end
 		self:_setPhase("Brace", config.CeilBrace)
+		self._deck:Used("Climb")
 		return "Halt"
 	elseif phase == "Brace" then
 		if not may or now > self._phaseEnd + LONGEST then
@@ -274,7 +280,7 @@ function NavCeiling.Step(self: NavCeiling, state: any, may: boolean, leave: bool
 		if up and not state.Busy and (leave or now >= self._downAt) then
 			if calm and not self._hung then
 				self._hung = true
-				if self._random:NextNumber() < config.DangleChance and self:Dangle(state) then
+				if self._deck:May("Dangle") and self:Dangle(state) then
 					return "Halt"
 				end
 			end

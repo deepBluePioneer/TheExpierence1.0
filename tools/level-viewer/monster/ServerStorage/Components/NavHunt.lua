@@ -60,6 +60,7 @@ local ClimbRoutes = require(script.Parent.ClimbRoutes)
 local HuntDirector = require(script.Parent.HuntDirector)
 local HuntSearch = require(script.Parent.HuntSearch)
 local HuntSenses = require(script.Parent.HuntSenses)
+local MoveDeck = require(script.Parent.MoveDeck)
 local NavCeiling = require(script.Parent.NavCeiling)
 local NavFeeler = require(script.Parent.NavFeeler)
 local NavHaul = require(script.Parent.NavHaul)
@@ -102,6 +103,7 @@ type HuntData = {
 	Phase: string, -- the job
 	Senses: HuntSenses.HuntSenses,
 	Director: HuntDirector.HuntDirector,
+	Deck: MoveDeck.MoveDeck, -- which move it makes
 	Search: HuntSearch.HuntSearch,
 	Feeler: NavFeeler.NavFeeler,
 	Snatch: NavSnatch.NavSnatch,
@@ -142,7 +144,6 @@ type HuntData = {
 	_chaseGoal: Vector3?,
 	_around: Vector3?, -- cutting off: by way of this
 	_flank: Flank?,
-	_flanked: string, -- the last one
 	_flankedAt: number, -- when that was over
 	_approach: string, -- how it sets off after someone it saw from afar
 	_lead: any, -- ...and the way it found to ahead of them (_lookAhead)
@@ -161,6 +162,7 @@ type HuntData = {
 	_seek: { Vector3 }?, -- it is finding out which of these it can walk to
 	_glanceAt: number, -- away: when it looks behind it next...
 	_behind: Vector3?, -- ...at this...
+	_felt: { Vector3 }?, -- Terror: the way of a limb it has sent out already
 	_glanceEnd: number, -- ...until then
 	_prowlAt: number, -- away: no new place to walk to before this
 }
@@ -181,9 +183,9 @@ end
 
 -- Walks to `goal`: "Going", "There" or "Failed". Ask again every thought; a new goal takes over.
 -- With `accel` it goes sharply, and changes pace on the way. Fast, it takes that long to turn, too.
-function NavHunt._go(self: NavHunt, goal: Vector3, pace: number, accel: number?, climb: { any }?): string
+function NavHunt._go(self: NavHunt, goal: Vector3, pace: number, accel: number?, climb: { any }?, straight: boolean?): string
 	local config = self.Config
-	local loose = if accel then config.RushStray else 1
+	local loose = if straight then 0 elseif accel then config.RushStray else 1
 	self._pace, self._accel = pace, accel
 	local current = self._goal
 	if current == nil or (current - goal).Magnitude > 1 then
@@ -302,9 +304,9 @@ function NavHunt._endStalk(self: NavHunt)
 	local stalk = self.Stalk
 	self.Stalk = nil
 	if stalk and stalk.Cause == "Lost" then
-		self.Director:Count("DoubleBack")
+		self.Deck:Count("DoubleBack")
 	elseif stalk and stalk.Cause == "Noise" then
-		self.Director:Count("Ambush")
+		self.Deck:Count("Ambush")
 	end
 end
 
@@ -351,7 +353,10 @@ function NavHunt._lose(self: NavHunt)
 	local contact = self.Contact
 	self._lostSince, self._around, self._dart, self._flank = nil, nil, nil, nil
 	if self.Target then
-		self.Director:Count("CutOff")
+		self.Deck:Count("CutOff")
+		if contact and contact.LastSeen then
+			self.Deck.Habits:Lost(contact.LastSeen)
+		end
 	end
 	self.Target, self.Contact = nil, nil
 	if contact and contact.LastSeen then
@@ -698,6 +703,16 @@ function NavHunt._lookAhead(self: NavHunt)
 		return false
 	end
 	local spots = {}
+	for _, exit in self.Deck.Habits:Exits(seen, along) do
+		local spot = search:Stand(exit) -- the way they always go
+		if
+			spot
+			and (spot - seen).Magnitude >= config.AroundClear
+			and Workspace:Raycast(seen, spot + Vector3.new(0, 4, 0) - seen, self.Senses:Params()) ~= nil
+		then
+			table.insert(spots, spot)
+		end
+	end
 	for _, lead in config.AroundLeads do
 		for _, spot in search:Around(seen + along * lead, 0, 25, config.AroundTries, 20) do
 			if
@@ -785,25 +800,21 @@ function NavHunt._trailing(self: NavHunt)
 	end
 	local ahead = self._ahead and self._ahead.Spot
 	local via = self._ahead and self._ahead.Via
-	local total, can = 0, {}
-	for _, kind in { "Pass", "Around", "Pause" } do
-		if kind ~= self._flanked and (kind ~= "Pass" or side) and (kind ~= "Around" or ahead) then
-			total += config.Surprises[kind]
-			table.insert(can, kind)
-		end
+	local can = { "Pause" }
+	if side then
+		table.insert(can, "Pass")
 	end
-	if #can == 0 then
-		can, total = { "Pause" }, 0
+	if ahead then
+		table.insert(can, "OtherWay")
 	end
-	local pick, kind = random:NextNumber(0, total), can[#can]
-	for _, one in can do
-		pick -= config.Surprises[one]
-		if pick <= 0 then
-			kind = one
-			break
-		end
+	local move = self.Deck:Pick("Surprise", can)
+	if move == nil then
+		self._trail, self._ahead = 0, nil -- none it may make now: it goes on as it was for a while
+		return
 	end
-	self._flanked, self._trail, self._ahead = kind, 0, nil
+	self.Deck:Used(move)
+	local kind = if move == "OtherWay" then "Around" else move
+	self._trail, self._ahead = 0, nil
 	self._trailMost = self:_between("Trail")
 	self._flank = {
 		Kind = kind,
@@ -818,21 +829,12 @@ end
 
 -- It has just seen someone from afar: how it goes for them.
 function NavHunt._setOff(self: NavHunt)
-	local total, now = 0, clock()
-	for _, share in self.Config.Approaches do
-		total += share
-	end
-	local pick = self._random:NextNumber(0, total)
-	for _, kind in { "Straight", "Aside", "Around" } do
-		pick -= self.Config.Approaches[kind]
-		if pick <= 0 then
-			self._approach = kind
-			break
-		end
-	end
+	local now = clock()
+	self._approach = self.Deck:Pick("Approach", { "Straight", "Aside", "Ahead" }) or "Straight"
+	self.Deck:Used(self._approach)
 	if self._approach == "Aside" then
 		self._dartAt = now
-	elseif self._approach == "Around" then
+	elseif self._approach == "Ahead" then
 		self:_lookAhead()
 		self._lead, self._ahead = self._ahead, nil
 		self._dartAt = now -- until it has a way, and if there is none
@@ -897,9 +899,6 @@ end
 
 -- ---------------------------------------------------------------- the jobs
 
--- In these phases of Terror the lights stay steady round it: they are not to know yet.
-local STEADY = { None = true, Sneak = true, Rise = true, Crawl = true, Lurk = true }
-
 local function isJob(
 	name: string,
 	test: (self: any) -> boolean,
@@ -923,7 +922,7 @@ end
 local ROOT = BT.Selector("Hunt", {
 	-- The feeler must be in before anything else can move it.
 	isJob("Gather", function(self)
-		return self.Feeler.Phase ~= "None" and (self.Target ~= nil or self.Stalk == nil or self.Director.Force)
+		return self.Feeler.Phase ~= "None" and self.Director.Terror.Phase ~= "Feel" and (self.Target ~= nil or self.Stalk == nil or self.Director.Force)
 	end, function(self)
 		self.Feeler:Recall(true)
 		self:_stand()
@@ -1000,24 +999,27 @@ local ROOT = BT.Selector("Hunt", {
 			end
 			local ahead = contact.Velocity * config.CutOffLead
 			if
-				self.Director.Unlocked.CutOff
-				and ahead.Magnitude > 20
+				ahead.Magnitude > 20
 				and self._around == nil
-				and self._random:NextNumber() < 0.5 * config.ThinkTime
+				and self.Deck:May("CutOff", config.ThinkTime)
 			then
 				local side = ahead.Unit:Cross(Vector3.yAxis) * (if self._random:NextNumber() < 0.5 then -1 else 1)
-				self._around = self.Search:Stand(seen + ahead + side * config.CutOffSide)
+				local exit = self.Deck.Habits:Exits(seen, ahead.Unit)[1] -- they go that way again
+				self._around = self.Search:Stand(exit or seen + ahead + side * config.CutOffSide)
+				if self._around then
+					self.Deck:Used("CutOff")
+				end
 			end
 		else
 			self._around = nil
 			self:_reachFor()
 		end
 		self:_trailing()
-		if self._approach == "Around" and self._flank == nil then
+		if self._approach == "Ahead" and self._flank == nil then
 			-- Off, to come from ahead of them, as soon as it knows a way.
 			local ahead = self._lead
 			if ahead.Spot and self.Snatch.Phase == "None" and self.Haul.Phase == "None" and self._state.OnFloor then
-				self._approach, self._flanked = "", "Around"
+				self._approach = ""
 				self._flank = {
 					Kind = "Around",
 					Until = now + config.AroundMost,
@@ -1086,6 +1088,9 @@ local ROOT = BT.Selector("Hunt", {
 		self.Director:Trace()
 		if self._pryUntil then
 			if now >= self._pryUntil then
+				if self.Director:IsInside(spot) then
+					self.Deck.Habits:Notice("Hide")
+				end
 				HidingSpots.Flush(spot)
 				self._pulledAt = now
 				self._checked[HidingSpots.Id(spot)] = now
@@ -1120,31 +1125,34 @@ local ROOT = BT.Selector("Hunt", {
 	end, function(self)
 		local config, terror, state = self.Config, self.Director.Terror, self._state
 		terror:Think(state.Feet, state.Center, config.ThinkTime)
-		local goal, scurry = terror.Goal, terror.Phase == "Scurry"
+		local want = terror:Want(state.OnCeiling)
 		self.Doing = terror.Phase
-		if terror.Phase == "Show" then
-			self._attend = terror:Face()
-			self:_stand()
-		elseif terror.Phase == "Strike" then
+		self._attend = want.Look or self._attend
+		if want.Do == "Feel" then
+			if self:_stand() and self.Feeler.Phase == "None" then
+				if self._felt == want.Points then
+					terror:Over() -- it was out, and is in again
+				else
+					self._felt = want.Points
+					self.Feeler:Trace(want.Points, want.Hold)
+				end
+			end
+		elseif want.Do == "Attack" then
 			self.Ceiling:Drop() -- down, and after them
 			self.Director:Return(true)
-		elseif terror.Phase == "Rise" then
+		elseif want.Do == "Rise" then
 			if state.OnCeiling then
 				terror:Risen(state.Feet)
 			elseif self:_stand() and not self.Ceiling:Rise(state) then
 				terror:Failed(state.Feet)
 			end
-		elseif terror.Phase == "Lurk" or terror.Phase == "Spring" then
-			self._attend = terror:Face()
-			self:_stand()
-		elseif scurry and state.OnCeiling and not terror.Aloft then
+		elseif want.Do == "Drop" then
 			self.Ceiling:Drop() -- first of all down
 			self:_stand()
-		elseif terror.Phase == "Haunt" and goal == nil then
+		elseif want.Do == "Stand" then
 			self:_stand()
-		elseif terror.Phase ~= "None" and goal then
-			local pace = if scurry then config.ScurryPace elseif terror.Phase == "Crawl" then config.LurkPace elseif terror.Phase == "Haunt" then config.SweepPace else config.TerrorPace
-			local result = self:_go(goal, pace, if scurry then config.RushAccel else nil)
+		elseif want.Do == "Go" then
+			local result = self:_go(want.Goal, want.Pace, want.Accel, nil, want.Straight)
 			if result ~= "Going" then
 				terror:Arrived(result == "There", state.Feet)
 			end
@@ -1252,7 +1260,7 @@ local ROOT = BT.Selector("Hunt", {
 		if self:_go(goal, config.SweepPace) ~= "Going" then
 			self._sweepGoal, self._goal = nil, nil
 			self._restUntil = now + self._random:NextNumber(config.SweepRestMin, config.SweepRestMax)
-			if self._state.OnCeiling and self._random:NextNumber() < config.DangleChance then
+			if self._state.OnCeiling and self.Deck:May("Dangle") then
 				self.Ceiling:Dangle(self._state)
 			end
 		end
@@ -1312,7 +1320,7 @@ function NavHunt._nextPass(self: NavHunt, stalk: Stalk): boolean
 	stalk.Spots = self.Search:Spots(stalk.Center, stalk.Inner, stalk.Radius, count, self._state.Feet)
 
 	-- A cabinet near by may be worth a look.
-	if self.Director.Unlocked.CheckHiding and random:NextNumber() < config.CheckChance then
+	if self.Deck:May("CheckHiding") then
 		local now = clock()
 		local best, bestDistance = nil, config.CheckRange
 		for spot in HidingSpots.All() do
@@ -1326,6 +1334,9 @@ function NavHunt._nextPass(self: NavHunt, stalk: Stalk): boolean
 			end
 		end
 		self.Suspect = best
+		if best then
+			self.Deck:Used("CheckHiding")
+		end
 	end
 	return true
 end
@@ -1411,9 +1422,10 @@ function NavHunt._stalkOn(self: NavHunt)
 		stalk.Previous = spot.Position
 		stalk.Left -= 1
 		stalk.Spot = nil
-		if before and stalk.Cause == "Lost" and self.Director.Unlocked.DoubleBack and random:NextNumber() < config.DoubleBackChance then
+		if before and stalk.Cause == "Lost" and self.Deck:May("DoubleBack") then
 			table.insert(stalk.Spots, 1, { Position = before, Kind = "Walk" })
 			stalk.Previous = nil -- only once
+			self.Deck:Used("DoubleBack")
 			stalk.Left += 1
 		end
 	end
@@ -1429,18 +1441,20 @@ function NavHunt.new(ball: BasePart): NavHunt
 		return senses:Params()
 	end
 	local search = HuntSearch.new(ball, config, params, random)
+	local deck = MoveDeck.new(config, random)
 	local now = clock()
 	ball:SetAttribute("LegCount", config.Legs)
 	local self: HuntData = {
 		Ball = ball,
 		Phase = "Sweep",
 		Senses = senses,
-		Director = HuntDirector.new(config, search, params, random),
+		Deck = deck,
+		Director = HuntDirector.new(config, search, params, random, deck),
 		Search = search,
 		Feeler = NavFeeler.new(ball, config, params),
 		Snatch = NavSnatch.new(ball, config),
-		Haul = NavHaul.new(ball, config, params, random),
-		Ceiling = NavCeiling.new(ball, config, params, random),
+		Haul = NavHaul.new(ball, config, params, random, deck),
+		Ceiling = NavCeiling.new(ball, config, params, random, deck),
 		Doing = "",
 		Config = config,
 		Stalk = nil,
@@ -1476,7 +1490,6 @@ function NavHunt.new(ball: BasePart): NavHunt
 		_chaseGoal = nil,
 		_around = nil,
 		_flank = nil,
-		_flanked = "",
 		_flankedAt = -math.huge,
 		_lead = nil,
 		_approach = "",
@@ -1495,6 +1508,7 @@ function NavHunt.new(ball: BasePart): NavHunt
 		_prowlAt = 0,
 		_glanceAt = 0,
 		_behind = nil,
+		_felt = nil,
 		_glanceEnd = 0,
 	}
 	return setmetatable(self, NavHunt)
@@ -1613,6 +1627,7 @@ function NavHunt.Steer(self: NavHunt, state: any, dt: number): any
 		local hidden = self.Senses:TakeHidden()
 		if hidden and self.Director.Stage ~= "Away" then
 			self.Suspect = hidden
+			self.Deck.Habits:Notice("Hide")
 			self.Target, self.Contact, self.Stalk, self._lostSince, self._flank = nil, nil, nil, nil, nil
 			self.Senses:Forget()
 		end
@@ -1627,7 +1642,7 @@ function NavHunt.Steer(self: NavHunt, state: any, dt: number): any
 			self.Phase = job
 			self.Ball:SetAttribute("Hunt", job)
 		end
-		local quiet = job == "Terror" and STEADY[self.Director.Terror.Phase] == true
+		local quiet = job == "Terror" and self.Director.Terror:IsSteady()
 		if quiet ~= (self.Ball:GetAttribute("HuntQuiet") == true) then
 			self.Ball:SetAttribute("HuntQuiet", if quiet then true else nil)
 		end
