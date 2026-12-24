@@ -21,6 +21,9 @@ New ones go under Open; when one is built or turned down, it moves to the list b
 ### 3D view
 - **Real models in place of the placeholders.** Three.js can load glTF files, so a prop's own model could stand where its box is now. The lights would need to reach the models too. (2026-12-21)
 - **Faster redraw with Lighting on.** Making the shadows again takes about 0.3 s after each edit; only the lights near the change need it. (2026-12-21)
+- **Playing it for real.** Keys lie in their alcoves instead of all being in your hand from the start, and open their doors when you hold them there.
+- **The crew as R15s.** The players of the night simulator walk with the same animated body in its 3D view.
+- **The game's flashlight model.** Saved out of Studio as a file, to take the place of the stand-in in your hand.
 
 ### Textures
 - **Textures on props.** Wood, stone and metal on the placeholder boxes, if they are staying for long. (2026-12-21)
@@ -149,6 +152,7 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Others' torches point where they look.** Their arms and beams stay level on your screen; the server would have to share how far up or down each player looks. (2026-12-23)
 
 ## Done
+- **Walking inside as in the game.** First person with the mouse locked, a reticle, Roblox's walk and jump, an animated R15, and the game's own arm holding the flashlight or a key. (2026-12-24)
 - **A page for the monster's behavior** ("Monster", or `#monster`): its behavior tree as it runs, how much of the night each behavior takes, and every one of its numbers and moves to change, those in lists too. The flow diagram can be hidden. `sim.mjs` reports the same time per behavior. (2026-12-24)
 - **Comparing variations from the command line** (`sim.mjs`): pacing, difficulty and economy of two or more sets of rules on the same museums with the same luck, how sure each difference is, goals, odd nights, and a link that plays any of them live in the viewer. Nights take 40% less time, and finished museums are kept in files. (2026-12-23)
 - **Three lives and spectating in the game** (`LivesService`, `SpectateController`, `LivesHud`): you come back after 5 seconds in a room you know, away from the monster; out of lives you watch the others, then the monster. If nobody makes it back, the night pays nothing. (2026-12-23)

@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
+local HoldPose = require(ReplicatedStorage.Source.Shared.HoldPose)
 local HeldItem = require(script.Parent.HeldItem)
 
 local New, Children, Value = Fusion.New, Fusion.Children, Fusion.Value
@@ -134,18 +135,6 @@ function HeldView._show(self: HeldView, on: boolean)
 	end
 end
 
--- Where the elbow is: both bones their own length, bent towards the pole.
-local function elbowAt(shoulder: Vector3, wrist: Vector3, upper: number, fore: number, pole: Vector3): Vector3
-	local way = wrist - shoulder
-	local long = math.clamp(way.Magnitude, math.abs(upper - fore) + 0.01, upper + fore - 0.01)
-	local along = way.Unit
-	local out = pole - shoulder
-	out -= along * out:Dot(along)
-	local part = (upper * upper - fore * fore + long * long) / (2 * long)
-	local bend = math.sqrt(math.max(0, upper * upper - part * part))
-	return wrist - along * (long - part) + (if out.Magnitude > 1e-3 then out.Unit else -Vector3.yAxis) * bend
-end
-
 -- After the HeldItem's own Update. eye nil: you don't look out of your own head, so nothing is drawn.
 function HeldView.Update(self: HeldView, settings: any, eye: CFrame?, halfWidth: number, fieldOfView: number)
 	if eye == nil then
@@ -165,12 +154,9 @@ function HeldView.Update(self: HeldView, settings: any, eye: CFrame?, halfWidth:
 	local hand = lift * held:HandFrom(settings, halfWidth)
 	local wrist = hand * held.Joints.HandWrist
 	local pole = shoulder + Vector3.new(settings.ElbowOut, -settings.ElbowDown, 0) * scale
-	local elbow = elbowAt(shoulder, wrist, held.Joints.Upper, held.Joints.Fore, pole)
-	local up = (elbow - wrist).Unit
-	local right = up:Cross(hand.ZVector).Unit
-	local fore = CFrame.fromMatrix(Vector3.zero, right, up)
+	local elbow = HoldPose.Elbow(shoulder, wrist, held.Joints.Upper, held.Joints.Fore, pole)
 	self._hand.CFrame = hand
-	self._fore.CFrame = fore + (wrist - fore * held.Joints.ForeWrist)
+	self._fore.CFrame = HoldPose.Fore(elbow, wrist, hand, held.Joints.ForeWrist)
 
 	local handle = held.Tool:FindFirstChild("Handle")
 	if handle and handle:IsA("BasePart") then

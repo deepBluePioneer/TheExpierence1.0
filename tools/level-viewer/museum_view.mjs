@@ -30,10 +30,11 @@ export async function createGuests(scene, panel, PROPS, CRAFTS) {
   const { cam, walking } = scene, world = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff4e0', 2), sky = new THREE.HemisphereLight('#ffffff', '#8a8580', 2.2)
   sun.position.set(90, 260, 120)
   const goal = new THREE.Group(), view = createMonsterView(world)
-  world.add(sun, sky, goal)
+  const lamp = new THREE.SpotLight('#fff0d7', 0, 100, 0.5, 0.6, 0) // the flashlight, on the monster
+  world.add(sun, sky, goal, lamp, lamp.target)
   let L, data, all, sees, floors, monster, here = false, paused = false, follow = false, due = 0, wrong = '', lift = 0
   const redraw = () => { say(); scene.redraw() }
-  const hunt = createHunt(world, { monster: () => monster, walking, cam: () => cam, redraw, restart: start, click: 'Click' })
+  const hunt = createHunt(world, { monster: () => monster, walking, cam: () => cam, redraw, restart: start, click: 'Click', player: () => scene.player, changed: () => side() })
   const map = createNavMap(world, () => monster)
   const names = { Monster: () => monster.ball.props.CFrame.Position.all.map((v, k) => v + (k === 1 ? 6 : 0)), Player: () => monster.at()?.map((v, k) => v + (k === 1 ? 7.5 : 0)) }
   const tags = Object.keys(names).map(textContent => add('span', { textContent, hidden: true }))
@@ -91,10 +92,19 @@ export async function createGuests(scene, panel, PROPS, CRAFTS) {
         tag.hidden = !at || !place(tag, at)
       }
       if (!world.visible) return
-      view.draw(monster, { player: !walking() })
+      const beam = walking() && scene.player?.beam()
+      lamp.intensity = beam?.on ? 5 : 0
+      if (beam?.on) { lamp.position.set(...beam.at); lamp.target.position.set(...beam.at.map((v, k) => v + beam.to[k])); lamp.target.updateMatrixWorld() }
+      view.draw(monster, { player: !walking() && !this.person() })
       hunt.draw(sees, lift)
       map.draw()
     },
+    // The player seen from above: an R15 that walks, unless the monster has them, or has been at them.
+    person() {
+      const chest = here && monster && !walking() && !monster.held() && !monster.hidden() && monster.health() > 0 && monster.body().find(p => p.props.Name === 'UpperTorso')?.props.CFrame, at = chest && monster.at()
+      return at ? { at, yaw: Math.atan2(-chest.z.X, chest.z.Z) } : undefined
+    },
+    tucked: () => here && !!monster?.hidden(),
     holds: () => here && !!monster && !!(monster.held() || monster.hidden() || monster.stunned()), // the monster has whoever walks, or they are in a cabinet
   }
 
@@ -146,7 +156,6 @@ export async function createGuests(scene, panel, PROPS, CRAFTS) {
     on(yes) {
       here = yes
       panel.hidden = !yes
-      cam.pace = yes ? 16 : undefined // as fast as in the game: it is a chase
       if (!yes) { clear(goal); return redraw() }
       if (!monster) start()
       side()

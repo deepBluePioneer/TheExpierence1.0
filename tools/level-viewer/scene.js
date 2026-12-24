@@ -26,6 +26,7 @@
 import * as THREE from '/vendor/three/three.module.js'
 import { spaced } from '/hunt_words.mjs'
 import { CARVINGS, FINISHES, GLASS, GREY, SKINS } from '/looks.mjs'
+import { EYE } from '/avatar.mjs'
 
 THREE.ColorManagement.enabled = false // colours are shown as they are written
 
@@ -90,16 +91,20 @@ const FRAMING = `
     }`
 
 // The camera and what moves it, for any scene. cam: its pivot x, y, z, where it looks, and dist studs away from the pivot; 0: walking.
-// cam.tap(event), if there is one, is told of clicks. stride(dx, dz) walks it; draw(dt) draws the scene, dt seconds after the last frame when something is moving.
+// cam.back: how far behind the pivot the eye is when walking. cam.tap(event), if there is one, is told of clicks. stride(dx, dz), if there is one, walks it: else wish() says where to; draw(dt) draws the scene, dt seconds after the last frame when something is moving.
 export function steer(root, canvas, cam, stride, draw) {
   const keys = new Set(), walking = () => cam.dist === 0
-  let queued = false, last = 0
+  let queued = false, last = 0, tapped = false // tapped: Space went down since the last step, however short
+  const has = (...names) => names.some(n => keys.has(n)) ? 1 : 0
+  // Which way the keys say, 1 long at most, and whether to jump.
+  function wish() {
+    const ahead = has('w', 'arrowup') - has('s', 'arrowdown'), side = has('d', 'arrowright') - has('a', 'arrowleft'), long = Math.hypot(ahead, side) || 1
+    return { x: (Math.sin(cam.yaw) * ahead + Math.cos(cam.yaw) * side) / long, z: (-Math.cos(cam.yaw) * ahead + Math.sin(cam.yaw) * side) / long, jump: tapped || !!has(' ') }
+  }
   function move(dt) {
-    const has = (...names) => names.some(n => keys.has(n)) ? 1 : 0
-    const ahead = has('w', 'arrowup') - has('s', 'arrowdown'), side = has('d', 'arrowright') - has('a', 'arrowleft')
-    const speed = (walking() ? cam.pace || 24 : cam.dist * 0.7) * (keys.has('shift') && !(walking() && cam.pace) ? 2.5 : 1) * dt // cam.pace: walks at just this / (Math.hypot(ahead, side) || 1)
-    const dx = (Math.sin(cam.yaw) * ahead + Math.cos(cam.yaw) * side) * speed
-    const dz = (-Math.cos(cam.yaw) * ahead + Math.sin(cam.yaw) * side) * speed
+    if (walking() && !stride) return
+    const speed = (walking() ? cam.pace || 24 : cam.dist * 0.7) * (keys.has('shift') && !(walking() && cam.pace) ? 2.5 : 1) * dt // cam.pace: walks at just this
+    const { x, z } = wish(), dx = x * speed, dz = z * speed
     if (walking()) return stride(dx, dz)
     cam.x += dx
     cam.z += dz
@@ -114,13 +119,14 @@ export function steer(root, canvas, cam, stride, draw) {
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0)
     if (keys.size) move(dt)
     const more = draw(dt) // true: something in it moves by itself
+    if (dt) tapped = false
     last = keys.size || more ? now : 0
     if (last) redraw()
   }
   // Puts the eye away from the pivot, looking at it.
   function look(eye, aspect) {
     eye.rotation.set(-cam.pitch, -cam.yaw, 0, 'YXZ')
-    eye.position.set(0, 0, cam.dist).applyEuler(eye.rotation).add(cam)
+    eye.position.set(0, 0, cam.dist || cam.back || 0).applyEuler(eye.rotation).add(cam)
     Object.assign(eye, { fov: walking() ? 70 : 50, aspect, near: walking() ? 0.3 : Math.max(1, cam.dist / 100), far: cam.dist * 4 + 2000 })
     eye.updateProjectionMatrix()
   }
@@ -128,6 +134,7 @@ export function steer(root, canvas, cam, stride, draw) {
   canvas.oncontextmenu = e => e.preventDefault()
   canvas.onpointerdown = e => {
     document.activeElement?.blur() // so the keys steer the camera, not a field
+    if (document.pointerLockElement) return // the mouse looks round by itself (first_person.mjs)
     canvas.setPointerCapture(e.pointerId)
     let [x, y] = [e.clientX, e.clientY], far = 0
     const pan = !walking() && (e.button === 2 || e.shiftKey)
@@ -155,18 +162,20 @@ export function steer(root, canvas, cam, stride, draw) {
     if (!walking()) cam.dist = Math.max(20, Math.min(4000, cam.dist * Math.exp(e.deltaY * 0.0015)))
     redraw()
   }, { passive: false })
-  const STEER = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'])
+  const STEER = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' '])
   addEventListener('keydown', e => {
     const key = e.key.toLowerCase()
     if (root.hidden || !STEER.has(key) || e.metaKey || e.ctrlKey || /INPUT|SELECT/.test(e.target.tagName)) return
-    if (key.startsWith('arrow')) e.preventDefault()
+    if (key === ' ' && !(walking() && !stride)) return // jumps; elsewhere it is the buttons'
+    if (key.startsWith('arrow') || key === ' ') e.preventDefault()
+    if (key === ' ' && !e.repeat) tapped = true
     keys.add(key)
     redraw()
   })
   addEventListener('keyup', e => keys.delete(e.key.toLowerCase()))
   addEventListener('blur', () => keys.clear())
   new ResizeObserver(redraw).observe(canvas)
-  return { walking, redraw, look }
+  return { walking, redraw, look, wish }
 }
 
 export function createScene(root, onPick, G) {
@@ -176,12 +185,13 @@ export function createScene(root, onPick, G) {
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) } catch { return null } // no WebGL
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace
   const APART = 0.06 // studs between surfaces that would else share a plane, and flicker: roofs over walls and doorways; under them, in shares of it, round posts, angled walls, square posts and walls
-  const WALL = 1, EYE = 5.5, REACH = 1.2 // studs: wall thickness, eye height, how close to a wall's middle you can walk
+  const WALL = 1 // studs: wall thickness
   const FRAME = [0.15, 0.14, 0.13], SILL = [0.75, 0.72, 0.67] // windows
   const STAIR = [0.8, 0.78, 0.74]
   const NIGHT_SKY = [0.03, 0.04, 0.08], MOON = [0.09, 0.11, 0.17], NIGHT_GLASS = [0.2, 0.24, 0.32], NIGHT_BRASS = [0.4, 0.38, 0.35]
   const CAN = [0.2, 0.19, 0.18] // spotlights
   const SOUND = [0.35, 0.95, 0.75] // audio locations
+  const TORCH_POWER = 0.35 // of the flashlight, by its brightness in the game
   const POWER = 2.4, NEAR = 0.5, SHARP = 256 // of the lights: how strong, where shadows start (studs), a shadow map's size
   const PANE = [0.6, 0.78, 0.88], BAR = [0.3, 0.34, 0.38], PAPER = [0.969, 0.957, 0.933], SKY = [0.72, 0.84, 0.93]
   // Sightlines: from seen by nearly nothing to seen from 400 studs of way and more.
@@ -221,9 +231,26 @@ export function createScene(root, onPick, G) {
       return min(vec3(1.), v * look().rgb);
     }`
   const sheets = { value: null }, skins = { value: null }, recipes = { value: null } // the paintings' images, the textures, and what is on each frame
-  const surface = (look, more, alpha = '1.') => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { tint: { value: new THREE.Color(1, 1, 1) }, opacity: { value: 1 }, art: sheets, skins, recipes }, ...more,
-    fragmentShader: `varying vec3 v, w; uniform vec3 tint; uniform float opacity; ${look}
-    void main() { gl_FragColor = vec4(base() * tint, ${alpha}); }` })
+  // The flashlight of whoever walks inside. It casts no shadows: it is so near the eye that they would all be out of sight.
+  // Its numbers are FlashlightConfig's: how strong, how wide and how far its beam and its halo are; it is dimmer on what is close, more so on paintings.
+  const torch = { on: { value: false }, at: { value: new THREE.Vector3() }, to: { value: new THREE.Vector3(0, 0, -1) }, glow: { value: new THREE.Color() }, beam: { value: new THREE.Vector3() }, halo: { value: new THREE.Vector3() }, dim: { value: new THREE.Vector4() },
+    set({ glow, beam, halo, dim }) { const wide = ([much, angle, far]) => [much, Math.cos(angle * Math.PI / 360), far]; torch.glow.value.setRGB(...glow); torch.beam.value.set(...wide(beam)); torch.halo.value.set(...wide(halo)); torch.dim.value.set(...dim) } }
+  const TORCH = `
+    uniform bool torchOn;
+    uniform vec3 torchAt, torchTo, torchGlow, torchBeam, torchHalo;
+    uniform vec4 torchDim;
+    vec3 torchlight(float art) {
+      if (!torchOn) return vec3(0.);
+      vec3 n = normalize(cross(dFdx(w), dFdy(w))), to = torchAt - w;
+      float far = length(to), slant = max(0., dot(n, to) / far), ahead = dot(-to, torchTo) / far;
+      vec2 fade = max(vec2(0.), 1. - far / vec2(torchBeam.z, torchHalo.z));
+      float much = torchBeam.x * smoothstep(torchBeam.y, mix(torchBeam.y, 1., .6), ahead) * fade.x * fade.x + torchHalo.x * smoothstep(torchHalo.y, 1., ahead) * fade.y * fade.y;
+      much *= mix(torchDim.y, 1., smoothstep(torchDim.x, torchDim.z, far)) * mix(1., torchDim.w, art);
+      return 1. - exp(-torchGlow * much * ${TORCH_POWER.toFixed(2)} * (.2 + .8 * slant));
+    }`
+  const surface = (look, more, alpha = '1.') => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { tint: { value: new THREE.Color(1, 1, 1) }, opacity: { value: 1 }, art: sheets, skins, recipes, torchOn: torch.on, torchAt: torch.at, torchTo: torch.to, torchGlow: torch.glow, torchBeam: torch.beam, torchHalo: torch.halo, torchDim: torch.dim }, ...more,
+    fragmentShader: `varying vec3 v, w; uniform vec3 tint; uniform float opacity; ${look} ${TORCH}
+    void main() { gl_FragColor = vec4(base() * min(vec3(1.2), tint + torchlight(${look === PICTURE ? '1.' : '0.'})), ${alpha}); }` })
   const matter = surface(COLORED), brass = surface(COLORED), canvases = surface(PICTURE)
   const colored = { vertexColors: true }, over = { ...colored, transparent: true, depthTest: false, depthWrite: false } // over: seen through walls
   const bright = surface(COLORED), outline = new THREE.LineBasicMaterial(colored), bar = new THREE.LineBasicMaterial(colored)
@@ -290,10 +317,10 @@ export function createScene(root, onPick, G) {
     return thing
   }
 
-  let L, T, walls, solids = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, locks = true, keys = false, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
+  let L, T, walls, solids = [], blocks = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, locks = true, keys = false, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
      tags = [], shown = null
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
-  const { walking, redraw, look } = steer(root, canvas, cam, stride, draw)
+  const { walking, redraw, look, wish } = steer(root, canvas, cam, null, draw)
 
   // ---------------------------------------------------------------- Geometry
   const rgb = hex => [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255)
@@ -477,6 +504,7 @@ export function createScene(root, onPick, G) {
     for (const [name, tiles] of L.floors) for (const { i, j, y, shape } of tiles) {
       ground.set(`${i},${j}`, [...ground.get(`${i},${j}`) || [], { y, shape, stairs: y === null && L.stairs.find(s => s.name === name) }])
     }
+    blocks = []
     solids = slants.map(({ a, b }) => [...a, ...b].map(v => v * T))
     for (const { axis, i, j, door } of edges.values()) if (!door) solids.push([i, j, i + (axis === 'x'), j + (axis === 'z')].map(v => v * T))
 
@@ -489,8 +517,7 @@ export function createScene(root, onPick, G) {
         // A dark band along the top of its front.
         const [fx, fz] = [x + face[0] * (w / 2 + 0.04), z + face[1] * (d / 2 + 0.04)], side = (turned ? d : w) / 2 - 0.02, band = Math.min(0.6, y1 / 4)
         wall([fx - (turned ? 0 : side), fz - (turned ? side : 0)], [fx + (turned ? 0 : side), fz + (turned ? side : 0)], y + y1 - band, y + y1 + 0.03, color.map(v => v * 0.35), 0.06)
-        const [l, r, b, f] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2]
-        solids.push([l, b, r, b], [l, f, r, f], [l, b, l, f], [r, b, r, f])
+        blocks.push({ l: x - w / 2, r: x + w / 2, b: z - d / 2, f: z + d / 2, low: y + y0, top: y + y1 })
       })
     }
 
@@ -1109,26 +1136,6 @@ export function createScene(root, onPick, G) {
     const { axis, a0, a1, y0, y1 } = here.stairs
     return y0 + (y1 - y0) * Math.max(0, Math.min(1, (at[axis === 'x' ? 0 : 1] - a0) / (a1 - a0)))
   }
-  // Walk by dx, dz, kept REACH from every wall: running into one slides you along it.
-  function stride(dx, dz) {
-    if (made.guests?.holds()) return
-    const far = Math.hypot(dx, dz), steps = Math.ceil(far / 0.5), reach = far + 2 * REACH
-    const near = solids.filter(([ax, az, bx, bz]) => Math.min(ax, bx) < cam.x + reach && Math.max(ax, bx) > cam.x - reach
-      && Math.min(az, bz) < cam.z + reach && Math.max(az, bz) > cam.z - reach)
-    for (let n = 0; n < steps; n++) {
-      cam.x += dx / steps
-      cam.z += dz / steps
-      for (const [ax, az, bx, bz] of [...near, ...near]) { // twice, for corners
-        const ux = bx - ax, uz = bz - az
-        const t = Math.max(0, Math.min(1, ((cam.x - ax) * ux + (cam.z - az) * uz) / (ux * ux + uz * uz)))
-        const ox = cam.x - ax - ux * t, oz = cam.z - az - uz * t, off = Math.hypot(ox, oz)
-        if (off >= REACH || !off) continue
-        cam.x += ox / off * (REACH - off)
-        cam.z += oz / off * (REACH - off)
-      }
-    }
-    cam.y = EYE + (heightAt(cam.x, cam.z) ?? cam.y - EYE)
-  }
   const spot = new THREE.Vector3()
   function draw(dt) {
     if (!L) return
@@ -1146,7 +1153,7 @@ export function createScene(root, onPick, G) {
     pane.uniforms.opacity.value = night ? 0.25 : 0.35
     for (const thing of overhead) thing.visible = roofed
     for (const { lit: [thing], ends } of shone) thing.geometry.setDrawRange(ends[0], ends[roofed ? 3 : 2] - ends[0])
-    const moving = made.guests?.frame(dt, night), lights = made.guests?.lights()
+    const walked = made.player?.step(dt, wish()), moving = made.guests?.frame(dt, night) || walked, lights = made.guests?.lights()
     if (lights || dimmed.size) flicker(lights?.factor, lights?.off || [0, 0, 0], lights?.deep || 0)
     look(eye, w / h)
     eye.updateMatrixWorld()
@@ -1155,6 +1162,7 @@ export function createScene(root, onPick, G) {
     renderer.render(world, eye)
     renderer.autoClear = false // over the museum, behind its walls
     if (made.guests?.world.visible) renderer.render(made.guests.world, eye)
+    made.player?.draw(renderer, eye, night)
     const inside = walking() && walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`)
     for (const { el, room, home, far = 60, n, x, y, z } of tags) {
       const at = spot.set(x, y, z).applyMatrix4(eye.matrixWorldInverse), deep = -at.z
@@ -1173,7 +1181,10 @@ export function createScene(root, onPick, G) {
 
   const caster = new THREE.Raycaster()
   const made = {
-    // For those who move about in it (museum_view.mjs): .guests has their own .world, drawn with this one; frame(dt, night), true while they move; lights(), what they do to its lights (flicker), if anything; show(place); holds(), whether the camera may not walk.
+    // For those who move about in it (museum_view.mjs): .guests has their own .world, drawn with this one; frame(dt, night), true while they move; lights(), what they do to its lights (flicker), if anything; show(place); holds(), whether the camera may not walk; tucked(), whether they are in a cabinet; person(), who is there when nobody walks inside: { at, yaw }.
+    // .player: whoever walks inside (first_person.mjs), if that is loaded. ground: what they walk on and into; lamps(): the lights as they burn now; torch: their flashlight's light.
+    ground: { walls: () => solids, blocks: () => blocks, floor: (x, z) => heightAt(x, z) }, torch, night: () => lighting && shone.length > 0,
+    lamps: () => [...L.lights, ...L.spots].map((light, n) => dimmed.has(n) ? { ...light, brightness: light.brightness * dimmed.get(n) } : light),
     root, walking, redraw, ray(e) { caster.setFromCamera(new THREE.Vector2(e.offsetX / canvas.clientWidth * 2 - 1, 1 - e.offsetY / canvas.clientHeight * 2), eye); return caster.ray },
     update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, locks: on => { locks = on }, keys: on => { keys = on }, audio: on => { audio = on } }
   return made

@@ -39,6 +39,18 @@
   .scene .tools { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
   .scene .tools > * { pointer-events: auto; }
   #walk { flex: none; }
+  /* Walking inside: the game's reticle and Roblox's row of tools. */
+  .scene.locked, .scene.locked canvas { cursor: none; }
+  .scene.locked .tools { display: none; }
+  .reticle { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgb(240 236 226 / .75); box-shadow: 0 0 2px #0008; pointer-events: none; }
+  .prompt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 6px; background: #14141acc; color: #f0ece2; pointer-events: none; }
+  .hotbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; }
+  .hotbar[hidden] { display: none; }
+  .scene:not(.locked) .hotbar { bottom: auto; top: 12px; }
+  .hotbar button { position: relative; width: 66px; height: 60px; padding: 24px 2px 2px; border: 2px solid transparent; border-radius: 6px; background: #14141ab0; color: #f0ece2; font-size: 11px; line-height: 1.1; }
+  .hotbar button[aria-pressed=true] { border-color: #f0ece2; }
+  .hotbar b { position: absolute; left: 5px; top: 3px; font-size: 11px; opacity: .8; }
+  .hotbar i { position: absolute; left: 50%; top: 8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; }
   .scene .tools label { flex: none; }
   #key i, #heat i, #roles i, #panes i, .fits i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 6px; }
   .scene .tools input { width: auto; margin: 0 3px 0 0; }
@@ -353,7 +365,7 @@ function show(n) {
 }
 // ---------------------------------------------------------------- 3D view (scene.js)
 function render3D() { if (scene && !$('scene').hidden) scene.update(L, at(), selected) }
-const KEYS = { over: 'Drag to turn, scroll to zoom, right-drag or WASD to move, Q and E for down and up', walk: 'Drag to look around, WASD to walk, Shift to run' }
+const KEYS = { over: 'Drag to turn, scroll to zoom, right-drag or WASD to move, Q and E for down and up', walk: 'Drag to look around, WASD to walk, Shift to run', inside: 'WASD to walk, Space to jump, 1 to 7 for what you hold, click or F for the flashlight, V to see yourself, Esc to free the mouse' }
 function overview() {
   scene.fit()
   if (document.body.classList.contains('twin')) mirror?.near()
@@ -364,8 +376,9 @@ $('walk').onclick = () => {
   if (scene.cam.dist === 0) { guests?.exit(); return overview() }
   scene.walk(selected || 'Lobby')
   guests?.enter()
+  scene.player.enter()
   $('walk').textContent = 'Back to overview'
-  $('keys').textContent = KEYS.walk
+  $('keys').textContent = KEYS.inside
   $('walk').blur()
 }
 for (const grid of ['roofs', 'textures', 'trim', 'signs', 'locks', 'lighting', 'gizmos', 'audio', 'glazing', 'art', 'paintings', 'sightlines', 'props', 'examples']) $(grid).onchange = () => {
@@ -403,12 +416,15 @@ $('hunted').onchange = async e => {
 async function load3D() { // Three.js loads the first time it is needed -> whether it is there
   if (scene) return true
   $('mode').disabled = true
-  try { scene = (await import('/scene.js')).createScene($('scene'), name => document.body.classList.contains('night') || select(name), G) } catch (e) {
+  try { scene = (await import('/scene.js')).createScene($('scene'), name => document.body.classList.contains('night') || select(name), G)
+    if (scene) scene.player = await (await import('/first_person.mjs')).createFirstPerson(scene) } catch (e) {
     console.error(e)
+    scene = undefined
     $('error').textContent = "Couldn't load the 3D view. If the viewer was just updated, restart its server and reload."
     return false
   } finally { $('mode').disabled = false }
   if (!scene) $('error').textContent = "This browser can't show 3D (no WebGL)."
+  else scene.player.level(L)
   return !!scene
 }
 $('mode').onclick = async () => {
@@ -553,6 +569,7 @@ function receive({ lua, draft, canUndo, read = G.read(lua) }) {
   plan = read
   L = Object.assign(made, { draft, canUndo, glow: lightMap(made, G.studs(made, made.examples)) })
   guests?.level(L)
+  scene?.player.level(L)
   const fresh = !view // a new plan, not an edit
   if (!find(selected)) selected = null
   stop()

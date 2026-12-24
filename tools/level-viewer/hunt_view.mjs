@@ -2,7 +2,7 @@
 // controls and gauges in the side panel; and how whoever walks inside is the player.
 //
 //   const hunt = createHunt(scene, host)
-//     host: { monster(), walking(), cam(), redraw(), restart(), bring() (a player, if there is none), click ('Click', how a spot is chosen), ground (its height, if the level lies on any) }
+//     host: { player() (first_person.mjs, whose flashlight it is when there is one), changed() (the panel is out of date), monster(), walking(), cam(), redraw(), restart(), bring() (a player, if there is none), click ('Click', how a spot is chosen), ground (its height, if the level lies on any) }
 //   hunt.begin(monster)   gives a new one the settings here      hunt.preset()
 //   hunt.follow()         each frame, when walking inside: the player goes with the camera, or the camera with them
 //   hunt.draw(parts, lift)   what it senses, remembers and searches; parts: all that stops its sight; lift: its middle over the floor
@@ -14,8 +14,9 @@ import * as THREE from '/vendor/three/three.module.js'
 import * as rules from '/proving_rules.mjs'
 import { FILES } from '/monster.mjs'
 import { doing, spaced } from '/hunt_words.mjs'
+import { EYE } from '/avatar.mjs'
 
-export const EYE = 5.5 // studs: eye height
+export { EYE }
 export const RED = '#c9372c', DREAD = '#7b3fa0', GOLD = '#e0a11b', TEAL = '#0f8a80', BLUE = '#2868c8'
 export const vec = p => new THREE.Vector3(p[0], p[1], p[2])
 export { spaced }
@@ -159,7 +160,7 @@ export function createHunt(world, host) {
     add('label', {}, 'How hard it hunts ', add('select', { onchange: e => { preset = e.target.value; host.restart(); e.target.blur() } }, ...['Calm', 'Normal', 'Relentless'].map(name => add('option', { value: name, textContent: name, selected: name === preset })))),
     add('h2', { textContent: 'What it learns' }), learned,
   ]
-  function light(on) { torch = on; host.monster()?.torch(on) }
+  function light(on) { torch = on; host.player?.()?.light(on); host.monster()?.torch(on) }
   function follow() {
     const monster = host.monster()
     if (host.walking()) {
@@ -168,12 +169,14 @@ export function createHunt(world, host) {
       else if (wasIn) { const [x, y, z] = monster.at(); Object.assign(host.cam(), { x, y: y + EYE, z }) } // where it let them out
       else { const { x, y, z, yaw } = host.cam(); monster.put([x, y - EYE, z], -yaw) }
       wasIn = !!inside
+      const lit = host.player?.()?.lit()
+      if (lit !== undefined && lit !== torch) { torch = lit; monster.torch(lit); host.changed?.() }
     }
   }
   function key(e) {
     const key = e.key.toLowerCase(), monster = host.monster(), cam = host.cam()
     if (!host.walking() || !monster || !'ef'.includes(key) || e.repeat || e.metaKey || e.ctrlKey || e.target.closest?.('input, select, textarea')) return false
-    if (key === 'f') { light(!torch); return true }
+    if (key === 'f') { if (host.player?.()) return false; light(!torch); return true } // first_person.mjs has it
     if (monster.hidden()) { monster.unhide(); return true }
     const near = monster.cabinets.find(c => Math.hypot(c.exit[0] - cam.x, c.exit[2] - cam.z) < 6 && Math.abs(c.exit[1] - cam.y + EYE) < 6) // HidingConfig.Reach
     if (near) { monster.hide(near); if (monster.hidden()) cam.yaw = Math.atan2(near.out[0], -near.out[2]) }

@@ -10,7 +10,7 @@
 const TOKEN = /\s+|--\[\[[\s\S]*?\]\]|--[^\n]*|([A-Za-z_]\w*)|(0x[\da-fA-F]+|\d+\.?\d*(?:e[+-]?\d+)?|\.\d+)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\.\.=|\.\.\.|[=~<>]=|\/\/=|\/\/|[-+*/%]=|->|::|\.\.|[-+*/%^#<>=(){}[\];:,.?|&])/y
 const KEYWORDS = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while'.split(' '))
 const POWER = { or: 1, and: 2, '<': 3, '>': 3, '<=': 3, '>=': 3, '~=': 3, '==': 3, '..': 4, '+': 5, '-': 5, '*': 6, '/': 6, '//': 6, '%': 6, '^': 8 }
-const AXES = new Set(['X', 'Y', 'Z', 'Magnitude', 'Unit']) // only vectors have these
+const AXES = new Set(['X', 'Y', 'Z', 'Magnitude', 'Unit']) // read straight off a vector; a Table that has them hands them out (below its class)
 const MATHS = new Set(['Dot', 'Cross', 'Lerp', 'VectorToWorldSpace', 'PointToWorldSpace', 'VectorToObjectSpace', 'PointToObjectSpace']) // only vectors and CFrames do these
 const NAMED = { '+': 'plus', '-': 'minus', '*': 'times', '/': 'over', '//': 'floored', '%': 'mod', '^': 'pow', '..': 'join' }
 
@@ -328,6 +328,7 @@ export class Table {
   list() { return [...this.arr] }
   entries() { return [...this.arr.map((v, n) => [n + 1, v]).filter(e => e[1] !== undefined), ...this.numbers ? [...this.numbers.keys].map((k, n) => [k, this.numbers.values[n]]).filter(e => e[1] !== undefined) : [], ...this.map || [], ...this.names().map(k => [k.slice(1), this[k]])] }
 }
+for (const name of AXES) Object.defineProperty(Table.prototype, name, { get() { return this.get(name) } })
 export const table = (items = [], keyed = []) => {
   const made = new Table()
   if (items.includes(undefined)) items.forEach((v, n) => v !== undefined && made.set(n + 1, v))

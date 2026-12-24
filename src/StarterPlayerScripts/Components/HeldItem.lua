@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local HoldConfig = require(ReplicatedStorage.Source.Shared.HoldConfig)
+local HoldPose = require(ReplicatedStorage.Source.Shared.HoldPose)
 
 local ARM = { "RightUpperArm", "RightLowerArm", "RightHand" }
 
@@ -122,12 +123,8 @@ end
 -- Where the pose puts the hand, seen from the eye.
 -- halfWidth: half the screen's width, 1 stud ahead (math.huge for others).
 function HeldItem.HandFrom(self: HeldItem, settings: any, halfWidth: number): CFrame
-	local pose: HoldConfig.Pose = settings.Poses[self.Tool:GetAttribute("Hold")] or settings.Poses.Default
-	local x = math.min(pose.X, -pose.Z * halfWidth * settings.Edge)
-	return CFrame.new(Vector3.new(x, pose.Y, pose.Z) * self.Scale)
-		* CFrame.fromOrientation(math.rad(pose.Pitch), math.rad(pose.Yaw), math.rad(pose.Roll))
-		* self.Tool.Grip.Rotation
-		* self.Grip.CFrame:Inverse()
+	local hold = self.Tool:GetAttribute("Hold") :: string?
+	return HoldPose.Hand(settings, hold, self.Scale, halfWidth, self.Tool.Grip, self.Grip.CFrame)
 end
 
 -- 0 to 1: how far the arm has come up since the Tool was taken out.

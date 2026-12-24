@@ -33,6 +33,7 @@ export class CF { // a place, and the ways its x, y and z point
   get RightVector() { return this.x }
   get UpVector() { return this.y }
   get LookVector() { return this.z.by(-1) }
+  get ZVector() { return this.z }
   get Rotation() { return new CF(O, this.x, this.y, this.z) }
   VectorToWorldSpace({ X, Y, Z }) {
     const { x, y, z } = this
@@ -386,8 +387,8 @@ export function createRoblox({ sources = {}, seed } = {}) {
   const G = {
     ...LIBRARIES, game, workspace, Enum,
     Vector3: { new: (x, y, z) => new V(x, y, z), xAxis: AX, yAxis: AY, zAxis: AZ, zero: O, one: new V(1, 1, 1) },
-    CFrame: { new: (x, y, z) => x === undefined ? new CF(O) : x instanceof V ? y ? lookAt(x, y) : new CF(x) : new CF(new V(x, y, z)), identity: new CF(O), Angles: angles, lookAt, fromAxisAngle: (axis, turn) => about(axis.Unit, turn), fromMatrix: (p, x, y, z) => new CF(p, x, y, z || x.Cross(y).Unit) },
-    Color3: { new: (r = 0, g = 0, b = 0) => color(...[r, g, b].map(v => Math.round(v * 255))), fromRGB: color },
+    CFrame: { new: (x, y, z) => x === undefined ? new CF(O) : x instanceof V ? y ? lookAt(x, y) : new CF(x) : new CF(new V(x, y, z)), identity: new CF(O), Angles: angles, fromOrientation: (x, y, z) => angles(0, y, 0).times(angles(x, 0, 0)).times(angles(0, 0, z)), lookAt, fromAxisAngle: (axis, turn) => about(axis.Unit, turn), fromMatrix: (p, x, y, z) => new CF(p, x, y, z || x.Cross(y).Unit) },
+    Color3: { new: (r = 0, g = 0, b = 0) => color(...[r, g, b].map(v => Math.round(v * 255))), fromRGB: color, fromHex: hex => color(...[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16))) },
     UDim2: { fromScale: (x, y) => [x, y], fromOffset: () => undefined },
     Random: { new: seed_ => new Random(seed_ ?? (seed === undefined ? undefined : seed++)) },
     Instance: { new: kind => new Instance(kind) }, RaycastParams: params('RaycastParams'), OverlapParams: params('OverlapParams'),

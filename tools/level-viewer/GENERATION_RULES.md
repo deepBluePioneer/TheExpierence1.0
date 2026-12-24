@@ -377,6 +377,18 @@ The code is `Locks.lua`; the sizes of leaves and alcoves are in `Sizes.lua`.
 
 In 3D, "Locked doors" shows them, and they stop you when you walk inside. "Show keys" takes down the paintings with keys behind them. The ball monster's own mode in 3D opens them all, as its navmesh has no doors yet.
 
+## Walking inside
+
+"Walk inside" in 3D is the museum as someone in the game sees it.
+
+1. **You are an R15**, with the 15 parts and joints of Roblox's, 4.5 studs up to the eye (`avatar.mjs`). It breathes, walks, falls and lands. From above, with the ball monster on, it is the player you send about. V shows you yourself, which the game does not do: it is first person only.
+2. **You move as a Humanoid does** (`walker.mjs`): 16 studs a second and no running, jumps 7.2 studs high, steps up 2 studs. Walls, locked doors and standing lamps stop you a stud away; you can stand on a prop you can jump onto.
+3. **The mouse is taken to the middle**, hidden, with the game's reticle there. Esc gives it back and a click takes it again. It turns you as far as it does in Roblox, up to 80 degrees up and down.
+4. **What you hold is in your hand.** 1 is the flashlight, 2 to 7 the keys of this museum; the same number again puts it away. A click or F switches the flashlight, which only shines while you hold it. Its numbers are `FlashlightConfig.lua`'s, and it lights what is under the reticle. The flashlight itself is a stand-in: the game's model is only in Studio.
+5. **The arm is the game's.** `HoldPose.lua` works out hand, elbow and forearm, for `HeldItem` and `HeldView` in Roblox and for `avatar.mjs` here, by the numbers of `HoldConfig.lua`. Change either and both change.
+6. **It is drawn as in a ViewportFrame:** last, by its own camera, so no wall cuts into it. With "Lighting" on it is lit as `ViewLight.lua` does it, by the four strongest lamps with no wall between.
+7. **Check it:** `node check_walk.mjs` runs and jumps about in every room of four museums and goes through every doorway that isn't locked: never in a wall or a prop, never without a floor. It also checks the speeds and heights above, that the joints stay joined and that the hand reaches what it holds.
+
 ## The other level: the ball monster's proving grounds
 
 Not generated: it is the game's own test level, the same every time. Choose it at the top left of the viewer.
