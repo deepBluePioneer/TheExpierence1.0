@@ -125,9 +125,10 @@ export function steer(root, canvas, cam, stride, draw) {
   }
   // Puts the eye away from the pivot, looking at it.
   function look(eye, aspect) {
-    eye.rotation.set(-cam.pitch, -cam.yaw, 0, 'YXZ')
+    const [up, side, roll] = cam.shake || [0, 0, 0] // radians (first_person.mjs); cam.widen: degrees wider than usual
+    eye.rotation.set(-cam.pitch + up, -cam.yaw + side, roll, 'YXZ')
     eye.position.set(0, 0, cam.dist || cam.back || 0).applyEuler(eye.rotation).add(cam)
-    Object.assign(eye, { fov: walking() ? 70 : 50, aspect, near: walking() ? 0.3 : Math.max(1, cam.dist / 100), far: cam.dist * 4 + 2000 })
+    Object.assign(eye, { fov: walking() ? 70 + (cam.widen || 0) : 50, aspect, near: walking() ? 0.3 : Math.max(1, cam.dist / 100), far: cam.dist * 4 + 2000 })
     eye.updateProjectionMatrix()
   }
 
@@ -192,6 +193,7 @@ export function createScene(root, onPick, G) {
   const CAN = [0.2, 0.19, 0.18] // spotlights
   const SOUND = [0.35, 0.95, 0.75] // audio locations
   const TORCH_POWER = 0.35 // of the flashlight, by its brightness in the game
+  const FIRE_POWER = 1.35 // of the flamethrower's light, by its brightness in the game, measured in Studio
   const POWER = 2.4, NEAR = 0.5, SHARP = 256 // of the lights: how strong, where shadows start (studs), a shadow map's size
   const PANE = [0.6, 0.78, 0.88], BAR = [0.3, 0.34, 0.38], PAPER = [0.969, 0.957, 0.933], SKY = [0.72, 0.84, 0.93]
   // Sightlines: from seen by nearly nothing to seen from 400 studs of way and more.
@@ -235,7 +237,22 @@ export function createScene(root, onPick, G) {
   // Its numbers are FlashlightConfig's: how strong, how wide and how far its beam and its halo are; it is dimmer on what is close, more so on paintings.
   const torch = { on: { value: false }, at: { value: new THREE.Vector3() }, to: { value: new THREE.Vector3(0, 0, -1) }, glow: { value: new THREE.Color() }, beam: { value: new THREE.Vector3() }, halo: { value: new THREE.Vector3() }, dim: { value: new THREE.Vector4() },
     set({ glow, beam, halo, dim }) { const wide = ([much, angle, far]) => [much, Math.cos(angle * Math.PI / 360), far]; torch.glow.value.setRGB(...glow); torch.beam.value.set(...wide(beam)); torch.halo.value.set(...wide(halo)); torch.dim.value.set(...dim) } }
+  // The light of their flamethrower: one at its nozzle and one in the stream, as PointLights without shadows. at: where, and how far it shines; glow: its colour, as strong as it is.
+  const fire = { at: { value: [new THREE.Vector4(), new THREE.Vector4()] }, glow: { value: [new THREE.Vector3(), new THREE.Vector3()] } }
   const TORCH = `
+    uniform vec4 fireAt[2];
+    uniform vec3 fireGlow[2];
+    vec3 firelight() {
+      vec3 much = vec3(0.), n = normalize(cross(dFdx(w), dFdy(w)));
+      for (int k = 0; k < 2; k++) {
+        vec3 to = fireAt[k].xyz - w;
+        float far = length(to), fade = max(0., 1. - far / max(fireAt[k].w, .01));
+        much += fireGlow[k] * fade * fade * (.2 + .8 * max(0., dot(n, to) / max(far, .01)));
+      }
+      return much * ${FIRE_POWER.toFixed(2)};
+    }
+    // Light adds up as it does in Roblox: before it is turned into what a screen shows.
+    vec3 withFire(vec3 lit) { return pow(pow(lit, vec3(2.2)) + firelight(), vec3(1. / 2.2)); }
     uniform bool torchOn;
     uniform vec3 torchAt, torchTo, torchGlow, torchBeam, torchHalo;
     uniform vec4 torchDim;
@@ -248,9 +265,9 @@ export function createScene(root, onPick, G) {
       much *= mix(torchDim.y, 1., smoothstep(torchDim.x, torchDim.z, far)) * mix(1., torchDim.w, art);
       return 1. - exp(-torchGlow * much * ${TORCH_POWER.toFixed(2)} * (.2 + .8 * slant));
     }`
-  const surface = (look, more, alpha = '1.') => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { tint: { value: new THREE.Color(1, 1, 1) }, opacity: { value: 1 }, art: sheets, skins, recipes, torchOn: torch.on, torchAt: torch.at, torchTo: torch.to, torchGlow: torch.glow, torchBeam: torch.beam, torchHalo: torch.halo, torchDim: torch.dim }, ...more,
+  const surface = (look, more, alpha = '1.') => new THREE.ShaderMaterial({ vertexShader: VERTEX, uniforms: { tint: { value: new THREE.Color(1, 1, 1) }, opacity: { value: 1 }, art: sheets, skins, recipes, torchOn: torch.on, torchAt: torch.at, torchTo: torch.to, torchGlow: torch.glow, torchBeam: torch.beam, torchHalo: torch.halo, torchDim: torch.dim, fireAt: fire.at, fireGlow: fire.glow }, ...more,
     fragmentShader: `varying vec3 v, w; uniform vec3 tint; uniform float opacity; ${look} ${TORCH}
-    void main() { gl_FragColor = vec4(base() * min(vec3(1.2), tint + torchlight(${look === PICTURE ? '1.' : '0.'})), ${alpha}); }` })
+    void main() { gl_FragColor = vec4(base() * min(vec3(1.2), withFire(tint + torchlight(${look === PICTURE ? '1.' : '0.'}))), ${alpha}); }` })
   const matter = surface(COLORED), brass = surface(COLORED), canvases = surface(PICTURE)
   const colored = { vertexColors: true }, over = { ...colored, transparent: true, depthTest: false, depthWrite: false } // over: seen through walls
   const bright = surface(COLORED), outline = new THREE.LineBasicMaterial(colored), bar = new THREE.LineBasicMaterial(colored)
@@ -1182,8 +1199,8 @@ export function createScene(root, onPick, G) {
   const caster = new THREE.Raycaster()
   const made = {
     // For those who move about in it (museum_view.mjs): .guests has their own .world, drawn with this one; frame(dt, night), true while they move; lights(), what they do to its lights (flicker), if anything; show(place); holds(), whether the camera may not walk; tucked(), whether they are in a cabinet; person(), who is there when nobody walks inside: { at, yaw }.
-    // .player: whoever walks inside (first_person.mjs), if that is loaded. ground: what they walk on and into; lamps(): the lights as they burn now; torch: their flashlight's light.
-    ground: { walls: () => solids, blocks: () => blocks, floor: (x, z) => heightAt(x, z) }, torch, night: () => lighting && shone.length > 0,
+    // .player: whoever walks inside (first_person.mjs), if that is loaded. ground: what they walk on and into; lamps(): the lights as they burn now; torch, fire: their flashlight's light, and their flamethrower's.
+    ground: { walls: () => solids, blocks: () => blocks, floor: (x, z) => heightAt(x, z) }, torch, fire, night: () => lighting && shone.length > 0,
     lamps: () => [...L.lights, ...L.spots].map((light, n) => dimmed.has(n) ? { ...light, brightness: light.brightness * dimmed.get(n) } : light),
     root, walking, redraw, ray(e) { caster.setFromCamera(new THREE.Vector2(e.offsetX / canvas.clientWidth * 2 - 1, 1 - e.offsetY / canvas.clientHeight * 2), eye); return caster.ray },
     update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, locks: on => { locks = on }, keys: on => { keys = on }, audio: on => { audio = on } }

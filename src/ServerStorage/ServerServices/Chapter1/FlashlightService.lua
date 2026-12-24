@@ -18,7 +18,7 @@
 	                          Restoring easel (wiping, RestorationService), the
 	                          tool is put away in the backpack and can't be
 	                          taken out; afterwards it goes back to the hand if
-	                          it was out before.
+	                          it was out before (HandTool).
 
 	Tool attributes: On (bool), Busy (bool: put away for carrying/wiping).
 	Lamp attribute: Rest (CFrame, the lamp's place in the Handle), which
@@ -39,13 +39,12 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local FlashlightConfig = require(ReplicatedStorage.Source.Shared.FlashlightConfig)
-local HoldGrip = require(ServerStorage.Source.Components.HoldGrip)
+local HandTool = require(ServerStorage.Source.Components.HandTool)
 
 local FlashlightService = Knit.CreateService({ Name = "FlashlightService", Client = {} })
 
 function FlashlightService:KnitInit()
 	self._trove = Trove.new()
-	self._fitted = setmetatable({}, { __mode = "k" }) :: { [Model]: boolean } -- characters given a flashlight
 end
 
 -- The lamp's three lights, in an Attachment at the lens.
@@ -168,95 +167,24 @@ function FlashlightService:_makeTool(): Tool?
 	tool:SetAttribute("Hold", "Torch")
 	tool:AddTag(Tags.HeldItem)
 	tool:SetAttribute("On", FlashlightConfig.StartOn)
-	tool:SetAttribute("Busy", false)
 	setLights(tool, FlashlightConfig.StartOn)
 	return tool
 end
 
--- Hands the character its flashlight and keeps it put away while carrying or wiping.
-function FlashlightService:_onCharacter(player: Player, character: Model)
-	if self._fitted[character] then
-		return
-	end
-	self._fitted[character] = true
-	local trove = Trove.new()
-	self._trove:Add(trove)
-	trove:Connect(character.AncestryChanged, function()
-		if not character:IsDescendantOf(game) then
-			trove:Destroy()
-		end
-	end)
-	local humanoid = character:WaitForChild("Humanoid", 10)
-	local root = character:WaitForChild("HumanoidRootPart", 10)
-	local backpack = player:FindFirstChildOfClass("Backpack")
-	if not (humanoid and humanoid:IsA("Humanoid") and root and root:IsA("BasePart") and backpack) then
-		return
-	end
-	local tool = self:_makeTool()
-	if tool == nil then
-		return
-	end
-	HoldGrip.Fit(tool, character)
-	trove:Add(tool)
-	trove:Connect(tool.Activated, function()
-		if tool:GetAttribute("Busy") then
-			return
-		end
-		local on = not tool:GetAttribute("On")
-		tool:SetAttribute("On", on)
-		setLights(tool, on)
-	end)
-	tool.Parent = backpack
-	if FlashlightConfig.StartEquipped then
-		humanoid:EquipTool(tool)
-	end
-
-	local wasOut = false
-	local function busy(): boolean
-		local carrying = root:GetAttribute("CarryId")
-		local restoring = root:GetAttribute("Restoring")
-		return (typeof(carrying) == "string" and carrying ~= "") or (typeof(restoring) == "string" and restoring ~= "")
-	end
-	local function update()
-		local now = busy()
-		local was = tool:GetAttribute("Busy") == true
-		if now and not was then
-			wasOut = tool.Parent == character
-			tool:SetAttribute("Busy", true)
-			if wasOut then
-				humanoid:UnequipTools()
-			end
-		elseif not now and was then
-			tool:SetAttribute("Busy", false)
-			if wasOut and tool.Parent == backpack and humanoid.Health > 0 then
-				humanoid:EquipTool(tool)
-			end
-			wasOut = false
-		end
-	end
-	trove:Connect(root:GetAttributeChangedSignal("CarryId"), update)
-	trove:Connect(root:GetAttributeChangedSignal("Restoring"), update)
-	-- Taken out while busy: straight back into the backpack (deferred: the
-	-- equip is still being handled when Parent changes).
-	trove:Connect(tool.AncestryChanged, function()
-		if tool:GetAttribute("Busy") and tool.Parent == character then
-			task.defer(function()
-				if tool:GetAttribute("Busy") and tool.Parent == character then
-					humanoid:UnequipTools()
-				end
-			end)
-		end
-	end)
-	update()
-end
-
+-- Hands each of their characters a flashlight, and switches it when it is clicked.
 function FlashlightService:_onPlayer(player: Player)
-	self._trove:Connect(player.CharacterAdded, function(character)
-		self:_onCharacter(player, character)
+	HandTool.Give(self._trove, player, function()
+		return self:_makeTool()
+	end, FlashlightConfig.StartEquipped, function(tool, trove)
+		trove:Connect(tool.Activated, function()
+			if tool:GetAttribute("Busy") then
+				return
+			end
+			local on = not tool:GetAttribute("On")
+			tool:SetAttribute("On", on)
+			setLights(tool, on)
+		end)
 	end)
-	if player.Character then
-		task.spawn(self._onCharacter, self, player, player.Character)
-	end
 end
 
 function FlashlightService:KnitStart()

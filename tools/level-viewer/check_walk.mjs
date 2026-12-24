@@ -4,11 +4,13 @@
 // It walks at 16 studs a second and jumps 7.2 high. In every room of each museum it runs and jumps about for a while,
 // and never gets into a wall or a prop, off the floor or out of the building; and it can go through every doorway.
 // The R15's joints stay joined however it moves, its feet are on the floor, and its hand reaches what it holds.
+// The flamethrower's fire comes up, reaches as far at any frame rate, is gone soon after, and is one Roblox can make.
 import fs from 'node:fs'
 import { createHold, EYE, HOLD_FILES, PARTS, pose } from './avatar.mjs'
 import { drawing } from './drawing.mjs'
+import { createFlame, MOST } from './flame.mjs'
 import { artList, museum } from './make_level.mjs'
-import { V } from './roblox.mjs'
+import { CF, V } from './roblox.mjs'
 import { createWalker, JUMP, SPEED, STEP } from './walker.mjs'
 
 let wrong = 0
@@ -40,7 +42,7 @@ const stood = (x, y, z) => ({ x, y, z, vx: 0, vy: 0, vz: 0, on: true }), TICK = 
 // ---- The body
 const read = f => fs.readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8'), hold = createHold(Object.fromEntries(HOLD_FILES.map(f => [f, read(f)])))
 const gap = (parts, a, p, b, q) => parts[a].times(new V(...p)).plus(parts[b].times(new V(...q)).by(-1)).Magnitude
-const tools = [{ grip: hold.fit(hold.flash.get('Grip')) }, ...['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'White'].map(hold.key)]
+const tools = [{ grip: hold.fit(hold.flash.get('Grip')) }, ...['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'White'].map(hold.key), hold.gun()]
 need(Object.keys(PARTS).length === 16, 'an R15 has 15 parts and its HumanoidRootPart')
 need(EYE === 4.5 && Math.abs(pose().Head.Y - 4.6) < 0.01, 'it is not as tall as an R15')
 for (let k = 0; k < 400; k++) {
@@ -52,8 +54,47 @@ for (let k = 0; k < 400; k++) {
   for (const [a, p, b, q] of joints) { const off = gap(parts, a, p, b, q); need(off < 0.002, `${a} and ${b} are ${off.toFixed(3)} studs apart, holding tool ${k % tools.length}`) }
   for (const [name, { x, y, z }] of Object.entries(parts)) need(Math.abs(x.Cross(y).Dot(z) - 1) < 1e-6, `${name} is out of shape`)
 }
+
+// ---- The flamethrower's fire
+{
+  const { config } = hold.flame, layers = config.get('Layers'), spot = new CF(new V()), reach = []
+  for (const name of config.get('Order').list()) {
+    const layer = layers.get(name), num = key => layer.get(key)
+    for (const slider of config.get('LayerSliders').list()) { const [key, least, most] = slider.list(); need(num(key) >= least && num(key) <= most, `${name}.${key} is ${num(key)}, off its slider`) }
+    need(num('LifeMin') <= num('LifeMax') && num('SpeedMin') <= num('SpeedMax'), `${name}: a least over its most`)
+    for (const key of ['Sizes', 'Fades', 'Colors']) { const when = num(key).list().map(k => k.get(key === 'Colors' ? 'At' : 1)); need(when[0] === 0 && when.at(-1) === 1 && when.every((v, k) => !k || v > when[k - 1]), `${name}.${key} must go from 0 to 1, or Roblox refuses it`) }
+    need(num('Sizes').list().every(k => k.get(2) * num('Size') <= 10), `${name}: Roblox draws no particle over size 10`)
+    need(num('Texture').startsWith('rbxasset://textures/particles/'), `${name}: a picture that players may not have`)
+  }
+  for (const slider of config.get('Sliders').list()) { const [key, least, most] = slider.list(); need(config.get(key) >= least && config.get(key) <= most, `${key} is ${config.get(key)}, off its slider`) }
+  const parts = hold.gun().parts.map(p => p.name), heats = config.get('HotColors').list().map(k => k.get('At')), whens = new Set(['Held', 'Firing', 'Cooling', 'Start', 'Stop']), bangs = []
+  need(config.get('HotParts').list().every(name => parts.includes(name)), 'a part that should heat up is not on the flamethrower')
+  need(heats[0] === 0 && heats.at(-1) === 1 && heats.every((v, k) => !k || v > heats[k - 1]), 'HotColors must go from 0 to 1')
+  need(config.get('Order').list().every(name => whens.has(layers.get(name).get('When'))), 'a layer that never burns')
+  need(config.get('Edge') * (1 + config.get('BangLight')) < 0.6, 'the glow at the edges of the view hides too much')
+  for (const tick of [1 / 30, 1 / 60, 1 / 144]) {
+    let dice = 11, most = 0, far = 0, gone = 0, bang = 0, lick = 0, wisp = 0
+    const fire = createFlame(hold.flame, () => (dice = dice * 16807 % 2147483647) / 2147483647), step = (held, firing) => fire.step(tick, { held, firing, nozzle: spot, pilot: spot }), at = `at ${Math.round(1 / tick)} frames`
+    for (let t = 0; t < 1; t += tick) step(true, false)
+    need(fire.power === 0 && fire.layers.every(l => l.name === 'Pilot' ? l.all.length : !l.all.length), `only the pilot flame should burn before it fires, ${at}`)
+    for (let t = 0; t < 4; t += tick) { step(true, true); bang = Math.max(bang, fire.bang); most = Math.max(most, ...fire.layers.map(l => l.all.length)); if (t > 2) far = Math.max(far, ...fire.layers.find(l => l.name === 'Tongues').all.map(p => -p.z)) }
+    need(fire.power === 1 && fire.heat === 1 && fire.bang < 0.01 && most < MOST, `power ${fire.power}, ${most} particles in one layer, ${at}`)
+    reach.push(far)
+    bangs.push(bang)
+    const many = name => fire.layers.find(l => l.name === name).all.length
+    need(!many('Lick') && !many('Wisp'), `it cools while it fires, ${at}`)
+    for (let t = 0; t < 1; t += tick) { step(true, false); lick = Math.max(lick, many('Lick')); wisp = Math.max(wisp, many('Wisp')) }
+    need(lick && wisp && !many('Lick'), `no last lick or no smoke off its nozzle, ${at}`)
+    // Pressed again and again, a push never grows past one.
+    for (let k = 0; k < 30; k++) { step(true, k % 2 === 0); need(fire.bang < 1.15, `a push of ${fire.bang.toFixed(2)}, ${at}`) }
+    while ((step(false, false), fire.alive || fire.power) && gone < 9) gone += tick
+    need(gone < 3, `its fire is still there ${gone.toFixed(1)} s after, ${at}`)
+  }
+  need(Math.min(...bangs) > 0.85 && Math.max(...bangs) < 1.01, `it catches with a push of ${bangs.map(v => v.toFixed(2))} at 30, 60 and 144 frames`)
+  need(Math.min(...reach) > 15 && Math.max(...reach) < 40 && Math.max(...reach) - Math.min(...reach) < 4, `it reaches ${reach.map(v => v.toFixed(1))} studs at 30, 60 and 144 frames`)
+}
 if (wrong) process.exit(console.log(`${wrong} wrong`) || 1)
-console.log('ok    it walks, steps, jumps and holds as in Roblox')
+console.log('ok    it walks, steps, jumps, holds and fires as in Roblox')
 
 // ---- In museums
 const [first, rooms = 15] = process.argv.slice(2), [from, to = from] = first ? first.split('-').map(Number) : [], draw = await drawing(), art = await artList(), { view } = draw

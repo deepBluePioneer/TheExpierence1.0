@@ -7,7 +7,9 @@
 //     how: { time, stride (studs walked), speed, air (0 to 1), rise (studs a second), hold, tool }
 //   const hold = createHold(sources)     sources: the text of HOLD_FILES
 //     hold.config   hold.flash   hold.key(name) -> { grip, hold, parts }: a key as KeyModel.lua makes it
-//     hold.arm(tool, halfWidth) -> { hand, fore, item }: what you see of your own arm, seen from the eye (HeldView)
+//     hold.gun() -> the same of the flamethrower, as FlamethrowerModel.lua makes it
+//     hold.flame -> { config, feel, defaults }: FlameConfig, to tune; FlameFeel; and FlameConfig as it was written
+//     hold.arm(tool, halfWidth, lift, nudge) -> { hand, fore, item }: what you see of your own arm, seen from the eye (HeldView)
 //     hold.reach(parts, tool)   puts the right arm of a pose() on what it holds (HeldItem)
 import { CF, V, angles, createRoblox } from './roblox.mjs'
 import { R } from './luau.mjs'
@@ -68,25 +70,27 @@ export function pose(how = {}) {
   return parts
 }
 
-export const HOLD_FILES = [...['HoldConfig', 'HoldPose', 'FlashlightConfig', 'KeyConfig'].map(f => `ReplicatedStorage/Shared/${f}.lua`), 'ReplicatedStorage/Tags.lua', ...['KeyModel', 'KeyShape'].map(f => `ServerStorage/Components/${f}.lua`)]
+export const HOLD_FILES = [...['HoldConfig', 'HoldPose', 'FlashlightConfig', 'KeyConfig', 'FlameConfig', 'FlameFeel'].map(f => `ReplicatedStorage/Shared/${f}.lua`), 'ReplicatedStorage/Tags.lua', ...['KeyModel', 'KeyShape', 'FlamethrowerModel'].map(f => `ServerStorage/Components/${f}.lua`)]
 export function createHold(sources) {
   const { load } = createRoblox({ sources }), shared = name => load(`ReplicatedStorage/Shared/${name}.lua`), one = (module, name) => (...all) => R.first(module.get(name)(...all))
-  const config = shared('HoldConfig'), flash = shared('FlashlightConfig'), maths = shared('HoldPose'), keys = shared('KeyConfig').get('Keys'), Key = load('ServerStorage/Components/KeyModel.lua')
+  const config = shared('HoldConfig'), flash = shared('FlashlightConfig'), maths = shared('HoldPose'), keys = shared('KeyConfig').get('Keys'), Key = load('ServerStorage/Components/KeyModel.lua'), Gun = load('ServerStorage/Components/FlamethrowerModel.lua')
+  const flame = { config: shared('FlameConfig'), feel: shared('FlameFeel'), defaults: createRoblox({ sources }).load('ReplicatedStorage/Shared/FlameConfig.lua') }
   const [Hand, Elbow, Fore] = ['Hand', 'Elbow', 'Fore'].map(name => one(maths, name)), num = name => config.get(name)
   const scale = (UPPER + FORE + HAND) / num('ArmLength')
   const fit = grip => grip.times(at(0, -PARTS.RightHand[2] * num('FistTop'), 0)) // HoldGrip.Fit
-  // The Tool's parts, each { size, at (in the Handle), color, kind }
-  function key(name) {
-    const tool = one(Key, 'Tool')(name, keys.get(name)), handle = tool.children.find(p => p.props.Name === 'Handle').props.CFrame.Inverse()
-    return { grip: fit(tool.props.Grip), hold: tool.attributes.Hold, parts: tool.children.filter(p => p.part).map(({ props }) => ({ size: props.Size.all, at: handle.times(props.CFrame), color: [...props.Color], kind: props.ClassName === 'WedgePart' ? 'wedge' : props.Shape?.Name === 'Cylinder' ? 'round' : 'box' })) }
+  // The Tool's parts, each { name, size, at (in the Handle), color, kind }
+  const key = name => look(one(Key, 'Tool')(name, keys.get(name))), gun = () => look(one(Gun, 'Tool')())
+  function look(tool) {
+    const handle = tool.children.find(p => p.props.Name === 'Handle').props.CFrame.Inverse()
+    return { grip: fit(tool.props.Grip), hold: tool.attributes.Hold, parts: tool.children.filter(p => p.part).map(({ props }) => ({ name: props.Name, size: props.Size.all, at: handle.times(props.CFrame), color: [...props.Color], kind: props.ClassName === 'WedgePart' ? 'wedge' : props.Shape?.Name === 'Cylinder' ? 'round' : 'box' })) }
   }
   const pole = shoulder => shoulder.plus(v(num('ElbowOut'), -num('ElbowDown'), 0).by(scale))
   const handOf = (tool, halfWidth) => Hand(config, tool.hold, scale, halfWidth, tool.grip, PALM), itemOf = (tool, hand) => hand.times(PALM).times(tool.grip.Inverse())
   const shoulderAt = pose().UpperTorso.times(v(1, 0.563, 0))
   return {
-    config, flash, key, scale, fit,
-    arm(tool, halfWidth, lift = 0) {
-      const hand = handOf(tool, halfWidth).plus(v(0, -lift, 0)), wrist = hand.times(inHand[0]), shoulder = shoulderAt.plus(v(0, -EYE, 0))
+    config, flash, flame, key, gun, scale, fit,
+    arm(tool, halfWidth, lift = 0, nudge = new CF(v())) {
+      const still = handOf(tool, halfWidth).plus(v(0, -lift, 0)), place = still.Position, hand = new CF(place).times(nudge).times(still.plus(place.by(-1))), wrist = hand.times(inHand[0]), shoulder = shoulderAt.plus(v(0, -EYE, 0))
       return { hand, fore: Fore(Elbow(shoulder, wrist, UPPER, FORE, pole(shoulder)), wrist, hand, inFore[1]), item: itemOf(tool, hand) }
     },
     reach(parts, tool) {

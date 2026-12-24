@@ -41,6 +41,7 @@ local Fusion = require(ReplicatedStorage.CustomPackages.FusionRoot.Fusion)
 
 local CarryConfig = require(ReplicatedStorage.Source.Shared.CarryConfig)
 local Carry = require(ReplicatedStorage.Source.Simulation.Carry)
+local Flame = require(ReplicatedStorage.Source.Simulation.Flame)
 
 local New, Children, OnEvent, Value, Computed = Fusion.New, Fusion.Children, Fusion.OnEvent, Fusion.Value, Fusion.Computed
 
@@ -336,6 +337,9 @@ function CarryController:_onFrame()
 	params.FilterDescendantsInstances = { root.Parent :: Instance }
 	local hit = Workspace:Raycast(origin, camera.CFrame.LookVector * Carry.Setting("Reach"), params)
 	local _, target = Carry.PieceOf(if hit then hit.Instance else nil)
+	if carryId == "" and Flame.Held(root.Parent) then
+		target = nil -- the button fires the flamethrower
+	end
 	self._aim = { Origin = origin, Hit = if hit then hit.Position else nil, Root = target }
 
 	if carryId ~= "" then

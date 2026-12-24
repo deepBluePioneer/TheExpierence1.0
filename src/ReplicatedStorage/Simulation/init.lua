@@ -13,6 +13,7 @@ local GROUPS: { any } = {
 	require(script.Doors), -- button-operated doors (state set by DoorService)
 	require(script.Hiding), -- hide in cabinets / under tables (Hide prompt, Leave button); the tentacle ball can pull you out
 	require(script.Carry), -- click to lift framed art off the wall and carry it in front of you; click again to drop (after Hiding: hiding drops it)
+	require(script.Flame), -- hold the button to fire the flamethrower in your hand (after Carry, which leaves the button alone meanwhile)
 	-- require(script.PlayerMovement), -- add groups here as features are built
 }
 

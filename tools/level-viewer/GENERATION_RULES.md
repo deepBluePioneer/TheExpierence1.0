@@ -384,10 +384,23 @@ In 3D, "Locked doors" shows them, and they stop you when you walk inside. "Show 
 1. **You are an R15**, with the 15 parts and joints of Roblox's, 4.5 studs up to the eye (`avatar.mjs`). It breathes, walks, falls and lands. From above, with the ball monster on, it is the player you send about. V shows you yourself, which the game does not do: it is first person only.
 2. **You move as a Humanoid does** (`walker.mjs`): 16 studs a second and no running, jumps 7.2 studs high, steps up 2 studs. Walls, locked doors and standing lamps stop you a stud away; you can stand on a prop you can jump onto.
 3. **The mouse is taken to the middle**, hidden, with the game's reticle there. Esc gives it back and a click takes it again. It turns you as far as it does in Roblox, up to 80 degrees up and down.
-4. **What you hold is in your hand.** 1 is the flashlight, 2 to 7 the keys of this museum; the same number again puts it away. A click or F switches the flashlight, which only shines while you hold it. Its numbers are `FlashlightConfig.lua`'s, and it lights what is under the reticle. The flashlight itself is a stand-in: the game's model is only in Studio.
+4. **What you hold is in your hand.** 1 is the flashlight, 2 the flamethrower, the rest the keys of this museum; the same number again puts it away. A click or F switches the flashlight, which only shines while you hold it. Its numbers are `FlashlightConfig.lua`'s, and it lights what is under the reticle. The flashlight itself is a stand-in: the game's model is only in Studio.
 5. **The arm is the game's.** `HoldPose.lua` works out hand, elbow and forearm, for `HeldItem` and `HeldView` in Roblox and for `avatar.mjs` here, by the numbers of `HoldConfig.lua`. Change either and both change.
 6. **It is drawn as in a ViewportFrame:** last, by its own camera, so no wall cuts into it. With "Lighting" on it is lit as `ViewLight.lua` does it, by the four strongest lamps with no wall between.
-7. **Check it:** `node check_walk.mjs` runs and jumps about in every room of four museums and goes through every doorway that isn't locked: never in a wall or a prop, never without a floor. It also checks the speeds and heights above, that the joints stay joined and that the hand reaches what it holds.
+7. **Check it:** `node check_walk.mjs` runs and jumps about in every room of four museums and goes through every doorway that isn't locked: never in a wall or a prop, never without a floor. It also checks the speeds and heights above, that the joints stay joined, that the hand reaches what it holds, and that the fire is one Roblox can make.
+
+### The flamethrower
+For now only its look and feel: the fire burns, hurts and scares nothing, and goes through walls.
+1. **Hold the left button to fire.** It never runs out.
+   - It catches with a bang: a flash and a ball of fire, the tool kicks up, your view widens for a moment, and its light flares and settles. Pressed again and again, a bang never grows past one.
+   - The stream surges and weaves a few times a second. It is white-hot at the nozzle, red and sooty at its end, with flames drawn out along their way and sparks that drop.
+   - Its light flickers and wanders, so that shadows dance (in Studio; the viewer's fire casts none), and the edges of your view glow.
+   - Let go and there is one last lick at the nozzle. The sparks linger; the nozzle, which has heated up, cools with a wisp of smoke.
+2. **One set of numbers.** `FlameConfig.lua` has every layer of the fire, its light and its feel, and `FlameFeel.lua` the maths. The game makes ParticleEmitters of it (`FlameEmitters.lua`); the viewer runs particles by the same rules (`flame.mjs`) and draws them (`flame_view.mjs`). Change either file and both change.
+3. **Try numbers live.** The "Flamethrower" panel shows while you hold it: press Esc for the mouse, tick "Keep firing", move the sliders. They are kept in that browser only. "Copy changes" copies what differs, to put into `FlameConfig.lua`. In Studio the same sliders are under F4.
+4. **Roblox draws a particle twice as wide as its Size**, so the viewer does too. The strength of its light on the walls (`FIRE_POWER` in `scene.js`) was measured in Studio.
+5. **Its pictures are those every Roblox client has.** The viewer reads them from the Roblox Studio on this computer; without it, it draws a soft blob. None are kept in this repository.
+6. **Its light keeps 1.5 studs off a wall,** measured straight from the nozzle to where it has wandered, so it never shines from inside one.
 
 ## The other level: the ball monster's proving grounds
 

@@ -72,6 +72,8 @@ function HoldController:KnitInit()
 	self._viewed = nil :: HeldItem.HeldItem? -- what it shows
 	self._seen, self._seenFalls = Vector3.zero, -Vector3.yAxis -- the light where you are, at the last look
 	self._lit, self._falls = Vector3.zero, -Vector3.yAxis -- the same, smoothed
+	self._nudge = CFrame.identity -- how your hand trembles, seen from your eye
+	self._glow = Vector3.zero -- light that what you hold throws on your arm
 end
 
 function HoldController:_closeView()
@@ -129,7 +131,7 @@ function HoldController:_step(dt: number)
 					self:_closeView()
 					self._view, self._viewed = HeldView.new(held), held
 				end
-				self._view:Update(Tuning, eye, halfWidth, camera.FieldOfView)
+				self._view:Update(Tuning, eye, halfWidth, camera.FieldOfView, self._nudge)
 				if eye then
 					self:_light(dt, tool, eye)
 				end
@@ -168,8 +170,24 @@ function HoldController:_light(dt: number, tool: Tool, eye: CFrame)
 	if tool:GetAttribute("On") == true then
 		light += Vector3.one * Tuning.TorchGlow
 	end
+	light += self._glow
 	light = light * 2 ^ Lighting.ExposureCompensation + Vector3.one * Tuning.Darkest
 	self._view:SetLight(shade(light, Tuning.Fill), shade(light, Tuning.Shine), self._falls, eye)
+end
+
+-- Whoever draws the Tool in your hand: how it trembles (seen from your eye) and the light it throws on your arm.
+function HoldController:SetFeel(nudge: CFrame, glow: Vector3)
+	self._nudge, self._glow = nudge, glow
+end
+
+-- Your eye and where the Handle in your hand is drawn, both in the world; nil when you don't look out of your own head.
+function HoldController:DrawnHandle(): (CFrame?, CFrame?)
+	local eye = ownEye()
+	local handle = self._view and self._view:Handle()
+	if eye and handle then
+		return eye, eye * handle
+	end
+	return nil, nil
 end
 
 function HoldController:_drawPanel()

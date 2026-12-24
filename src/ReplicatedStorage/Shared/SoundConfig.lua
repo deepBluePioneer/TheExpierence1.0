@@ -112,6 +112,11 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Elevator.Ding"] = { Asset = "", Volume = 0.8, Min = 6, Max = 60 },
 	["Elevator.Lever"] = { Asset = "", Volume = 0.9, Pitch = 0.45, Min = 4, Max = 50 }, -- the leave lever pulled, from the lever (the light switch click, pitched down)
 	["Flashlight.Click"] = { Asset = "", Bus = "Sfx", Volume = 0.45, Pitch = 1.6, PitchJitter = 0.05, Min = 1, Max = 14 }, -- a flashlight switched on or off, from the torch (the light switch click, pitched up)
+	-- Flamethrower (FlamethrowerController; silent until sounds are picked), all from its nozzle
+	["Flame.Ignite"] = { Asset = "", Volume = 0.9, PitchJitter = 0.06, Min = 6, Max = 70 }, -- the fuel catching: a whoosh
+	["Flame.Loop"] = { Asset = "", Volume = 0.8, Loop = true, Min = 8, Max = 90 }, -- the roar while it fires
+	["Flame.Stop"] = { Asset = "", Volume = 0.6, PitchJitter = 0.06, Min = 5, Max = 50 }, -- the last puff as you let go
+	["Flame.Pilot"] = { Asset = "", Volume = 0.25, Loop = true, Min = 1, Max = 10 }, -- the pilot flame's hiss while it is in the hand
 
 
 	-- Hiding

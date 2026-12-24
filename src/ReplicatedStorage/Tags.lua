@@ -36,6 +36,7 @@ return table.freeze({
 	Spider = "Spider", -- invisible anchored root of a wandering spider (server moves it over floors, walls, ceilings); the client draws the rigged model and its IK legs on it; Speed, Paused
 	Trailer = "Trailer", -- the place's trailer folder: each child folder is a shot of CutsceneService Helper points (TrailerService)
 	HeldItem = "HeldItem", -- a Tool the arm holds by IK (HoldController); attribute Hold = its pose in HoldConfig.Poses
+	Flamethrower = "Flamethrower", -- a flamethrower Tool (FlamethrowerModel): its Handle has Attachments Nozzle and Pilot; FlamethrowerController draws its fire
 	HeadLamp = "HeadLamp", -- the "Lamp" Attachment on a character's torso holding its chest lamp's lights (FlashlightService; name kept from the old head lamp)
 	LightFixture = "LightFixture", -- part holding a light fixture's light(s): Room, Emergency (exit/emergency: stays on); its lights have WantsShadow (the client's shadow budget picks which cast)
 	LightSwitch = "LightSwitch", -- a light switch's plate; Room (the room it switches); its Model has a PromptLocation and a Toggle part

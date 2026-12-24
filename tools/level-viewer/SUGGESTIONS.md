@@ -140,6 +140,12 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **See the night through a player's eyes.** The 3D view beside the simulator follows from above; the camera could sit in the watched player's head instead. (2026-12-22)
 
 ### In the game
+- **Rumble for the flamethrower** on a gamepad or phone, with Roblox's `HapticEffect`. (2026-12-24)
+- **Fire that does something.** It burns webs off paintings, and the monster shies away from it for a while: a way to buy time, not to win. It would need a wall to stop it first. (2026-12-24)
+- **Fire that meets walls.** It spreads over what it hits and leaves a scorch that fades. (2026-12-24)
+- **Fuel.** A small tank, with a refill to find, so that it is worth saving. The gauge is on the tool already. (2026-12-24)
+- **Heat shimmer** over the flamethrower's stream. (2026-12-24)
+- **A real flamethrower model, held in two hands,** and its sounds: catching, roaring, stopping, the pilot's hiss. The code plays them once `SoundConfig` has them. (2026-12-24)
 - **Easels.** The generator places none, so a painting can be taken down but not restored yet. They need a rule: how many, in which rooms, clear of the ways. (2026-12-23, suggested next)
 - **Build this museum in Studio.** The one open in the viewer, hand edits too, instead of only a seed. (2026-12-23)
 - **Generate on another thread in the browser.** The page stands still while it makes a museum; a Web Worker would keep it going. (2026-12-23)
@@ -152,6 +158,8 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Others' torches point where they look.** Their arms and beams stay level on your screen; the server would have to share how far up or down each player looks. (2026-12-23)
 
 ## Done
+- **A punchier flamethrower:** it catches with a bang, surges, its flames are drawn out over a white-hot root, sparks linger, the nozzle glows and cools with a wisp of smoke, the edges of your view glow and its light wanders. All with sliders. (2026-12-24)
+- **A flamethrower,** in the game and walking inside the viewer: seven layers of particles, light on the room and your arm, shake and kick, from one set of numbers, with sliders in both. It touches nothing yet. (2026-12-24)
 - **Walking inside as in the game.** First person with the mouse locked, a reticle, Roblox's walk and jump, an animated R15, and the game's own arm holding the flashlight or a key. (2026-12-24)
 - **A page for the monster's behavior** ("Monster", or `#monster`): its behavior tree as it runs, how much of the night each behavior takes, and every one of its numbers and moves to change, those in lists too. The flow diagram can be hidden. `sim.mjs` reports the same time per behavior. (2026-12-24)
 - **Comparing variations from the command line** (`sim.mjs`): pacing, difficulty and economy of two or more sets of rules on the same museums with the same luck, how sure each difference is, goals, odd nights, and a link that plays any of them live in the viewer. Nights take 40% less time, and finished museums are kept in files. (2026-12-23)

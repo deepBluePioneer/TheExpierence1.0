@@ -42,6 +42,7 @@ export type HeldView = typeof(setmetatable(
 		_items: { [BasePart]: BasePart }, -- the Tool's own part -> its copy
 		_shoulder: Vector3?, -- seen from the eye
 		_shown: boolean,
+		_handle: CFrame, -- the copy of the Handle, seen from the eye
 	},
 	HeldView
 ))
@@ -116,6 +117,7 @@ function HeldView.new(held: HeldItem.HeldItem): HeldView
 		_items = items,
 		_shoulder = nil,
 		_shown = false,
+		_handle = CFrame.identity,
 	}, HeldView) :: any
 end
 
@@ -135,8 +137,15 @@ function HeldView._show(self: HeldView, on: boolean)
 	end
 end
 
--- After the HeldItem's own Update. eye nil: you don't look out of your own head, so nothing is drawn.
-function HeldView.Update(self: HeldView, settings: any, eye: CFrame?, halfWidth: number, fieldOfView: number)
+-- After the HeldItem's own Update. nudge: how the hand trembles, seen from the eye. eye nil: you don't look out of your own head, so nothing is drawn.
+function HeldView.Update(
+	self: HeldView,
+	settings: any,
+	eye: CFrame?,
+	halfWidth: number,
+	fieldOfView: number,
+	nudge: CFrame
+)
 	if eye == nil then
 		self:_show(false)
 		return
@@ -152,6 +161,7 @@ function HeldView.Update(self: HeldView, settings: any, eye: CFrame?, halfWidth:
 	assert(shoulder)
 	local lift = CFrame.new(0, -LIFT * (1 - held:Raised()) ^ 2, 0)
 	local hand = lift * held:HandFrom(settings, halfWidth)
+	hand = CFrame.new(hand.Position) * nudge * hand.Rotation
 	local wrist = hand * held.Joints.HandWrist
 	local pole = shoulder + Vector3.new(settings.ElbowOut, -settings.ElbowDown, 0) * scale
 	local elbow = HoldPose.Elbow(shoulder, wrist, held.Joints.Upper, held.Joints.Fore, pole)
@@ -161,6 +171,7 @@ function HeldView.Update(self: HeldView, settings: any, eye: CFrame?, halfWidth:
 	local handle = held.Tool:FindFirstChild("Handle")
 	if handle and handle:IsA("BasePart") then
 		local at = hand * held.Grip.CFrame * held.Tool.Grip:Inverse()
+		self._handle = at
 		for part, made in self._items do
 			made.CFrame = at * handle.CFrame:ToObjectSpace(part.CFrame)
 			made.Color = part.Color -- (a lens goes dark with its torch)
@@ -173,6 +184,12 @@ function HeldView.Update(self: HeldView, settings: any, eye: CFrame?, halfWidth:
 	self._fore.Transparency = arm
 	self._camera.FieldOfView = fieldOfView
 	self:_show(true)
+end
+
+-- Where the Handle is drawn, seen from the eye; nil while nothing is. (What can't be drawn in a ViewportFrame,
+-- like the flamethrower's fire, starts there in the world.)
+function HeldView.Handle(self: HeldView): CFrame?
+	return if self._shown then self._handle else nil
 end
 
 -- ambient, light: what comes from all round and from one side. falls: which way that one goes, in the world.

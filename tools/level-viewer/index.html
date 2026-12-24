@@ -43,11 +43,21 @@
   .scene.locked, .scene.locked canvas { cursor: none; }
   .scene.locked .tools { display: none; }
   .reticle { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgb(240 236 226 / .75); box-shadow: 0 0 2px #0008; pointer-events: none; }
+  .edge { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--tone), transparent 30%, transparent 70%, var(--tone)), linear-gradient(var(--tone), transparent 30%, transparent 70%, var(--tone)); }
+  .edge[hidden] { display: none; }
   .prompt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 6px; background: #14141acc; color: #f0ece2; pointer-events: none; }
+  .flame { position: absolute; right: 12px; top: 12px; width: 230px; max-height: calc(100% - 100px); overflow-y: auto; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; background: #14141ad0; color: #f0ece2; font-size: 12px; }
+  .flame[hidden], .scene.locked .flame { display: none; }
+  .flame summary { cursor: pointer; font-weight: 600; }
+  .flame details { margin-top: 8px; }
+  .flame p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+  .flame details label { display: grid; grid-template-columns: 1fr auto; margin-top: 4px; }
+  .flame details input { grid-column: 1 / 3; width: 100%; margin: 0; }
+  .flame .changed output { color: #ffb066; font-weight: 600; }
   .hotbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 6px; }
   .hotbar[hidden] { display: none; }
   .scene:not(.locked) .hotbar { bottom: auto; top: 12px; }
-  .hotbar button { position: relative; width: 66px; height: 60px; padding: 24px 2px 2px; border: 2px solid transparent; border-radius: 6px; background: #14141ab0; color: #f0ece2; font-size: 11px; line-height: 1.1; }
+  .hotbar button { position: relative; width: 66px; height: 60px; padding: 24px 0 2px; border: 2px solid transparent; border-radius: 6px; background: #14141ab0; color: #f0ece2; font-size: 10px; line-height: 1.1; }
   .hotbar button[aria-pressed=true] { border-color: #f0ece2; }
   .hotbar b { position: absolute; left: 5px; top: 3px; font-size: 11px; opacity: .8; }
   .hotbar i { position: absolute; left: 50%; top: 8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; }
@@ -365,7 +375,7 @@ function show(n) {
 }
 // ---------------------------------------------------------------- 3D view (scene.js)
 function render3D() { if (scene && !$('scene').hidden) scene.update(L, at(), selected) }
-const KEYS = { over: 'Drag to turn, scroll to zoom, right-drag or WASD to move, Q and E for down and up', walk: 'Drag to look around, WASD to walk, Shift to run', inside: 'WASD to walk, Space to jump, 1 to 7 for what you hold, click or F for the flashlight, V to see yourself, Esc to free the mouse' }
+const KEYS = { over: 'Drag to turn, scroll to zoom, right-drag or WASD to move, Q and E for down and up', walk: 'Drag to look around, WASD to walk, Shift to run', inside: 'WASD to walk, Space to jump, the number keys for what you hold, click or F for the flashlight, hold the button to fire the flamethrower, V to see yourself, Esc to free the mouse' }
 function overview() {
   scene.fit()
   if (document.body.classList.contains('twin')) mirror?.near()

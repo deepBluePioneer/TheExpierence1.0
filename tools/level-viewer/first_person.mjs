@@ -1,5 +1,5 @@
 // Walking inside as the game plays: out of your own head, the mouse locked to the middle, a reticle, and your arm holding
-// the flashlight or a key. The body is an R15 (avatar.mjs), it walks as a Humanoid does (walker.mjs), and the arm goes where
+// the flashlight, a key or the flamethrower. The body is an R15 (avatar.mjs), it walks as a Humanoid does (walker.mjs), and the arm goes where
 // the game's own HoldPose.lua puts it.
 //
 //   scene.player = await createFirstPerson(scene)     scene: from createScene (scene.js), which then calls
@@ -7,11 +7,16 @@
 //   player.enter()        whoever walks in: takes the mouse (from a click)
 //   player.lit()          whether their flashlight is on, and in their hand     player.light(on)
 //   player.beam()         { at, to, on }: from where it shines, and which way
+//   player.fire           the flamethrower's fire (flame.mjs). It touches nothing yet, neither here nor in the game
 //
 // Your own arm isn't in the museum. It is drawn over it by a camera of its own, as the game's HeldView does it in a
 // ViewportFrame: no wall cuts into it, and its light is one colour from all round and one from a side (ViewLight).
 import * as THREE from '/vendor/three/three.module.js'
 import { createHold, EYE, HOLD_FILES, PARTS, pose } from '/avatar.mjs'
+import { createFlame, tintAt } from '/flame.mjs'
+import { createFlamePanel, createFlameView } from '/flame_view.mjs'
+import { LIBRARIES } from '/luau.mjs'
+import { CF, V } from '/roblox.mjs'
 import { createWalker } from '/walker.mjs'
 import { toneOf } from '/monster.mjs'
 
@@ -64,16 +69,17 @@ function flashlight() {
     thing(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 20), lens, along(-0.62)), thing(new THREE.BoxGeometry(0.08, 0.05, 0.16), paint(METAL), m => m.position.set(0, 0.16, -0.12)))
   return { group, glow: on => lens.color.setRGB(...(on ? GLASS : [70, 66, 58]).map(v => v / 255)) }
 }
-function keyShape(parts) {
+function partShape(parts) {
   const group = new THREE.Group()
-  for (const { size: [w, h, d], at, color, kind } of parts) {
+  const named = {}
+  for (const { name, size: [w, h, d], at, color, kind } of parts) {
     // Roblox's cylinder lies along x, and its wedge is high at the back.
     const shape = kind === 'round' ? new THREE.CylinderGeometry(d / 2, d / 2, w, 28).rotateZ(Math.PI / 2) : kind === 'wedge' ? new THREE.ExtrudeGeometry(new THREE.Shape([[-d / 2, -h / 2], [d / 2, -h / 2], [d / 2, h / 2]].map(p => new THREE.Vector2(...p))), { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2).rotateY(-Math.PI / 2) : new THREE.BoxGeometry(w, h, d)
-    const part = thing(shape, paint(color))
+    const part = named[name] = thing(shape, paint(color))
     put(part, at)
     group.add(part)
   }
-  return { group, glow() { } }
+  return { group, named, glow() { } }
 }
 
 export async function createFirstPerson(scene) {
@@ -99,7 +105,8 @@ export async function createFirstPerson(scene) {
 
   // ---------------------------------------------------------------- What they carry
   const TORCH = { name: 'Flashlight', grip: hold.fit(flash('Grip')), hold: undefined, ...flashlight() }
-  let tools = [TORCH], held = TORCH, on = flash('StartOn'), raised = 0
+  const gun = hold.gun(), FLAME = { name: 'Flamethrower', color: '#ff8a30', ...gun, ...partShape(gun.parts) }
+  let tools = [TORCH, FLAME], held = TORCH, on = flash('StartOn'), raised = 0
   const bar = document.createElement('div'), reticle = document.createElement('div'), prompt = document.createElement('div')
   bar.className = 'hotbar'; reticle.className = 'reticle'; prompt.className = 'prompt'
   prompt.textContent = 'Click to look around. Esc frees the mouse.'
@@ -119,22 +126,78 @@ export async function createFirstPerson(scene) {
   }
   function level(L) {
     const was = held?.name
-    tools = [TORCH, ...(L?.locks || []).map(({ name, color }) => { const id = name[0].toUpperCase() + name.slice(1), key = hold.key(id); return { name: `${id} key`, color, ...key, ...keyShape(key.parts) } })]
+    tools = [TORCH, FLAME, ...(L?.locks || []).map(({ name, color }) => { const id = name[0].toUpperCase() + name.slice(1), key = hold.key(id); return { name: `${id} key`, color, ...key, ...partShape(key.parts) } })]
     held = was && (tools.find(t => t.name === was) || TORCH)
     list()
   }
   const lit = () => on && held === TORCH
   function light(yes) { on = yes; scene.redraw() }
 
+  // ---------------------------------------------------------------- Its fire
+  const fire = createFlame(hold.flame), flames = await createFlameView(fire), panel = createFlamePanel(root, hold.flame, () => scene.redraw()), hot = name => hold.flame.config.get(name)
+  let pressed = false, jet = new CF(new V()), glow = [0, 0, 0], carried // carried: how the body has the tool, seen from its feet
+  // Its hot nozzle, as FlamethrowerController colours it. Neon isn't dimmed by the dark round it.
+  const nozzle = hot('HotParts').list().map(name => { const part = FLAME.named[name]; return { part, cold: part.material, hot: paint([0, 0, 0], true) } })
+  function heat() {
+    const now = fire.heat, tone = tintAt(hot('HotColors'), now).map(v => v / 255)
+    for (const { part, cold, hot } of nozzle) { part.material = now ? hot : cold; hot.color.setRGB(...tone) }
+  }
+  const edge = document.createElement('div') // the edges of the view glow
+  edge.className = 'edge'
+  edge.hidden = true
+  edge.style.setProperty('--tone', `rgb(${hot('LightColor').join(' ')})`)
+  canvas.after(edge)
+  const WALL = 1.5 // studs: the light in the stream stays this far off a wall (FlameEmitters)
+  // Where the tool is in the museum: in the hand you see, or in the hand of the body you look at.
+  function gunAt(eye, from) {
+    const [c, s] = [Math.cos(cam.yaw), Math.sin(cam.yaw)], side = new V(c, 0, s)
+    if (from) return new CF(new V(me.x, me.y, me.z), side, new V(0, 1, 0), new V(-s, 0, c)).times(from)
+    const back = new V(...ahead()).by(-1), half = Math.tan(35 * Math.PI / 180) * canvas.clientWidth / Math.max(1, canvas.clientHeight)
+    return new CF(new V(...eye), side, back.Cross(side), back).times(hold.arm(FLAME, half, LIFT * (1 - raised) ** 2, fire.nudge()).item)
+  }
+  function burn(dt, eye, way, third) {
+    const out = held === FLAME && !tucked(), firing = out && (pressed || panel.trying())
+    let pilot = jet
+    panel.el.hidden = !out
+    if (out) {
+      const gun = gunAt(eye, third && carried), at = name => gun.times(new CF(hot(name)))
+      jet = at('Nozzle')
+      pilot = at('PilotAt')
+      if (!third) { // it crosses the middle of the screen AimAt studs ahead
+        const back = jet.Position.plus(new V(...eye.map((v, k) => v + way[k] * hot('AimAt'))).by(-1)).Unit, side = new V(0, 1, 0).Cross(back).Unit
+        jet = new CF(jet.Position, side, back.Cross(side), back)
+      }
+    }
+    const seen = fire.step(dt, { held: out, firing, nozzle: jet, pilot }), { at, glow: strong } = scene.fire, from = jet.Position.all
+    // Straight from the nozzle to where the light has wandered, so that it never gets behind a wall. (It weaves with the stream in the game: too little to see.)
+    const to = jet.z.by(-hot('FarAhead')).plus(fire.stray()), ahead = to.Magnitude, along = to.Unit.all
+    const much = fire.light(), tone = hot('LightColor').map(v => v / 255), clear = much ? Math.max(0, Math.min(ahead, walker.clear(from, along, ahead + WALL) - WALL)) : 0
+    ;[['Near', Math.min(hot('NearAhead'), clear)], ['Far', clear]].forEach(([name, far], k) => {
+      at.value[k].set(...from.map((v, c) => v + along[c] * far), hot(`${name}Range`))
+      strong.value[k].set(...tone.map(v => v ** 2.2 * hot(`${name}Brightness`) * much))
+    })
+    glow = tone.map(v => v * hot('ArmGlow') * much)
+    // As the Shake package does it: its noise, at half its size and the turn round z half again.
+    const { noise } = LIBRARIES.math, t = fire.time * hot('ShakeSpeed') + 77.7, turn = fire.shake() * Math.PI / 180 * fire.power
+    cam.shake = fire.power ? [noise(t, 0) * turn, noise(0, t) * turn, noise(t, t) * turn * 0.5] : undefined
+    cam.widen = out && !third ? hot('BangWiden') * fire.bang : 0
+    edge.hidden = !(out && !third && much)
+    edge.style.opacity = Math.min(1, hot('Edge') * much)
+    heat()
+    return seen
+  }
+
   // ---------------------------------------------------------------- The mouse and the keys
   const locked = () => document.pointerLockElement === canvas
   const take_mouse = () => { if (!locked()) Promise.resolve(canvas.requestPointerLock()).catch(() => { }) } // refused for a second after Esc: the next click does it
-  document.addEventListener('pointerlockchange', () => { root.classList.toggle('locked', locked()); scene.redraw() })
+  document.addEventListener('pointerlockchange', () => { root.classList.toggle('locked', locked()); if (!locked()) pressed = false; scene.redraw() })
   canvas.addEventListener('pointerdown', e => {
     if (!walking() || e.button) return
     if (!locked()) return take_mouse()
-    if (held === TORCH && !tucked()) light(!on) // a click switches it, as in the game
+    if (held === FLAME) { pressed = true; scene.redraw() }
+    else if (held === TORCH && !tucked()) light(!on) // a click switches it, as in the game
   })
+  for (const over of ['pointerup', 'pointercancel', 'blur']) addEventListener(over, () => { pressed = false })
   document.addEventListener('mousemove', e => {
     if (!locked() || !walking()) return
     cam.yaw += e.movementX * TURN[0]
@@ -185,18 +248,20 @@ export async function createFirstPerson(scene) {
   }
 
   return {
-    lit, light, level, beam: () => beam,
+    lit, light, level, fire, beam: () => beam,
     enter() { raised = 0; look = Infinity; take_mouse(); scene.redraw() },
     step(dt, wish) {
       const here = walking()
       for (const el of [bar, prompt, reticle]) el.hidden = !here
-      prompt.hidden ||= locked()
+      prompt.hidden ||= locked() || panel.trying()
       reticle.hidden ||= !locked() || tucked()
       root.classList.toggle('inside', here)
       if (!here) {
         if (locked()) document.exitPointerLock()
         inside = false
         beam.on = scene.torch.on.value = false
+        if (fire.alive || fire.power || fire.heat) { pressed = false; fire.clear(); burn(0, [0, 0, 0], [0, 0, -1], true) }
+        panel.el.hidden = true
         const now = scene.guests?.person?.()
         if (now) animate(dt, person ? Math.min(2, Math.hypot(now.at[0] - person.at[0], now.at[2] - person.at[2])) : 0, true, 0)
         person = now
@@ -232,19 +297,20 @@ export async function createFirstPerson(scene) {
         scene.torch.to.value.set(...beam.to)
       }
       scene.torch.on.value = beam.on
+      const burning = burn(dt, eye, way, away && !tucked())
       // The light on the arm.
       look += dt
       const night = scene.night()
       if (night && look >= LOOK) { look = 0; seen = lamps(eye) }
       const share = 1 - Math.exp(-SMOOTH * dt), next = shining.map((all, i) => all.map((v, k) => v + (seen[i][k] - v) * share)), settling = night && next[0].some((v, k) => Math.abs(v - seen[0][k]) > 0.004)
       shining = next
-      return moved || away || settling || raised < 1 || Math.abs(far - reach) > 0.05 || !!(wish.x || wish.z || wish.jump)
+      return moved || away || settling || burning || raised < 1 || Math.abs(far - reach) > 0.05 || !!(wish.x || wish.z || wish.jump)
     },
     draw(renderer, eye, night) {
       const here = walking(), third = here && away && !tucked(), at = person || third && { at: [me.x, me.y, me.z], yaw: cam.yaw }
       TORCH.glow(on)
       if (at) {
-        const parts = pose(how), item = held && hold.reach(parts, held)
+        const parts = pose(how), item = carried = held && hold.reach(parts, held)
         for (const name in body.parts) put(body.parts[name], parts[name])
         for (const tool of tools) if (tool !== held) body.group.remove(tool.group)
         if (held) { body.group.add(held.group); held.group.matrixAutoUpdate = false; put(held.group, item) }
@@ -254,8 +320,9 @@ export async function createFirstPerson(scene) {
         sky.intensity = night ? 0.7 : 2.2
         renderer.render(world, eye)
       }
+      if (here && fire.alive) flames.draw(renderer, eye, night ? AMBIENT.map((v, k) => Math.min(1, v + shining[0][k] * 0.5 + glow[k])) : [1, 1, 1])
       if (!here || third || tucked() || !held) return
-      const halfWidth = Math.tan(eye.fov * Math.PI / 360) * eye.aspect, all = hold.arm(held, halfWidth, LIFT * (1 - raised) ** 2)
+      const halfWidth = Math.tan(eye.fov * Math.PI / 360) * eye.aspect, all = hold.arm(held, halfWidth, LIFT * (1 - raised) ** 2, held === FLAME ? fire.nudge() : undefined)
       put(hand, all.hand)
       put(fore, all.fore)
       for (const tool of tools) if (tool !== held) arm.remove(tool.group)
@@ -263,7 +330,7 @@ export async function createFirstPerson(scene) {
       held.group.matrixAutoUpdate = false
       put(held.group, all.item)
       // HoldController._light: what reaches the eye, turned into brightness as a ViewportFrame needs it.
-      const full = [0, 1, 2].map(k => night ? (AMBIENT[k] + shining[0][k] * num('LampGain') + (lit() ? num('TorchGlow') : 0)) * EXPOSURE + num('Darkest') : 1)
+      const full = [0, 1, 2].map(k => night ? (AMBIENT[k] + shining[0][k] * num('LampGain') + (lit() ? num('TorchGlow') : 0) + glow[k]) * EXPOSURE + num('Darkest') : 1)
       const shade = share => full.map(v => Math.min(1, Math.min(v, 1) ** (1 / GAMMA) * share))
       ambient.color.setRGB(...shade(num('Fill')))
       side.color.setRGB(...shade(num('Shine')))

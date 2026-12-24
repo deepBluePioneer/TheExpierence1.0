@@ -23,6 +23,8 @@
 	pick anything up, and nobody can take a piece that is being cleaned (Cleaning)
 	or that stands webbed on an easel (OnEasel).
 
+	With the flamethrower in your hand the button fires it instead (Simulation/Flame).
+
 	State (attributes):
 	  HumanoidRootPart  CarryId string ("" = empty hands), CarryWasHeld bool, DropWasHeld bool
 	  art root          CarriedBy number (UserId, 0 = nobody), Lifted bool (off the wall)
@@ -41,6 +43,7 @@ local Workspace = game:GetService("Workspace")
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local CarryConfig = require(ReplicatedStorage.Source.Shared.CarryConfig)
+local Flame = require(script.Parent.Flame)
 
 local group = {}
 group.Actions = {
@@ -227,7 +230,10 @@ end
 
 function group.SimulatePlayer(player: Player, humanoid: Humanoid, root: BasePart, context: Instance, _dt: number)
 	local action = context:FindFirstChild("CarryAction")
-	local pressed = action ~= nil and action:IsA("InputAction") and action:GetState() == true
+	local pressed = action ~= nil
+		and action:IsA("InputAction")
+		and action:GetState() == true
+		and not Flame.Held(root.Parent) -- that fires instead
 	local pressedNow = pressed and root:GetAttribute("CarryWasHeld") ~= true
 	if root:GetAttribute("CarryWasHeld") ~= pressed then
 		root:SetAttribute("CarryWasHeld", pressed)
