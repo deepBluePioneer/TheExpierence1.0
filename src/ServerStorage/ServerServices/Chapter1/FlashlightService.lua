@@ -32,12 +32,14 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local FlashlightConfig = require(ReplicatedStorage.Source.Shared.FlashlightConfig)
+local HoldGrip = require(ServerStorage.Source.Components.HoldGrip)
 
 local FlashlightService = Knit.CreateService({ Name = "FlashlightService", Client = {} })
 
@@ -163,6 +165,8 @@ function FlashlightService:_makeTool(): Tool?
 	lamp.Parent = handle
 	CollectionService:AddTag(lamp, Tags.HeadLamp)
 
+	tool:SetAttribute("Hold", "Torch")
+	tool:AddTag(Tags.HeldItem)
 	tool:SetAttribute("On", FlashlightConfig.StartOn)
 	tool:SetAttribute("Busy", false)
 	setLights(tool, FlashlightConfig.StartOn)
@@ -192,6 +196,7 @@ function FlashlightService:_onCharacter(player: Player, character: Model)
 	if tool == nil then
 		return
 	end
+	HoldGrip.Fit(tool, character)
 	trove:Add(tool)
 	trove:Connect(tool.Activated, function()
 		if tool:GetAttribute("Busy") then

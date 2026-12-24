@@ -288,6 +288,9 @@ function RestorationHud:ShowResults(results: any)
 		local works = if row.Hung + row.Cleaned > 0
 			then string.format("%d hung, %d cleaned", row.Hung, row.Cleaned)
 			else "kept watch"
+		if row.Out then
+			works ..= ", out of lives"
+		end
 		if row.NewBest then
 			works ..= '  <font color="#f0c450">\u{2726} best night yet</font>'
 		end
@@ -376,7 +379,10 @@ function RestorationHud:ShowResults(results: any)
 						FontFace = TITLE_FONT,
 						TextSize = 46,
 						TextColor3 = GILT,
-						Text = if whole then "The Museum Restored" else "The Night's Work",
+						Text = if results.Lost
+							then "Nobody Came Back"
+							elseif whole then "The Museum Restored"
+							else "The Night's Work",
 					}),
 					giltLabel({
 						LayoutOrder = 3,
@@ -384,8 +390,9 @@ function RestorationHud:ShowResults(results: any)
 						FontFace = ITALIC_FONT,
 						TextSize = 19,
 						TextColor3 = FADED,
-						Text = if whole
-							then "Every painting is back where it belongs"
+						Text = if results.Lost
+							then "No one reached the elevator, so nobody is paid"
+							elseif whole then "Every painting is back where it belongs"
 							elseif restored > 0 then "The rest still sleeps under the webs"
 							else "The webs won tonight",
 					}),

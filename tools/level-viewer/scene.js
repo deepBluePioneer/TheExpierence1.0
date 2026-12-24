@@ -1,10 +1,9 @@
 // The 3D view: the parts GridBuilder makes (floors, walls, lintels, posts,
 // ceilings), with stepped walls made flat and roofs of many kinds, drawn with Three.js (vendor/three). Studs, y up, north = -z.
 //
-// A module; needs walls.js on the page.
 //
-//   const scene = createScene(element, onPick)
-//   scene.update(layout, step, selected) // layout with .walls, .floors, .roofs, .props, .examples, .lights, .hung, .spots, .crafts and .sight (walls.js)
+//   const scene = createScene(element, onPick, G)   G: createGenerator's (generator.mjs), for the sizes of things
+//   scene.update(layout, step, selected) // layout with .walls, .floors, .roofs, .props, .examples, .lights, .hung, .spots, .crafts and .sight: the generator's
 //     scene.fit()   scene.walk(name)
 //   scene.art(on)         shows or hides the paintings hung on the walls (layout.hung), their images from /art/<id>
 //   scene.paintings(on)   shows or hides the painting grid on the walls
@@ -13,7 +12,7 @@
 //   scene.examples(on)    and the example props standing on it
 //
 //   scene.lighting(on)    lights the scene with its room lights alone, at night, each casting shadows
-//   scene.textures(on)    puts each room's own floor, walls and ceiling on it, with their colours (SKINS, FINISH_OF); off: the map's colours
+//   scene.textures(on)    puts each room's own floor, walls and ceiling on it, with their colours (looks.mjs); off: the map's colours
 //   scene.trim(on)        shows or hides the trim (layout.trim): skirting, cornices, door frames, rugs and so on
 //   scene.signs(on)       and the signs in the doorways (layout.signs)
 //   scene.locks(on)       and the locked doors (layout.locks); scene.keys(on): their keys, with the paintings before them taken down
@@ -25,10 +24,12 @@
 //
 // The camera looks at a pivot from a distance; walking is a distance of 0.
 import * as THREE from '/vendor/three/three.module.js'
+import { spaced } from '/hunt_words.mjs'
+import { CARVINGS, FINISHES, GLASS, GREY, SKINS } from '/looks.mjs'
 
 THREE.ColorManagement.enabled = false // colours are shown as they are written
 
-// A frame's surface, from its recipe (frameTexture in walls.js); drawn, so that every one can differ.
+// A frame's surface, from its recipe (a design's texture, in Frames.lua); drawn, so that every one can differ.
 const FRAMING = `
     uniform highp sampler2D recipes;
     float dice(vec2 p) { p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
@@ -168,7 +169,8 @@ export function steer(root, canvas, cam, stride, draw) {
   return { walking, redraw, look }
 }
 
-export function createScene(root, onPick) {
+export function createScene(root, onPick, G) {
+  const { ALCOVE, CRAFTS, FIXTURES, HANG, LEAF, OUTSIDE, PROPS, ROLES, SIGN, SPEAKER, WINDOW, finishOf, frameFaces, paintingGrid, roofSkin } = G
   const canvas = root.querySelector('canvas'), labels = root.querySelector('.labels')
   let renderer
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) } catch { return null } // no WebGL
@@ -313,7 +315,7 @@ export function createScene(root, onPick) {
     const finish = (name, part) => {
       const key = name + part
       if (!paints.has(key)) {
-        const s = spaces.get(name), [skin, tone] = s ? (FINISH_OF[name] || FINISH[s.kind])[part] : FINISH.outside
+        const s = spaces.get(name), [skin, tone] = s ? finishOf(s)[part] : OUTSIDE
         paints.set(key, paint(skin, name && name === selected ? colors.get(name) : rgb(tone)))
       }
       return paints.get(key)
@@ -674,7 +676,7 @@ export function createScene(root, onPick) {
     }
 
     // The painting grid: a panel for each slot, and every cell's outline over it.
-    const grid = done && paintings ? paintingGrid(L, walls) : { cells: [], slots: [] }
+    const grid = done && paintings ? paintingGrid(L) : { cells: [], slots: [] }
     const corners = ({ o, u, n, a0, a1, y0, y1 }, off) => {
       const at = (a, y) => [o[0] + u[0] * a + n[0] * off, y, o[1] + u[1] * a + n[1] * off]
       return [at(a0, y0), at(a1, y0), at(a1, y1), at(a0, y1)]
@@ -722,7 +724,7 @@ export function createScene(root, onPick) {
       const tone = glazing ? GLASS[label.type].color : PANE
       return skinned ? paint('Glass', tone) : tone
     }
-    const roofing = (color, below) => ROOF_SKINS[below].has(color) ? paint(ROOF_SKINS[below].get(color), color) : color
+    const roofing = (color, below) => { const skin = roofSkin(color, below); return skin ? paint(skin, color) : color }
     for (const glass of [false, true]) {
       for (const { space, colors, pieces, sides } of tops) {
         const lined = skinned ? colors.map(roofing) : colors

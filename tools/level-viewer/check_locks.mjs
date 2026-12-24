@@ -1,10 +1,8 @@
-// Locked rooms and their keys (locksOf in walls.js): can every museum be finished, and is everything where its rule says?
+// Locked rooms and their keys (Locks.lua): can every museum be finished, and is everything where its rule says?
 //   node check_locks.mjs [how many museums, 120]        from this folder; about half a minute
-import { createRequire } from 'node:module'
 import os from 'node:os'
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
-import { artList, fitOut, makeLevel } from './make_level.mjs'
-const W = createRequire(import.meta.url)('./walls.js')
+import { G, artList, museum } from './make_level.mjs'
 
 function wrongWith(L) {
   const wrong = [], T = L.tile, kind = new Map(L.spaces.map(s => [s.name, s.kind])), start = kind.has('Elevator') ? 'Elevator' : 'Lobby', ok = (yes, text) => { if (!yes) wrong.push(text) }
@@ -38,7 +36,7 @@ function wrongWith(L) {
     for (const at of near) for (const o of L.openings) if (o.a === at || o.b === at) { const to = o.a === at ? o.b : o.a; if (kind.get(to) === 'Room') beside.add(to); else near.add(to) }
     ok(key.room !== room && beside.has(key.room), `${name}: its key is in the ${key.room}, not next to the ${room}`)
     // The painting covers the alcove, whole; there is nothing but outside behind it, and one can reach it from the floor.
-    const p = L.hung[key.hung], along = (key.wall[0] - p.o[0]) * p.u[0] + (key.wall[1] - p.o[1]) * p.u[1], floor = L.spaces.find(s => s.name === key.room).floor || 0, { half, deep, shell } = W.ALCOVE
+    const p = L.hung[key.hung], along = (key.wall[0] - p.o[0]) * p.u[0] + (key.wall[1] - p.o[1]) * p.u[1], floor = L.spaces.find(s => s.name === key.room).floor || 0, { half, deep, shell } = G.ALCOVE
     ok(p.room === key.room && along - half > p.a0 && along + half < p.a1 && key.low > p.y0 && key.high < p.y1, `${name}: ${p.art.title} doesn't cover its alcove`)
     ok(key.low - floor > 4 && key.at[1] - floor < 8, `${name}: its key hangs ${(key.at[1] - floor).toFixed(1)} over the floor`)
     for (const a of [-half - shell, half + shell]) for (const d of [0.6, 0.5 + deep + shell]) {
@@ -73,7 +71,7 @@ if (isMainThread) {
   console.log(`${many} museums; locked rooms in each: ${Object.entries(counts).map(([n, k]) => `${n} in ${k}`).join(', ')}`)
   console.log(bad ? `${bad} BROKEN` : 'every one can be finished, and every key and door is where it should be')
   process.exitCode = bad ? 1 : 0
-} else parentPort.on('message', async ([seed, rooms, art]) => {
-  const L = fitOut(JSON.parse(await makeLevel(seed, rooms)), W, art)
+} else parentPort.on('message', ([seed, rooms, art]) => {
+  const L = museum(seed, rooms, art)
   parentPort.postMessage({ seed, rooms, locks: L.locks.length, wrong: wrongWith(L) })
 })

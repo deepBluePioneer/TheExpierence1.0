@@ -7,7 +7,7 @@
 // A Luau function gives its value back as it is, or several as a Many.
 
 // ---------------------------------------------------------------- Luau to JavaScript
-const TOKEN = /\s+|--\[\[[\s\S]*?\]\]|--[^\n]*|([A-Za-z_]\w*)|(0x[\da-fA-F]+|\d+\.?\d*(?:e[+-]?\d+)?|\.\d+)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\.\.=|\.\.\.|[=~<>]=|\/\/|[-+*/%]=|->|::|\.\.|[-+*/%^#<>=(){}[\];:,.?|&])/y
+const TOKEN = /\s+|--\[\[[\s\S]*?\]\]|--[^\n]*|([A-Za-z_]\w*)|(0x[\da-fA-F]+|\d+\.?\d*(?:e[+-]?\d+)?|\.\d+)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\.\.=|\.\.\.|[=~<>]=|\/\/=|\/\/|[-+*/%]=|->|::|\.\.|[-+*/%^#<>=(){}[\];:,.?|&])/y
 const KEYWORDS = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while'.split(' '))
 const POWER = { or: 1, and: 2, '<': 3, '>': 3, '<=': 3, '>=': 3, '~=': 3, '==': 3, '..': 4, '+': 5, '-': 5, '*': 6, '/': 6, '//': 6, '%': 6, '^': 8 }
 const AXES = new Set(['X', 'Y', 'Z', 'Magnitude', 'Unit']) // only vectors have these
@@ -16,15 +16,34 @@ const NAMED = { '+': 'plus', '-': 'minus', '*': 'times', '/': 'over', '//': 'flo
 
 export function compile(source, file) {
   const tokens = []
-  TOKEN.lastIndex = 0
-  while (TOKEN.lastIndex < source.length) {
-    const from = TOKEN.lastIndex, m = TOKEN.exec(source)
-    if (!m) throw Error(`${file}: can't read "${source.slice(from, from + 30)}"`)
-    if (m[1]) tokens.push({ kind: KEYWORDS.has(m[1]) ? 'key' : 'name', text: m[1], from })
-    else if (m[2]) tokens.push({ kind: 'number', text: m[2], from })
-    else if (m[3]) tokens.push({ kind: 'string', text: m[3], from })
-    else if (m[4]) tokens.push({ kind: 'key', text: m[4], from })
+  const tokenise = (at, inText) => { // inText: up to the } that ends an expression in `...{here}...`; gives where it stopped
+    for (let depth = 0; at < source.length;) {
+      const from = at
+      if (source[at] === '`') { // as ("..." .. tostring(here) .. "...")
+        const push = (kind, text) => tokens.push({ kind, text, from })
+        push('key', '(')
+        for (at++, push('string', '""'); source[at] !== '`';) {
+          push('key', '..')
+          if (source[at] === '{') { push('name', 'tostring'); push('key', '('); at = tokenise(at + 1, true) + 1; push('key', ')') }
+          else { const [plain] = /(?:\\.|[^\\`{])+/y[Symbol.match](source.slice(at)); push('string', `"${plain.replace(/"/g, '\\"')}"`); at += plain.length }
+        }
+        push('key', ')')
+        at++
+        continue
+      }
+      if (inText && source[at] === '}' && !depth) return at
+      TOKEN.lastIndex = at
+      const m = TOKEN.exec(source)
+      if (!m) throw Error(`${file}: can't read "${source.slice(from, from + 30)}"`)
+      at = TOKEN.lastIndex
+      if (m[1]) tokens.push({ kind: KEYWORDS.has(m[1]) ? 'key' : 'name', text: m[1], from })
+      else if (m[2]) tokens.push({ kind: 'number', text: m[2], from })
+      else if (m[3]) tokens.push({ kind: 'string', text: m[3], from })
+      else if (m[4]) { tokens.push({ kind: 'key', text: m[4], from }); depth += (m[4] === '{') - (m[4] === '}') }
+    }
+    return at
   }
+  tokenise(0)
   tokens.push({ kind: 'end', text: '', from: source.length })
   let k = 0, scope = new Map([['script', { js: 'script' }]]), count = 0
   const is = text => tokens[k].kind === 'key' && tokens[k].text === text
@@ -56,6 +75,8 @@ export function compile(source, file) {
   const one = e => e.many ? `R.first(${e.js})` : e.js
   // A named field: straight from a table, or by R.get from anything else (or if it isn't there).
   const field = (at, name) => /^[\w$]+$/.test(at) ? `(${at}.$${name} ?? R.get(${at}, "${name}"))` : `((T = ${at}).$${name} ?? R.get(T, "${name}"))`
+  // The same for a place in a list.
+  const numbered = (at, key) => /^[\w$]+$/.test(at) && /^[\w$]+$/.test(key) ? `(${at}.arr?.[${key > 0 ? key - 1 : `${key} - 1`}] ?? R.at(${at}, ${key}))` : `R.at(${at}, ${key})`
   const when = e => e.bool ? e.js : `R.is(${one(e)})`
   const list = all => all.map((e, n) => e.many && n === all.length - 1 ? `...R.all(${e.js})` : one(e)).join(', ')
   function expressions() { const all = [expression()]; while (take(',')) all.push(expression()); return all }
@@ -72,6 +93,7 @@ export function compile(source, file) {
   }
   function body(own) { // of a function: its parameters, and all it does. own: the object it is a method of
     return inner(() => {
+      if (is('<')) while (!take('>')) k++ // function name<T>(...)
       need('(')
       const names = own ? [declare('self')] : []
       while (!take(')')) {
@@ -109,9 +131,9 @@ export function compile(source, file) {
       if (take('.')) {
         const name = word(), at = one(e)
         e = AXES.has(name) ? { js: `${at}.${name}`, num: name !== 'Unit', at: [at, `"${name}"`] }
-          : e.lib ? { js: `${at}.${name}`, num: e.lib === 'math' && ['pi', 'huge'].includes(name), gives: e.lib === 'math' && 'num' }
+          : e.lib ? { js: `${at}.${name}`, num: e.lib === 'math' && ['pi', 'huge'].includes(name), gives: (e.lib === 'math' || e.lib === 'bit32' || e.lib === 'buffer' && ['readf32', 'len'].includes(name)) && 'num' }
           : { js: field(at, name), at: [at, `"${name}"`] }
-      } else if (take('[')) { const by = expression(), key = one(by); need(']'); e = { js: `R.${by.num ? 'at' : 'get'}(${one(e)}, ${key})`, at: [one(e), key] } }
+      } else if (take('[')) { const by = expression(), key = one(by); need(']'); e = { js: by.num ? numbered(one(e), key) : `R.get(${one(e)}, ${key})`, at: [one(e), key] } }
       else if (is(':') && tokens[k + 1].kind === 'name' && ['(', '{'].includes(tokens[k + 2].text)) {
         k++
         const name = word(), args = passed()
@@ -164,8 +186,10 @@ export function compile(source, file) {
       do { names.push(word()); nums.push(typed()) } while (take(','))
       const values = take('=') ? expressions() : []
       const one_ = names.length === 1 && values.length < 2
+      if (names.length > 1 && names.length === values.length && !values.at(-1).many) // each its own
+        return `let ${names.map((n, at) => `${declare(n, { num: nums[at] || values[at].num, gives: values[at].gives })} = ${one(values[at])}`).join(', ')};`
       const js = values.length ? one_ ? one(values[0]) : values.length === 1 && values[0].many ? `R.all(${values[0].js})` : `[${list(values)}]` : one_ ? 'undefined' : '[]'
-      return one_ ? `let ${declare(names[0], { num: nums[0] || values[0]?.num })} = ${js};` : `let [${names.map((n, at) => declare(n, { num: nums[at] })).join(', ')}] = ${js};`
+      return one_ ? `let ${declare(names[0], { num: nums[0] || values[0]?.num, gives: values[0]?.gives })} = ${js};` : `let [${names.map((n, at) => declare(n, { num: nums[at] })).join(', ')}] = ${js};`
     }
     if (take('if')) {
       let js = `if (${when(expression())}) {`
@@ -209,7 +233,7 @@ export function compile(source, file) {
       let at = scope.get(word()).js
       for (;;) {
         const own = !take('.') && need(':'), name = word()
-        if (is('(')) return `R.set(${at}, "${name}", ${body(own)});`
+        if (is('(') || is('<')) return `R.set(${at}, "${name}", ${body(own)});`
         at = field(at, name)
       }
     }
@@ -218,9 +242,9 @@ export function compile(source, file) {
     const targets = [primary()]
     if (targets[0].many || targets[0].call) return targets[0].js + ';'
     while (take(',')) targets.push(primary())
-    for (const op of ['+', '-', '*', '/', '%', '..']) if (take(op + '=')) {
+    for (const op of ['+', '-', '*', '/', '//', '%', '..']) if (take(op + '=')) {
       const by = expression()
-      return store(targets[0], targets[0].num && by.num && op !== '%' && op !== '..' ? `(${targets[0].js} ${op} ${by.js})` : `R.${NAMED[op]}(${targets[0].js}, ${one(by)})`)
+      return store(targets[0], targets[0].num && by.num && op !== '%' && op !== '..' && op !== '//' ? `(${targets[0].js} ${op} ${by.js})` : `R.${NAMED[op]}(${targets[0].js}, ${one(by)})`)
     }
     need('=')
     const values = expressions()
@@ -312,7 +336,8 @@ export const table = (items = [], keyed = []) => {
   return made
 }
 class Cursor { // goes over a table, which may change on the way
-  constructor(over) { Object.assign(this, { over, at: 0, number: 0, rest: undefined, names: undefined, named: 0, key: undefined, value: undefined }) }
+  at = 0; number = 0; rest = undefined; names = undefined; named = 0; key = undefined; value = undefined
+  constructor(over) { this.over = over }
   next() {
     const { arr, map, numbers } = this.over
     while (this.at < arr.length) if ((this.value = arr[this.at++]) !== undefined) { this.key = this.at; return true }
@@ -370,9 +395,10 @@ export const text = v => v === undefined ? 'nil' : v instanceof Table ? 'table' 
 const pattern = p => new RegExp(p.replace(/%a/g, '[A-Za-z]').replace(/%d/g, '\\d').replace(/%w/g, '\\w').replace(/%s/g, '\\s').replace(/%(\W)/g, '\\$1'))
 const strings = {
   match: (s, p) => { const m = s.match(pattern(p)); return m ? m.length > 1 ? many(m.slice(1)) : m[0] : undefined },
-  gsub: (s, p, to) => s.replace(new RegExp(pattern(p), 'g'), to),
+  gsub: (s, p, to) => s.replace(new RegExp(pattern(p), 'g'), typeof to === 'string' ? to.replace(/%(\d)/g, '$$$1') : to),
   format: (s, ...all) => s.replace(/%(0?\d*)(?:\.(\d))?([sdf])/g, (_, wide, digits, kind) => { const v = all.shift(); return (kind === 's' ? text(v) : kind === 'f' ? v.toFixed(digits) : String(v)).padStart(+wide || 0, '0') }),
-  byte: (s, at = 1) => s.charCodeAt(at - 1), sub: (s, from, to = s.length) => s.slice(from < 0 ? from : from - 1, to < 0 ? s.length + to + 1 : to),
+  byte: (s, at = 1, to = at) => at === to ? s.charCodeAt(at - 1) : many([...s.slice(at - 1, to)].map(c => c.charCodeAt(0))), split: (s, by = ',') => table(s.split(by)),
+  find: (s, p, from = 1, plain) => { const at = plain ? s.indexOf(p, from - 1) : s.slice(from - 1).search(pattern(p)); return at < 0 ? undefined : at + (plain ? 1 : from) }, sub: (s, from, to = s.length) => s.slice(from < 0 ? from : from - 1, to < 0 ? s.length + to + 1 : to),
   lower: s => s.toLowerCase(), upper: s => s.toUpperCase(), rep: (s, n) => s.repeat(n),
 }
 
@@ -405,11 +431,16 @@ export const LIBRARIES = {
     remove(t, at = t.length) { t.version++; return at < 1 || at > t.length ? undefined : t.arr.splice(at - 1, 1)[0] },
     concat: (t, by = '') => t.arr.map(text).join(by), clear: t => t.clear(), freeze: t => t, unpack: t => many(t.arr), find: (t, v) => { const at = t.arr.indexOf(v); return at < 0 ? undefined : at + 1 },
     clone: t => { const made = new Table(); made.arr = [...t.arr]; if (t.map) made.map = new Map(t.map); for (const [k, v] of t.numbers ? t.entries() : []) if (typeof k === 'number' && (k > t.length || k < 1 || k % 1)) made.set(k, v); for (const k of t.names()) made[k] = t[k]; made.meta = t.meta; return made },
+    move(from, a, b, to, into = from) { const all = from.arr.slice(a - 1, b); all.forEach((v, n) => into.set(to + n, v)); return into },
     create: (n, v) => table(v === undefined ? [] : Array(n).fill(v)),
     sort(t, before) { t.arr.sort((a, b) => before ? R.is(R.first(before(a, b))) ? -1 : R.is(R.first(before(b, a))) ? 1 : 0 : a < b ? -1 : a > b ? 1 : 0); t.version++ },
   },
   string: strings,
-  buffer: { create: n => new DataView(new ArrayBuffer(n)), writef32: (b, at, v) => b.setFloat32(at, v, true), readf32: (b, at) => b.getFloat32(at, true) },
+  bit32: { // whole numbers from 0 to 2^32
+    band: (...all) => all.reduce((a, b) => a & b) >>> 0, bor: (...all) => all.reduce((a, b) => a | b) >>> 0, bxor: (...all) => all.reduce((a, b) => a ^ b) >>> 0,
+    bnot: v => ~v >>> 0, lshift: (v, n) => n > 31 ? 0 : v << n >>> 0, rshift: (v, n) => n > 31 ? 0 : v >>> n,
+  },
+  buffer: { create: n => new DataView(new ArrayBuffer(n)), writef32: (b, at, v) => b.setFloat32(at, v, true), readf32: (b, at) => b.getFloat32(at, true), len: b => b.byteLength },
   tostring: text, tonumber: v => v === undefined || v === '' || typeof v === 'boolean' || isNaN(v) ? undefined : Number(v),
   pairs: t => t, ipairs: t => t, next: nextOf, type: v => v instanceof Table ? 'table' : v === undefined ? 'nil' : typeof v === 'object' ? 'userdata' : typeof v,
   typeof: v => v === undefined ? 'nil' : v instanceof Table ? 'table' : typeof v === 'object' ? v.kind || 'userdata' : typeof v,

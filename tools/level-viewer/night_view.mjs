@@ -1,7 +1,9 @@
 // The night simulator in the page: the map with everyone on it, the night as a Machinations diagram, its rules, and
 // what hundreds of nights come to. The night itself is night.mjs.
-//   const view = await createNightView({ map, box, panel, legend, renew, beside }, PROPS, CRAFTS)   view.on(true)   view.level(L)
-import { ENDS, FROM, MUSEUMS, ODD, PLANS, RESPAWNS, RULES, STEP, TUNES, balanced, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, spread, stays } from './night.mjs'
+// The monster's own page (monster_page.mjs) shows the same night: its tree goes into box too, its numbers into monster.
+//   const view = await createNightView({ map, box, panel, monster, legend, renew, beside, toMonster }, PROPS, CRAFTS)   view.on(true)   view.level(L)
+import { createMonsterPage } from './monster_page.mjs'
+import { ENDS, FROM, MUSEUMS, ODD, PLANS, RESPAWNS, RULES, STEP, asGame, balanced, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, readRules, spread, stays, withRules } from './night.mjs'
 import { FILES, lairOf } from './hunter.mjs'
 import { doing } from './hunt_words.mjs'
 
@@ -31,43 +33,44 @@ const MARKS = {
 }
 
 // renew(): makes a new museum, which then comes in through level(L)
-export async function createNightView({ map, box, panel, legend, renew, beside }, PROPS, CRAFTS) {
+// toMonster(): goes to the monster's page
+export async function createNightView({ map, box, panel, monster, legend, renew, beside, toMonster }, PROPS, CRAFTS) {
   const get = async url => { const res = await fetch(url); if (!res.ok) throw Error(`${url}: ${res.status}`); return res }
   const sources = Object.fromEntries(await Promise.all([...new Set([...FROM, ...FILES])].map(async f => [f, await (await get(`/game/${f}`)).text()])))
   const numbers = numbersOf(sources)
-  const rules = { ...defaults(), ...balanced(2) }, still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const rules = { ...defaults(), ...balanced(2, numbers) }, still = matchMedia('(prefers-reduced-motion: reduce)').matches
   let place, night, shown = false, playing = false, speed = 20, seed = 1, last = 0, owed = 0, results, before, level, T = 4
   let lair, minds = true // the museum as the monster meets it; whether what it senses is drawn
   let kept, nights = 1 // what earlier nights left in this museum, and which night in it this is
 
   // ---------------------------------------------------------------- The rules
   html(panel, 'h2', { textContent: 'The crew' })
-  const choose = (label, options, key) => {
-    const select = html(html(panel, 'label', { textContent: label }), 'select')
+  const choose = (label, options, key, parent = panel) => {
+    const select = html(html(parent, 'label', { textContent: label }), 'select')
     for (const [value, text] of options) html(select, 'option', { value, textContent: text })
     select.value = rules[key]
-    select.onchange = () => { rules[key] = select.value; about.textContent = PLANS[rules.plan].about; if (key === 'preset') for (const say of tuned) say(); restart(); stale() }
+    select.onchange = () => { rules[key] = select.value; about.textContent = PLANS[rules.plan].about; if (key === 'preset') { for (const hard of hards) hard.value = rules.preset; page.say() } restart(); stale() }
     return select
   }
   const plan = choose('How they play', Object.entries(PLANS).map(([k, p]) => [k, p.name]), 'plan')
   const about = html(panel, 'p', { textContent: PLANS[rules.plan].about })
-  const inputs = {}, tuned = []
+  const inputs = {}
   function slider(r) {
     const label = html(panel, 'label', { className: 'rule' }), said = html(label, 'span', { textContent: r.name }), out = html(label, 'output')
     const input = html(label, 'input', { type: 'range', min: r.min, max: r.max, step: r.step, value: rules[r.key] })
     const say = () => { out.textContent = !rules[r.key] && r.zero || `${rules[r.key]}${r.unit ? (r.unit === '%' ? '%' : ` ${r.unit}`) : ''}` }
     input.oninput = () => {
-      const even = Object.entries(balanced(rules.crew)).every(([key, value]) => rules[key] === value)
+      const even = Object.entries(balanced(rules.crew, numbers)).every(([key, value]) => rules[key] === value)
       rules[r.key] = +input.value
       say()
-      if (r.key === 'crew' && even) set(balanced(rules.crew)) // balanced rules follow the crew
+      if (r.key === 'crew' && even) set(balanced(rules.crew, numbers)) // balanced rules follow the crew
       if (r.key === 'crew' || r.key === 'locks') restart()
       stale()
       draw()
     }
     inputs[r.key] = { input, say }
     say()
-    said.title = { guess: 'A guess about people, not from the game', new: 'Not in the game yet', pace: 'Not in the game yet' }[r.from] || ''
+    said.title = { guess: 'A guess about people, not from the game', new: 'Not in the game yet', rule: 'In the game, in its code', pace: 'In the game: HuntPacing' }[r.from] || ''
   }
   const set = values => { Object.assign(rules, values); for (const [key, { input, say }] of Object.entries(inputs)) { input.value = rules[key]; say() } }
   for (const r of RULES.filter(r => r.from === 'choice')) slider(r)
@@ -77,89 +80,35 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
   const museum = choose('The museum', Object.entries(MUSEUMS), 'museum')
   html(panel, 'p', { textContent: 'The same museum keeps its restored paintings. Once all are restored, there is a new one.' })
   html(panel, 'h2', { textContent: 'Monster' })
-  choose('How hard it hunts', Object.keys(numbers.presets).map(k => [k, k]), 'preset')
-  html(panel, 'p', { textContent: 'The same monster as in 3D, with the same eyes, ears and moves. Its numbers can be tried out here, while the night plays.' })
-  const wanted = html(html(panel, 'p'), 'output'), copy = html(panel, 'button', { textContent: 'Copy the changed numbers', onclick: () => navigator.clipboard?.writeText(changes()).then(() => { copy.textContent = 'Copied' }, () => {}) })
-  const reset = html(panel, 'button', { textContent: "Back to the monster's own numbers", onclick: () => { for (const key of Object.keys(rules.tune)) night?.hunter.tune(key, own(key)); rules.tune = {}; for (const say of tuned) say(); stale() } })
-  const own = key => numbers.presets[rules.preset].hunt[key], changes = () => Object.entries(rules.tune).map(([key, value]) => `${key} = ${value}`).join('\n')
-  // Another value for one of its numbers, from now on. Its own again: nothing changed.
-  function tune(key, value) {
-    if (value === own(key) || Math.abs(value - own(key)) < 1e-9) delete rules.tune[key]; else rules.tune[key] = value
-    night?.hunter.tune(key, value)
-    for (const say of tuned) say()
-    stale()
-  }
-  tuned.push(() => {
-    const some = Object.keys(rules.tune).length > 0
-    wanted.textContent = some ? `Changed: ${changes().replaceAll('\n', ', ')}` : ''
-    copy.hidden = reset.hidden = !some
-    copy.textContent = 'Copy the changed numbers'
-  })
-  const valueOf = key => rules.tune[key] ?? own(key)
-  function tuner(group, { key, name, unit, x = 1, min, max, step, title = `${key} in HuntConfig` }) {
-    const label = html(group, 'label', { className: 'rule' })
-    html(label, 'span', { textContent: name, title })
-    const out = html(label, 'output'), input = html(label, 'input', { type: 'range', min, max, step, oninput: () => tune(key, +input.value) })
-    tuned.push(() => {
-      const value = valueOf(key)
-      input.value = value
-      out.textContent = `${+(value * x).toFixed(2)}${unit === 'x' ? ' x' : unit.startsWith('%') ? unit : ` ${unit}`}`
-      label.classList.toggle('changed', key in rules.tune)
-    })
-  }
-  for (const [title, list] of TUNES) {
-    const group = html(panel, 'details')
-    html(group, 'summary', { textContent: title })
-    for (const one of list) tuner(group, one)
-  }
-  // Its moves, from the list the monster itself picks from (HuntMoves).
-  html(panel, 'h2', { textContent: 'Its moves' })
-  html(panel, 'p', { textContent: 'Everything it picks at random. A move that is off never happens. The others come more or less often as you set them, and a scare or a surprise is never the same twice running.' })
-  const uses = {}, habits = {}
-  for (const { title, one, list } of numbers.moves) {
-    const group = html(panel, 'details', { className: 'moves' })
-    html(group, 'summary', { textContent: title })
-    for (const { name, title, about } of list) {
-      const key = field => `Moves.${name}.${field}`, move = html(group, 'fieldset', { title: about }), legend = html(html(move, 'legend'), 'label'), on = html(legend, 'input', { type: 'checkbox', onchange: () => tune(key('On'), on.checked) })
-      html(legend, 'span', { textContent: title })
-      uses[name] = html(move, 'span', { className: 'uses' })
-      html(move, 'p', { textContent: about })
-      tuner(move, one ? { key: key('Share'), name: 'How often, against the others here', unit: 'parts', min: 0, max: 8, step: 0.5 } : { key: key('Share'), name: 'How often, when it could', unit: '%', x: 100, min: 0, max: 1, step: 0.05 })
-      tuner(move, { key: key('From'), name: 'Only once it is this strong', unit: '%', x: 100, min: 0, max: 1, step: 0.05 })
-      tuner(move, { key: key('Rest'), name: 'Not again for', unit: 's', min: 0, max: 300, step: 5 })
-      tuned.push(() => { on.checked = valueOf(key('On')); move.classList.toggle('off', !on.checked); legend.classList.toggle('changed', key('On') in rules.tune) })
-    }
-  }
-  html(panel, 'h3', { textContent: 'What it has learned about them tonight' })
-  for (const [key, name, title] of [['Hide', 'They hide', 'It checks cabinets more often'], ['Exit', 'They leave the same way', 'It cuts them off there, or waits there'], ['Up', 'They look up', 'It goes to the ceiling less often']]) {
-    const label = html(panel, 'label', { className: 'rule', title })
-    html(label, 'span', { textContent: name }); html(label, 'small', { textContent: title })
-    habits[key] = html(label, 'meter', { min: 0, max: 1, value: 0 })
-  }
-  // How often it made each move tonight, and how much of a habit each is.
-  function drawMoves() {
-    const h = night.state.beast.hunt
-    for (const [name, el] of Object.entries(uses)) { const n = h?.times[name] || 0, text = n ? `${n} x tonight` : ''; if (el.textContent !== text) el.textContent = text }
-    for (const [key, el] of Object.entries(habits)) el.value = h?.habits[key] || 0
-  }
-  for (const say of tuned) say()
+  const HARD = ['How hard it hunts', Object.keys(numbers.presets).map(k => [k, k]), 'preset'], hards = [choose(...HARD)]
+  html(panel, 'p', { textContent: 'The same monster as in 3D, with the same eyes, ears and moves. What it does and all its numbers are on its own page.' })
+  const wanted = html(html(panel, 'p'), 'output')
+  html(panel, 'button', { textContent: 'Its behaviors and numbers', onclick: toMonster })
+  const treeBox = document.createElement('div')
+  treeBox.className = 'monster'
+  const page = createMonsterPage({ box: treeBox, panel: monster, rules, numbers, night: () => night, changed: () => { sayChanged(); stale(); draw() } })
+  hards.push(choose(...HARD, page.top))
+  const sayChanged = () => { const text = page.changes(); wanted.textContent = text && `Changed: ${text}` }
   html(panel, 'h2', { textContent: 'Pacing' })
-  html(panel, 'p', { textContent: `Not in the game yet, where the monster wakes after ${numbers.game.wake} seconds at full strength.` })
+  html(panel, 'p', { textContent: "The game's own, from HuntPacing." })
   for (const r of RULES.filter(r => r.from === 'pace')) slider(r)
+  html(panel, 'h2', { textContent: 'Rules of the night' })
+  html(panel, 'p', { textContent: 'In the game, there are six locked rooms at most, and nothing is paid if nobody makes it back.' })
+  for (const r of RULES.filter(r => r.from === 'rule')) slider(r)
   html(panel, 'h2', { textContent: 'Rules to try' })
-  html(panel, 'p', { textContent: "Not in the game yet. At 0 it's the game as it is now." })
+  html(panel, 'p', { textContent: 'Not in the game yet. At 0 they do nothing.' })
   for (const r of RULES.filter(r => r.from === 'new')) slider(r)
   html(panel, 'h2', { textContent: 'Guesses about players' })
   for (const r of RULES.filter(r => r.from === 'guess')) slider(r)
   html(panel, 'button', { textContent: 'Balanced rules', title: 'The rules it starts with: 3 lives, a quiet start, and a reason to leave in time', onclick: () => {
-    set({ ...defaults(), plan: rules.plan, preset: rules.preset, crew: rules.crew, ...balanced(rules.crew) })
+    set({ ...defaults(), plan: rules.plan, preset: rules.preset, crew: rules.crew, ...balanced(rules.crew, numbers) })
     comeBack.value = rules.respawn
     museum.value = rules.museum
     if (night && night.state.locks.length !== Math.min(rules.locks, place.locks.length)) restart() // other doors: another night
     stale(); draw()
   } })
   html(panel, 'button', { textContent: 'Back to the game as it is', onclick: () => {
-    set({ ...defaults(), plan: rules.plan, preset: rules.preset, crew: rules.crew, respawn: 'elevator' })
+    set({ ...asGame(rules.crew, numbers), plan: rules.plan, preset: rules.preset, tune: rules.tune })
     comeBack.value = rules.respawn
     museum.value = rules.museum
     if (night && night.state.locks.length !== Math.min(rules.locks, place.locks.length)) restart() // other doors: another night
@@ -168,9 +117,24 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
   const sources_ = html(panel, 'p')
 
   // ---------------------------------------------------------------- The controls and the diagram
+  // A comparison made with sim.mjs, to look at: the same night by each of its variations.
+  let live
+  const chosen = html(box, 'div', { className: 'nightbar', hidden: true }), pick = html(html(chosen, 'label', { textContent: 'Variation ' }), 'select'), told_ = html(chosen, 'span')
+  function vary() {
+    const more = readRules(live.variations[pick.selectedIndex].text, numbers)
+    set(withRules(asGame(more.crew || 2, numbers), more))
+    for (const [select, key] of [[plan, 'plan'], [comeBack, 'respawn'], [museum, 'museum'], ...hards.map(hard => [hard, 'preset'])]) select.value = rules[key]
+    about.textContent = PLANS[rules.plan].about
+    told_.textContent = `${live.variations[pick.selectedIndex].text}. Night ${live.seed} in museum ${level.seed}: each variation has the same luck.`
+    seed = live.seed; kept = undefined; nights = 1
+    page.say(); sayChanged()
+    restart(); setPlaying(true); stale()
+  }
+  pick.onchange = vary
   const bar = html(box, 'div', { className: 'nightbar' })
   const play = html(bar, 'button', { textContent: 'Play the night', onclick: () => {
     if (!night.state.over) return setPlaying(!playing)
+    if (live) return vary()
     if (!stays(rules, night.result(), nights)) return renew()
     kept = night.keep(); nights++; seed++
     restart(); setPlaying(true)
@@ -228,7 +192,14 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
     }
     return Math.max(0.45, zoom)
   }
-  const drawn = html(box, 'div', { className: 'explained' })
+  box.append(treeBox)
+  // The flow diagram, only if wanted: this browser remembers.
+  const flowBar = html(box, 'div', { className: 'nightbar crewonly' }), flow = html(html(flowBar, 'label', { textContent: 'Flow diagram ' }), 'input', { type: 'checkbox', onchange: () => { try { localStorage.flowDiagram = flow.checked ? 'on' : '' } catch {} showFlow() } })
+  try { flow.checked = localStorage.flowDiagram === 'on' } catch {}
+  html(flowBar, 'span', { textContent: 'Paintings, money and the crew, as a Machinations diagram' })
+  const flows = html(box, 'div', { className: 'crewonly' }), showFlow = () => { flows.hidden = !flow.checked }
+  showFlow()
+  const drawn = html(flows, 'div', { className: 'explained' })
   const D = svg(drawn, 'svg', { viewBox: '0 0 740 420', class: 'diagram', role: 'img', 'aria-label': 'The night as a Machinations diagram: paintings, fees, the crew and the monster' })
   const defs = svg(D, 'defs')
   for (const [id, color] of [['tip', INK], ['tipState', RED]]) svg(svg(defs, 'marker', { id: `night-${id}`, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }), 'path', { d: 'M0 0L8 4L0 8z', fill: color })
@@ -349,7 +320,7 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
       ['Stairs', g => svg(g, 'path', { d: 'M-1.2 0H1.1M.4 -.7L1.1 0L.4 .7', fill: 'none', stroke: '#b3402a', 'stroke-width': 0.25 }), () => 'The arrow points up. Stairs don\'t slow anyone down here.'],
     ])
 
-    const box_ = html(box, 'div', { className: 'legendbox' })
+    const box_ = html(flows, 'div', { className: 'legendbox' })
     html(box_, 'h2', { textContent: 'In the diagram' })
     html(box_, 'p', { textContent: 'Point at any part of the diagram, or tap it, to read its description there.' })
     list(box_, 'Shapes and arrows', [
@@ -414,7 +385,7 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
 
   const flying = []
   function send(name, color = INK) {
-    if (still || speed > 60 || flying.length > 30) return
+    if (still || speed > 60 || flying.length > 30 || !drawn.offsetParent) return // nobody sees it
     flying.push({ path: paths[name], long: paths[name].getTotalLength(), at: performance.now(), dot: svg(tokens, 'circle', { cx: -20, r: 4.5, fill: color, stroke: '#fff', 'stroke-width': 1.5 }) })
   }
 
@@ -524,7 +495,7 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
     })
     drawLooks()
     drawMind()
-    drawMoves()
+    page.draw()
     for (const { el, mood } of moods) el.style.display = rules.moods && mood ? '' : 'none'
     const it = S.beast.hunt ? doing(S.beast.hunt).replace(/\byou\b/g, 'them').replace(/^./, a => a.toLowerCase()) : 'asleep'
     const same = S.over && stays(rules, night.result(), nights), up = `${S.before + S.restored} of ${S.art.length}`
@@ -553,7 +524,7 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
   }
   function setPlaying(on) {
     playing = on
-    play.textContent = on ? 'Pause' : night.state.over ? stays(rules, night.result(), nights) ? 'Next night' : 'Make a new museum' : night.state.time ? 'Go on' : 'Play the night'
+    play.textContent = on ? 'Pause' : night.state.over ? live ? 'Play it again' : stays(rules, night.result(), nights) ? 'Next night' : 'Make a new museum' : night.state.time ? 'Go on' : 'Play the night'
     play.title = play.textContent === 'Make a new museum' ? 'Like "New level": it takes the place of this one. Undo, back in the level, brings this one back' : ''
     if (on && !running) { last = performance.now(); running = requestAnimationFrame(frame) }
   }
@@ -562,7 +533,7 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
     running = 0
     for (const f of [...flying]) {
       const share = (now - f.at) / 600
-      if (share >= 1) { f.dot.remove(); flying.splice(flying.indexOf(f), 1); continue }
+      if (share >= 1 || !drawn.offsetParent) { f.dot.remove(); flying.splice(flying.indexOf(f), 1); continue }
       const p = f.path.getPointAtLength(f.long * Math.max(0, share))
       f.dot.setAttribute('cx', p.x); f.dot.setAttribute('cy', p.y)
     }
@@ -761,6 +732,15 @@ export async function createNightView({ map, box, panel, legend, renew, beside }
   }
 
   return {
+    // seed: the night's; variations: [{ name, text: rules in words }]. undefined: back to the open museum's own
+    live(what) {
+      live = what
+      chosen.hidden = !live
+      if (!live) return
+      pick.replaceChildren()
+      for (const { name } of live.variations) html(pick, 'option', { textContent: name })
+      vary()
+    },
     level(L) { level = L; if (shown) build(); else { stop(); place = undefined } },
     on(yes) { shown = yes; if (!yes) { if (mirror) setMirror(false); if (playing) setPlaying(false); watch('all'); layer?.remove() } else if (!level) return; else if (!place) build(); else { drawMap(); draw() } },
     get night() { return night }, rules, runAll, results: () => results,

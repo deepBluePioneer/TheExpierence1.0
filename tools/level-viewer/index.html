@@ -51,7 +51,7 @@
   .mind { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: center; font-size: 13px; }
   .mind progress { width: 100%; height: 10px; accent-color: #c9372c; }
   .mind output { text-align: right; min-width: 5.5em; }
-  body.proving .museum, body:not(.proving) .proving, body.night .edit, body:not(.night) .night { display: none !important; }
+  body.proving .museum, body:not(.proving) .proving, body.night .edit, body:not(.night) .night, body:not(.monster) .monster, body.monster .crewonly { display: none !important; }
   body.night #map .space, body.night #map { pointer-events: none; }
   body.night #map text { opacity: .55; }
   body.night #map .nightmap text { opacity: 1; }
@@ -77,6 +77,7 @@
   #night { flex: 1.15; min-width: 0; overflow-y: auto; box-sizing: border-box; padding: 10px 16px 24px; border-left: 1px solid #d2cdc3; }
   #night svg { flex: none; display: block; width: 100%; max-width: 760px; height: auto; touch-action: auto; }
   .nightbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 10px; }
+  .nightbar[hidden] { display: none; }
   #night figcaption + .keys { color: #55524c; }
   #night p { margin: 6px 0; max-width: 70ch; }
   #night .verdict { font-weight: 700; }
@@ -102,6 +103,50 @@
   .moves fieldset p { clear: both; margin: 2px 0; }
   .moves .uses { display: block; clear: both; color: #55524c; }
   .moves .off .rule { opacity: 0.45; }
+  .rule.number { margin: 12px 0; }
+  .rule.number input[type=number] { grid-column: 2; width: 74px; padding: 2px 4px; text-align: right; }
+  .rule.number input[type=range] { grid-row: 2; }
+  .rule.number small { grid-column: 1 / 3; overflow-wrap: anywhere; }
+  .rule.number code { margin-left: 6px; opacity: .8; }
+  .rule.number .now:empty { display: none; }
+  .rule.number .now { color: #7b3fa0; }
+  .rule.changed > span:first-child, .moves legend .changed { color: #1d6f42; font-weight: 700; }
+  #monsterPanel { width: 360px; }
+  #monsterPanel h3 { margin: 20px 0 4px; font-size: 13px; }
+  #monsterPanel fieldset { margin-bottom: 12px; border-bottom: 1px solid #d2cdc3; padding-bottom: 6px; }
+  #night .monster { max-width: 900px; container-type: inline-size; }
+  #monsterPanel fieldset:has(+ fieldset) { border-bottom: 0; margin-bottom: 0; }
+  #night .monster h2 { font-size: 14px; margin: 10px 0 4px; }
+  #night .monster > p { margin: 2px 0 4px; font-size: 13px; }
+  .always { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+  .tree, .past { list-style: none; margin: 0; padding: 0; }
+  .tree { margin-left: 6px; border-left: 2px solid #b9b2a5; padding-left: 18px; }
+  .job { position: relative; border: 1px solid #d2cdc3; border-radius: 4px; background: #fff; margin: 0; }
+  .tree .job { margin: 6px 0; }
+  .tree .job::before { content: ''; position: absolute; left: -20px; top: 17px; width: 19px; border-top: 2px solid #b9b2a5; }
+  .job button { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; width: 100%; padding: 6px 10px; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .job button small { grid-column: 1 / 3; line-height: 1.25; }
+  .job button output { font-variant-numeric: tabular-nums; color: #55524c; }
+  .job button i { position: absolute; left: 0; bottom: 0; height: 2px; background: #8d877b; }
+  .job button[aria-pressed=true] { box-shadow: inset 4px 0 #2b2a28; }
+  .job .steps { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 10px 6px; }
+  @container (min-width: 560px) { /* its steps beside it, so that the whole tree is in view */
+    .tree .job { display: grid; grid-template-columns: minmax(230px, 2fr) 3fr; align-items: center; margin: 3px 0; }
+    .tree .job button { padding: 2px 8px 4px; }
+    .tree .job .steps { padding: 3px 6px 3px 0; gap: 3px; }
+    .tree .job .steps span { padding: 0 6px; line-height: 1.4; }
+  }
+  .job .steps span { padding: 1px 7px; border-radius: 9px; background: #efeae0; color: #55524c; font-size: 12px; }
+  .job .steps .on { background: #2b2a28; color: #fff; }
+  .job.on { border-color: #c9372c; background: #fdeeec; }
+  .job.on::before { border-color: #c9372c; }
+  .job.on .steps .on { background: #c9372c; }
+  .job.on.scares { border-color: #7b3fa0; background: #f5edfa; }
+  .job.on.scares::before { border-color: #7b3fa0; }
+  .job.on.scares .steps .on { background: #7b3fa0; }
+  #night details { margin-top: 14px; }
+  .past { min-height: 6lh; font-variant-numeric: tabular-nums; }
+  .past li { white-space: pre-wrap; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
     main { flex-direction: column; }
@@ -109,6 +154,7 @@
     body.night #view { display: block; }
     body.night #map, body.twin #scene { height: 45vh; }
     #mapLegend { max-height: none; }
+    #monsterPanel { width: auto; }
     #view { flex: 3; min-height: 0; }
     aside { flex: 2; width: auto; border-left: 0; border-top: 1px solid #d2cdc3; }
   }
@@ -125,6 +171,7 @@
   <input class="museum edit" id="step" type="range" min="0" value="0" aria-label="Generation step">
   <button class="museum edit" id="mode">3D view</button>
   <button class="museum" id="nightMode" title="Play the crew's night in this museum as numbers">Night simulator</button>
+  <button class="museum" id="monsterMode" title="What the ball monster does in this museum and why, with all its numbers">Monster</button>
   <button class="museum edit" id="undo">Undo</button>
   <button class="museum edit" id="reset" title="Drop the draft and show the game's layout">Reset to game</button>
   <button class="museum" id="reload" title="Read the layout file again">Reload</button>
@@ -176,7 +223,8 @@
     </div>
   </div>
   <div id="night" class="museum night"></div>
-  <aside id="nightPanel" class="museum night"></aside>
+  <aside id="nightPanel" class="museum night crewonly"></aside>
+  <aside id="monsterPanel" class="museum night monster"></aside>
   <aside id="groundPanel" class="proving"></aside>
   <aside class="museum edit">
     <div id="guests" hidden></div>
@@ -196,10 +244,13 @@
     <div id="issues"></div>
   </aside>
 </main>
-<script src="/walls.js"></script>
-<script>
+<script type="module">
+import { createGenerator } from '/generator.mjs'
+import { spaced } from '/hunt_words.mjs'
+import { GLASS, LAY_NAMES, lightMap, litShare } from '/looks.mjs'
+
 const $ = id => document.getElementById(id)
-let L, steps = [], timer, selected, drawing, view, overlay, scene
+let G, plan, L, steps = [], timer, selected, drawing, view, overlay, scene
 
 const add = (parent, tag, attrs, text) => {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
@@ -209,7 +260,6 @@ const add = (parent, tag, attrs, text) => {
 }
 const html = (parent, tag, props) => parent.appendChild(Object.assign(document.createElement(tag), props))
 const edgePath = ({ axis, i, j }) => `M${i} ${j}${axis === 'x' ? 'h' : 'v'}1`
-const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2')
 const signed = y => (y > 0 ? '+' : '') + y
 const find = name => L.spaces.find(s => s.name === name)
 const sizeOf = ([x0, x1, z0, z1]) => `${x1 - x0} x ${z1 - z0} tiles, ${(x1 - x0) * L.tile} x ${(z1 - z0) * L.tile} studs`
@@ -339,7 +389,7 @@ $('hunted').onchange = async e => {
   $('error').textContent = ''
   if (!guests) {
     $('hunted').disabled = true
-    try { guests = await (await import('/museum_view.mjs')).createGuests(scene, $('guests'), PROPS, CRAFTS) } catch (e) {
+    try { guests = await (await import('/museum_view.mjs')).createGuests(scene, $('guests'), G.PROPS, G.CRAFTS) } catch (e) {
       console.error(e)
       $('hunted').checked = false
       return $('error').textContent = "Couldn't load the monster. If the viewer was just updated, restart its server and reload."
@@ -353,7 +403,7 @@ $('hunted').onchange = async e => {
 async function load3D() { // Three.js loads the first time it is needed -> whether it is there
   if (scene) return true
   $('mode').disabled = true
-  try { scene = (await import('/scene.js')).createScene($('scene'), name => document.body.classList.contains('night') || select(name)) } catch (e) {
+  try { scene = (await import('/scene.js')).createScene($('scene'), name => document.body.classList.contains('night') || select(name), G) } catch (e) {
     console.error(e)
     $('error').textContent = "Couldn't load the 3D view. If the viewer was just updated, restart its server and reload."
     return false
@@ -375,7 +425,6 @@ $('mode').onclick = async () => {
 }
 
 $('panes').append('Glass:', ...Object.values(GLASS).flatMap(({ label, color }) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), label]))
-$('roles').append('Props:', ...Object.entries(ROLES).flatMap(([role, color]) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), role]))
 
 // ---------------------------------------------------------------- A night's work, as numbers (night_view.mjs)
 let night, mirror, boxes // boxes: what was ticked in the 3D view before
@@ -401,7 +450,7 @@ $('nightMode').onclick = async () => {
   if (on && !night) {
     $('nightMode').disabled = true
     try {
-      night = await (await import('/night_view.mjs')).createNightView({ map: $('map'), box: $('night'), panel: $('nightPanel'), legend: $('mapLegend'), renew: () => $('generate').click(), beside }, PROPS, CRAFTS)
+      night = await (await import('/night_view.mjs')).createNightView({ map: $('map'), box: $('night'), panel: $('nightPanel'), monster: $('monsterPanel'), toMonster: () => showMonster(true), legend: $('mapLegend'), renew: () => $('generate').click(), beside }, G.PROPS, G.CRAFTS)
       if (L) night.level(L)
     } catch (e) {
       console.error(e)
@@ -415,9 +464,29 @@ $('nightMode').onclick = async () => {
     select(null)
     go(steps.length - 1)
   }
+  if (!on && live) { // back to the draft
+    live = false; view = null
+    history.replaceState(null, '', location.pathname)
+    night.live()
+    load()
+  }
+  if (!on) showMonster(false)
   document.body.classList.toggle('night', on)
   $('nightMode').textContent = on ? 'Back to the level' : 'Night simulator'
   night.on(on)
+}
+// The monster's page: the simulator with its behavior tree and numbers in place of the crew's.
+function showMonster(on) {
+  document.body.classList.toggle('monster', on)
+  $('monsterMode').textContent = on ? 'Night simulator' : 'Monster'
+  const asked = new URLSearchParams(location.hash.slice(1))
+  if (live) { on ? asked.set('monster', '') : asked.delete('monster'); history.replaceState(null, '', `#${asked}`) } else if (on || location.hash === '#monster') history.replaceState(null, '', on ? '#monster' : location.pathname)
+}
+$('monsterMode').onclick = async () => {
+  $('monsterMode').blur()
+  const on = !document.body.classList.contains('monster')
+  if (on && !document.body.classList.contains('night')) await $('nightMode').onclick()
+  if (document.body.classList.contains('night')) showMonster(on)
 }
 
 // ---------------------------------------------------------------- The proving grounds (proving.mjs)
@@ -470,29 +539,19 @@ function go(n) { stop(); show(n) }
 const at = () => +$('step').value
 
 // ---------------------------------------------------------------- Layout in, edits out
-function receive(data) {
-  L = data
-  L.walls = wallsOf(L)
-  L.windows = windowsOf(L)
-  L.floors = floorsOf(L.walls)
-  L.roofs = roofsOf(L)
-  L.glass = glassOf(L)
-  const { spots, way } = propGrid(L, L.walls, L.floors)
-  Object.assign(L, { props: spots, way })
-  L.signs = signsOf(L)
-  L.lights = roomLights(L, true) // those that stand, which the props keep clear of
-  const { props, bare, full } = exampleProps(L)
-  Object.assign(L, { examples: props, sight: { bare, full } })
-  L.lights.push(...roomLights(L, false))
-  L.glow = lightMap(L, props)
-  L.art = art
-  L.hung = hangArt(L, art)
-  L.spots = spotlights(L)
-  L.crafts = hangCrafts(L)
-  L.spots.push(...floodlights(L))
-  L.speakers = speakersOf(L)
-  L.trim = trimOf(L)
-  L.locks = locksOf(L)
+// The generator is the game's own Luau, read afresh each time, so that a change to it shows without a restart.
+let code
+async function freshen() {
+  const got = await fetch('/generator.json').then(res => res.text())
+  if (got === code) return
+  G = createGenerator(JSON.parse(got))
+  if (!code) $('roles').append('Props:', ...Object.entries(G.ROLES).flatMap(([role, color]) => [Object.assign(document.createElement('i'), { style: `background: rgb(${color.map(v => v * 255)})` }), role]))
+  code = got
+}
+function receive({ lua, draft, canUndo, read = G.read(lua) }) {
+  const made = G.fitOut(G.layout(read), art)
+  plan = read
+  L = Object.assign(made, { draft, canUndo, glow: lightMap(made, G.studs(made, made.examples)) })
   guests?.level(L)
   const fresh = !view // a new plan, not an edit
   if (!find(selected)) selected = null
@@ -501,7 +560,7 @@ function receive(data) {
   $('step').max = steps.length - 1
   show(steps.length - 1)
   if (fresh && scene && !$('scene').hidden) overview()
-  $('source').textContent = L.draft ? 'Editing your draft' : "The game's layout"
+  $('source').textContent = live ? 'A museum of a comparison, not saved' : L.draft ? 'Editing your draft' : "The game's layout"
   $('seed').value = L.seed ?? ''
   if (L.rooms) $('rooms').value = L.rooms
   $('undo').disabled = !L.canUndo
@@ -513,24 +572,35 @@ function receive(data) {
   select(selected)
   night?.level(L)
 }
-async function request(url, options) {
+const send = async (url, op) => {
+  const res = await fetch(url, op && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op) }), data = await res.json()
+  if (!res.ok) throw new Error(data.error)
+  return data
+}
+async function attempt(work) { // -> whether it went well
   try {
-    const res = await fetch(url, options), data = await res.json()
-    if (!res.ok) throw new Error(data.error)
+    await freshen()
+    await work()
     $('error').textContent = ''
-    receive(data)
     return true
   } catch (e) {
+    if (!e.told) console.error(e)
     $('error').textContent = e.message
     if (L) select(selected) // drop what the failed edit left on screen
   }
 }
-let art = [] // the paintings there are to hang
-const load = async () => {
-  if (!art.length) art = await fetch('/art.json').then(res => res.ok ? res.json() : []).catch(() => [])
-  return request('/layout.json')
-}
-const edit = op => request('/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(op) })
+let art = [], live // the paintings there are to hang; whether the open museum is one of sim.mjs's, which never touches the draft
+const load = () => attempt(async () => {
+  if (!art.length) art = await send('/art.json').catch(() => [])
+  receive(await send('/layout.json'))
+})
+const edit = op => attempt(async () => {
+  const made = await send('/edit', typeof op === 'function' ? op() : op)
+  try { receive(made) } catch (e) { // no museum comes of it: back to what there was
+    if (op.op !== 'undo') await send('/edit', { op: 'undo' })
+    throw e
+  }
+})
 
 // ---------------------------------------------------------------- Selection
 function outline(box, handles) {
@@ -557,7 +627,7 @@ function select(name) {
   outline(s.box, !s.inside)
   html(panel, 'h2', { textContent: spaced(name) })
   html(panel, 'p', { textContent: sizeOf(s.box) })
-  const slots = paintingGrid(L, L.walls).slots.filter(p => p.room === name)
+  const slots = G.paintingGrid(L).slots.filter(p => p.room === name)
   const panes = Object.entries(GLASS).map(([type, { label }]) => [L.glass.filter(g => g.room === name && g.type === type).length, label]).filter(([n]) => n)
   if (panes.length) html(panel, 'p', { textContent: `Glass: ${panes.map(([n, label]) => `${n} ${label}${label === 'window' && n > 1 ? 's' : ''}`).join(', ')}` })
   html(panel, 'p', { textContent: `${slots.length} painting slots on ${slots.reduce((n, p) => n + p.w * p.h, 0)} wall cells` })
@@ -576,7 +646,7 @@ function select(name) {
   if (crafts.length) html(panel, 'p', { textContent: `Hanging from the ceiling: ${[...new Set(crafts)].map(kind => `${crafts.filter(k => k === kind).length} ${kind}`).join(', ')}` })
   const lamps = L.lights.filter(l => l.room === name), { way, dark } = litShare(L, L.glow, name)
   const percent = share => `${Math.round(share * 100)}%`
-  const kinds = [...new Set(lamps.map(l => l.kind))].map(kind => [lamps.filter(l => l.kind === kind).length, FIXTURES[kind].label]), lay = lamps.find(l => l.lay)
+  const kinds = [...new Set(lamps.map(l => l.kind))].map(kind => [lamps.filter(l => l.kind === kind).length, G.FIXTURES[kind].label]), lay = lamps.find(l => l.lay)
   html(panel, 'p', { textContent: `Lights: ${kinds.map(([n, label]) => `${n} ${label}${n > 1 ? 's' : ''}`).join(' and ') || 'none of its own'}${lay && lamps.length > 1 ? ` ${LAY_NAMES[lay.lay]}` : ''}, ${percent(way)} of the routes lit, ${percent(dark)} of the floor dark` })
   const lit = L.spots.filter(l => l.room === name && !l.flood), floods = L.spots.filter(l => l.room === name && l.flood)
   if (lit.length) html(panel, 'p', { textContent: `Spotlights on: ${lit.map(l => l.on).join('; ')}` })
@@ -586,7 +656,7 @@ function select(name) {
   const roof = L.roofs.find(r => r.space === s)
   if (roof) html(panel, 'p', { textContent: `Roof: ${roof.label}${roof.peak >= 0.5 ? `, ${Math.round(roof.peak)} studs above the walls` : ''}` })
   if (L.way.some(t => t.room === name && t.door)) {
-    const [empty, filled] = [L.sight.bare, L.sight.full].map(view => Math.round(coverDistance(L, view, name)))
+    const [empty, filled] = [L.sight.bare, L.sight.full].map(view => Math.round(G.coverDistance(L, view, name)))
     html(panel, 'p', { textContent: `Nearest cover: ${filled} studs on average with someone in a doorway (${empty === 60 ? '60 or more' : empty} with no props)` })
     html(panel, 'p', { textContent: `Longest view: ${L.sight.full.longest(name)}${L.sight.full.longest(name) >= 160 ? ' or more' : ''} studs` })
   }
@@ -686,10 +756,10 @@ $('undo').onclick = () => edit({ op: 'undo' })
 $('reset').onclick = () => edit({ op: 'reset' })
 function generate(seed) {
   view = null // a new plan: fit the map to it
-  edit({ op: 'generate', seed, rooms: Math.round(+$('rooms').value) })
+  edit(() => ({ op: 'generate', plan: G.plan(seed, Math.round(+$('rooms').value)) }))
 }
 $('generate').onclick = () => generate(Math.floor(Math.random() * 1e6))
-$('floors').onclick = () => edit({ op: 'floors', seed: Math.floor(Math.random() * 1e6) })
+$('floors').onclick = () => edit(() => ({ op: 'floors', floors: G.choose(plan, Math.floor(Math.random() * 1e6)) }))
 $('rooms').onchange = $('seed').onchange = () => { if ($('seed').value) generate(Math.abs(Math.round(+$('seed').value))) }
 $('addRoom').onclick = () => startDrawing('Room')
 $('addCorridor').onclick = () => startDrawing('Corridor')
@@ -698,7 +768,25 @@ onkeydown = e => {
   if (e.key === 'Escape' && drawing) { setDrawing(null); show(at()) }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === 'z' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('undo').click() }
 }
-load()
+// A night that sim.mjs played, to watch: #night=museum's seed.rooms.night's seed&v=name|rules&v=...
+async function watchNight() {
+  const asked = new URLSearchParams(location.hash.slice(1)), [seed, rooms, one] = (asked.get('night') || '').split('.').map(Number)
+  if (![seed, rooms, one].every(Number.isInteger) || rooms < 1 || rooms > 40) return false
+  await attempt(async () => {
+    if (document.body.classList.contains('proving')) await openLevel('museum')
+    if (!art.length) art = await send('/art.json').catch(() => [])
+    live = true; view = null
+    receive({ read: G.plan(seed, rooms), draft: false, canUndo: false })
+    if (!document.body.classList.contains('night')) await $('nightMode').onclick()
+    night.live({ seed: one, variations: asked.getAll('v').map(v => ({ name: v.slice(0, v.indexOf('|')), text: v.slice(v.indexOf('|') + 1) })) })
+    showMonster(asked.has('monster'))
+  })
+  return true
+}
+onhashchange = async () => { if (!await watchNight() && location.hash === '#monster' && !document.body.classList.contains('monster')) $('monsterMode').click() }
+const toMonster = location.hash === '#monster'
+if (!location.hash.startsWith('#night') || !await watchNight()) await load()
+if (toMonster) await $('monsterMode').onclick()
 if (location.hash === '#proving') openLevel('proving')
 </script>
 </html>

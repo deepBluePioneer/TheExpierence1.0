@@ -236,7 +236,7 @@ function DoorService:_refreshButtons(id: string)
 			button.Prompt.ObjectText = if locked and key and not bolt
 				then "Needs the " .. key.Name
 				else (part:GetAttribute("Label") :: string?) or "Door"
-			button.Prompt.Enabled = not locked or key ~= nil
+			button.Prompt.Enabled = if locked then key ~= nil else part:GetAttribute("Once") ~= true
 		end
 	end
 end

@@ -7,7 +7,7 @@
 
 return table.freeze({
 	-- Spawning (server)
-	Count = 13, -- spiders in the level (the first is the full-size one by the lift)
+	Count = 0, -- spiders in the level (the first is the full-size one by the lift); none until ReplicatedStorage.Assets.Monsters has a Spider model
 	MinScale = 0.35, -- sizes of the others, as a share of the full-size model
 	MaxScale = 1.25,
 	RoamRoomOnly = true, -- stay in the spawn room's box (floor, walls, ceiling); false = anywhere in the level

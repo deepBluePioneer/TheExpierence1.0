@@ -1,6 +1,6 @@
 // A museum as the ball monster and the player meet it: solid parts, the way monster.mjs takes them.
 //
-//   const data = museumLevel(L, PROPS)   L: a layout with .walls, .floors, .examples and .lights (walls.js); PROPS, CRAFTS: walls.js's
+//   const data = museumLevel(L, PROPS)   L: a layout with .walls, .floors, .examples and .lights (generator.mjs); PROPS, CRAFTS: its own
 //
 // Floors, walls with their doorways left open, stairs, standing lamps and props. The ones to get into (cabinets,
 // lockers, stalls) are .cabinets instead. Left out: trim, which nobody walks into; windows are wall.

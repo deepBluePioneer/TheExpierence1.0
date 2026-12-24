@@ -38,16 +38,14 @@ export const clear = group => { for (const { geometry } of group.children) geome
 export const add = (tagName, props, ...inside) => { const el = Object.assign(document.createElement(tagName), props); el.append(...inside); return el }
 export const ask = (text, checked, change, { redraw }) => add('label', {}, add('input', { type: 'checkbox', checked, onchange: e => { change(e.target.checked); e.target.blur(); redraw() } }), ` ${text}`)
 
-// The monster's code: the viewer's own copy of a file where there is one, or else the game's -> { sources, changed: the files that are copies }
+// The monster's code, the game's own files (src/) -> { sources }
 export async function readCode() {
-  const changed = []
   const sources = Object.fromEntries(await Promise.all(FILES.map(async file => {
     const res = await fetch(`/game/${file}`)
     if (!res.ok) throw Error(`${file}: ${res.status}`)
-    if (res.headers.get('X-Changed')) changed.push(file)
     return [file, await res.text()]
   })))
-  return { sources, changed }
+  return { sources }
 }
 
 const CONES = { Edge: [GOLD, 0.1], Normal: [RED, 0.12] }

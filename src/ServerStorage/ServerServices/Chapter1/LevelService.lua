@@ -8,6 +8,10 @@
 	preview in Workspace.Level. A package that fails to load is built from its
 	copy saved in ReplicatedStorage.Assets instead.
 
+	LevelConfig.Builder = "Generated" makes a new museum from a seed instead
+	(ServerStorage Museum/Level, no assets). In Studio the debug panel's "Grid
+	level" section can build another (Client:RebuildMuseum).
+
 	LevelConfig.Builder = "Grid" builds the tile-grid level instead
 	(GridLevel: rooms and how they connect, no assets). In Studio the debug
 	panel's "Grid level" section rebuilds it with new settings
@@ -20,8 +24,8 @@
 	objects when they first see them (doors, paintings, the elevator zone)
 	start watching their tags in LevelService:OnReady():andThen(...), so
 	they only ever see the finished level (later passes still move some
-	things, e.g. Dock and Organize). Characters don't load until it's built; players already
-	in when it finishes are (re)spawned.
+	things, e.g. Dock and Organize). Characters don't load until it's built
+	(LivesService).
 
 	Template(set, name) gives other services a package's newest model (the
 	flashlight tool), or its saved copy.
@@ -33,7 +37,6 @@
 ]]
 
 local InsertService = game:GetService("InsertService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
@@ -47,6 +50,7 @@ local LevelAssets = require(ServerStorage.Source.Level.LevelAssets)
 local LevelBuilder = require(ServerStorage.Source.Level.LevelBuilder)
 local GridConfig = require(ReplicatedStorage.Source.Shared.GridConfig)
 local GridLevel = require(ServerStorage.Source.GridLevel.GridLevel)
+local MuseumLevel = require(ServerStorage.Source.Museum.Level)
 
 -- Grid settings a Studio rebuild may change, and their allowed ranges (GridLevelController shows the same).
 local GRID_TUNABLES: { [string]: { number } } = {
@@ -57,6 +61,8 @@ local GRID_TUNABLES: { [string]: { number } } = {
 	DoorWidth = { 1, 6 },
 	OpenEnd = { 1, 8 },
 }
+
+local ROOMS = { 8, 30 } -- a generated museum's: fewest and most
 
 type Templates = { [string]: { [string]: Model } }
 
@@ -69,7 +75,7 @@ local LevelService = Knit.CreateService({
 	Name = "LevelService",
 	Client = {
 		Report = Knit.CreateProperty({ Ready = false, Seconds = 0, Latest = 0, Fallback = {} }),
-		-- The grid build's report text (LevelConfig.Builder = "Grid"), "" otherwise.
+		-- The build's report text (LevelConfig.Builder = "Grid" or "Generated"), "" otherwise.
 		GridReport = Knit.CreateProperty(""),
 		-- The settings the grid level was built with (its GRID_TUNABLES), so clients
 		-- can work out the same map for the debug grid gizmos.
@@ -144,8 +150,8 @@ end
 
 function LevelService:KnitInit()
 	self._gridSettings = GridConfig :: { [string]: any }
+	self._busy = false -- rebuilding a museum
 	self._templates = nil :: Templates? -- the newest packages, once loaded
-	Players.CharacterAutoLoads = false
 	Workspace:SetAttribute("LevelReady", false)
 	-- Resolves once the level is built (made here, so every service's KnitStart can wait on it).
 	self._ready = Promise.fromEvent(Workspace:GetAttributeChangedSignal("LevelReady"), function()
@@ -194,7 +200,9 @@ function LevelService:_build()
 	end
 
 	local ok, err
-	if Config.Builder == "Grid" then
+	if Config.Builder == "Generated" then
+		ok, err = self:_buildMuseum(Config.Seed, Config.Rooms)
+	elseif Config.Builder == "Grid" then
 		ok, err = pcall(function()
 			self.Client.GridReport:Set(GridLevel.Build(self._gridSettings))
 			self:_shareGridSettings()
@@ -234,6 +242,36 @@ function LevelService:_shareGridSettings()
 	self.Client.GridSettings:Set(shared)
 end
 
+function LevelService:_buildMuseum(seed: number, rooms: number): (boolean, string)
+	local ok, report = MuseumLevel.Build(seed, rooms):await()
+	if ok then
+		self.Client.GridReport:Set(report)
+		Workspace:SetAttribute("LevelSeed", Workspace.Level:GetAttribute("Seed"))
+		print("[LevelService] " .. report)
+	end
+	return ok, tostring(report)
+end
+
+-- Studio only: another museum in place of this one (the debug panel). seed 0: any.
+function LevelService.Client:RebuildMuseum(_player: Player, seed: unknown, rooms: unknown): string
+	if not RunService:IsStudio() then
+		return "Rebuild is Studio only"
+	elseif Config.Builder ~= "Generated" or Workspace:GetAttribute("LevelReady") ~= true or self.Server._busy then
+		return if Config.Builder ~= "Generated" then "LevelConfig.Builder isn't Generated" else "Still building"
+	elseif typeof(seed) ~= "number" or seed % 1 ~= 0 or seed < 0 or seed > 1e9 then
+		return "The seed is a whole number from 0"
+	elseif typeof(rooms) ~= "number" or rooms % 1 ~= 0 or rooms < ROOMS[1] or rooms > ROOMS[2] then
+		return string.format("%d to %d rooms", ROOMS[1], ROOMS[2])
+	end
+	self.Server._busy = true
+	local ok, report = self.Server:_buildMuseum(seed, rooms)
+	self.Server._busy = false
+	if ok then
+		Knit.GetService("LivesService"):Refill(true) -- everyone starts in the new elevator
+	end
+	return report
+end
+
 -- Studio only: rebuild the grid level with new settings (the debug panel).
 -- Only GRID_TUNABLES numbers inside their ranges are taken; the rest stay.
 function LevelService.Client:RebuildGrid(_player: Player, tuning: any): string
@@ -269,21 +307,10 @@ function LevelService:KnitStart()
 	Promise.defer(function(resolve)
 		self:_build()
 		resolve()
+	end):catch(function(err)
+		warn("[LevelService] level build crashed: " .. tostring(err))
+		Workspace:SetAttribute("LevelReady", true) -- let the game go on with what there is
 	end)
-		:catch(function(err)
-			warn("[LevelService] level build crashed: " .. tostring(err))
-			Workspace:SetAttribute("LevelReady", true) -- let the game go on with what there is
-		end)
-		:andThen(function()
-			-- Anyone who joined during the build spawns now; a character from
-			-- before it (stood on the removed preview) is replaced.
-			Players.CharacterAutoLoads = true
-			for _, player in Players:GetPlayers() do
-				Promise.try(function()
-					player:LoadCharacter()
-				end):catch(warn)
-			end
-		end)
 end
 
 return LevelService

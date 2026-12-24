@@ -32,6 +32,19 @@ local function cellKey(x: number, y: number, z: number): number
 	return ((x + OFFSET) * 65536 + (y + OFFSET)) * 65536 + (z + OFFSET)
 end
 
+-- From a cell's key to the keys of 13 of its 26 neighbours; the other 13 have it among theirs.
+local AFTER: { number } = {}
+for dx = -1, 1 do
+	for dy = -1, 1 do
+		for dz = -1, 1 do
+			local step = (dx * 65536 + dy) * 65536 + dz
+			if step > 0 then
+				table.insert(AFTER, step)
+			end
+		end
+	end
+end
+
 function SpatialHash.new(radius: number): SpatialHash
 	local self: HashData = {
 		Radius = radius,
@@ -80,54 +93,51 @@ function SpatialHash.Solve(self: SpatialHash, chains: { VerletChain.VerletChain 
 		end
 	end
 
-	-- Resolve
+	-- Resolve: each cell with itself and the half of its neighbours after it, so every pair comes up once.
 	local minDistance = self.Radius * 2
 	local minSquared = minDistance * minDistance
 	local resolved = 0
-	for entry = 1, #entryChains do
-		local chainA = entryChains[entry]
-		local indexA = entryIndices[entry]
-		local pa = chainA.Positions[indexA]
-		local gx, gy, gz = math.floor(pa.X / cellSize), math.floor(pa.Y / cellSize), math.floor(pa.Z / cellSize)
-		for dx = -1, 1 do
-			for dy = -1, 1 do
-				for dz = -1, 1 do
-					local list = cells[cellKey(gx + dx, gy + dy, gz + dz)]
-					if list then
-						for _, other in list do
-							if other <= entry then
-								continue
-							end
-							local chainB = entryChains[other]
-							local indexB = entryIndices[other]
-							if chainA == chainB and math.abs(indexA - indexB) <= 1 then
-								continue
-							end
-							local pinnedA, pinnedB = indexA == 1, indexB == 1
-							if pinnedA and pinnedB then
-								continue
-							end
-							local pb = chainB.Positions[indexB]
-							local delta = pb - pa
-							local squared = delta:Dot(delta)
-							if squared >= minSquared or squared < 1e-8 then
-								continue
-							end
-							local distance = math.sqrt(squared)
-							local push = delta * ((minDistance - distance) / distance)
-							if pinnedA then
-								chainB.Positions[indexB] = pb + push
-							elseif pinnedB then
-								pa -= push
-								chainA.Positions[indexA] = pa
-							else
-								local half = push * 0.5
-								pa -= half
-								chainA.Positions[indexA] = pa
-								chainB.Positions[indexB] = pb + half
-							end
-							resolved += 1
-						end
+	local function apart(entry: number, other: number)
+		local chainA, chainB = entryChains[entry], entryChains[other]
+		local indexA, indexB = entryIndices[entry], entryIndices[other]
+		if chainA == chainB and math.abs(indexA - indexB) <= 1 then
+			return
+		end
+		local pinnedA, pinnedB = indexA == 1, indexB == 1
+		if pinnedA and pinnedB then
+			return
+		end
+		local pa, pb = chainA.Positions[indexA], chainB.Positions[indexB]
+		local delta = pb - pa
+		local squared = delta:Dot(delta)
+		if squared >= minSquared or squared < 1e-8 then
+			return
+		end
+		local distance = math.sqrt(squared)
+		local push = delta * ((minDistance - distance) / distance)
+		if pinnedA then
+			chainB.Positions[indexB] = pb + push
+		elseif pinnedB then
+			chainA.Positions[indexA] = pa - push
+		else
+			local half = push * 0.5
+			chainA.Positions[indexA] = pa - half
+			chainB.Positions[indexB] = pb + half
+		end
+		resolved += 1
+	end
+	for key, list in cells do
+		for i = 1, #list do
+			for j = i + 1, #list do
+				apart(list[i], list[j])
+			end
+		end
+		for _, step in AFTER do
+			local others = cells[key + step]
+			if others then
+				for _, entry in list do
+					for _, other in others do
+						apart(entry, other)
 					end
 				end
 			end

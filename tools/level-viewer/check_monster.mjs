@@ -1,6 +1,5 @@
 // Runs every behavior of the ball monster and checks it goes through its phases:
 //     node check_monster.mjs
-// Uses the viewer's changed files (monster/) where there are any, as the viewer does.
 import fs from 'node:fs'
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads'
 import { createMonster, FILES } from './monster.mjs'
@@ -13,7 +12,7 @@ const RUNS = [
   ['CageCrack', 'Cage', 15, false, ['Telegraph', 'Windup', 'Hold', 'Release', 'Rest', 'Telegraph']], ['CageBreak', 'Cage', 70, false, ['Rest', 'Telegraph', 'Breaking', 'Release', 'Broken']],
   ['CageEscape', 'Cage', 80, false, ['Breaking', 'Wait', 'Out', 'Free']],
 ]
-const here = new URL('.', import.meta.url), read = file => { const changed = new URL(`monster/${file}`, here); return fs.readFileSync(fs.existsSync(changed) ? changed : new URL(`../../src/${file}`, here), 'utf8') }
+const here = new URL('.', import.meta.url), read = file => fs.readFileSync(new URL(`../../src/${file}`, here), 'utf8')
 if (isMainThread) {
   let wrong = 0
   await Promise.all(RUNS.map((_, k) => new Promise(done => {

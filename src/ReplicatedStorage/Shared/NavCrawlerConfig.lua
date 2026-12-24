@@ -5,6 +5,7 @@
 	labelled LinkLabel) over walls and ceilings. Wander is its only behaviour.
 	See ServerStorage/Components/NavCrawler.
 ]]
+local Places = require(script.Parent.Places)
 return table.freeze({
 	-- Movement
 	FloorSpeed = 11, -- studs/s on floors
@@ -53,6 +54,8 @@ return table.freeze({
 
 	-- Behaviour: which one runs. Every behaviour is kept and can be picked here
 	-- (later, by a behaviour tree):
+	--   "Hunt"    looks for players by sight, sound and touch, chases, searches
+	--             and withdraws, paced by a director (NavHunt; numbers in HuntConfig)
 	--   "CageEscape" CageBreak, then it walks out through the hole and stops in front (NavCageEscape)
 	--   "CageBreak" shut in the glass box, it runs CageCrack until a pane is
 	--             cracked enough, then smashes its middle and shatters it (NavCageBreak)
@@ -63,7 +66,8 @@ return table.freeze({
 	--             them off and grows limbs from the heads (NavGrapple)
 	--   "Reach"   sends a snaking / hunting arm out along the nav mesh (NavArm)
 	--   "Wander"  walks about, over walls and ceilings, resting between
-	Behavior = "CageEscape",
+	-- Chapter 1 hunts; the proving grounds keep the cage.
+	Behavior = if Places.Current() == "ProvingGrounds" then "CageEscape" else "Hunt",
 
 	-- CageEscape (NavCageEscape): CageBreak (below), then it walks out of the hole and stops
 	CageEscapeDelay = 1.5, -- seconds it waits after the glass shatters before it moves

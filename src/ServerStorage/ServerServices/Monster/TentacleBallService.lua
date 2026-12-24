@@ -2,8 +2,11 @@
 --[[
 	TentacleBallService (server; Monster folder: Chapter 1 and the proving grounds)
 
-	Gives every ball tagged Tags.TentacleBall a TentacleCrawler, which crawls it
-	over surfaces toward the nearest player (see Components/TentacleCrawler).
+	Gives every ball tagged Tags.TentacleBall its crawler: NavCrawler, whose
+	behaviour is picked in NavCrawlerConfig (Chapter 1: Hunt), in the proving
+	grounds and a generated museum; in the hand-made levels the older
+	TentacleCrawler, which crawls over surfaces toward the nearest player. In a
+	generated museum HuntService puts the ball there and paces it (HunterOf, Forget).
 
 	Tuning: the crawl settings live in Shared/TentacleBallConfig. The server
 	keeps a live copy; the client's Iris debug panel can change it through
@@ -32,14 +35,17 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Places = require(ReplicatedStorage.Source.Shared.Places)
 
--- The ball monster is held back in Chapter 1 for now (2026-12-18); it always
--- spawns in the proving grounds, the place built to test it. Set true to bring
--- it back everywhere.
-local SPAWN_MONSTER = Places.Current() == "ProvingGrounds"
+local LevelConfig = require(ReplicatedStorage.Source.Shared.LevelConfig)
+local USES_NAV = Places.Current() == "ProvingGrounds" or LevelConfig.Builder == "Generated"
+-- Held back in the hand-made levels (2026-12-18). Set true to bring it back everywhere.
+local SPAWN_MONSTER = USES_NAV
 local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 local TentacleCrawler = require(ServerStorage.Source.Components.TentacleCrawler)
 local NavCrawler = require(ServerStorage.Source.Components.NavCrawler)
+local HuntSenses = require(ServerStorage.Source.Components.HuntSenses)
+
+local ALERT_LOUD = 200 -- studs an alarm carries
 
 -- Settings the panel may change on the server.
 local SERVER_KEYS = table.freeze({
@@ -237,8 +243,7 @@ function TentacleBallService:KnitStart()
 			end)
 			return
 		end
-		-- The proving grounds tries the new nav-mesh crawler (wander only); Chapter 1 keeps the full one.
-		local Crawler: any = if Places.Current() == "ProvingGrounds" then NavCrawler else TentacleCrawler
+		local Crawler: any = if USES_NAV then NavCrawler else TentacleCrawler
 		self._crawlers[instance] = Crawler.new(instance, self.Tuning)
 	end
 	local function onRemoved(instance: Instance)
@@ -286,10 +291,31 @@ function TentacleBallService:KnitStart()
 	end)
 end
 
+-- The ball's behaviour, if it is one that hunts (NavHunt).
+function TentacleBallService:HunterOf(ball: BasePart): any
+	local crawler = self._crawlers[ball]
+	local behavior = crawler and crawler._arm
+	return if behavior and behavior.Director then behavior else nil
+end
+
+-- This ball is gone for good: don't bring it back.
+function TentacleBallService:Forget(ball: BasePart)
+	self._spawns[ball] = nil
+	local at = table.find(self._parked, ball)
+	if at then
+		table.remove(self._parked, at)
+	end
+end
+
 -- Another system (a security camera) saw a player at position: every ball that
 -- can't see a player itself treats it as a fresh sighting and goes there to
--- search (CrawlerBrain's Search reads LastSeen / LastSeenTime).
+-- search (CrawlerBrain's Search reads LastSeen / LastSeenTime). To one that
+-- hunts it is a loud noise.
 function TentacleBallService:Alert(position: Vector3)
+	if USES_NAV then
+		HuntSenses.Make(position, ALERT_LOUD)
+		return
+	end
 	local now = time()
 	for _, crawler in self._crawlers do
 		local bb = crawler.Blackboard

@@ -13,11 +13,13 @@
 	             LightsOnRoom lights switch on (LightSwitchService).
 	  Play       the night's work (RestorationService). The ball wakes
 	             WakeAfterExit after the first player steps out of the
-	             elevator, or WakeMax after the doors open, whichever is first
+	             elevator, or WakeMax after the doors open, whichever is first,
+	             in a generated museum not before HuntPacing's Quiet is over
 	             (it only exists while TentacleBallService spawns it).
 	  Departing  someone pulled the elevator's lever, which only works with
-	             everyone aboard (or every painting is restored): Depart(), any
-	             time during Play. The doors shut and every screen fades to
+	             everyone who still has a life aboard: Depart(), any time
+	             during Play. Or nobody has one left (LivesService): the night
+	             is lost, and pays nothing. The doors shut and every screen fades to
 	             black for FadeTime.
 	  Results    the results screen counts ResultsTime down (RestorationService
 	             pays the crew), then everyone goes back to the Hub. Anyone
@@ -31,6 +33,7 @@
 	  FlowExpected     party size (0 = unknown), FlowLoaded = players loaded
 	  FlowMonsterAwake true once the ball is on
 	  FlowAboard, FlowCrew   players standing in the elevator, out of how many
+	                   (only those who still have a life)
 
 	The elevator: parts tagged Tags.Elevator (an invisible box inside the cab)
 	become ZoneRoot zones (Zone.fromRegion); its doors are ordinary Tags.Door
@@ -55,6 +58,8 @@ local Zone = require(ReplicatedStorage.CustomPackages.ZoneRoot.Zone)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.GameFlowConfig)
+local HuntPacing = require(ReplicatedStorage.Source.Shared.HuntPacing)
+local LevelConfig = require(ReplicatedStorage.Source.Shared.LevelConfig)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 
@@ -104,6 +109,7 @@ function GameFlowService:KnitInit()
 	self._levers = {} :: { [BasePart]: Lever }
 	self._exitedAt = nil :: number?
 	self._awake = false
+	self._lost = false -- everyone ran out of lives
 	self._sendHomeAt = nil :: number? -- Results: when to send the crew home (nil = done)
 end
 
@@ -174,7 +180,7 @@ function GameFlowService:_enter(state: string, duration: number?)
 		self:_setDoors(false)
 	elseif state == "Results" and self._crew then
 		self._sendHomeAt = self._ends
-		self._crew:OnResults()
+		self._crew:OnResults(self._lost)
 	end
 	self:_setArrivalLights(state == "Play")
 end
@@ -189,11 +195,12 @@ function GameFlowService:_loadedCount(): number
 	return count
 end
 
--- Is this player standing in the elevator? nil without a character.
+-- Is this player standing in the elevator? nil without a living character.
 function GameFlowService:_isAboard(player: Player): boolean?
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not (root and root:IsA("BasePart")) then
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not (root and root:IsA("BasePart") and humanoid and humanoid.Health > 0) then
 		return nil
 	end
 	for _, zone in self._zones do
@@ -215,11 +222,12 @@ function GameFlowService:_someoneOut(): boolean
 end
 
 -- How many of the crew are in the elevator. Someone still joining doesn't count
--- yet; someone waiting to respawn counts as not aboard.
+-- yet, someone out of lives doesn't any more; someone waiting to respawn counts
+-- as not aboard.
 function GameFlowService:_countAboard(): (number, number)
 	local aboard, crew = 0, 0
 	for _, player in Players:GetPlayers() do
-		if self._loaded[player] then
+		if self._loaded[player] and not self._lives:IsOut(player) then
 			crew += 1
 			if self:_isAboard(player) then
 				aboard += 1
@@ -327,13 +335,26 @@ function GameFlowService:_step()
 			local again = self._crew:SendHome(Players:GetPlayers())
 			self._sendHomeAt = if again then time_ + self._crew.Tuning.ReturnRetry else nil
 		end
-	elseif state == "Play" and not self._awake then
+	elseif state == "Play" then
+		if self._lives:AllOut() > self._lives.Tuning.EndDelay then
+			self:Depart(true)
+			return
+		end
+		if not self:_doorsOpen() then
+			self:_setDoors(true) -- a museum built during the round has a new elevator, shut
+		end
+		if self._awake then
+			return
+		end
 		if self._exitedAt == nil and self:_someoneOut() then
 			self._exitedAt = time_
 		end
 		local wakeAt = self._stateAt + t.WakeMax
 		if self._exitedAt then
 			wakeAt = math.min(wakeAt, self._exitedAt + t.WakeAfterExit)
+		end
+		if LevelConfig.Builder == "Generated" then
+			wakeAt = math.max(wakeAt, self._stateAt + HuntPacing.Quiet * 60) -- a gentle start
 		end
 		Workspace:SetAttribute("FlowWakeAt", wakeAt)
 		if time_ >= wakeAt then
@@ -385,11 +406,12 @@ function GameFlowService:_gatherEveryone()
 	end
 end
 
--- The crew leaves: only during Play.
-function GameFlowService:Depart(): boolean
+-- The crew leaves, or is lost: only during Play.
+function GameFlowService:Depart(lost: boolean?): boolean
 	if self.State ~= "Play" then
 		return false
 	end
+	self._lost = lost == true
 	self:_enter("Departing", self._crew.Tuning.FadeTime)
 	return true
 end
@@ -401,6 +423,7 @@ function GameFlowService:Command(name: string): string
 		end
 	elseif name == "RestartRide" then
 		self:_setMonster(false)
+		self._lives:Refill()
 		self:_gatherEveryone()
 		self:_enter("Ride", self.Tuning.RideTime)
 	elseif name == "Depart" then
@@ -423,6 +446,7 @@ function GameFlowService:KnitStart()
 	self._doorService = Knit.GetService("DoorService")
 	self._ball = Knit.GetService("TentacleBallService")
 	self._crew = Knit.GetService("RestorationService")
+	self._lives = Knit.GetService("LivesService")
 	self._lights = Knit.GetService("LightSwitchService")
 
 	-- The ball sleeps until the round starts.

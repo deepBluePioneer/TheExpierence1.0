@@ -38,7 +38,9 @@ return table.freeze({
 	ToolName = "Flashlight",
 	StartOn = true, -- switched on when you spawn
 	StartEquipped = true, -- in your hand when you spawn
-	Grip = CFrame.new(0, 0, 0.25), -- Tool.Grip: where the hand holds it (the lens is the -Z end)
+	-- Tool.Grip: where the hand holds it (the lens is the -Z end), the fingers
+	-- pointing a little above the beam so the forearm rises to it (HoldConfig)
+	Grip = CFrame.new(0, 0, 0.35) * CFrame.Angles(math.rad(25), 0, 0),
 	LensAhead = 0.05, -- studs past the lens the lights sit
 
 	-- Glare: your own beam and halo dim when what they land on is close, and

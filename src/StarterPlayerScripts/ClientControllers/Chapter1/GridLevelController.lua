@@ -2,7 +2,9 @@
 --[[
 	GridLevelController (client, Chapter 1): the "Grid level" section of the
 	debug window, for the level GridLevel generates on the tile grid
-	(LevelConfig.Builder = "Grid").
+	(LevelConfig.Builder = "Grid"). For a generated museum ("Generated") it has
+	the report with its seed, the space and doorway gizmos, and a button that
+	builds another one (Studio only: LevelService:RebuildMuseum).
 
 	  - The server's build report: spaces, tiles, parts, layout problems and
 	    doors off the middle of their wall.
@@ -11,9 +13,9 @@
 	    walls and ceilings; the painting slots, which are each artwork's block
 	    of wall cells as the server hung it (GridArt models, random colours);
 	    each space's box and name (GridRoom models); each
-	    doorway (Doorway markers). They start on (GridConfig.ShowGridOnStart,
-	    which also turns on the Debug window's "Gizmos (all)" master switch,
-	    for Studio and debug users only). Workspace attribute GridLevelDebug =
+	    doorway (Doorway markers). They start off; with
+	    GridConfig.ShowGridOnStart they start on, and so does the Debug window's
+	    "Gizmos (all)" master switch (Studio and debug users only). Workspace attribute GridLevelDebug =
 	    true turns them all on without the panel. The local player's
 	    GridGizmoLines attribute is how many lines drew last frame.
 	  - Tuning: wall / floor / ceiling thickness, door height and width, how
@@ -37,6 +39,7 @@ local Iris = require(ReplicatedStorage.Packages.iris)
 local Ceive = require(ReplicatedStorage.Packages.imgizmo)
 
 local GridConfig = require(ReplicatedStorage.Source.Shared.GridConfig)
+local LevelConfig = require(ReplicatedStorage.Source.Shared.LevelConfig)
 local GridLayout = require(ReplicatedStorage.Source.Shared.GridLevel.GridLayout)
 local GridMap = require(ReplicatedStorage.Source.Shared.GridLevel.GridMap)
 local GridSurfaces = require(ReplicatedStorage.Source.Shared.GridLevel.GridSurfaces)
@@ -44,6 +47,7 @@ local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local Tags = require(ReplicatedStorage.Source.Tags)
 
 local Tuning = table.clone(GridConfig) :: { [string]: any }
+local Next = { Seed = LevelConfig.Seed, Rooms = LevelConfig.Rooms } -- the museum to build in this one's place
 local DebugDraw = {
 	Enabled = false,
 	Floor = true,
@@ -246,8 +250,27 @@ function GridLevelController:_rebuild(service: any)
 		end))
 end
 
+-- A generated museum: which one this is is in the report; another in its place.
+function GridLevelController:_drawMuseum(service: any)
+	Iris.SeparatorText({ "Another museum (Studio)" })
+	IrisBind.Slider(Next, "Seed", "Seed (0 = any)", 0, 999999, 1)
+	IrisBind.Slider(Next, "Rooms", "Rooms", 8, 30, 1)
+	if Iris.Button({ if self._rebuilding then "Building..." else "Build it" }).clicked() and not self._rebuilding then
+		self._rebuilding = true
+		service
+			:RebuildMuseum(Next.Seed, Next.Rooms)
+			:andThen(function(report: string)
+				self._report = report
+			end)
+			:catch(warn)
+			:finally(function()
+				self._rebuilding = false
+			end)
+	end
+end
+
 function GridLevelController:_drawPanel(service: any)
-	Iris.Text({ if self._report == "" then "No grid build (LevelConfig.Builder isn't Grid?)" else self._report })
+	Iris.Text({ if self._report == "" then "No report (LevelConfig.Builder is Museum?)" else self._report })
 	local rooms, doorways = 0, 0
 	for _ in self._rooms do
 		rooms += 1
@@ -268,6 +291,15 @@ function GridLevelController:_drawPanel(service: any)
 			self._boxes
 		),
 	})
+
+	if LevelConfig.Builder == "Generated" then
+		self:_drawMuseum(service)
+		Iris.SeparatorText({ "Gizmos" })
+		IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")
+		IrisBind.Checkbox(DebugDraw, "Rooms", "Space boxes and names (blue; corridors grey)")
+		IrisBind.Checkbox(DebugDraw, "Doorways", "Doorways (orange)")
+		return
+	end
 
 	Iris.SeparatorText({ "Gizmos" })
 	IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")

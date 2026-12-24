@@ -6,7 +6,8 @@
 	no network traffic.
 ]]
 
-export type Style = "Buzz" | "Stutter" | "Dying"
+-- Steady: only flickers when the ball is near.
+export type Style = "Steady" | "Buzz" | "Stutter" | "Dying"
 
 local LightFlicker = {}
 
@@ -20,9 +21,11 @@ end
 -- away) to 1 (ball right under the lamp).
 function LightFlicker.Factor(seed: number, style: Style, t: number, tuning: any, closeness: number): number
 	local hash = LightFlicker.Hash
-	local factor = 1 - tuning.BuzzAmount * (0.5 + 0.5 * math.noise(seed * 0.37, t * tuning.BuzzRate))
+	local factor = if style == "Steady"
+		then 1
+		else 1 - tuning.BuzzAmount * (0.5 + 0.5 * math.noise(seed * 0.37, t * tuning.BuzzRate))
 
-	if style ~= "Buzz" then
+	if style == "Stutter" or style == "Dying" then
 		local window = math.max(tuning.WindowTime, 0.1)
 		local shifted = t + hash(seed, 0) * window
 		local slot = math.floor(shifted / window)

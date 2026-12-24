@@ -1,7 +1,7 @@
 // A whole night played as numbers, after Machinations: paintings go from webbed to clean to restored, fees add up,
 // the monster hunts and lets up. Nothing is drawn here (night_view.mjs does), so a night takes seconds.
 //
-//   const place = placeOf(L, PROPS, lairOf(...))   where everything is: L as walls.js leaves it, with .hung and .examples
+//   const place = placeOf(L, PROPS, lairOf(...))   where everything is: L as generator.mjs leaves it, with .hung and .examples
 //   const night = createNight(place, rules, numbers, seed)   rules: see RULES; numbers: numbersOf(sources)
 //   night.step(STEP)   night.state   night.result()
 //   playNight(place, rules, numbers, seed) -> its result
@@ -18,10 +18,11 @@ export const PLANS = {
   careful: { name: 'Careful', about: 'Hides when the lights flicker, or leaves if there is no hiding place near. With lives, the crew goes home once someone is down to their last.' },
   target: { name: 'Target', about: 'Heads home once the crew has restored a set number of paintings.' },
 }
-// from: 'game' (read from its settings), 'guess' (about people), 'pace' and 'new' (rules the game doesn't have: 0 is as it is now)
+// from: 'choice' (how it is played), 'guess' (about people), 'pace' (the game's HuntPacing), 'rule' (the game's, in its code) and 'new' (rules the
+// game doesn't have). At 0 a rule does nothing; asGame gives what the game does now.
 export const RULES = [
   { key: 'crew', name: 'Players', from: 'choice', value: 2, min: 1, max: 6, step: 1 },
-  { key: 'lives', name: 'Lives each', zero: 'no limit', from: 'choice', value: 0, min: 0, max: 3, step: 1 }, // each catch costs one; out of them, no respawn. The game has none
+  { key: 'lives', name: 'Lives each', zero: 'no limit', from: 'choice', value: 0, min: 0, max: 3, step: 1 }, // each catch costs one; out of them, no respawn
   { key: 'target', name: 'Target: paintings', from: 'choice', value: 20, min: 1, max: 500, step: 1 },
   { key: 'wipe', name: 'Wiping one web', unit: 's', from: 'guess', value: 12, min: 1, max: 60, step: 1 },
   { key: 'fumble', name: 'Lifting, aiming, looking for the next', unit: 's', from: 'guess', value: 5, min: 0, max: 30, step: 1 },
@@ -32,17 +33,18 @@ export const RULES = [
   { key: 'terror', name: 'Then only terror: it shows itself, but attacks nobody', unit: 'min', from: 'pace', value: 0, min: 0, max: 10, step: 0.5 },
   { key: 'build', name: 'Then builds up to full strength over', unit: 'min', from: 'pace', value: 0, min: 0, max: 20, step: 1 },
   { key: 'breather', name: 'Breather after a catch', unit: 's', from: 'pace', value: 0, min: 0, max: 180, step: 10 },
-  { key: 'locks', name: 'Locked rooms', zero: 'none', from: 'new', value: 0, min: 0, max: 6, step: 1 }, // at most: a small museum has fewer
+  { key: 'locks', name: 'Locked rooms', zero: 'none', from: 'rule', value: 0, min: 0, max: 6, step: 1 }, // at most: a small museum has fewer
   { key: 'fine', name: 'Fees lost when caught', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
+  { key: 'stranded', name: 'Paid out if nobody makes it back', unit: '% of the fees', from: 'rule', value: 100, min: 0, max: 100, step: 10 },
   { key: 'faster', name: 'Monster faster at full strength by', unit: '%', from: 'pace', value: 0, min: 0, max: 40, step: 5 },
   { key: 'senses', name: 'Sees and hears further at full strength by', unit: '%', from: 'pace', value: 0, min: 0, max: 60, step: 5 },
   { key: 'round', name: 'Its sight widens at full strength, to all round at 100', unit: '%', from: 'pace', value: 0, min: 0, max: 100, step: 5 },
   { key: 'scares', name: 'Scares them more often at full strength by', unit: '%', from: 'pace', value: 0, min: 0, max: 200, step: 10 },
-  { key: 'bold', name: 'Monster bolder for every 10 paintings', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 },
-  { key: 'explore', name: 'Monster bolder once they have discovered every room by', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 5 }, // half of them: half of that
-  { key: 'moods', name: 'Groups of rooms it is fierce or wild in: how much', zero: 'none', unit: '%', from: 'new', value: 0, min: 0, max: 200, step: 10 }, // HuntTempers
+  { key: 'bold', name: 'Monster bolder for every 10 paintings', unit: '%', from: 'pace', value: 0, min: 0, max: 100, step: 5 },
+  { key: 'explore', name: 'Monster bolder once they have discovered every room by', unit: '%', from: 'pace', value: 0, min: 0, max: 100, step: 5 }, // half of them: half of that
+  { key: 'moods', name: 'Groups of rooms it is fierce or wild in: how much', zero: 'none', unit: '%', from: 'pace', value: 0, min: 0, max: 200, step: 10 }, // HuntTempers
   { key: 'own', name: 'Paid for what each restored, not in equal shares', unit: '%', from: 'new', value: 0, min: 0, max: 100, step: 10 },
-  { key: 'grudge', name: 'Monster goes rather for who restored the most (below 0: the least)', unit: '%', from: 'new', value: 0, min: -100, max: 100, step: 10 },
+  { key: 'grudge', name: 'Monster goes rather for who restored the most (below 0: the least)', unit: '%', from: 'pace', value: 0, min: -100, max: 100, step: 10 },
   { key: 'heavy', name: 'Slower with a large or grand painting', unit: '%', from: 'new', value: 0, min: 0, max: 80, step: 5 },
 ]
 // The monster's own numbers (HuntConfig) worth trying out here. x: a number is that many of the unit.
@@ -89,18 +91,41 @@ export const TUNES = [
     { key: 'FakeChance', name: 'Fakes a grab', unit: '% of the time', x: 100, min: 0, max: 0.45, step: 0.05 },
   ]],
 ]
-// Where caught players come back. The game has only its spawn, in the elevator.
-export const RESPAWNS = { known: "A room they've been in", elevator: 'The elevator (as in the game)' }
+// Where caught players come back. In the game: a room they know (LivesService).
+export const RESPAWNS = { known: "A room they've been in", elevator: 'The elevator' }
 // When the crew gets the same museum again (the same seed), with the paintings they restored still up. All restored: always a new one.
 export const MUSEUMS = { night: 'New every night', all: 'Same while all escape', any: 'Same while anyone escapes', day: 'New every day' }
 export const stays = (rules, { over, out }, nights) => // nights: how many they have played in it
   over !== 'done' && { night: false, all: over === 'left' && !out, any: over === 'left', day: nights < rules.daily }[rules.museum]
-export const defaults = () => ({ plan: 'greedy', preset: 'Normal', tune: {}, respawn: 'known', museum: 'night', ...Object.fromEntries(RULES.map(r => [r.key, r.value])) })
+export const defaults = () => ({ plan: 'greedy', preset: 'Normal', tune: {}, game: {}, respawn: 'known', museum: 'night', ...Object.fromEntries(RULES.map(r => [r.key, r.value])) })
 // Rules under which no plan nearly always wins (check_night.mjs): worth leaving after a while, not at once and not never.
 // And paced: a quiet start, a slow build-up, a breather after each catch, so that a typical night takes 10 minutes or more.
 // By crew size, from 1 to 6: a small one is caught more often each, and gets less done before it should leave.
 const LEAVE_AT = [12, 28, 44, 60, 80, 100]
-export const balanced = crew => ({ quiet: 2, terror: 3, build: 10, breather: 60, faster: 20, senses: 15, round: 100, scares: 60, fine: 25, bold: 10, explore: 20, moods: 100, locks: 6, lives: 3, museum: 'any', target: LEAVE_AT[crew - 1] })
+// What makes the monster stronger is the game's own (HuntPacing.lua): numbers.pacing.
+export const balanced = (crew, { pacing }) => ({ ...pacing, fine: 25, locks: 6, lives: 3, stranded: 0, museum: 'any', target: LEAVE_AT[crew - 1] })
+// The game as it is now, for a crew of this many: its pacing (HuntPacing), lives (LivesConfig), locked rooms, and nothing paid if nobody makes it back.
+export const asGame = (crew, { pacing, lives }) => ({ ...defaults(), ...pacing, crew, lives, locks: 6, stranded: 0, target: LEAVE_AT[crew - 1] })
+// Rules in words: 'crew=3 SightRange=1.2 Moves.Lurk.On=false Fee.Small=150' -> { crew: 3, tune: {...}, game: {...} }, to lay over others (withRules).
+// A key is a rule's, plan, preset, respawn or museum; one of HuntConfig's numbers; or one of GAME's. Anything else is an error, with what it may have meant.
+export const GAME = numbers => ({ Flicker: numbers.game.flicker, Weakest: numbers.weakest, ...Object.fromEntries(numbers.game.tiers.map(t => [`Fee.${t.name}`, t.fee])) })
+const CHOICES = { plan: PLANS, preset: { Calm: 1, Normal: 1, Relentless: 1 }, respawn: RESPAWNS, museum: MUSEUMS }
+export function readRules(words, numbers) {
+  const found = { tune: {}, game: {} }, own = GAME(numbers), { hunt } = numbers.presets.Normal, rules = RULES.map(r => r.key)
+  for (const word of words.split(/\s+/).filter(Boolean)) {
+    const [, key, text] = /^([\w.]+)=(.+)$/.exec(word) || []
+    if (!key) throw Error(`"${word}" is not key=value`)
+    const value = text === 'true' || (text === 'false' ? false : +text)
+    if (key in CHOICES) { if (!(text in CHOICES[key])) throw Error(`${key} is one of ${Object.keys(CHOICES[key]).join(', ')}`); found[key] = text; continue }
+    const into = rules.includes(key) ? found : key in hunt ? found.tune : key in own ? found.game : undefined
+    if (!into) { const low = key.toLowerCase(), like = [...rules, ...Object.keys(hunt), ...Object.keys(own)].filter(k => k.toLowerCase().includes(low) || low.includes(k.toLowerCase())); throw Error(`no number called ${key}${like.length ? `; perhaps ${like.slice(0, 8).join(', ')}` : ''}`) }
+    if (typeof value === 'number' && !Number.isFinite(value) || into === found.tune && typeof value !== typeof hunt[key]) throw Error(`${key} can't be ${text}`)
+    into[key] = value
+  }
+  if (found.crew !== undefined && !(Number.isInteger(found.crew) && found.crew >= 1 && found.crew <= 6)) throw Error('crew is 1 to 6')
+  return found
+}
+export const withRules = (base, more) => ({ ...base, ...more, tune: { ...base.tune, ...more.tune }, game: { ...base.game, ...more.game } })
 export const ENDS = { done: 'Everything restored', left: 'Went home', tired: 'Stopped playing', out: 'Everyone out of lives' }
 
 // What people do besides the work: they are curious, or bored, or scared. for: seconds; late: seconds before they run from it when it
@@ -128,7 +153,6 @@ const HOLD_OUT = 45 // seconds they wait for a safe way to what they were doing,
 const KEY_WORTH = 150 // studs they go out of their way for a key that someone lost: a guess
 const HIDE_NEAR = 60 // studs: no hiding place further off than this is run for
 const AGAIN = 30 // seconds: caught this soon after coming back counts as caught again
-const WEAK = 0.25 // of its strength when it wakes, if the night builds up
 const TURN = 1.5 // seconds to turn a key: a guess
 const HEELS = 40 // studs: a monster behind them within this is on their heels
 const RUN = 20 // studs: with nowhere to hide they run at least this far
@@ -146,9 +170,19 @@ export function random(seed) {
 }
 
 // The game's own numbers: FROM's files, as text, by name. presets: all of HuntConfig's numbers, for each.
-export const FROM = ['RestorationConfig', 'GameFlowConfig', 'NavCrawlerConfig', 'LightingConfig', 'HuntConfig', 'HuntMoves', 'HuntTempers'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
+export const FROM = ['RestorationConfig', 'GameFlowConfig', 'NavCrawlerConfig', 'LightingConfig', 'HuntConfig', 'HuntMoves', 'HuntTempers', 'HuntPacing', 'LivesConfig', 'Places'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
 export const PRESETS = ['Calm', 'Normal', 'Relentless']
-const inside = (table, before = '') => table.entries().flatMap(([k, v]) => ['number', 'boolean'].includes(typeof v) ? [[before + k, v]] : v?.entries && !v.arr?.length ? inside(v, `${before}${k}.`) : [])
+const inside = (table, before = '') => table.entries().flatMap(([k, v]) => ['number', 'boolean'].includes(typeof v) ? [[before + k, v]] : v?.entries ? inside(v, `${before}${k}.`) : [])
+// What the code says about each number in HuntConfig: the comment behind it, and what goes on in the lines under it.
+export function notesOf(text) {
+  const notes = {}
+  let last
+  for (const line of text.slice(text.indexOf('local Base'), text.indexOf('local Presets')).split('\n')) {
+    const [, key, , note] = /^\t([A-Z]\w*) = (.*?)(?:,\s*--\s*(.*))?,?$/.exec(line) || [], [, more] = /^\t+-- (.*)$/.exec(line) || []
+    if (key) { if (note) notes[key] = note; last = note && key } else if (more && last) { if (/^\.\.\./.test(more)) last = undefined; else notes[last] += ` ${more}` } else last = undefined
+  }
+  return Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, v.replace(/^\.\.\.|\.\.\.$/g, '').replace(/:$/, '').trim()]))
+}
 export function numbersOf(sources) {
   const { load } = createRoblox({ sources }), file = name => load(`ReplicatedStorage/Shared/${name}.lua`), hunt = file('HuntConfig')
   return {
@@ -156,7 +190,9 @@ export function numbersOf(sources) {
       tiers: file('RestorationConfig').get('Tiers').arr.map(t => ({ name: t.get('Name'), below: t.get('Below'), fee: t.get('Fee'), heavy: ['Large', 'Grand'].includes(t.get('Name')) })),
       shine: file('RestorationConfig').get('CleanPause'), wake: file('GameFlowConfig').get('WakeAfterExit'), flicker: file('LightingConfig').get('BallRange'), monsterWalk: file('NavCrawlerConfig').get('SpiderFloorSpeed'),
     },
-    // Every number and switch, also those in tables in it, as 'Moves.Lurk.Share'. Not what is in lists.
+    pacing: Object.fromEntries(['Quiet', 'Terror', 'Build', 'Breather', 'Faster', 'Senses', 'Round', 'Scares', 'Bold', 'Explore', 'Moods', 'Grudge'].map(name => [name.toLowerCase(), file('HuntPacing').get(name)])), weakest: file('HuntPacing').get('Weakest'), lives: file('LivesConfig').get('Lives'),
+    notes: notesOf(sources['ReplicatedStorage/Shared/HuntConfig.lua']),
+    // Every number and switch, also those in tables in it, as 'Moves.Lurk.Share', and in lists: 'Cones.2.Range'.
     presets: Object.fromEntries(PRESETS.map(name => [name, { hunt: Object.fromEntries(inside(R.first(hunt.get('For')(name)))) }])),
     tempers: Object.fromEntries(file('HuntTempers').entries().map(([name, t]) => [name, { title: t.get('Title'), about: t.get('About'), times: Object.fromEntries(t.get('Times').entries()) }])),
     // The moves it can make, by group (HuntMoves): what they are, in words.
@@ -165,7 +201,7 @@ export function numbersOf(sources) {
 }
 
 // ---------------------------------------------------------------- Ways over the floor of one space
-// floor: its tiles as walls.js has them, whole or cut by an angled wall. way(from, to) -> the corners to walk by, the end
+// floor: its tiles as the generator has them, whole or cut by an angled wall. way(from, to) -> the corners to walk by, the end
 // included; straight if nothing is in between, else along a grid of half tiles, pulled tight. WIDE studs clear of walls.
 const WIDE = 1.2, STEP_OF = 2
 function floorWays(floor, T) {
@@ -227,6 +263,11 @@ function floorWays(floor, T) {
 
 // ---------------------------------------------------------------- The museum: rooms, doorways, and what is in them
 // lair: the museum as the monster meets it (hunter.mjs); without it nothing can be played in here.
+const paces = new WeakMap() // the game's HuntPace, by the sources it is from
+function paceOf(sources) {
+  if (!paces.has(sources)) paces.set(sources, createRoblox({ sources }).load('ServerStorage/Components/HuntPace.lua'))
+  return paces.get(sources)
+}
 export function placeOf(L, PROPS, lair) {
   const T = L.tile, names = L.spaces.map(s => s.name), index = new Map(names.map((name, k) => [name, k]))
   const doors = L.openings.map(({ a, b, axis, line, s0, s1 }) => ({ spaces: [index.get(a), index.get(b)], at: (axis === 'x' ? [(s0 + s1) / 2, line] : [line, (s0 + s1) / 2]).map(v => v * T) }))
@@ -292,10 +333,10 @@ export function placeOf(L, PROPS, lair) {
   })
   const hides = L.examples.filter(p => PROPS[p.kind].role === 'hide').map(({ room, kind, x, z, face }) => ({ space: index.get(room), at: [x + face[0] * 3, z + face[1] * 3], kind })).filter(p => between(start, p)[0] < Infinity)
   const reach = names.map((_, k) => middle[k].tiles.length > 0 && between(start, { space: k, at: middle[k].mid })[0] < Infinity)
-  // Groups of spaces next to each other, about four rooms each. Where they start it is itself; the furthest group is Fierce, the next Wild, then none again.
-  const groups = [start], off = (g, k) => between(g, { space: k, at: middle[k].mid })[0], TEMPERS = [undefined, 'Fierce', 'Wild'], all = names.map((_, k) => k).filter(k => reach[k])
-  for (let n = Math.max(3, Math.round(L.spaces.filter(s => s.kind === 'Room').length / 4)); groups.length < n;) { const least = k => Math.min(...groups.map(g => off(g, k))), k = all.reduce((a, b) => least(b) > least(a) ? b : a); groups.push({ space: k, at: middle[k].mid }) }
-  const tempers = names.map((_, k) => reach[k] ? TEMPERS[groups.reduce((a, g, n) => off(g, k) < off(groups[a], k) ? n : a, 0) % 3] : undefined)
+  // Groups of rooms that make it fierce or wild: the game's own (HuntPace.lua). Spaces are numbers from 1 there.
+  const far = (a, b) => reach[b - 1] ? between(a === start.space + 1 ? start : { space: a - 1, at: middle[a - 1].mid }, { space: b - 1, at: middle[b - 1].mid })[0] : Infinity
+  const groups = lair && paceOf(lair.sources).get('Groups')(names.length, start.space + 1, L.spaces.filter(s => s.kind === 'Room').length, far)
+  const tempers = names.map((_, k) => groups && R.first(groups).get(k + 1))
   const rooms = L.spaces.flatMap((s, k) => s.kind === 'Room' && reach[k] ? [k] : [])
   return { tile: T, lair, names, tempers, rooms, doors, locks, ways, art, easels, hides, start, middle, reach, between, route, onFloor: ({ space, at: [x, z] }) => [0, 0.05, -0.05].some(d => ground[space].has(x + d, z + d) || ground[space].has(x + d, z - d)), spaceAt: ([x, z]) => index.get(L.walls.owner.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)) }
 }
@@ -305,7 +346,8 @@ export function placeOf(L, PROPS, lair) {
 export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   const luck = random(seed), some = ([a, b]) => a + luck() * (b - a), any = list => list[Math.floor(luck() * list.length)]
   const whim = random(seed + 4242) // apart from luck: without odd things a night goes as it would
-  const { game, presets } = numbers, c = { ...presets[rules.preset].hunt, ...rules.tune }
+  const other = rules.game || {}, weakest = other.Weakest ?? numbers.weakest // numbers of the game's that are tried out (GAME)
+  const { presets } = numbers, game = { ...numbers.game, flicker: other.Flicker ?? numbers.game.flicker, tiers: numbers.game.tiers.map(t => ({ ...t, fee: other[`Fee.${t.name}`] ?? t.fee })) }, c = { ...presets[rules.preset].hunt, ...rules.tune }
   const feeOf = size => game.tiers.find(t => size < t.below) || game.tiers.at(-1)
   const art = place.art.map(p => ({ ...p, home: p, stage: 'webbed', by: null, spot: p, tier: feeOf(p.size) })), easels = place.easels.map(e => ({ ...e, by: null }))
   const crew = Array.from({ length: rules.crew }, (_, k) => ({ id: k, space: place.start.space, at: [...place.start.at], doing: 'pick', wait: k * 1.5, way: null, piece: null, easel: null, hide: null, caught: 0, menace: 0, moving: false, busy: {}, warned: 0, found: new Set([place.start.space]), back: -99, done: 0, earned: 0, worth: 0, odd: null, tastes: Object.fromEntries(Object.keys(ODD).map(kind => [kind, 0.1 + whim() ** 2])) })) // tastes: some dare more than others
@@ -317,10 +359,11 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     den = place.names.map((_, k) => k).filter(k => place.reach[k]).map(k => ({ space: k, at: place.middle[k].mid })).filter(d => ways.between(place.start, d)[0] < Infinity)
   }
   opened()
+  const pace = (name, ...args) => R.first(paceOf(place.lair.sources).get(name)(...args))
   const hunter = createHunter(place, { preset: rules.preset, seed: Math.floor(luck() * 1e6) + 1, crew: rules.crew, tune: { TerrorFirst: rules.terror, ...rules.tune }, shut: locks.flatMap((l, k) => l.stage === 'used' ? [] : [k]) })
   const far = den.reduce((a, b) => Math.abs(ways.between(a, place.start)[0] - 120) <= Math.abs(ways.between(b, place.start)[0] - 120) ? a : b)
   const beast = { space: far.space, at: [...far.at], stage: 'Asleep', until: Math.max(game.wake, rules.quiet * 60), chase: null, hunt: null, tried: 0 }
-  const S = { time: 0, fined: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, odd: {}, pays: [], log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
+  const S = { jobs: {}, turns: [], time: 0, fined: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, odd: {}, pays: [], log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
   for (const k of kept?.restored || []) { art[k].stage = 'restored'; S.before++ }
   for (const p of crew) for (const k of kept?.found[p.id] || []) p.found.add(k)
   const finished = () => S.before + S.restored === art.length
@@ -345,11 +388,11 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     let from = { space: who.space, at: who.at }
     who.way = (ways.route(who, spot) || []).flatMap(leg => { const round = hunter.around(from, leg) || [leg.at]; from = leg; return round.map(at => ({ space: leg.space, at })) })
   }
-  // How strong it is (hunter.strength). At first only a part (WEAK), while the night builds up. Every painting makes it bolder: it sees
+  // How strong it is (hunter.strength). At first only a part (HuntPacing's Weakest), while the night builds up. Every painting makes it bolder: it sees
   // and hears further, and stays away less.
-  const built = () => rules.build ? Math.max(WEAK, Math.min(1, WEAK + (1 - WEAK) * (S.time - Math.max(game.wake, rules.quiet * 60)) / 60 / rules.build)) : 1
+  const built = () => pace('Built', (S.time - Math.max(game.wake, rules.quiet * 60)) / 60, rules.build, weakest)
   const discovered = () => place.rooms.filter(k => crew.some(p => p.found.has(k))).length / place.rooms.length
-  const boldness = () => 1 + rules.bold / 100 * S.restored / 10 + rules.explore / 100 * discovered()
+  const boldness = () => pace('Boldness', rules.bold / 100, rules.explore / 100, S.restored, discovered())
 
   // ---------------------------------------------------------------- The crew
   function letGo(p) {
@@ -624,10 +667,14 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     const mood = rules.moods ? place.tempers[beast.space] : undefined
     if (mood !== beast.mood || beast.moods !== rules.moods) {
       beast.mood = mood; beast.moods = rules.moods
-      hunter.temper(mood && Object.fromEntries(Object.entries(numbers.tempers[mood].times).map(([key, x]) => [key, Math.max(0.1, 1 + (x - 1) * rules.moods / 100)])))
+      hunter.temper(mood, rules.moods / 100)
     }
     if (grudge !== rules.grudge) hunter.tune('Grudge', (grudge = rules.grudge) / 100)
     const h = beast.hunt = hunter.step(crew, dt)
+    // How long it was at each job of its behavior tree, how often it took it up, and the last few changes.
+    const what = h.job === 'Terror' ? h.terror.kind : '', job = S.jobs[h.job] ||= { time: 0, times: 0 }, was = S.turns.at(-1)
+    job.time += dt
+    if (was?.job !== h.job || what && was.what !== what) { if (was?.job !== h.job) job.times++; S.turns.push({ time: S.time, job: h.job, what }); if (S.turns.length > 8) S.turns.shift() }
     beast.at = h.at; beast.space = h.space
     if (h.stage !== beast.stage) { beast.stage = h.stage; note(h.stage === 'Away' ? 'away' : 'back') }
     crew.forEach((p, k) => {
@@ -669,7 +716,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     if (!in_.length) S.over = 'out'
     else if (S.leaving && in_.every(p => p.doing === 'aboard')) S.over = finished() ? 'done' : 'left'
     else if (S.time >= rules.patience * 60) S.over = 'tired'
-    if (S.over) { S.paid = Math.floor(S.fees / rules.crew); S.pays = pays(); note('over', { how: S.over }) }
+    if (S.over) { if (S.over === 'out' && rules.stranded < 100) { const less = S.fees * (1 - rules.stranded / 100); S.fees -= less; S.lost += less } S.paid = Math.floor(S.fees / rules.crew); S.pays = pays(); note('over', { how: S.over }) }
   }
   // What each takes home: an equal share, or (rules.own) more or less of it by what they earned themselves.
   function pays() {
@@ -683,9 +730,9 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     return n
   }
   function result() {
-    const busy = {}
+    const busy = {}, jobs = Object.fromEntries(Object.entries(S.jobs).map(([k, j]) => [k, j.time / 60])) // minutes at each of the monster's jobs
     for (const p of crew) for (const [k, v] of Object.entries(p.busy)) busy[k] = (busy[k] || 0) + v / crew.length / 60
-    return { over: S.over, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, fined: S.fined, paid: S.paid, pays: S.pays, odd: S.odd, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, locks: locks.length, opened: S.opened, trailing: S.chasing ? S.trailing / S.chasing : 0, longest: S.longest, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first }
+    return { over: S.over, jobs, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, fined: S.fined, paid: S.paid, pays: S.pays, odd: S.odd, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, locks: locks.length, opened: S.opened, trailing: S.chasing ? S.trailing / S.chasing : 0, longest: S.longest, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first, moves: { ...beast.hunt?.times } }
   }
   const keep = () => ({ restored: art.flatMap((a, k) => a.stage === 'restored' ? [k] : []), found: crew.map(p => [...p.found]), locks: locks.map(l => l.stage === 'hidden' || l.stage === 'used' ? l.stage : 'dropped') }) // a key nobody used lies under its painting the next night
   return { state: S, rules, place, step, counts, built, result, keep, hunter }

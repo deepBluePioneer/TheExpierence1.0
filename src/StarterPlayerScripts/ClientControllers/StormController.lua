@@ -106,6 +106,7 @@ type Emitter = {
 	Target: number,
 	Applied: number,
 	BaseRate: number,
+	Share: number, -- of ParticleRate: a small box needs fewer drops (its attribute, or 1)
 	BaseAlpha: NumberSequence?,
 }
 type Pulse = { Start: number, Length: number, Amp: number }
@@ -191,7 +192,7 @@ function StormController:_fadeRain(dt: number)
 			if math.abs(level - record.Applied) > 0.02 or (s == 0 and record.Applied ~= 0) then
 				record.Applied = if s == 0 then 0 else level
 				emitter.Enabled = s > 0
-				local base = if emitter.Name == "Rain" then Tuning.ParticleRate else record.BaseRate
+				local base = if emitter.Name == "Rain" then Tuning.ParticleRate * record.Share else record.BaseRate
 				emitter.Rate = base * level
 				emitter.Transparency = fadedAlpha(record.BaseAlpha, s)
 			end
@@ -209,6 +210,7 @@ function StormController:_addEmitter(instance: Instance)
 			Target = 0,
 			Applied = -1,
 			BaseRate = if emitter then emitter.Rate else 0,
+			Share = instance:GetAttribute("Share") or 1,
 			BaseAlpha = if emitter then emitter.Transparency else nil,
 		}
 		if emitter then

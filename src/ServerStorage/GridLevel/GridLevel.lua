@@ -36,7 +36,8 @@ local GridLevel = {}
 -- The last build's map (the debug panel's report reads it).
 GridLevel.Map = nil :: GridMap.Map?
 
-local function replaceLevel(backup: boolean): Folder
+-- Clears the level away for a new one; returns its folder, not in Workspace yet. (Museum/Level uses it too.)
+function GridLevel.Replace(backup: boolean): Folder
 	if not backup then
 		-- The running game: Studio backups (Level_Backup, _LevelSnapshot ...) carry
 		-- live tags (doors, paintings): drop them so no service sees a second set,
@@ -113,7 +114,7 @@ function GridLevel.Build(settings: { [string]: any }?, backup: boolean?): string
 	local started = os.clock()
 	local map = GridMap.Build(GridLayout, s :: any)
 	GridLevel.Map = map
-	local folder = replaceLevel(backup == true)
+	local folder = GridLevel.Replace(backup == true)
 	local _, parts = GridBuilder.Build(folder, map, s :: any)
 	local _, artLines = GridArt.Build(folder, map, s)
 	placeSpawn(folder, map, s)

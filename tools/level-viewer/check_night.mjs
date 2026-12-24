@@ -3,20 +3,20 @@
 //     node check_night.mjs [words]     only the checks with one of these words in their names
 import fs from 'node:fs'
 import { createMonster } from './monster.mjs'
-import { createRequire } from 'node:module'
 import { fork } from 'node:child_process' // not worker threads: those slow each other down
-import { makeLevel, fitOut, artList } from './make_level.mjs'
+import { G, artList, museum } from './make_level.mjs'
 import { FILES, lairOf } from './hunter.mjs'
 import { FROM, ODD, STEP, TUNES, balanced, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, playNight, playRow, stays } from './night.mjs'
 
-const isMain = !process.send, given = isMain ? undefined : await new Promise(ok => process.once('message', ok)) // the museums, first of all
-const here = new URL('.', import.meta.url), W = createRequire(import.meta.url)('./walls.js'), from = performance.now()
-const read = file => { const changed = new URL(`monster/${file}`, here); return fs.readFileSync(fs.existsSync(changed) ? changed : new URL(`../../src/${file}`, here), 'utf8') }
+const isMain = !process.send, given = isMain ? undefined : await new Promise(ok => process.once('message', ok)) // the paintings, first of all
+const here = new URL('.', import.meta.url), from = performance.now()
+const read = file => fs.readFileSync(new URL(`../../src/${file}`, here), 'utf8')
 const texts = files => Object.fromEntries(files.map(f => [f, read(f)])), numbers = numbersOf(texts(FROM)), sources = texts(FILES)
 const MUSEUMS = [[21, 8], [22, 15], [23, 15], [24, 30], [25, 8], [26, 30]] // seed, rooms
 // Each museum is put together when a check first looks at it.
 const lazy = make => { const all = MUSEUMS.map(() => undefined); return new Proxy(all, { get: (t, k) => typeof k === 'string' && /^\d+$/.test(k) && k < t.length ? t[k] ??= make(+k) : Reflect.get(t, k) }) }
-const levels = lazy(k => fitOut(JSON.parse(given.levels[k]), W, given.art)), lairs = lazy(k => lairOf(levels[k], W.PROPS, W.CRAFTS, sources)), places = lazy(k => placeOf(levels[k], W.PROPS, lairs[k]))
+const levels = lazy(k => museum(...MUSEUMS[k], given.art)), lairs = lazy(k => lairOf(levels[k], G.PROPS, G.CRAFTS, sources)), places = lazy(k => placeOf(levels[k], G.PROPS, lairs[k]))
+const within = (place, beast) => place.spaceAt(beast.at) !== undefined || place.onFloor(beast) // a slanted wall cuts through tiles that are no room's own
 const need = (so, text) => { if (!so) throw Error(text) }
 const nights = (rules, many = 1, on = places) => on.flatMap((place, p) => Array.from({ length: many }, (_, k) => playNight(place, { ...defaults(), ...rules }, numbers, p * 100 + k + 1)))
 const mean = list => list.reduce((a, b) => a + b, 0) / list.length
@@ -44,7 +44,7 @@ const CHECKS = {
     for (const [k, place] of places.entries()) {
       need(place.easels.every(e => place.rooms.includes(e.space)), 'an easel stands in a corridor')
       for (const spots of [place.art, place.easels, place.hides, [place.start]]) need(spots.every(place.onFloor), `museum ${k + 1}: a spot is off the floor`)
-      const preset = Object.keys(numbers.presets)[k % 3], night = createNight(place, { ...defaults(), ...balanced(3), lives: 0, crew: 3, preset, plan: k % 2 ? 'greedy' : 'careful', patience: 15 }, numbers, k + 1), { state } = night, { beast } = state
+      const preset = Object.keys(numbers.presets)[k % 3], night = createNight(place, { ...defaults(), ...balanced(3, numbers), lives: 0, crew: 3, preset, plan: k % 2 ? 'greedy' : 'careful', patience: 15 }, numbers, k + 1), { state } = night, { beast } = state
       while (!state.over) {
         const was = state.crew.map(o => ({ at: [...o.at], doing: o.doing, held: o.held })), it = [...beast.at], up = beast.hunt?.ceiling
         night.step(STEP)
@@ -59,7 +59,7 @@ const CHECKS = {
         if (!beast.hunt || !up && up !== undefined) continue
         const speed = Math.hypot(beast.at[0] - it[0], beast.at[1] - it[1]) / STEP
         if (up !== undefined) { quick = Math.max(quick, speed); need(speed < 45, `the monster at ${speed.toFixed(0)} studs a second, ${beast.hunt.job} (museum ${k + 1}, ${preset})`) }
-        need(place.spaceAt(beast.at) !== undefined, `the monster is outside, at ${beast.at.map(v => v.toFixed(1))} (museum ${k + 1}, ${preset})`)
+        need(within(place, beast), `the monster is outside, at ${beast.at.map(v => v.toFixed(1))} (museum ${k + 1}, ${preset})`)
       }
     }
     return `${steps.toLocaleString('en-US')} places looked at; players up to ${fast.toFixed(0)} studs a second, the monster up to ${quick.toFixed(0)}`
@@ -112,7 +112,7 @@ const CHECKS = {
   'the monster keeps moving, and does not look at the same place over and over': () => {
     let steps = 0, still = 0, stops = 0, again = 0, turns = 0, longest = 0, idle = 0, away = 0
     for (const [k, place] of places.entries()) {
-      const night = createNight(place, { ...defaults(), ...balanced(2), crew: 2, patience: 18 }, numbers, k + 1), { state } = night, { beast } = state
+      const night = createNight(place, { ...defaults(), ...balanced(2, numbers), crew: 2, patience: 18 }, numbers, k + 1), { state } = night, { beast } = state
       let was, stand = 0, spots = [], yaw, side = 0
       while (!state.over) {
         night.step(STEP)
@@ -142,7 +142,7 @@ const CHECKS = {
       const tune = { ...ways, ShowRange: 0 } // seen or not (see 'showing off'): whether its ways leave it room to
       let all = 0, straight = 0, hauls = 0
       for (const k of [0, 3, 5]) {
-        const night = createNight(places[k], { ...defaults(), ...balanced(2), crew: 2, patience: 15, tune }, numbers, k + 1), { state } = night
+        const night = createNight(places[k], { ...defaults(), ...balanced(2, numbers), crew: 2, patience: 15, tune }, numbers, k + 1), { state } = night
         let run = [], haul
         while (!state.over) {
           night.step(STEP)
@@ -167,7 +167,7 @@ const CHECKS = {
   'the crew leaves when the lights flicker': () => {
     let awake = 0, near = 0, lit = 0, left = 0, stays = []
     for (const [k, place] of places.entries()) {
-      const crew = [1, 2, 4][k % 3], night = createNight(place, { ...defaults(), ...balanced(crew), crew, patience: 18 }, numbers, k + 1), { state } = night, since = state.crew.map(() => 0)
+      const crew = [1, 2, 4][k % 3], night = createNight(place, { ...defaults(), ...balanced(crew, numbers), crew, patience: 18 }, numbers, k + 1), { state } = night, since = state.crew.map(() => 0)
       while (!state.over) {
         night.step(STEP)
         if (state.beast.stage === 'Asleep' || ['Trail', 'Still'].includes(state.beast.hunt?.terror.phase)) continue // following overhead it is near, and no light tells
@@ -189,7 +189,7 @@ const CHECKS = {
     for (const [k, place] of places.slice(1, 5).entries()) for (const [crew, preset] of [[2, 'Relentless'], [6, 'Normal']]) {
       let held, was
       for (let n = 0; n < 2; n++) { // the second night goes on in the same museum
-        const night = createNight(place, { ...defaults(), ...balanced(crew), crew, preset, lives: 0, quiet: 0, build: 0, breather: 0, patience: 20 }, numbers, k * 10 + crew + n, held), { state } = night, shut = () => new Set(state.locks.filter(l => l.stage !== 'used').map(l => l.room))
+        const night = createNight(place, { ...defaults(), ...balanced(crew, numbers), crew, preset, lives: 0, quiet: 0, build: 0, breather: 0, patience: 20 }, numbers, k * 10 + crew + n, held), { state } = night, shut = () => new Set(state.locks.filter(l => l.stage !== 'used').map(l => l.room))
         if (n) { need(state.locks.every((l, i) => l.stage === was[i]), 'what was opened is shut again, or a found key is hidden again'); kept += was.filter(s => s === 'used').length }
         const finder = new Map()
         while (!state.over) {
@@ -216,7 +216,7 @@ const CHECKS = {
   'a key lies where its carrier was caught, for others to take on': () => {
     let lost = 0, again = 0, given = 0
     for (const [k, place] of places.slice(1, 4).entries()) {
-      const night = createNight(place, { ...defaults(), ...balanced(3), crew: 3, preset: 'Relentless', lives: 0, quiet: 0, build: 0, breather: 0, patience: 20 }, numbers, k + 1), { state } = night
+      const night = createNight(place, { ...defaults(), ...balanced(3, numbers), crew: 3, preset: 'Relentless', lives: 0, quiet: 0, build: 0, breather: 0, patience: 20 }, numbers, k + 1), { state } = night
       while (!state.over) {
         // Whoever is chased is given one that isn't found yet.
         const who = state.beast.chase?.who, free = who && !state.locks.some(l => l.by === who) && state.locks.find(l => l.stage === 'hidden')
@@ -236,7 +236,7 @@ const CHECKS = {
     const scares = h => numbers.moves[0].list.reduce((sum, m) => sum + (h.times[m.name] || 0), 0)
     let shown = 0, seen = 0, haunted = 0, lurked = 0, all = 0, early = 0, stands = 0, near = 0, lit = 0, rooms = 0, aways = 0, first = Infinity
     for (const [k, place] of places.entries()) {
-      const rules = { ...defaults(), ...balanced(2), crew: 2, patience: 16 }, night = createNight(place, rules, numbers, k + 1), { state } = night, { beast } = state, gentle = (rules.quiet + rules.terror) * 60
+      const rules = { ...defaults(), ...balanced(2, numbers), crew: 2, patience: 16 }, night = createNight(place, rules, numbers, k + 1), { state } = night, { beast } = state, gentle = (rules.quiet + rules.terror) * 60
       let was = 'None', stage, visited, t
       while (!state.over) {
         night.step(STEP)
@@ -266,14 +266,14 @@ const CHECKS = {
   'terror: whoever comes into its sight makes it scurry away': () => {
     let startled = 0, ends = [], longest = 0, doing
     for (const [k, place] of places.entries()) {
-      const rules = { ...defaults(), ...balanced(2), crew: 2, patience: 16 }, night = createNight(place, rules, numbers, k + 1), { state } = night, { beast } = state
+      const rules = { ...defaults(), ...balanced(2, numbers), crew: 2, patience: 16 }, night = createNight(place, rules, numbers, k + 1), { state } = night, { beast } = state
       let was = 0, from, by, seen = 0
       while (!state.over && state.time < 900) {
         night.step(STEP)
         const h = beast.hunt
         if (!h) continue
-        const t = h.terror, who = state.crew[t.who], shows = t.kind === 'Show' && ['Sneak', 'Show'].includes(t.phase) || ['Rise', 'Crawl', 'Lurk', 'Spring', 'Trail', 'Still'].includes(t.phase)
-        need(!h.scaring || h.target < 0 && !h.held.some(Boolean) && !h.dangling && !h.ambush && (['Terror', 'Away'].includes(h.job) || h.job === 'Sweep' && state.time < rules.quiet * 60 + 0.6), `it hunts while it only scares, after ${state.time.toFixed(0)} s: ${h.job}`)
+        const t = h.terror, who = state.crew[t.who], shows = t.kind === 'Show' && ['Sneak', 'Show'].includes(t.phase) || ['Dart', 'Rise', 'Crawl', 'Lurk', 'Spring', 'Trail', 'Still'].includes(t.phase)
+        need(!h.scaring || h.target < 0 && !h.held.some(Boolean) && !h.dangling && !h.ambush && (['Terror', 'Away', 'Gather'].includes(h.job) || h.job === 'Sweep' && state.time < rules.quiet * 60 + 0.6), `it hunts while it only scares, after ${state.time.toFixed(0)} s: ${h.job}`)
         seen = h.scaring && h.sees && !shows && t.phase !== 'Scurry' ? seen + STEP : 0; if (seen > longest) { longest = seen; doing = t.phase }
         if (from !== undefined && (t.phase !== 'Scurry' || !by)) { if (by) ends.push(Math.hypot(by.at[0] - beast.at[0], by.at[1] - beast.at[1]) - from); from = undefined }
         if (t.startled > was) { was = t.startled; by = who; from = by ? Math.hypot(by.at[0] - beast.at[0], by.at[1] - beast.at[1]) : undefined }
@@ -339,7 +339,7 @@ const CHECKS = {
   'showing off: it hauls itself along and up to ceilings only where someone can see it': () => {
     let hauls = 0, ups = 0, hidden = 0
     for (const [k, place] of places.entries()) {
-      const night = createNight(place, { ...defaults(), ...balanced(2), crew: 2, patience: 14 }, numbers, k + 1), { state } = night
+      const night = createNight(place, { ...defaults(), ...balanced(2, numbers), crew: 2, patience: 14 }, numbers, k + 1), { state } = night
       let before, seen = false
       while (!state.over) {
         night.step(STEP)
@@ -358,7 +358,7 @@ const CHECKS = {
   '3D beside it: the night goes just the same with its monster drawn, at any speed': () => {
     for (const place of places.slice(0, 2)) {
       const trails = ['map only', 'every tick', 'now and then'].map((how, on) => {
-        const night = createNight(place, { ...defaults(), ...balanced(2), crew: 2 }, numbers, 5), { state, hunter: { monster } } = night, trail = []
+        const night = createNight(place, { ...defaults(), ...balanced(2, numbers), crew: 2 }, numbers, 5), { state, hunter: { monster } } = night, trail = []
         for (let n = 0; state.time < 190 && !state.over; n++) {
           if (on && state.time >= 150 && !trail.drawn) { trail.drawn = true; monster.grow(); monster.lazy = on === 2 } // opened while it plays
           night.step(STEP)
@@ -374,7 +374,7 @@ const CHECKS = {
   'pacing: quiet first, then building up, with a breather after a catch': () => {
     let early = 0, late = 0, soonest = Infinity
     for (const [k, place] of places.entries()) for (const crew of [[1, 3, 6][k % 3]]) for (const preset of [Object.keys(numbers.presets)[(k >> 1) % 3]]) {
-      const rules = { ...defaults(), ...balanced(crew), crew, preset, fine: 0, bold: 0 }, night = createNight(place, rules, numbers, k + 1), { state } = night
+      const rules = { ...defaults(), ...balanced(crew, numbers), crew, preset, fine: 0, bold: 0 }, night = createNight(place, rules, numbers, k + 1), { state } = night
       let caught = 0, at = -Infinity, chases = 0
       while (!state.over) {
         night.step(STEP)
@@ -384,7 +384,7 @@ const CHECKS = {
         need(state.crew.every(p => p.caught <= 3), 'caught more than 3 times')
       }
     }
-    for (const r of nights({ ...balanced(4), crew: 4, breather: 0, lives: 0, patience: 20 }, 2, places.slice(0, 5))) { early += r.hunts.slice(4, 8).reduce((a, b) => a + b, 0); late += r.hunts.slice(14, 18).reduce((a, b) => a + b, 0) }
+    for (const r of nights({ ...balanced(4, numbers), crew: 4, breather: 0, lives: 0, patience: 20 }, 2, places.slice(0, 5))) { early += r.hunts.slice(4, 8).reduce((a, b) => a + b, 0); late += r.hunts.slice(14, 18).reduce((a, b) => a + b, 0) }
     need(late > early * 1.3, `${early} chases early, ${late} late`)
     return `no chase in the quiet start, none sooner than ${soonest.toFixed(0)} s after a catch, ${(late / early).toFixed(1)} x as many chases once built up`
   },
@@ -392,7 +392,7 @@ const CHECKS = {
     const left = { over: 'left', out: 0 }, some = { over: 'left', out: 1 }, none = { over: 'out', out: 3 }, done = { over: 'done', out: 0 }, said = (museum, nights = 1) => [left, some, none, done].map(r => +!!stays({ museum, daily: 2 }, r, nights)).join('')
     for (const [museum, nights, want] of [['night', 1, '0000'], ['all', 1, '1000'], ['any', 1, '1100'], ['day', 1, '1110'], ['day', 2, '0000']]) need(said(museum, nights) === want, `${museum}, night ${nights}: ${said(museum, nights)}, not ${want}`)
     // The next night goes on where the last one stopped: the same paintings up, not paid again, and rooms still known.
-    const rules = { ...defaults(), ...balanced(3), crew: 3, plan: 'target', target: 25 }, [place] = places, one = createNight(place, rules, numbers, 1)
+    const rules = { ...defaults(), ...balanced(3, numbers), crew: 3, plan: 'target', target: 25 }, [place] = places, one = createNight(place, rules, numbers, 1)
     while (!one.state.over) one.step(STEP)
     const kept = one.keep(), two = createNight(place, rules, numbers, 2, structuredClone(kept)), { state } = two
     need(kept.restored.length === one.state.restored && two.counts().restored === kept.restored.length && !state.fees && !state.restored, 'what was restored is not kept')
@@ -412,7 +412,7 @@ const CHECKS = {
     need(a === b && a !== c, 'it is not')
   },
   'the page\'s workers are sent all a night needs': () => {
-    const { L, PROPS, lair } = structuredClone(museumFor(levels[0], W.PROPS, lairs[0])), night = place => JSON.stringify(playNight(place, { ...defaults(), crew: 3 }, structuredClone(numbers), 9))
+    const { L, PROPS, lair } = structuredClone(museumFor(levels[0], G.PROPS, lairs[0])), night = place => JSON.stringify(playNight(place, { ...defaults(), crew: 3 }, structuredClone(numbers), 9))
     need(night(placeOf(L, PROPS, lair)) === night(places[0]), 'their nights are others')
   },
   'each rule does what it says: fines, heavy paintings, wiping, more players': () => {
@@ -458,7 +458,7 @@ const CHECKS = {
     return `${names.length} moves; equal shares come out as ${scares.map(s => `${s} ${Math.round(even[s] / 30)}%`).join(', ')}; who hides a lot gets cabinets checked 3 x as often, for some minutes`
   },
   'new scares, one at a time: the dart, the limb round the frame, following overhead': () => {
-    const all = numbers.moves[0].list.map(m => m.name), told = [], base = { ...defaults(), ...balanced(2), crew: 2, quiet: 0, terror: 30, patience: 14, odd: 0 }
+    const all = numbers.moves[0].list.map(m => m.name), told = [], base = { ...defaults(), ...balanced(2, numbers), crew: 2, quiet: 0, terror: 30, patience: 14, odd: 0 }
     for (const name of ['Dart', 'Feel', 'Follow']) {
       const seen = [], tune = Object.fromEntries(all.flatMap(n => [[`Moves.${n}.On`, n === name], [`Moves.${n}.Rest`, 0], [`Moves.${n}.From`, 0]]))
       let many = 0, nearest = 1e9, trail = 0, inside = 0, spaces = 0
@@ -470,7 +470,7 @@ const CHECKS = {
           const h = beast.hunt; if (!h) continue
           const phase = h.terror.phase, p = state.crew[h.terror.who], ball = m.ball.props.CFrame.Position.all
           need(h.target < 0 && !h.held.some(Boolean), `${name}: it attacks (${h.job}, ${phase}, ${state.time.toFixed(0)} s)`)
-          need(place.spaceAt(beast.at) !== undefined, `${name}: it is outside`)
+          need(within(place, beast), `${name}: it is outside`)
           if (phase !== 'None' && phase !== 'Sneak' && phase !== 'Scurry') need(h.terror.kind === name, `${h.terror.kind} is off, and it does it`)
           if (name === 'Dart' && was === 'Poise' && phase === 'Dart') { many++; plain = 0 }
           if (phase === 'Dart' && p) { if (m.open([p.at[0], night.hunter.eyes(p), p.at[1]], ball)) plain += STEP; nearest = Math.min(nearest, Math.hypot(p.at[0] - beast.at[0], p.at[1] - beast.at[1])) }
@@ -507,7 +507,7 @@ const CHECKS = {
       need(kinds.calm && kinds.Fierce && kinds.Wild, `only ${Object.keys(kinds)}`)
       need(!place.tempers[place.start.space], 'it is fierce where they start')
     }
-    const place = places[3], base = { ...defaults(), ...balanced(3), crew: 3, build: 0, quiet: 0, terror: 0, patience: 10, faster: 0, senses: 0, round: 0, scares: 0, bold: 0, explore: 0 }, own = numbers.presets.Normal.hunt
+    const place = places[3], base = { ...defaults(), ...balanced(3, numbers), crew: 3, build: 0, quiet: 0, terror: 0, patience: 10, faster: 0, senses: 0, round: 0, scares: 0, bold: 0, explore: 0 }, own = numbers.presets.Normal.hunt
     const night = createNight(place, { ...base, moods: 100 }, numbers, 2), { state } = night, config = night.hunter.monster.hunt().config, spent = {}
     while (!state.over) {
       night.step(STEP)
@@ -524,7 +524,7 @@ const CHECKS = {
   'odd people: they look for it, follow it, run at it and freeze, and it copes': () => {
     const found = {}
     for (const [n, kind] of Object.keys(ODD).entries()) {
-      const place = places[n % places.length], rules = { ...defaults(), ...balanced(2), crew: 2, odd: 60, lives: 0, patience: 14 }, night = createNight(place, rules, numbers, n + 1), { state } = night, { beast } = state, gentle = (rules.quiet + rules.terror) * 60
+      const place = places[n % places.length], rules = { ...defaults(), ...balanced(2, numbers), crew: 2, odd: 60, lives: 0, patience: 14 }, night = createNight(place, rules, numbers, n + 1), { state } = night, { beast } = state, gentle = (rules.quiet + rules.terror) * 60
       for (const p of state.crew) for (const k in p.tastes) p.tastes[k] = +(k === kind || k === 'look' && !!ODD[kind].near)
       let last, still = 0, longest = 0, drawn = 0, chases = 0, near = 0
       while (!state.over) {
@@ -548,7 +548,7 @@ const CHECKS = {
     return Object.entries(found).map(([k, [n, d]]) => `${k} ${n} times${d ? `, chased at it ${d}` : ''}`).join('; ')
   },
   'pay and grudge: by what each restored, and whom it goes after': () => {
-    const base = { ...defaults(), ...balanced(3), crew: 3, lives: 0, locks: 0, patience: 12 }
+    const base = { ...defaults(), ...balanced(3, numbers), crew: 3, lives: 0, locks: 0, patience: 12 }
     for (const own of [0, 50, 100]) {
       const night = createNight(places[0], { ...base, own }, numbers, 3), { state } = night
       while (!state.over) night.step(STEP)
@@ -603,7 +603,7 @@ const CHECKS = {
 }
 // The balanced rules: nights shared out one by one, and looked at together.
 const CREWS = [1, 2, 4, 6], PLANS = ['greedy', 'careful', 'target'], MANY = { 1: 18, 2: 18, 4: 12, 6: 12 } // nights of each, by the crew: short ones differ most
-const balance = ([crew, plan, k]) => playNight(places[k % places.length], { ...defaults(), ...balanced(crew), crew, plan }, numbers, k + 1)
+const balance = ([crew, plan, k]) => playNight(places[k % places.length], { ...defaults(), ...balanced(crew, numbers), crew, plan }, numbers, k + 1)
 function judge(crew, found) {
   const wins = Object.fromEntries(PLANS.map(n => [n, 0])), pay = list => middleOf(list.map(r => r.paid))
   for (let k = 0; k < MANY[crew]; k++) wins[PLANS.reduce((a, b) => found[b][k].paid > found[a][k].paid ? b : a)]++
@@ -619,12 +619,12 @@ if (isMain) {
   const words = process.argv.slice(2), wanted = n => !words.length || words.some(w => n.includes(w)), title = 'the balanced rules: a choice, ten minutes, seldom long on their heels', nights_ = {}
   const jobs = Object.keys(CHECKS).filter(wanted).sort((a, b) => b.startsWith('each') - a.startsWith('each')).map(name => ({ name }))
   if (wanted(title)) jobs.push(...[...CREWS].reverse().flatMap(crew => PLANS.flatMap(plan => Array.from({ length: MANY[crew] }, (_, k) => ({ night: [crew, plan, k] })))))
-  const art = await artList(), texts = await Promise.all(MUSEUMS.map(([seed, rooms]) => makeLevel(seed, rooms)))
+  const art = await artList()
   let bad = 0
   const say = (wrong, name, text) => { if (wrong) bad++; console.log(`${wrong ? 'WRONG' : 'ok   '} ${name}${text ? `: ${text}` : ''}`) }
   await Promise.all(Array.from({ length: Math.min(7, jobs.length) }, () => new Promise(done => {
     const worker = fork(new URL(import.meta.url), { execArgv: ['--no-warnings', '--max-semi-space-size=64'] })
-    worker.send({ art, levels: texts })
+    worker.send({ art })
     let job, start
     const next = () => { job = jobs.shift(); start = performance.now(); if (job) worker.send(job); else { worker.disconnect(); done() } }
     worker.on('message', ({ wrong, text, result }) => {

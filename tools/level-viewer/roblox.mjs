@@ -211,7 +211,7 @@ export function createRoblox({ sources = {}, seed } = {}) {
     return index
   }
   let look = 0
-  function candidates(low, high, params) {
+  function candidates(low, high, params, from, way) { // from, way: a ray's, to look only in the blocks it crosses
     const { near, loose, big } = indexed(), found = [], solid = params?.get('RespectCanCollide'), list = params?.get('FilterDescendantsInstances'), only = params?.get('FilterType')?.Name === 'Include'
     if (list && list.setAt !== list.version) { list.inside = new Set(list.arr); list.setAt = list.version }
     const listed = part => { for (let p = part; p; p = p.props.Parent) if (list.inside.has(p)) return true; return false }
@@ -232,14 +232,23 @@ export function createRoblox({ sources = {}, seed } = {}) {
     look++
     big.forEach(visit)
     loose.forEach(visit)
-    blocks(low, high, key => { const all = near.get(key); if (all) for (const part of all) visit(part) })
+    const visitAll = key => { const all = near.get(key); if (all) for (const part of all) visit(part) }
+    if (!from || Math.abs(way[0]) < BLOCK && Math.abs(way[2]) < BLOCK) blocks(low, high, visitAll)
+    else { // slice by slice along the longer way
+      const k = Math.abs(way[0]) > Math.abs(way[2]) ? 0 : 2, a = [...low], b = [...high]
+      for (let x = Math.floor(low[k] / BLOCK), last = Math.floor(high[k] / BLOCK); x <= last; x++) {
+        const s = Math.max(0, Math.min(1, (x * BLOCK - from[k]) / way[k])), t = Math.max(0, Math.min(1, ((x + 1) * BLOCK - from[k]) / way[k]))
+        for (let n = 0; n < 3; n++) if (n === k) a[n] = b[n] = (x + 0.5) * BLOCK; else { const p = from[n] + way[n] * s, q = from[n] + way[n] * t; a[n] = Math.min(p, q) - 0.01; b[n] = Math.max(p, q) + 0.01 }
+        blocks(a, b, visitAll)
+      }
+    }
     return found
   }
   class Workspace extends Instance {
     Raycast(o, d, params) {
       let best
       const from = o.all, way = d.all, to = from.map((v, k) => v + way[k])
-      for (const part of candidates(from.map((v, k) => Math.min(v, to[k])), from.map((v, k) => Math.max(v, to[k])), params)) {
+      for (const part of candidates(from.map((v, k) => Math.min(v, to[k])), from.map((v, k) => Math.max(v, to[k])), params, from, way)) {
         const found = hit(shapeOf(part), from, way)
         if (found && (!best || found.t < best.t || found.t === best.t && part.order < best.part.order)) best = { ...found, part }
       }
@@ -391,7 +400,7 @@ export function createRoblox({ sources = {}, seed } = {}) {
     world.time += dt
     for (let k = 0; k < waiting.length;) if (waiting[k].at <= world.time) waiting.splice(k, 1)[0].f(); else k++
   }
-  return Object.assign(world, { table, game, workspace, run, services, players, Instance, load, place, folder, shapeOf, taggedWith, loose: () => indexed().loose, changes: () => changes })
+  return Object.assign(world, { table, globals: G, game, workspace, run, services, players, Instance, load, place, folder, shapeOf, taggedWith, loose: () => indexed().loose, changes: () => changes })
 }
 
 // Read once, however many worlds run it.

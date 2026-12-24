@@ -53,6 +53,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local VerletChain = require(ReplicatedStorage.Source.Verlet.VerletChain)
+local DangleTips = require(ReplicatedStorage.Source.Shared.DangleTips)
 local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 local LimbLibrary = require(script.Parent.LimbLibrary)
 local ProbeRoute = require(ReplicatedStorage.Source.Shared.ProbeRoute)
@@ -113,6 +114,9 @@ type Grapple = {
 	Sticks: boolean, -- the tip holds on where it lands (false: it hit nothing, so it falls)
 	FollowPart: BasePart?, -- grab attack: the player's hand / foot it caught (the tip stays on it)
 	GrabResult: boolean?, -- grab attack: the server has said caught / missed for this arm
+	Aim: Vector3?, -- strike: what it was shot at; the way there from the ball's middle is clear (see _keepOut)
+	Dangle: number?, -- hanging from a ceiling: which of them it is (DangleTips)
+	Detour: number?, -- strike: length it needs beyond the straight way, to go over a step or round a corner
 	Ripped: boolean?, -- grab attack: it has torn its part off (or let go) and is reeling in
 	Captured: BasePart?, -- grab attack: the collection copy it carries home (then a new limb wears it)
 	DropUntil: number, -- server time a dropped limb starts reeling in
@@ -237,6 +241,11 @@ type TentacleBallData = {
 	_armLookAt: Vector3?, -- nearest player to the arm's head, if close
 	_strokeId: number?, -- the newest stroke planted (its StrokeStart)
 	_legs: { Limb }, -- limbs walking as spider legs right now
+	_surface: Vector3, -- the normal of what it walks on
+	_rowClock: number, -- radians: where its rowing is
+	_dangling: { Limb }, -- limbs hanging down
+	_dangleStart: any, -- the server time they shot down
+	_turn: number, -- steps so far: whose turn it is among the rowing limbs
 	_segmentCache: PartCache,
 	_jointCache: PartCache,
 	_library: LimbLibrary.LimbLibrary,
@@ -325,6 +334,11 @@ function TentacleBall.new(
 		_probeRoute = {},
 		_strokeId = nil,
 		_legs = {},
+		_surface = Vector3.yAxis,
+		_rowClock = 0,
+		_turn = 0,
+		_dangling = {},
+		_dangleStart = nil,
 		_segmentCache = segmentCache,
 		_jointCache = jointCache,
 		_library = library,
@@ -749,7 +763,8 @@ function TentacleBall._collideWorld(self: TentacleBall, limb: Limb, ctx: StepCon
 		end
 	end
 
-	if lastIteration then
+	local grapple = limb.Grapple
+	if lastIteration and not (grapple and grapple.State == "Shoot") then -- (one that grabs a player isn't pushed off them)
 		for i = 2, lastBead do
 			local p = positions[i]
 			for _, character in ctx.Characters do
@@ -871,6 +886,21 @@ type GrabProfile = {
 	Side: number,
 	Up: number,
 }
+-- A steered ball (LegPace) moves with everything it has: its legs walk, the limbs in front grab what is
+-- ahead and haul it along, and all the others row, in waves that run over it from front to back.
+local DANGLE_SHOOT = 0.6 -- seconds hanging limbs take down (HuntConfig.DangleShoot)
+local DANGLE_SLACK = 1.5 -- studs they are longer than straight, so they wave
+local DANGLE_WAVE = 0.012 -- how strongly
+
+local HAUL_PROFILE: GrabProfile = { Attempts = 3, Max = 1.4, Reach = 1.3, Hold = 0.5, Down = 0, Side = 0, Up = 0 }
+local HAUL_DOWN = 0.9 -- how far toward the surface it is on the hauling limbs reach
+local ROW_FULL = 6 -- studs/s from which they row as wide as they do
+local ROW_SWING = 1.1 -- how far they swing, forward and back
+local ROW_LIFT = 0.7 -- raised on the way forward, pressed down on the way back
+local ROW_RATE = 1.2 -- strokes a second, walking; rushing it is more
+local ROW_WAVE = 1.6 -- radians between the limbs at its front and its middle
+local ROW_STIFFNESS = 0.3 -- how firmly they are swung
+
 local DEFAULT_PROFILE: GrabProfile = { Attempts = 1, Max = 1, Reach = 1, Hold = 1, Down = 0, Side = 0, Up = 0 }
 local GRAB_PROFILES: { [string]: GrabProfile } = {
 	Stairs = { Attempts = 1, Max = 1, Reach = 1, Hold = 1, Down = 0.9, Side = 0, Up = 0 }, -- paw at the steps
@@ -904,6 +934,9 @@ local function grabProfile(ball: BasePart): GrabProfile
 	end
 	if ball:GetAttribute("Climbing") == true then
 		return GRAB_PROFILES.Climb
+	end
+	if ball:GetAttribute("LegPace") ~= nil then
+		return HAUL_PROFILE
 	end
 	local behavior = ball:GetAttribute("Behavior")
 	if typeof(behavior) ~= "string" then
@@ -976,6 +1009,13 @@ function TentacleBall._updateGrabs(self: TentacleBall, dt: number, ctx: StepCont
 		end
 	end
 
+	-- Hauling: quicker the faster it goes, and reaching for where the body will be by then.
+	local hauling = profile == HAUL_PROFILE and moveDir ~= nil
+	local reachTime = s.GrabReachTime
+	if hauling then
+		reachTime /= math.max(tonumber(self.Ball:GetAttribute("LegPace")) or 1, 1)
+	end
+
 	-- Start new grabs (none of the random ones while stroking: the stroke plants them).
 	local rng = self.Random
 	local attempts = if stroking then 0
@@ -1006,16 +1046,23 @@ function TentacleBall._updateGrabs(self: TentacleBall, dt: number, ctx: StepCont
 			local sideSign = if outward:Dot(right) >= 0 then 1 else -1
 			direction += right * (sideSign * profile.Side)
 		end
+		if hauling then
+			direction -= self._surface * HAUL_DOWN
+		end
 		if direction.Magnitude < 1e-3 then
 			continue
 		end
 		local root = ballCFrame:PointToWorldSpace(limb.LocalRoot)
+		if hauling then
+			root += velocity * reachTime
+		end
 		local hit = workspace:Raycast(root, direction.Unit * (limb.TotalLength * s.GrabReachScale * profile.Reach), ctx.GrabParams)
 		if hit then
 			limb.Grip = hit.Position + hit.Normal * 0.15
 			limb.GripNormal = hit.Normal
 			limb.ReachFrom = limb.Chain.Positions[limb.Chain.Count]
 			limb.ReachT = 0
+			limb.ReachTime = if hauling then reachTime else nil
 			limb.GripState = "Reach"
 			limb.Mode = "Idle"
 			active += 1
@@ -1144,7 +1191,7 @@ function TentacleBall._plantStroke(self: TentacleBall, ballCFrame: CFrame, ctx: 
 end
 
 ---------------------------------------------------------------------------
--- Spider legs (NavCrawler's spider gait, ball attributes SpiderLegs, SurfaceNormal)
+-- Spider legs (NavCrawler's spider gait, ball attributes SpiderLegs, SurfaceNormal, LegPace)
 ---------------------------------------------------------------------------
 
 -- The ball keeps its own orientation (it is never turned upright), so legs are
@@ -1242,7 +1289,9 @@ function TentacleBall._updateLegs(self: TentacleBall, dt: number, ctx: StepConte
 	local ref = if math.abs(normal.X) < 0.9 then Vector3.xAxis else Vector3.zAxis
 	local e1 = (ref - normal * ref:Dot(normal)).Unit
 	local e2 = normal:Cross(e1)
-	local sectors = math.max(math.floor(s.LegCount), 1)
+	self._surface = normal
+	-- How many: the ball may say, at any time (Hunt does).
+	local sectors = math.max(math.floor(tonumber(ball:GetAttribute("LegCount")) or s.LegCount), 1)
 	local function sectorOf(angle: number): number
 		return math.clamp(math.floor((angle + math.pi) / (2 * math.pi) * sectors) + 1, 1, sectors)
 	end
@@ -1306,12 +1355,14 @@ function TentacleBall._updateLegs(self: TentacleBall, dt: number, ctx: StepConte
 
 	local count = #legs
 	local velocity = ball.AssemblyLinearVelocity
-	local ahead = ballCFrame + velocity * s.LegLeadTime
+	-- A hunting ball goes several times faster than it walks (LegPace): steps as long, but that much quicker.
+	local quick = math.max(tonumber(ball:GetAttribute("LegPace")) or 1, 1)
+	local ahead = ballCFrame + velocity * (s.LegLeadTime / quick)
 	for index, limb in legs do
 		local leg = limb.Leg :: LegState
 		local root = ballCFrame:PointToWorldSpace(limb.LocalRoot)
 		if leg.Stepping then
-			leg.T += dt / math.max(s.LegStepTime, 0.02)
+			leg.T += dt / math.max(s.LegStepTime / quick, 0.02)
 			if leg.T >= 1 then
 				leg.Stepping = false
 				leg.Foot = leg.To
@@ -1629,7 +1680,7 @@ end
 -- best, shoot out together. The first takes the server's anchor; the others
 -- land on the surface around it (GrappleAnchorSpread) and leave a little later
 -- (GrappleStagger). Seeded by the shot's start time, so every client agrees.
-function TentacleBall._beginGrapple(self: TentacleBall, ballCFrame: CFrame, anchor: Vector3, start: number, shootTime: number, grabParams: RaycastParams)
+function TentacleBall._beginGrapple(self: TentacleBall, ballCFrame: CFrame, anchor: Vector3, start: number, shootTime: number, grabParams: RaycastParams, keepOut: boolean?)
 	local s = self._settings
 	local center = ballCFrame.Position
 	local toAnchor = anchor - center
@@ -1671,6 +1722,9 @@ function TentacleBall._beginGrapple(self: TentacleBall, ballCFrame: CFrame, anch
 			end
 		end
 		self:_grappleWith(limb, target, start, delay, shootTime)
+		if keepOut and limb.Grapple then
+			limb.Grapple.Aim = target -- see _keepOut
+		end
 		table.insert(self._grappleLimbs, limb)
 	end
 end
@@ -1701,7 +1755,13 @@ function TentacleBall._updateGrapple(self: TentacleBall, ballCFrame: CFrame, gra
 			retractAll()
 			self._grappleShot = start
 			local shootTime = tonumber(ball:GetAttribute("GrappleShootTime")) or 0.3
-			self:_beginGrapple(ballCFrame, anchor, start, shootTime, grabParams)
+			-- NavHaul's: a second spot, on the other wall.
+			local second = ball:GetAttribute("GrappleAnchor2")
+			local hauls = ball:GetAttribute("Hunt") ~= nil
+			self:_beginGrapple(ballCFrame, anchor, start, shootTime, grabParams, hauls)
+			if typeof(second) == "Vector3" then
+				self:_beginGrapple(ballCFrame, second, start, shootTime, grabParams, hauls)
+			end
 		end
 		for _, limb in limbs do
 			local grapple = limb.Grapple
@@ -1711,6 +1771,55 @@ function TentacleBall._updateGrapple(self: TentacleBall, ballCFrame: CFrame, gra
 		end
 	elseif self._grappleShot ~= nil then
 		retractAll()
+	end
+end
+
+-- Lets limbs hang from a ceiling, like a jellyfish's (ball attributes Dangle..., from NavCeiling).
+function TentacleBall._updateDangle(self: TentacleBall, ballCFrame: CFrame, serverNow: number, params: RaycastParams)
+	local ball = self.Ball
+	local start = ball:GetAttribute("DangleStart")
+	local floorY = tonumber(ball:GetAttribute("DangleFloor"))
+	local count = tonumber(ball:GetAttribute("DangleLimbs")) or 0
+	local limbs = self._dangling
+	if self._dangleStart ~= start then
+		for _, limb in limbs do
+			if limb.Grapple then
+				limb.Grapple.State = "Retract"
+			end
+		end
+		table.clear(limbs)
+		self._dangleStart = start
+		if typeof(start) == "number" and floorY then
+			for index, candidate in self:_limbsFacing(ballCFrame, -Vector3.yAxis) do
+				if index > count then
+					break
+				end
+				local limb = candidate.Limb
+				self:_grappleWith(limb, limb.Chain.Positions[limb.Chain.Count], start, 0, DANGLE_SHOOT)
+				local grapple = limb.Grapple :: Grapple
+				grapple.Dangle = index
+				grapple.Detour = DANGLE_SLACK
+				limbs[index] = limb
+			end
+		end
+	end
+	if typeof(start) ~= "number" or floorY == nil then
+		return
+	end
+	local since = serverNow - start
+	for index, limb in limbs do
+		local grapple = limb.Grapple
+		if grapple == nil then
+			continue
+		end
+		grapple.Anchor = DangleTips.At(ballCFrame.Position, floorY, index, count, since, params)
+		limb.Grip = grapple.Anchor
+		-- A slow wave runs down each.
+		local chain = limb.Chain
+		for i = 2, chain.Count - 1 do
+			local phase = since * 2.2 - i * 0.7 + index * 1.9
+			chain:Nudge(i, Vector3.new(math.sin(phase), 0, math.cos(phase * 0.8)) * DANGLE_WAVE)
+		end
 	end
 end
 
@@ -1769,6 +1878,7 @@ function TentacleBall._updateStrike(self: TentacleBall, ballCFrame: CFrame, serv
 		local chain = limb.Chain
 		grapple.State = "Shoot"
 		grapple.Anchor = aim
+		grapple.Aim = aim
 		limb.Grip = aim
 		grapple.From = chain.Positions[chain.Count]
 		grapple.Start = math.min(grapple.Start, serverNow)
@@ -2002,6 +2112,76 @@ function TentacleBall._windUp(self: TentacleBall, limb: Limb, grapple: Grapple, 
 		local push = back * weight + side * (shake * s.StrikeShiver * weight * (0.35 + 0.65 * build))
 		chain:Nudge(i, push * dt2)
 	end
+end
+
+local DETOUR_RATE = 0.3 -- how much of what it is short of an arm grows by each step
+local DETOUR_MAX = 8 -- studs
+
+-- Keeps a strike's arm out of steps, ledges and corners when the player is higher
+-- or lower. The way from the ball's middle to the player is clear (the server only
+-- fires then), so each point is looked for from that line: whatever stands between
+-- them is what the arm would cut through, and the point stops short of it. (Pushing
+-- it out of the nearest face isn't enough: in a stair that leads into the next step.)
+function TentacleBall._keepOut(self: TentacleBall, limb: Limb, grapple: Grapple, ctx: StepContext, center: Vector3)
+	local way = (grapple.Aim :: Vector3) - center
+	local length = way.Magnitude
+	if length < 1e-3 then
+		return
+	end
+	way = way.Unit
+	local positions, previous = limb.Chain.Positions, limb.Chain.Previous
+	local count = limb.Chain.Count
+
+	-- How far, and which way, a point must move to be clear.
+	local function clear(point: Vector3): (number, Vector3)
+		local distance = ctx.Field:Sample(point)
+		if distance and distance > ctx.Field.CellSize then
+			return 0, Vector3.zero
+		end
+		local from = center + way * math.clamp((point - center):Dot(way), 0, length)
+		local offset = point - from
+		local far = offset.Magnitude
+		if far < 1e-3 then
+			return 0, Vector3.zero
+		end
+		local direction = offset / far
+		local hit = workspace:Raycast(from, offset, ctx.GrabParams)
+		if hit == nil then
+			return 0, Vector3.zero
+		end
+		return far - hit.Distance, -direction
+	end
+
+	-- Each point moves as far as the pieces on either side of it need.
+	local tip = if grapple.FollowPart then count - 1 else count -- (one holding on stays on the hand / foot)
+	local needs, ways = {}, {}
+	for i = 2, tip do
+		needs[i], ways[i] = clear(positions[i])
+	end
+	for i = 1, count - 1 do
+		for step = 1, 3 do
+			local need, toward = clear(positions[i]:Lerp(positions[i + 1], step / 4))
+			for k = math.max(i, 2), math.min(i + 1, tip) do
+				if need > needs[k] then
+					needs[k], ways[k] = need, toward
+				end
+			end
+		end
+	end
+	for i = 2, tip do
+		if needs[i] > 0 then
+			positions[i] += ways[i] * needs[i]
+			previous[i] = positions[i] -- it rests there, or it would keep falling back in and shake
+		end
+	end
+	self:_collideWorld(limb, ctx, true) -- now that it's outside, room for its thickness
+
+	-- The way round is longer: it grows by what its pieces are short of (and takes it back).
+	local short = 0
+	for i = 1, count - 1 do
+		short += (positions[i + 1] - positions[i]).Magnitude - limb.Chain.Lengths[i]
+	end
+	grapple.Detour = math.clamp((grapple.Detour or 0) + short * DETOUR_RATE, 0, DETOUR_MAX)
 end
 
 -- Follows the server's probe (ball attributes + the ProbeRoute child), once per step.
@@ -2456,6 +2636,10 @@ function TentacleBall._stepGrapple(self: TentacleBall, limb: Limb, grapple: Grap
 		-- Caught a hand / foot: the tip slides onto it and stays on it.
 		grapple.Anchor = grapple.Anchor:Lerp(follow.Position, 1 - math.exp(-dt * s.GrabFollowRate))
 		limb.Grip = grapple.Anchor
+		local body = follow.Parent:FindFirstChild("HumanoidRootPart")
+		if body and body:IsA("BasePart") then
+			grapple.Aim = body.Position
+		end
 	end
 	local target = grapple.Anchor
 	if grapple.State == "Shoot" then
@@ -2476,7 +2660,7 @@ function TentacleBall._stepGrapple(self: TentacleBall, limb: Limb, grapple: Grap
 			return
 		end
 	end
-	local needed = (target - root).Magnitude * s.GrappleSlack
+	local needed = (target - root).Magnitude * s.GrappleSlack + (grapple.Detour or 0)
 	grapple.ExtraLength = math.max(0, needed - grapple.BaseLength)
 	self:_growTo(limb, grapple, grapple.ExtraLength)
 	chain.TipPin = target
@@ -2489,7 +2673,6 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	local center = ballCFrame.Position
 	local bodyRadius = self.Radius + s.BodyMargin
 	local gravity = Vector3.new(0, -s.Gravity, 0)
-	local dt2 = dt * dt
 
 	-- The server teleported it (recovery): carry the limbs along instead of
 	-- stretching them across the level, and let go of everything.
@@ -2522,6 +2705,7 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 	self:_updateGrabs(dt, ctx, ballCFrame)
 	self:_updateGrapple(ballCFrame, ctx.GrabParams)
 	local serverNow = workspace:GetServerTimeNow()
+	self:_updateDangle(ballCFrame, serverNow, ctx.GrabParams)
 	self:_skinBall() -- the skin can arrive after the ball (MaterialService loading)
 	self:_updateStrike(ballCFrame, serverNow)
 	self:_wearCollection(serverNow)
@@ -2566,20 +2750,52 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 		end
 	end
 
-	for _, limb in self.Limbs do
+	-- Rowing: how wide (0..1), and which way it goes.
+	local rowing, rowDir = 0, Vector3.zero
+	local legPace = self.Ball:GetAttribute("LegPace")
+	if typeof(legPace) == "number" and self.Ball:GetAttribute("SpiderLegs") == true then
+		local going = self.Ball.AssemblyLinearVelocity
+		going -= self._surface * going:Dot(self._surface)
+		if going.Magnitude > 0.5 then
+			rowing = math.min(going.Magnitude / ROW_FULL, 1)
+			rowDir = going.Unit
+		end
+		self._rowClock += dt * ROW_RATE * legPace ^ 0.7 * TAU * rowing
+	end
+	local rowSide = rowDir:Cross(self._surface)
+
+	-- A steered ball has many limbs out at once. Those that only row take turns: each is worked out
+	-- every second step, over twice the time, and goes along with the body in between. The ones that
+	-- walk, grab or shoot are worked out every step.
+	local turns = typeof(legPace) == "number" and armExit == nil and rear == nil
+	self._turn += 1
+
+	for index, limb in self.Limbs do
 		local chain = limb.Chain
 		local count = chain.Count
 		local positions = chain.Positions
+		local resting = turns and limb.GripState == "None" and limb.Grapple == nil
+		if resting and (index + self._turn) % 2 == 0 then
+			local shift = ballCFrame:PointToWorldSpace(limb.LocalRoot) - positions[1]
+			local previous = chain.Previous
+			for i = 1, count do
+				positions[i] += shift
+				previous[i] += shift
+			end
+			continue
+		end
+		local span = if resting then dt * 2 else dt
+		local span2 = span * span
 		local grappling = limb.Grapple
 		local root = if grappling and grappling.FromCenter then center else ballCFrame:PointToWorldSpace(limb.LocalRoot)
-		chain:Integrate(root, gravity, dt, s.Damping)
+		chain:Integrate(root, gravity, span, if resting then s.Damping * s.Damping else s.Damping)
 
 		-- Grapple: the tip flies to / holds the anchor while the limb grows.
 		-- Out and taut, it skips world collision (it would snag on corners).
 		local grapple = limb.Grapple
 		local collideWorld = true
 		if grapple then
-			self:_stepGrapple(limb, grapple, root, dt, serverNow)
+			self:_stepGrapple(limb, grapple, root, span, serverNow)
 			collideWorld = limb.Grapple == nil or grapple.State == "Retract" or grapple.State == "Windup" or grapple.State == "Drop"
 			count = chain.Count
 		end
@@ -2615,16 +2831,27 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 
 		if free and s.Stiffness > 0 then
 			local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
+			local stiffness = s.Stiffness * (1 - limp * (1 - s.LimpStiffness))
+			if rowing > 0 then
+				-- Its two sides take turns.
+				local phase = self._rowClock + outward:Dot(rowDir) * ROW_WAVE + (if outward:Dot(rowSide) > 0 then math.pi else 0)
+				local swing = rowDir * (math.sin(phase) * ROW_SWING) + self._surface * (math.cos(phase) * ROW_LIFT)
+				outward = (outward + swing * rowing).Unit
+				stiffness += (ROW_STIFFNESS - stiffness) * rowing
+			end
+			if resting then
+				stiffness = 1 - (1 - stiffness) ^ 2 -- two steps' worth
+			end
 			local targets = limb.Targets
 			for i = 1, count do
 				targets[i] = root + outward * limb.Rest[i]
 			end
-			chain:PullToward(targets, s.Stiffness * (1 - limp * (1 - s.LimpStiffness)))
+			chain:PullToward(targets, stiffness)
 		end
 
 		-- Limp: dragged along behind and pressed onto the surface.
 		if limp > 0.01 then
-			local drag = (-facingDir * s.LimpDrag - surfaceUp * s.LimpSag) * (limp * dt2)
+			local drag = (-facingDir * s.LimpDrag - surfaceUp * s.LimpSag) * (limp * span2)
 			for i = 2, count do
 				chain:Nudge(i, drag * ((i - 1) / (count - 1)))
 			end
@@ -2634,12 +2861,11 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 		if free and armExit then
 			local outward = ballCFrame:VectorToWorldSpace(limb.LocalDirection)
 			local facing = outward:Dot(armExit.Dir)
-			local dt2 = dt * dt
 			local away = outward - armExit.Dir * facing
 			local push = if facing > 0.4 and away.Magnitude > 1e-3 then away.Unit * (s.ArmRecoil * (facing - 0.4) / 0.6) else Vector3.zero
 			for i = 2, count do
 				local weight = (i - 1) / math.max(count - 1, 1)
-				chain:Nudge(i, (push + self.Random:NextUnitVector() * s.ArmRecoil * 0.15) * (weight * dt2))
+				chain:Nudge(i, (push + self.Random:NextUnitVector() * s.ArmRecoil * 0.15) * (weight * span2))
 			end
 		end
 
@@ -2684,7 +2910,7 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 				end
 
 				if push.Magnitude > 1e-4 then
-					chain:Nudge(i, push * dt2)
+					chain:Nudge(i, push * span2)
 				end
 			end
 		end
@@ -2696,7 +2922,7 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 				local distance = toward.Magnitude
 				if distance > 1e-3 then
 					local weight = if i == count then 1 else 0.5
-					chain:Nudge(i, toward * (s.ReachStrength * weight * dt2 / distance))
+					chain:Nudge(i, toward * (s.ReachStrength * weight * span2 / distance))
 				end
 			end
 		end
@@ -2710,7 +2936,7 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 				local shake = self.Random:NextUnitVector() * (s.StrikeRear * 0.5)
 				for i = 2, count do
 					local weight = (i - 1) / math.max(count - 1, 1)
-					chain:Nudge(i, (back + shake) * (weight * dt2))
+					chain:Nudge(i, (back + shake) * (weight * span2))
 				end
 			end
 		end
@@ -2727,15 +2953,15 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 				chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction)
 			end
 			if probing and probing.State == "Probe" then
-				self:_layProbe(limb, probing, serverNow, dt)
+				self:_layProbe(limb, probing, serverNow, span)
 				if probing.FromCenter then
 					self:_armSwell(limb, probing, serverNow)
-					self:_armLook(limb, probing, serverNow, dt)
+					self:_armLook(limb, probing, serverNow, span)
 				end
 			end
 		elseif s.CollideEveryIteration then
 			-- Collide only on the last CollisionPasses relax iterations.
-			local firstPass = s.Iterations - math.max(1, s.CollisionPasses) + 1
+			local firstPass = s.Iterations - (if resting then 1 else math.max(1, s.CollisionPasses)) + 1
 			chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction, function(last: boolean, iteration: number)
 				if iteration >= firstPass then
 					self:_collideWorld(limb, ctx, last)
@@ -2744,6 +2970,10 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 		else
 			chain:Relax(s.Iterations, center, bodyRadius, self.FloorY, s.GroundFriction)
 			self:_collideWorld(limb, ctx, true)
+		end
+		local shot = limb.Grapple
+		if shot and shot.Aim and shot.State ~= "Windup" then
+			self:_keepOut(limb, shot, ctx, center)
 		end
 	end
 end

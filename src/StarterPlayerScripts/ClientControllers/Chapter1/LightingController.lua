@@ -4,6 +4,7 @@
 
 	Flickering lamps: parts tagged FlickerLight (a glowing panel with a
 	PointLight). Attribute FlickerStyle picks how it misbehaves:
+	  Steady  - doesn't, and makes no hum (a generated museum's lamps)
 	  Buzz    - faint constant wobble
 	  Stutter - wobble plus the odd burst of rapid on/off
 	  Dying   - stutters, and sometimes goes dark for a few seconds and sputters back
@@ -82,7 +83,7 @@ local GIZMO_GROUPS = {
 }
 
 local DARK = Color3.fromRGB(30, 26, 22)
-local STYLES = { Buzz = true, Stutter = true, Dying = true }
+local STYLES = { Steady = true, Buzz = true, Stutter = true, Dying = true }
 local LAMP_SOUND_RANGE = 24 -- studs: lamps closer than this hum (SoundConfig Light.Buzz Max is 22)
 
 type Lamp = {
@@ -319,6 +320,9 @@ function LightingController:_closeness(position: Vector3): number
 	end
 	local best = 0
 	for _, ball in self._balls do
+		if ball:GetAttribute("HuntQuiet") == true then
+			continue -- it stalks someone and mustn't give itself away
+		end
 		local d = (ball.Position - position).Magnitude
 		best = math.max(best, 1 - d / Tuning.BallRange)
 	end
@@ -367,7 +371,9 @@ function LightingController:_step()
 			end
 		end
 		local distance = (lamp.Part.Position - eye).Magnitude
-		self:_lampSound(lamp, distance)
+		if lamp.Style ~= "Steady" then
+			self:_lampSound(lamp, distance) -- (a steady one is a good lamp: it doesn't hum)
+		end
 		if distance > far then
 			continue
 		end
@@ -459,7 +465,7 @@ local function checkbox(target: { [string]: any }, key: string, label: string)
 end
 
 function LightingController:_drawPanel()
-	local lamps, styles = 0, { Buzz = 0, Stutter = 0, Dying = 0 }
+	local lamps, styles = 0, { Steady = 0, Buzz = 0, Stutter = 0, Dying = 0 }
 	for _, lamp in self._lamps do
 		lamps += 1
 		styles[lamp.Style] += 1
@@ -468,7 +474,7 @@ function LightingController:_drawPanel()
 	for _ in self._chandeliers do
 		chandeliers += 1
 	end
-	Iris.Text({ string.format("%d flicker lamps (buzz %d, stutter %d, dying %d)  %d chandeliers", lamps, styles.Buzz, styles.Stutter, styles.Dying, chandeliers) })
+	Iris.Text({ string.format("%d flicker lamps (steady %d, buzz %d, stutter %d, dying %d)  %d chandeliers", lamps, styles.Steady, styles.Buzz, styles.Stutter, styles.Dying, chandeliers) })
 	local casting = 0
 	for _ in self._casting do
 		casting += 1

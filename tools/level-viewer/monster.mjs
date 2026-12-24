@@ -20,8 +20,8 @@ import { R } from './luau.mjs'
 
 const CLIENT = 'StarterPlayerScripts', SHARED = 'ReplicatedStorage/Shared', CONFIG = `${SHARED}/NavCrawlerConfig.lua`
 export const FILES = [
-  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'LooseWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'TerrorDirector', 'NavFeeler', 'MoveDeck', 'HuntHabits', 'Scares/Show', 'Scares/Haunt', 'Scares/Lurk', 'Scares/Dart', 'Scares/Feel', 'Scares/Follow'].map(f => `ServerStorage/Components/${f}.lua`),
-  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'HuntMoves', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
+  ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'LooseWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'TerrorDirector', 'NavFeeler', 'HuntPace', 'MoveDeck', 'HuntHabits', 'Scares/Show', 'Scares/Haunt', 'Scares/Lurk', 'Scares/Dart', 'Scares/Feel', 'Scares/Follow'].map(f => `ServerStorage/Components/${f}.lua`),
+  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'HuntMoves', 'HuntTempers', 'Places', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
   ...['VerletChain', 'DistanceField', 'SpatialHash'].map(f => `ReplicatedStorage/Verlet/${f}.lua`),
   ...['TentacleBall', 'LimbLibrary'].map(f => `${CLIENT}/Components/${f}.lua`),
   `${CLIENT}/ClientControllers/Monster/TentacleBallController.lua`, `${CLIENT}/ClientControllers/ProvingGrounds/CrackController.lua`,
@@ -201,11 +201,25 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     const near = [...solids.filter(p => !p.overhead && Math.hypot(p.at[0] - at[0], p.at[2] - at[2]) < range + Math.hypot(...p.size) / 2), ...[...doors.values()].map(({ part }) => ({ shape: 'Block', at: part.props.CFrame.Position.all, size: part.props.Size.all }))]
     return [[at[0], at[2]], ...Array.from({ length: steps + 1 }, (_, k) => { const a = ahead + (k / steps - 0.5) * wide, to = [Math.cos(a) * range, 0, Math.sin(a) * range], far = cast(near, at, to)?.t ?? 1; return [at[0] + to[0] * far, at[2] + to[2] * far] })]
   }
+  // Does something solid stand between two points? Looked up by the squares the line crosses: there are thousands of walls and props.
+  const SQUARE = 8, squares = new Map(), square = (x, z) => x * 65536 + z, squareOf = v => Math.floor(v / SQUARE)
+  for (const p of solids) {
+    const [w, l] = p.turn ? [0, 2].map(k => p.size.reduce((sum, s, n) => sum + Math.abs(p.turn[n * 3 + k]) * s, 0) / 2) : [p.size[0] / 2, p.size[2] / 2]
+    for (let x = squareOf(p.at[0] - w - 0.01); x <= squareOf(p.at[0] + w + 0.01); x++) for (let z = squareOf(p.at[2] - l - 0.01); z <= squareOf(p.at[2] + l + 0.01); z++) { const all = squares.get(square(x, z)); if (all) all.push(p); else squares.set(square(x, z), [p]) }
+  }
+  function blocked(a, b) {
+    const way = b.map((v, k) => v - a[k]), [x0, x1] = a[0] < b[0] ? [a[0], b[0]] : [b[0], a[0]], long = b[0] - a[0]
+    for (let x = squareOf(x0); x <= squareOf(x1); x++) {
+      // Where the line enters and leaves this row of squares.
+      const [s, t] = Math.abs(long) < 1e-9 ? [0, 1] : [x * SQUARE, (x + 1) * SQUARE].map(v => Math.max(0, Math.min(1, (v - a[0]) / long))), [m, n] = [a[2] + way[2] * s, a[2] + way[2] * t]
+      for (let z = squareOf(Math.min(m, n) - 0.01); z <= squareOf(Math.max(m, n) + 0.01); z++) { const all = squares.get(square(x, z)); if (all && cast(all, a, way)) return true }
+    }
+    return false
+  }
   // Nothing in between, of what is solid?
   const open = (a, b) => {
-    const mid = [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2], far = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2
     if ([...doors.values()].some(({ part }) => cast([{ shape: 'Block', at: part.props.CFrame.Position.all, size: part.props.Size.all }], a, b.map((v, k) => v - a[k])))) return false
-    return !cast(solids.filter(p => Math.hypot(p.at[0] - mid[0], p.at[2] - mid[1]) < far + Math.hypot(...p.size) / 2), a, b.map((v, k) => v - a[k]))
+    return !blocked(a, b)
   }
   // The way on foot, round what is in it: points, or undefined.
   const wayTo = at => navs.get(navOf())({ ...PERSON, shut: shutNow() }, feet.all, at)?.filter(w => !w.link).map(w => w.p).slice(1)
@@ -290,13 +304,13 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
 
   // ---------------------------------------------------------------- Lights near it
   // How bright a lamp is now, 1 as usual: near the ball it flickers, harder the nearer, as LightingController does it in the
-  // game (its own maths and numbers). Further off it is steady, where the game's lamps still buzz a little.
+  // game (its own maths and numbers, the Steady style that a generated museum's lamps have).
   const factor = load(`${SHARED}/LightFlicker.lua`).get('Factor'), lighting = load(`${SHARED}/LightingConfig.lua`)
   function lampAt([x, y, z]) {
     const [bx, by, bz] = ball.props.CFrame.Position.all, near = 1 - Math.hypot(x - bx, y - by, z - bz) / lighting.get('BallRange')
     if (near <= 0 || ball.attributes.HuntQuiet) return 1
     const spot = Math.floor(x * 3.1 + y * 7.7 + z * 1.3), seed = (spot % 10007 + 10007) % 10007 + 1
-    return R.first(factor(seed, 'Buzz', world.time, lighting, near))
+    return R.first(factor(seed, 'Steady', world.time, lighting, near))
   }
 
   // ---------------------------------------------------------------- Running it
@@ -402,6 +416,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     },
     brain: () => crawler.own('_arm'), speed: () => ball.props.AssemblyLinearVelocity.Magnitude, drawn: () => controllers[0].own('_balls').entries()[0][1], // the client's TentacleBall
     teleport(at) { const to = floorUnder(v3(at)).plus(new V(0, 5, 0)); ball.props.CFrame = ball.props.CFrame.plus(to.plus(ball.props.CFrame.Position.by(-1))); crawler.own('_align').props.Position = to },
+    jobs: () => crawler.own('_arm').own('_tree').own('Root').own('Children').arr.map(branch => branch.own('Children').arr.at(-1).own('Name')), // Hunt's behavior tree: what it may do, in the order it tries
     hunt() {
       const h = crawler.own('_arm')
       if (!h?.own('Director')) return
@@ -410,8 +425,8 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
         job: h.own('Phase'), target: crew.findIndex(p => p.is(h.own('Target'))), look: of(h.own('Look')), config: h.own('Config'), goal: of(h.own('_goal')), going: h.own('_goal') !== undefined && h.own('_result') === undefined && h.own('_order') === undefined, home: of(h.own('Home')), lost: h.own('_lostSince') !== undefined, chasing: !!c,
         sight: known?.own('Sight') || 0, hearing: known?.own('Hearing') || 0, certain: !!known?.own('Certain'), visible: !!known?.own('Visible'), sees: h.own('Senses').own('Contacts').entries().some(([, o]) => o.own('Visible')), cone: known?.own('Cone') || '', lastSeen: of(known?.own('LastSeen')),
         stalk: s && { center: of(s.own('Center')), radius: s.own('Radius'), inner: s.own('Inner'), pass: s.own('Pass'), left: s.own('Left'), cause: s.own('Cause'), spot: s.own('Spot') && { at: of(s.own('Spot').own('Position')), kind: s.own('Spot').own('Kind') }, spots: s.own('Spots').arr.map(p => ({ at: of(p.own('Position')), kind: p.own('Kind') })) },
-        suspect: h.own('Suspect')?.props.Name, tip: of(R.first(h.own('Feeler').get('Tip')(h.own('Feeler')))), doing: h.own('Doing'), snatch: h.own('Snatch').own('Phase'), haul: h.own('Haul').own('Phase'), ceiling: h.own('Ceiling').own('Phase'), dangling: h.own('Ceiling').own('Dangling'), faking: h.own('Snatch').own('Faking'), dart: of(h.own('_dart')?.own('Goal')), climbing: !!h.own('_climb'),
-        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), quiet: !!ball.attributes.HuntQuiet, scaring: !!ball.attributes.HuntTerror, watched: d.own('Watched'), terror: (t => ({ phase: t.own('Phase'), goal: of(t.own('Goal')), who: crew.findIndex(p => p.is(t.own('Player'))), shown: times.Show || 0, seen: t.own('Seen'), haunted: times.Haunt || 0, startled: t.own('Startled'), lurked: times.Lurk || 0, sprung: t.own('Sprung'), struck: t.own('Struck'), aloft: t.own('Aloft'), kind: t.own('Kind') }))(d.own('Terror')), scares: d.own('Scares'),
+        suspect: h.own('Suspect')?.props.Name, prying: h.own('_pryUntil') !== undefined, tip: of(R.first(h.own('Feeler').get('Tip')(h.own('Feeler')))), doing: h.own('Doing'), snatch: h.own('Snatch').own('Phase'), haul: h.own('Haul').own('Phase'), ceiling: h.own('Ceiling').own('Phase'), dangling: h.own('Ceiling').own('Dangling'), faking: h.own('Snatch').own('Faking'), dart: of(h.own('_dart')?.own('Goal')), climbing: !!h.own('_climb'),
+        stage: d.own('Stage'), wants: d.own('Wants'), force: d.own('Force'), away: of(d.own('Goal')), ambush: d.own('Ambushing'), arrived: d.own('_arrived'), hint: of(d.own('Hint')), quiet: !!ball.attributes.HuntQuiet, scaring: !!ball.attributes.HuntTerror, gentle: R.first(d.get('IsGentle')(d)), watched: d.own('Watched'), terror: (t => ({ phase: t.own('Phase'), goal: of(t.own('Goal')), who: crew.findIndex(p => p.is(t.own('Player'))), shown: times.Show || 0, seen: t.own('Seen'), haunted: times.Haunt || 0, startled: t.own('Startled'), lurked: times.Lurk || 0, sprung: t.own('Sprung'), struck: t.own('Struck'), aloft: t.own('Aloft'), kind: t.own('Kind') }))(d.own('Terror')), scares: d.own('Scares'),
         menace: d.own('Menace').entries()[0]?.[1] || 0, times, habits: Object.fromEntries(['Hide', 'Exit', 'Up'].map(k => [k, R.first(deck.own('Habits').get('Level')(deck.own('Habits'), k))])), unlocked: Object.fromEntries(deck.own('Learned').entries()), counts: Object.fromEntries(deck.own('Counts').entries()), unlock: name => deck.get('Learn')(deck, name), // times: how often it made each move (HuntMoves)
       }
     },

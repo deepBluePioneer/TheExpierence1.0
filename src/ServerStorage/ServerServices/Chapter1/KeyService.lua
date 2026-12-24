@@ -10,20 +10,24 @@
 	side, it opens every door with that key and is spent.
 	The tagged KeyNote in the room shows which painting to look behind.
 
+	A generated museum has places of its own instead (Tags.KeyPlace: an alcove built
+	behind one painting, see Museum/Locks): each key goes there, nothing tells where,
+	and it opens every doorway of its room at once.
+
 	While a key is in its alcove its painting (HidesKey) won't go back on the
 	wall, whoever throws it (RestorationService).
 
 	A key is never lost: if its holder dies or leaves it goes back to its alcove,
 	or, if the painting has been restored over that by then (it can't be lifted
-	again), onto the front desk by the note.
+	again), onto the front desk by the note; without a desk, onto the floor below it.
 
 	DoorService owns the doors; it tells us about presses on locked ones
 	(LockedPressed) and we answer with Unlock.
 
 	State machine (one per key; _transition is the only way in), replicated as
-	Client.State, { [keyId] = { State, Holder } }:
+	Client.State, { [keyId] = { State, Holder, Opens } }:
 	  Hidden  in its alcove
-	  Desk    on the front desk
+	  Desk    on the front desk (or the floor)
 	  Held    Holder (UserId) has the Tool
 	  Used    spent: its doors are open
 	The KeyNote part gets KeyId, Image and Title (the painting's).
@@ -42,13 +46,16 @@ local Workspace = game:GetService("Workspace")
 local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Timer = require(ReplicatedStorage.Packages.timer)
+local Promise = require(ReplicatedStorage.Packages.promise)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local KeyConfig = require(ReplicatedStorage.Source.Shared.KeyConfig)
+local LevelConfig = require(ReplicatedStorage.Source.Shared.LevelConfig)
 local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
 local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 local Alcove = require(ServerStorage.Source.Components.Alcove)
 local KeyModel = require(ServerStorage.Source.Components.KeyModel)
+local HoldGrip = require(ServerStorage.Source.Components.HoldGrip)
 
 local REVEAL_STEP = 0.1 -- seconds between checks of whether its painting is out of the way
 local TUNABLE = { PickupRange = true, RevealDistance = true, AlcoveSize = true, AlcoveDepth = true, AlcoveMaxHeight = true, LightBrightness = true, LightRange = true }
@@ -60,6 +67,7 @@ type Key = {
 	Def: KeyConfig.KeyDef,
 	State: KeyState,
 	Holder: number,
+	Place: BasePart?, -- where the level says it is hidden
 	Painting: Painting?,
 	Alcove: Alcove.Alcove?,
 	Trove: any, -- its hiding place
@@ -72,7 +80,7 @@ local KeyService = Knit.CreateService({
 	Name = "KeyService",
 	Client = {
 		State = Knit.CreateProperty({}),
-		Event = Knit.CreateSignal(), -- (kind, keyId, userId, where it happened?): "Taken" | "Returned" | "Desk" | "Opened" | "Need"
+		Event = Knit.CreateSignal(), -- (kind, keyId, userId, where it happened?): "Taken" | "Returned" | "Desk" | "Floor" | "Opened" | "Need"
 		SetTuning = Knit.CreateSignal(), -- dev: (key, value)
 		Command = Knit.CreateSignal(), -- dev: (name)
 	},
@@ -99,7 +107,7 @@ end
 function KeyService:_publish()
 	local state = {}
 	for id, key in self._keys do
-		state[id] = { State = key.State, Holder = key.Holder }
+		state[id] = { State = key.State, Holder = key.Holder, Opens = key.Def.Opens }
 	end
 	self.Client.State:Set(state)
 end
@@ -196,8 +204,17 @@ function KeyService:_putBack(key: Key): string
 		return "Returned"
 	end
 	self:_transition(key, "Desk")
-	local note = noteFor(key.Id)
-	if note then
+	local note, place = noteFor(key.Id), key.Place
+	if place then
+		-- (its place looks into the room, over the floor before the painting)
+		local out = place.CFrame * CFrame.new(0, 0, -5)
+		local params = RaycastParams.new()
+		params.CollisionGroup = "Default"
+		params.FilterDescendantsInstances = CollectionService:GetTagged(Tags.Carryable)
+		local down = Workspace:Raycast(out.Position, -Vector3.yAxis * 12, params)
+		self:_show(key, CFrame.new((if down then down.Position else out.Position) + Vector3.yAxis * 1.2) * out.Rotation)(true)
+		return "Floor"
+	elseif note then
 		self:_show(key, note.CFrame * CFrame.new(-2.2, 0.2, 0))(true)
 	else
 		warn("[KeyService] nowhere to put the " .. key.Def.Name)
@@ -219,6 +236,7 @@ function KeyService:_give(key: Key, player: Player)
 	local at = key.At -- where it was: its sound plays there
 	self:_transition(key, "Held", player.UserId)
 	local tool = key.Out:Add(KeyModel.Tool(key.Id, key.Def))
+	HoldGrip.Fit(tool, player.Character :: Model)
 	tool.Parent = backpack
 	if (root:GetAttribute("CarryId") or "") == "" then
 		humanoid:EquipTool(tool)
@@ -251,6 +269,17 @@ function KeyService:_hide(key: Key)
 	end
 	key.Painting = nil
 
+	if key.Place then
+		local painting = Knit.GetService("RestorationService"):Painting(key.Place:GetAttribute("Painting"))
+		if painting then
+			self:_hideAt(key, painting, Alcove.Built(key.Place))
+		else
+			warn(string.format("[KeyService] no painting before the %s", key.Def.Name))
+			self:_putBack(key)
+		end
+		return
+	end
+
 	local options = {}
 	for _, painting in Knit.GetService("RestorationService"):PaintingsIn(key.Def.Room) do
 		local web = painting.Root:GetAttribute("Web")
@@ -276,7 +305,12 @@ function KeyService:_hide(key: Key)
 	end
 	local chosen = options[self._random:NextInteger(1, #options)]
 	local painting: Painting = chosen.Painting
-	local alcove = key.Trove:Add(Alcove.new(chosen.Spot, self.Tuning :: any))
+	self:_hideAt(key, painting, Alcove.new(chosen.Spot, self.Tuning :: any))
+	print(string.format("[KeyService] %s behind \"%s\" (%d places it could be)", key.Def.Name, painting.Title, #options))
+end
+
+function KeyService:_hideAt(key: Key, painting: Painting, alcove: Alcove.Alcove)
+	key.Trove:Add(alcove)
 	alcove:Light(self.Tuning.LightBrightness, self.Tuning.LightRange)
 	key.Painting, key.Alcove = painting, alcove
 	key.Trove:Connect(painting.Root:GetAttributeChangedSignal("Web"), function()
@@ -286,7 +320,6 @@ function KeyService:_hide(key: Key)
 	end)
 	self:_writeNote(key)
 	self:_putBack(key)
-	print(string.format("[KeyService] %s behind \"%s\" (%d places it could be)", key.Def.Name, painting.Title, #options))
 end
 
 -- The note on the desk: a photo of the painting.
@@ -325,7 +358,7 @@ end
 
 function KeyService:_spend(key: Key, userId: number, doorId: string?, at: Vector3?)
 	self:_transition(key, "Used")
-	self._doors:UnlockKey(key.Id, doorId)
+	self._doors:UnlockKey(key.Id, if key.Place then nil else doorId)
 	self.Client.Event:FireAll("Opened", key.Id, userId, at)
 end
 
@@ -349,25 +382,71 @@ function KeyService:_command(player: Player, name: string)
 	end
 end
 
+---------------------------------------------------------------------------
+-- Which keys there are
+---------------------------------------------------------------------------
+function KeyService:_addKey(id: string, def: KeyConfig.KeyDef, place: BasePart?): Key
+	local key: Key = {
+		Id = id,
+		Def = def,
+		State = "Hidden",
+		Holder = 0,
+		Place = place,
+		Painting = nil,
+		Alcove = nil,
+		Trove = self._trove:Extend(),
+		Out = self._trove:Extend(),
+	}
+	self._keys[id] = key
+	return key
+end
+
+function KeyService:_addPlace(place: Instance)
+	local id = place:GetAttribute("KeyId") :: string
+	local def = KeyConfig.Keys[id]
+	if not (place:IsA("BasePart") and place:IsDescendantOf(Workspace) and def) then
+		return
+	end
+	self:_removePlace(place)
+	local own = table.clone(def) :: any
+	own.Opens = place:GetAttribute("Opens") or def.Opens
+	self:_hide(self:_addKey(id, own, place))
+end
+
+function KeyService:_removePlace(place: Instance)
+	local id = place:GetAttribute("KeyId") :: string
+	local key = self._keys[id]
+	if key and key.Place == place then
+		self._keys[id] = nil
+		key.Out:Destroy()
+		key.Trove:Destroy()
+		self:_publish()
+	end
+end
+
 function KeyService:KnitStart()
 	local trove = self._trove
 	self._doors = Knit.GetService("DoorService")
 
 	trove:AddPromise(Knit.GetService("RestorationService"):OnIndexed():andThen(function()
+		if LevelConfig.Builder == "Generated" then
+			for _, place in CollectionService:GetTagged(Tags.KeyPlace) do
+				self:_addPlace(place)
+			end
+			trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.KeyPlace), function(place: Instance)
+				-- (a rebuild in Studio: once its painting is known too)
+				trove:AddPromise(Promise.delay(0.2):andThen(function()
+					self:_addPlace(place)
+				end))
+			end)
+			trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.KeyPlace), function(place: Instance)
+				self:_removePlace(place)
+			end)
+			return
+		end
 		for id, def in KeyConfig.Keys do
 			if def.Room then
-				local key: Key = {
-					Id = id,
-					Def = def,
-					State = "Hidden",
-					Holder = 0,
-					Painting = nil,
-					Alcove = nil,
-					Trove = trove:Extend(),
-					Out = trove:Extend(),
-				}
-				self._keys[id] = key
-				self:_hide(key)
+				self:_hide(self:_addKey(id, def))
 			end
 		end
 	end))

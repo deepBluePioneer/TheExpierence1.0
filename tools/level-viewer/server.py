@@ -6,36 +6,32 @@ Edits never touch the game: the first one copies GridLayout.lua to draft.lua
 (beside this file), and every edit changes that copy only. The draft is the
 same Lua module, so it can be compared with, or copied over, the game's by hand.
 
-Runs tools/grid_plan.py (GridMap's Python twin) on every request for the
-walls, doorways, posts and problems. New levels come from generate.py; floor
-heights and stairs are levels.py's. The paintings are those the art review
+This only keeps the draft and hands out files. What a level is, and how a new
+one is made, is the game's own Luau (src/ServerStorage/Museum), which the page
+runs itself (generator.mjs). The paintings are those the art review
 (tools/art-review) lets hang, from assets/art; without them the walls stay bare.
 """
-import contextlib, importlib, importlib.util, io, json, os, re, runpy, sys, traceback, urllib.parse
+import importlib.util, json, os, re, traceback, urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
-
-import generate, levels
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
-PLAN = os.path.join(TOOLS, "grid_plan.py")
 GAME = os.path.join(os.path.dirname(TOOLS), "src/ReplicatedStorage/Shared/GridLevel/GridLayout.lua")  # only ever read
-CONFIG = os.path.join(os.path.dirname(TOOLS), "src/ReplicatedStorage/Shared/GridConfig.lua")  # only ever read
 DRAFT = os.path.join(HERE, "draft.lua")
+ARTWORKS = os.path.join(os.path.dirname(TOOLS), "src/ServerStorage/Museum/Artworks.lua")
 REVIEW = os.path.join(TOOLS, "art-review/server.py")  # knows every artwork and which may hang
 PORT = 8766
 PAGES = {"/": ("index.html", "text/html"), "/scene.js": ("scene.js", "text/javascript"),
-         "/walls.js": ("walls.js", "text/javascript"), "/proving.mjs": ("proving.mjs", "text/javascript"),
+         "/proving.mjs": ("proving.mjs", "text/javascript"),
          "/proving_rules.mjs": ("proving_rules.mjs", "text/javascript"), "/proving_grounds.json": ("proving_grounds.json", "application/json"),
-         **{f"/{name}.mjs": (f"{name}.mjs", "text/javascript") for name in ("monster", "monster_view", "nav", "roblox", "luau", "hunt_view", "museum", "museum_view", "night", "night_view", "hunter", "hunt_words")}}
+         **{f"/{name}.mjs": (f"{name}.mjs", "text/javascript") for name in ("monster", "monster_view", "nav", "roblox", "luau", "hunt_view", "generator", "looks", "museum", "museum_view", "night", "night_view", "hunter", "hunt_words", "monster_page")}}
 FILES = re.compile(r"/((?:vendor/three|textures)/\w[\w.]*\.(js|jpg))")  # Three.js 0.188.0, from npm; the game's materials
 
-# The monster's code: the viewer's changed copy of a file (monster/, laid out as src/ is) or else the game's own.
+# The game's own Luau, which the page runs.
 MONSTER = re.compile(r"/game/((?:\w+/)+\w+\.lua)")
-SRC, CHANGED = os.path.join(os.path.dirname(TOOLS), "src"), os.path.join(HERE, "monster")  # src: only ever read
+SRC = os.path.join(os.path.dirname(TOOLS), "src")  # only ever read
 
-# New rooms' colours by zone (grid_plan.py colours the game's own).
-ZONE_COLOR = {"gallery": "#f1d9b0", "front": "#f4e3a1", "staff": "#ccd3d8"}
+STEP = 4  # studs: floors are a tile apart, as in Heights.lua
 
 undo = []  # earlier drafts, oldest first (None: there was no draft)
 
@@ -55,54 +51,25 @@ def write_draft(text):
         os.remove(DRAFT)
 
 
-def paint_settings():
-    """The game's painting grid settings (GridConfig's Painting*)."""
-    with open(CONFIG) as f:
-        lua = f.read()
-
-    def number(name):
-        return float(re.search(rf"^\tPainting{name} = ([\d.]+)", lua, re.M)[1])
-    return {
-        "bottom": number("Bottom"), "topEdge": number("TopEdge"), "maxWide": number("MaxWide"),
-        "maxHigh": number("MaxHigh"), "gap": number("Gap"), "seed": number("Seed"), "minCorridor": number("MinCorridor"),
-        "none": re.findall(r'"(\w+)"', re.search(r"^\tPaintingNone = (.*)", lua, re.M)[1]),
-    }
-
-
-def plan():
-    sys.argv = [PLAN, os.devnull, DRAFT if os.path.exists(DRAFT) else GAME]  # its SVG isn't needed here
-    with contextlib.redirect_stdout(io.StringIO()):
-        return runpy.run_path(PLAN)
+def read_game():
+    with open(GAME) as f:
+        return f.read()
 
 
 def layout():
-    draft, g = os.path.exists(DRAFT), plan()
-    floors, stairs, warnings = levels.Levels(g).build(levels.read(g["LUA"]))
-    top = dict(floors)  # corridors have one flat ceiling, over the higher end
-    for s in stairs:
-        top[s["name"]] = max(s["y0"], s["y1"])
-    boxes = {r[0]: r[1:5] for r in g["ROOMS"]}
-    for name, (cx, cz), radius, _, _ in g["CIRCLES"]:
-        boxes[name] = (cx - radius, cx + radius, cz - radius, cz + radius)
-    spaces = []
-    for name, info in g["info"].items():
-        spaces.append({
-            "name": name, "kind": info["kind"], "height": info["h"], "inside": info["inside"], "box": boxes[name],
-            "floor": floors[name], "top": top[name] + info["h"],
-            "color": g["special"].get(name) or ZONE_COLOR.get(generate.ZONE.get(name), g["COL"][info["kind"]]),
-            # A round or shaped room's tiles; the others fill their box.
-            "tiles": [t for t, r in g["tiles"].items() if r == name] if info["inside"] or name in g["CUTS"] else None,
-        })
-    seed, rooms = (re.search(rf"^Layout\.{key} = (\d+)", g["LUA"], re.M) for key in ("Seed", "Rooms"))
-    return {
-        "seed": seed and int(seed[1]), "rooms": rooms and int(rooms[1]), "draft": draft, "canUndo": bool(undo),
-        "tile": g["TILE"], "paint": paint_settings(), "spaces": spaces, "stairs": stairs, "edges": list(g["edges"]),
-        "links": [link[:2] for link in g["LINKS"]],
-        "openings": [{"a": a, "b": b, "axis": axis, "line": line, "s0": s0, "s1": s1,
-                      "height": g["doors"][(axis, s0, line) if axis == "x" else (axis, line, s0)][2]}
-                     for a, b, axis, line, s0, s1 in g["openings"]],
-        "posts": g["posts"], "problems": g["problems"], "warnings": g["warnings"] + warnings,
-    }
+    draft = read_draft()
+    return {"lua": draft or read_game(), "draft": draft is not None, "canUndo": bool(undo)}
+
+
+def generator():
+    """The Luau the page makes museums with: { its path in src/: the text }."""
+    folder = os.path.join(SRC, "ServerStorage/Museum")
+    paths = [f"ServerStorage/Museum/{name}" for name in sorted(os.listdir(folder)) if name.endswith(".lua")]
+    found = {}
+    for path in paths + ["ReplicatedStorage/Shared/GridConfig.lua"]:
+        with open(os.path.join(SRC, path)) as f:
+            found[path] = f.read()
+    return found
 
 
 # ---------------------------------------------------------------- Paintings
@@ -142,11 +109,40 @@ def art():
             seen.add(work)
             files[item["id"]] = path
             found.append({"id": item["id"], "set": item["set"], "title": item["title"] or item["name"],
-                          "artist": item["artist"], "aspect": size[0] / size[1]})
+                          "artist": item["artist"], "aspect": size[0] / size[1], "picture": int(item["assetId"] or 0)})
+    write_artworks(found)
     return found
 
 
+def write_artworks(found):
+    """The same list for the game, so that both hang the same paintings."""
+    def text(value):
+        return json.dumps(value, ensure_ascii=False)
+    rows = "".join(f'\t{{ id = {text(a["id"])}, set = {text(a["set"])}, title = {text(a["title"])}, '
+                   f'artist = {text(a["artist"])}, aspect = {a["aspect"]!r}, picture = {a["picture"]} }},\n' for a in found)
+    lua = f"""--!strict
+--[[
+	Artworks: the paintings a museum may hang, in the art review's order.
+	Written by the level viewer (tools/level-viewer/server.py) whenever it reads the
+	review: don't edit it here. aspect: width by height. picture: its image on
+	Roblox, or 0 for one that isn't there yet; it hangs as a blank canvas.
+]]
+
+export type Artwork = {{ id: string, set: string, title: string, artist: string, aspect: number, picture: number }}
+
+-- stylua: ignore
+return {{
+{rows}}} :: {{ Artwork }}
+"""
+    with open(ARTWORKS, "a+", encoding="utf-8") as f:
+        f.seek(0)
+        if f.read() != lua:
+            f.truncate(0)
+            f.write(lua)
+
+
 # ---------------------------------------------------------------- Edits to the Lua text
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 LINK = re.compile(r'^\tlink\("(\w+)", "(\w+)"(.*?)\),.*\n', re.M)
 
 
@@ -213,6 +209,78 @@ def shift(lua, name, dx, dz):
     return lua[:block.start()] + moved + lua[block.end():]
 
 
+def read_floors(lua):
+    block = re.search(r"^Layout\.Floors = \{.*?^\}", lua, re.M | re.S)
+    return {name: int(y) for name, y in re.findall(r"^\t(\w+) = (-?\d+),", block[0], re.M)} if block else {}
+
+
+def write_floors(lua, floors):
+    lua = re.sub(r"^Layout\.Floors = \{.*?^\}\n", "", lua, flags=re.M | re.S)
+    lines = "".join(f"\t{named(name)} = {int(y)},\n" for name, y in sorted(floors.items()) if y)
+    block = "Layout.Floors = { -- studs: rooms not at 0 (Museum/Heights.lua puts the stairs between)\n" + lines + "}\n"
+    return re.sub(r"^((?:local Layout = \{\}\n)(?:\n?Layout\.(?:Seed|Rooms) = .*\n)*)", lambda m: m[1] + (block if lines else ""), lua, count=1, flags=re.M)
+
+
+def named(name):
+    if not NAME.fullmatch(name):
+        raise ValueError(f"{name} can't be a space's name.")
+    return name
+
+
+def write_plan(game, plan):
+    """The game's GridLayout.lua text with another plan in it (Plan.lua's, from the page)."""
+    color = {}
+    for line in game.splitlines():
+        if line.startswith("\troom(") and "Color3" in line:
+            color[line.split('"')[1]] = line[line.index("Color3"):line.rindex(")")]
+    box = lambda s: ", ".join(str(int(s[k])) for k in ("x0", "x1", "z0", "z1"))
+    spaces = []
+    for s in plan["Spaces"]:
+        name = named(s["name"])
+        if "circle" in s:
+            c = s["circle"]
+            spaces.append(f'''\t{{
+		name = "{name}",
+		kind = "Room",
+		x0 = {int(s["x0"])},
+		x1 = {int(s["x1"])},
+		z0 = {int(s["z0"])},
+		z1 = {int(s["z1"])},
+		height = {int(s["height"])},
+		color = Color3.fromRGB(46, 44, 50),
+		circle = {{ cx = {int(c["cx"])}, cz = {int(c["cz"])}, radius = {int(c["radius"])} }},
+		inside = "{named(s["inside"])}",
+	}},''')
+        elif s["kind"] == "Room":
+            spaces.append(f'\troom("{name}", {box(s)}, {int(s["height"])}{", " + color[name] if name in color else ""}),')
+        else:
+            spaces.append(f'\tcorridor("{name}", {box(s)}),')
+    links = []
+    for link in plan["Links"]:
+        more = [str(int(link[k])) for k in ("width", "height") if link.get(k) is not None]
+        if link.get("side"):
+            more.append(f'"{named(link["side"])}"')
+        links.append("\tlink(" + ", ".join([f'"{named(link[k])}"' for k in "ab"] + more) + "),")
+    cuts = "".join(f'\tcut("{named(c["name"])}", {box(c)}),\n' for c in plan["Cuts"])
+
+    def fill(text, start, end, lines):
+        i = text.index(start) + len(start)
+        return text[:i] + "\n".join(lines) + "\n" + text[text.index(end, i):]
+
+    lua = fill(game, "Layout.Spaces = {\n", "} :: { Space }", spaces)
+    lua = fill(lua, "Layout.Links = {\n", "} :: { Link }", links)
+    helper = '''-- Tiles taken out of a space's box, for spaces that aren't rectangles.
+local function cut(name: string, x0: number, x1: number, z0: number, z1: number)
+	return { name = name, x0 = x0, x1 = x1, z0 = z0, z1 = z1 }
+end
+
+Layout.Cuts = {
+''' + cuts + "}\n\n"
+    lua = lua.replace("local function link(", helper + "local function link(", 1)
+    head = f"local Layout = {{}}\n\nLayout.Seed = {int(plan['Seed'])} -- generated by tools/level-viewer\nLayout.Rooms = {int(plan['Rooms'])} -- how many it was asked for\n"
+    return write_floors(lua.replace("local Layout = {}\n", head, 1), plan.get("Floors") or {})
+
+
 def edit(lua, op):
     kind = op["op"]
     if kind == "unlink":
@@ -236,7 +304,7 @@ def edit(lua, op):
         return sub_once(r"^\} :: \{ Link \}", f'\tlink("{a}", "{b}"{extra}),\n}} :: {{ Link }}', lua)
 
     name = op["name"]
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+    if not NAME.fullmatch(name):
         raise ValueError("Use letters and numbers only, starting with a letter.")
     if kind == "add":
         if exists(lua, name):
@@ -254,7 +322,7 @@ def edit(lua, op):
     if kind == "box":
         return resize(lua, name, [int(n) for n in op["box"]])
     if kind == "floor":
-        floors, joined, todo = levels.read(lua), set(), [name]
+        floors, joined, todo = read_floors(lua), set(), [name]
         while todo:  # rooms with a door straight between them share a level
             n = todo.pop()
             joined.add(n)
@@ -264,8 +332,8 @@ def edit(lua, op):
                     if other not in joined and not re.search(rf'^\tcorridor\("{other}",', lua, re.M):
                         todo.append(other)
         for n in joined:
-            floors[n] = round(int(op["floor"]) / levels.STEP) * levels.STEP
-        return levels.write(lua, floors)
+            floors[n] = round(int(op["floor"]) / STEP) * STEP
+        return write_floors(lua, floors)
     if kind == "height":
         height = int(op["height"])
         if height < 4:
@@ -295,31 +363,15 @@ def apply(op):
         return layout()
     if op["op"] == "reset":
         after = None
+    elif op["op"] == "generate":
+        after = write_plan(read_game(), op["plan"])
+    elif op["op"] == "floors":  # new heights for the level as it is
+        after = write_floors(before or read_game(), op["floors"])
     else:
-        with open(GAME) as f:
-            game = f.read()
-        if op["op"] == "generate":
-            importlib.reload(generate)  # so changes to them show without a restart
-            importlib.reload(levels)
-            count = int(op["rooms"])
-            if not generate.MIN_ROOMS <= count <= generate.MAX_ROOMS:
-                raise ValueError(f"Rooms must be from {generate.MIN_ROOMS} to {generate.MAX_ROOMS}.")
-            after = generate.to_lua(game, int(op["seed"]), count)
-        elif op["op"] == "floors":  # new heights for the level as it is
-            importlib.reload(levels)
-            after = before or game
-        else:
-            after = edit(before or game, op)
+        after = edit(before or read_game(), op)
     write_draft(after)
     undo.append(before)
-    try:
-        if op["op"] in ("generate", "floors"):
-            write_draft(levels.write(after, levels.Levels(plan()).choose(int(op["seed"]), generate.ZONE)))
-        return layout()
-    except Exception:
-        undo.pop()
-        write_draft(before)
-        raise
+    return layout()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -348,12 +400,13 @@ class Handler(BaseHTTPRequestHandler):
         elif (m := FILES.fullmatch(self.path)) and os.path.isfile(os.path.join(HERE, m[1])):
             with open(os.path.join(HERE, m[1]), "rb") as f:
                 self.reply(200, f.read(), {"js": "text/javascript; charset=utf-8", "jpg": "image/jpeg"}[m[2]])
-        elif (m := MONSTER.fullmatch(self.path)) and any(os.path.isfile(os.path.join(at, m[1])) for at in (CHANGED, SRC)):
-            changed = os.path.isfile(os.path.join(CHANGED, m[1]))
-            with open(os.path.join(CHANGED if changed else SRC, m[1]), "rb") as f:
-                self.reply(200, f.read(), "text/plain; charset=utf-8", {"X-Changed": "1"} if changed else {})
+        elif (m := MONSTER.fullmatch(self.path)) and os.path.isfile(os.path.join(SRC, m[1])):
+            with open(os.path.join(SRC, m[1]), "rb") as f:
+                self.reply(200, f.read(), "text/plain; charset=utf-8")
         elif self.path == "/layout.json":
             self.run(layout)
+        elif self.path == "/generator.json":
+            self.run(generator)
         elif self.path == "/art.json":
             self.run(art)
         elif self.path.startswith("/art/") and urllib.parse.unquote(self.path[5:]) in files:

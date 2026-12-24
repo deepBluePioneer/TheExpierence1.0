@@ -5,12 +5,17 @@
 	Keys[id]:
 	  Name    what players read ("the blue key")
 	  Color   the key, its doors' signs and their buttons
-	  Shape   "Diamond" | "Square" | "Circle": the key's bow and the doors' signs,
-	          so nobody has to tell keys apart by color
+	  Shape   "Circle" | "Triangle" | "Square" | "Diamond" | "Pentagon" | "Hexagon" |
+	          "Octagon" (Components/KeyShape): the key's bow and the doors' signs, so
+	          nobody has to tell keys apart by color
 	  Opens   what lies behind its doors, for messages
 	  Room    the room whose paintings may hide it (nil = not placed yet)
 
-	A door is locked by a key with `key = "<id>"` in its room module (Level/Rooms).
+	A generated museum (LevelConfig.Builder = "Generated") uses the first six, one to
+	a locked room, says itself where each is hidden (Tags.KeyPlace) and what it opens;
+	their colors and shapes are the generator's (Museum/Locks).
+	In the old museum a door is locked by a key with `key = "<id>"` in its room module
+	(Level/Rooms), and only a key with a Room is placed.
 	The numbers are defaults: KeyService and KeyController keep live copies the
 	debug window can tune.
 ]]
@@ -18,25 +23,19 @@ export type KeyDef = { Name: string, Color: Color3, Shape: string, Opens: string
 
 return table.freeze({
 	Keys = table.freeze({
+		Red = table.freeze({ Name = "red key", Color = Color3.fromHex("#d0392b"), Shape = "Circle", Opens = "locked room" }),
 		Blue = table.freeze({
 			Name = "blue key",
-			Color = Color3.fromRGB(70, 150, 255),
-			Shape = "Diamond",
+			Color = Color3.fromHex("#2f6fd0"),
+			Shape = "Square",
 			Opens = "Great Court",
 			Room = "Lobby",
 		}),
-		Orange = table.freeze({
-			Name = "orange key",
-			Color = Color3.fromRGB(255, 140, 50),
-			Shape = "Square",
-			Opens = "west wing",
-		}),
-		Green = table.freeze({
-			Name = "green key",
-			Color = Color3.fromRGB(95, 215, 100),
-			Shape = "Circle",
-			Opens = "east wing",
-		}),
+		Yellow = table.freeze({ Name = "yellow key", Color = Color3.fromHex("#e8b720"), Shape = "Triangle", Opens = "locked room" }),
+		Green = table.freeze({ Name = "green key", Color = Color3.fromHex("#2fa05a"), Shape = "Hexagon", Opens = "east wing" }),
+		Purple = table.freeze({ Name = "purple key", Color = Color3.fromHex("#8a4fc4"), Shape = "Pentagon", Opens = "locked room" }),
+		White = table.freeze({ Name = "white key", Color = Color3.fromHex("#eeeeea"), Shape = "Octagon", Opens = "locked room" }),
+		Orange = table.freeze({ Name = "orange key", Color = Color3.fromRGB(255, 140, 50), Shape = "Diamond", Opens = "west wing" }),
 	}) :: { [string]: KeyDef },
 
 	-- Server

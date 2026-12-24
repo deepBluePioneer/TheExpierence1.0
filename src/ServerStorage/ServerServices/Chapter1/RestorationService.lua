@@ -35,6 +35,7 @@
 	                    it won't hang until that's taken)
 	  Easel part        ArtId (the CarryId on it, "" = empty)
 	  HumanoidRootPart  Restoring = the EaselId this player is cleaning at ("" = none)
+	  Player            Restored (how many they hung back)
 	  Workspace         RestoredCount, RestoreTotal, RestoreFees
 	  ReplicatedStorage.RestorationRooms   one attribute per room: paintings left
 	A taken-down painting has a PaintingSpot part at its place (ArtId). Clicking
@@ -166,29 +167,6 @@ end
 ---------------------------------------------------------------------------
 -- Paintings
 ---------------------------------------------------------------------------
--- The room a point is in: the smallest AmbienceZone box holding it.
-local function roomAt(position: Vector3): string
-	local best, bestVolume = "Museum", math.huge
-	for _, zone in CollectionService:GetTagged(Tags.AmbienceZone) do
-		if zone:IsA("BasePart") then
-			local p = zone.CFrame:PointToObjectSpace(position)
-			local half = zone.Size / 2 + Vector3.one * 0.5
-			local volume = zone.Size.X * zone.Size.Y * zone.Size.Z
-			local name = zone:GetAttribute("Room")
-			if
-				typeof(name) == "string"
-				and volume < bestVolume
-				and math.abs(p.X) <= half.X
-				and math.abs(p.Y) <= half.Y
-				and math.abs(p.Z) <= half.Z
-			then
-				best, bestVolume = name, volume
-			end
-		end
-	end
-	return best
-end
-
 function RestorationService:_add(root: Instance)
 	local id = root:GetAttribute("CarryId")
 	local holder = root.Parent
@@ -227,7 +205,7 @@ function RestorationService:_add(root: Instance)
 		Canvas = canvas,
 		Id = id,
 		Title = if typeof(title) == "string" and title ~= "" then title else "Untitled",
-		Room = roomAt(canvas.Position + canvas.CFrame.LookVector),
+		Room = self._spaces:At(canvas.Position + canvas.CFrame.LookVector) or "Museum",
 		Home = root.CFrame,
 		Offsets = offsets,
 		Body = body,
@@ -278,6 +256,24 @@ function RestorationService:PaintingsIn(room: string?): { Painting }
 		end
 	end
 	return list
+end
+
+function RestorationService:Painting(id: string): Painting?
+	return self._paintings[id]
+end
+
+-- The level it hung in is gone (a rebuild in Studio).
+function RestorationService:_forget(root: Instance)
+	local painting = self._paintings[root:GetAttribute("CarryId") :: string]
+	if not painting or painting.Root ~= root or root:IsDescendantOf(Workspace) then
+		return
+	end
+	self:_settle(painting)
+	self:_leaveEasel(painting)
+	self._paintings[painting.Id] = nil
+	self._total -= 1
+	self._left[painting.Room] -= 1
+	painting.Trove:Destroy()
 end
 
 -- Put every part of the painting where it belongs round `rootCFrame`, fixed there.
@@ -386,6 +382,7 @@ function RestorationService:_hang(painting: Painting, player: Player?)
 		local tally = self:_tally(player.UserId)
 		tally.Hung += 1
 		tally.Fees += painting.Fee
+		player:SetAttribute("Restored", tally.Hung)
 	end
 	for userId in painting.Wipers do
 		self:_tally(userId).Cleaned += 1
@@ -733,8 +730,9 @@ end
 ---------------------------------------------------------------------------
 -- The end of the night
 ---------------------------------------------------------------------------
--- GameFlowService calls this as Results starts: pay everyone and send the results.
-function RestorationService:OnResults()
+-- GameFlowService calls this as Results starts: pay everyone, the ones out of
+-- lives too, and send the results. Nobody is paid if nobody got away (lost).
+function RestorationService:OnResults(lost: boolean?)
 	if self._finished then
 		return
 	end
@@ -744,7 +742,7 @@ function RestorationService:OnResults()
 		self:_stopCleaning(player)
 	end
 	local players = Players:GetPlayers()
-	local cut = math.floor(self._fees / math.max(#players, 1))
+	local cut = if lost then 0 else math.floor(self._fees / math.max(#players, 1))
 	local data = Knit.GetService("DataService")
 	local rows = {}
 	for _, player in players do
@@ -757,6 +755,7 @@ function RestorationService:OnResults()
 			Hung = tally.Hung,
 			Cleaned = tally.Cleaned,
 			Cut = cut,
+			Out = player:GetAttribute("LivesState") == "Out",
 			NewBest = newBest,
 		})
 	end
@@ -767,6 +766,7 @@ function RestorationService:OnResults()
 		Restored = self._restored,
 		Total = self._total,
 		Fees = self._fees,
+		Lost = lost == true,
 		Seconds = math.floor(Workspace:GetServerTimeNow() - self._startedAt),
 		Players = rows,
 	})
@@ -860,6 +860,7 @@ end
 
 function RestorationService:KnitStart()
 	local trove = self._trove
+	self._spaces = Knit.GetService("RoomService")
 	self:_publish()
 
 	-- Places on the wall are remembered as they stand, so only once the level is built.
@@ -875,6 +876,14 @@ function RestorationService:KnitStart()
 		end
 		self:_publish()
 		self._resolveIndexed()
+		trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Carryable), function(root: Instance)
+			self:_add(root)
+			self:_publish()
+		end)
+		trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Carryable), function(root: Instance)
+			self:_forget(root)
+			self:_publish()
+		end)
 		print(string.format("[RestorationService] %d webbed paintings", self._total))
 
 		local timer = trove:Add(Timer.new(STEP))

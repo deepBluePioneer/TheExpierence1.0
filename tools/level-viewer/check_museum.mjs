@@ -1,20 +1,19 @@
 // Checks the ball monster and the player in museums (museum.mjs, NavHunt.lua):
 //     node check_museum.mjs                  12 museums generated for it, of 8, 15 and 30 rooms; under a minute
-//     node check_museum.mjs a.json b.json    saved copies of /layout.json
+//     node check_museum.mjs a.lua b.lua      the museums in drafts
 // In each: the solid parts are where the museum's floors and walls are, both can walk to every room and every
 // cabinet, and three minutes of hunting a player who walks about, without going through anything or getting stuck.
 // Then it grabs someone on the stairs, and no arm goes through a step.
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads'
-import { makeLevel, fitOut } from './make_level.mjs'
+import { G, museum } from './make_level.mjs'
 import { createMonster, FILES } from './monster.mjs'
 import { museumLevel } from './museum.mjs'
 import * as rules from './proving_rules.mjs'
 import { V } from './roblox.mjs'
 
-const here = new URL('.', import.meta.url), W = createRequire(import.meta.url)('./walls.js')
-const read = file => { const changed = new URL(`monster/${file}`, here); return fs.readFileSync(fs.existsSync(changed) ? changed : new URL(`../../src/${file}`, here), 'utf8') }
+const here = new URL('.', import.meta.url)
+const read = file => fs.readFileSync(new URL(`../../src/${file}`, here), 'utf8')
 const TICK = 1 / 60, SECONDS = 180, flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2])
 
 // Someone half way up the first stairs, and the ball on the floor by either end: its arms go over the steps.
@@ -37,11 +36,12 @@ function onStairs(L, data, solid, floors) {
   return { wrong: deepest > 0.3 ? [`an arm goes ${deepest.toFixed(1)} studs into something`] : [], text: `grabbed someone on them ${held} of 2 times, arms at most ${deepest.toFixed(1)} into anything` }
 }
 
-function check({ L, stairs }) {
-  fitOut(L, W)
-  const data = museumLevel(L, W.PROPS, W.CRAFTS), solid = [...data.parts.filter(p => !p.hanging), ...data.cabinets], floors = data.parts.filter(p => p.floor), wrong = [], T = L.tile
+function check({ from, rooms: many, stairs }) {
+  const L = museum(from, many)
+  const data = museumLevel(L, G.PROPS, G.CRAFTS), solid = [...data.parts.filter(p => !p.hanging), ...data.cabinets], floors = data.parts.filter(p => p.floor), wrong = [], T = L.tile
   const say = (bad, text) => { if (bad) wrong.push(text) }
 
+  if (stairs && !L.stairs.length) return { wrong: [], text: 'it has none' }
   if (stairs) return onStairs(L, data, solid, floors)
 
   // Under the middle of every tile, its floor; and nothing standing in a doorway.
@@ -105,17 +105,16 @@ function check({ L, stairs }) {
 
 if (isMainThread) {
   const files = process.argv.slice(2), started = performance.now()
-  const jobs = files.length ? files.map(f => ({ name: f, get: async () => fs.readFileSync(f, 'utf8') })) : Array.from({ length: 12 }, (_, k) => ({ name: `seed ${k + 1}, ${[30, 15, 8][k % 3]} rooms`, get: () => makeLevel(k + 1, [30, 15, 8][k % 3]) }))
+  const jobs = files.length ? files.map(f => ({ name: f, from: f })) : Array.from({ length: 12 }, (_, k) => ({ name: `seed ${k + 1}, ${[30, 15, 8][k % 3]} rooms`, from: k + 1, rooms: [30, 15, 8][k % 3] }))
+  jobs.push(...jobs.map(job => ({ ...job, name: `${job.name}, on its stairs`, stairs: true })))
   let bad = 0
   await Promise.all(Array.from({ length: 7 }, async () => {
     for (let job; job = jobs.shift();) try {
-      const layout = await job.get()
-      if (!job.stairs && JSON.parse(layout).stairs.length) jobs.push({ name: `${job.name}, on its stairs`, get: async () => layout, stairs: true })
-      const { wrong, text } = await new Promise((done, fail) => new Worker(new URL(import.meta.url), { workerData: { layout, stairs: job.stairs } }).on('message', done).on('error', fail))
+      const { wrong, text } = await new Promise((done, fail) => new Worker(new URL(import.meta.url), { workerData: job }).on('message', done).on('error', fail))
       if (wrong.length) bad++
       console.log(`${wrong.length ? 'WRONG' : 'ok   '} ${job.name}: ${text}${wrong.map(w => `\n        ${w}`).join('')}`)
     } catch (e) { bad++; console.log(`WRONG ${job.name}: ${e.stack}`) }
   }))
   console.log(bad ? `${bad} wrong` : 'it hunts in every museum', `(${Math.round((performance.now() - started) / 1000)} s)`)
   process.exitCode = bad ? 1 : 0
-} else parentPort.postMessage(check({ L: JSON.parse(workerData.layout), stairs: workerData.stairs }))
+} else parentPort.postMessage(check(workerData))

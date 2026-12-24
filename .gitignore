@@ -31,3 +31,6 @@ assets/audio/purchased/
 
 # Trailer recordings (large videos)
 recordings/
+
+# Museums the simulator keeps, made again when the generator changes
+tools/level-viewer/.museums/

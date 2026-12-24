@@ -19,6 +19,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local KeyConfig = require(ReplicatedStorage.Source.Shared.KeyConfig)
+local KeyShape = require(script.Parent.KeyShape)
 
 local BRASS = Color3.fromRGB(150, 112, 52)
 local BRASS_DARK = Color3.fromRGB(96, 70, 32)
@@ -75,12 +76,8 @@ function LockModel.Padlock(def: KeyConfig.KeyDef): Model
 	-- The emblem, glowing so it's found in the dark, with the keyhole in it.
 	local emblem = CFrame.new(BODY_AT.X, BODY_AT.Y, FRONT)
 	local glow = def.Color:Lerp(Color3.new(), 0.45) -- neon at full strength blooms over the keyhole
-	if def.Shape == "Circle" then
-		piece(model, "Body", "Emblem", Vector3.new(0.08, 0.58, 0.58), emblem * FACING, glow, Enum.Material.Neon, Enum.PartType.Cylinder)
-	else
-		local turn = if def.Shape == "Diamond" then CFrame.Angles(0, 0, math.pi / 4) else CFrame.identity
-		local side = if def.Shape == "Diamond" then 0.43 else 0.54
-		piece(model, "Body", "Emblem", Vector3.new(side, side, 0.08), emblem * turn, glow, Enum.Material.Neon)
+	for _, part in KeyShape.Pieces(def.Shape, 0.32, 0.08) do
+		piece(model, "Body", "Emblem", part.Size, emblem * part.CFrame, glow, Enum.Material.Neon, if part.Round then Enum.PartType.Cylinder elseif part.Class == "WedgePart" then Enum.PartType.Wedge else nil)
 	end
 	local hole = emblem * CFrame.new(0, 0, -0.03)
 	piece(model, "Plug", "KeyholeTop", Vector3.new(0.06, 0.25, 0.25), hole * CFrame.new(0, 0.07, 0) * FACING, BLACK, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)

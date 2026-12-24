@@ -290,10 +290,12 @@ function KeyController:_onEvent(kind: string, keyId: string, userId: number, at:
 		self:_say(string.format("The %s is back behind its painting", def.Name), def.Color)
 	elseif kind == "Desk" then
 		self:_say(string.format("The %s is on the front desk", def.Name), def.Color)
+	elseif kind == "Floor" then
+		self:_say(string.format("The %s lies below its painting", def.Name), def.Color)
 	elseif kind == "Need" then
 		self:_say(string.format("You need the %s", def.Name), def.Color)
 	elseif kind == "Opened" then
-		self:_say(string.format("The %s is open", def.Opens), def.Color)
+		self:_say(string.format("The %s is open", if self._state[keyId] then self._state[keyId].Opens else def.Opens), def.Color)
 	end
 	local sound = SOUNDS[kind]
 	if sound and at then
@@ -397,7 +399,7 @@ function KeyController:KnitStart()
 	local trove = self._trove
 	self._audio = Knit.GetController("AudioController")
 	self._service = Knit.GetService("KeyService")
-	self._state = {} :: { [string]: { State: string, Holder: number } }
+	self._state = {} :: { [string]: { State: string, Holder: number, Opens: string } }
 	self:_buildGui()
 
 	for tag, handlers in

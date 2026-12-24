@@ -1,6 +1,6 @@
 // The ball monster and the player in the museum's 3D view.
 //
-//   const guests = await createGuests(scene, panel, PROPS, CRAFTS)   scene: from createScene (scene.js); PROPS: walls.js's
+//   const guests = await createGuests(scene, panel, PROPS, CRAFTS)   scene: from createScene (scene.js); PROPS: generator.mjs's
 //   guests.level(L)   the museum they are in: started again if it is a new one
 //   guests.on(yes)    lets them in, or takes them out
 //   guests.enter()   guests.exit()   the camera has gone inside, as the player; and it is about to come back out

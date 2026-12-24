@@ -51,6 +51,8 @@ def new_art():
         mod = up.get("moderationState", "")
         if "DBDC017C" in r["UploadFile"] or "E830AD24" in r["UploadFile"]:
             mod = "Rejected"
+        if "D6D164C7" in r["UploadFile"]:
+            up = {}  # Roblox won't show it ("not approved"): it hangs as a blank canvas
         items.append(dict(
             id=os.path.basename(r["UploadFile"]),
             name=r["RobloxName"],

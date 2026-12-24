@@ -21,9 +21,9 @@ return table.freeze({
 	DoorHeight = 16, -- studs, default opening height
 	DoorWidth = 3, -- tiles, default opening width between two rooms
 	OpenEnd = 4, -- tiles: a corridor meeting a room along this many tiles or fewer is open its full width
-	-- Studio / debug users only: the floor, wall and ceiling grid gizmos start
+	-- true (Studio / debug users only): the floor, wall and ceiling grid gizmos start
 	-- on, with the Debug window's "Gizmos (all)" master switch (GridLevelController).
-	ShowGridOnStart = true,
+	ShowGridOnStart = false,
 	-- Painting slots on the wall grid (debug gizmos, GridSurfaces): each wall
 	-- face's cells shared out into random-sized paintings that use every cell.
 	PaintingBottom = 4, -- studs above the floor: the band's lowest edge (1 cell up)

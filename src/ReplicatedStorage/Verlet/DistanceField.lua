@@ -205,20 +205,29 @@ function DistanceField._build(self: DistanceField, key: number)
 	end
 
 	local data = buffer.create(points * points * points * 4)
-	local index = 0
-	for ix = 0, points - 1 do
-		for iy = 0, points - 1 do
-			for iz = 0, points - 1 do
-				local point = origin + Vector3.new(ix, iy, iz) * cell
-				local best = maxDistance
-				for _, part in solids do
-					local d = partDistance(part, point)
-					if d < best then
-						best = d
+	for index = 0, points * points * points - 1 do
+		buffer.writef32(data, index * 4, maxDistance)
+	end
+	-- Each part only at the grid points it can be near to: those in the box round it, maxDistance wider.
+	for _, part in solids do
+		local cframe, half = part.CFrame, part.Size / 2
+		local x, y, z = cframe.RightVector * half.X, cframe.UpVector * half.Y, cframe.LookVector * half.Z
+		local extent = Vector3.new(
+			math.abs(x.X) + math.abs(y.X) + math.abs(z.X) + maxDistance,
+			math.abs(x.Y) + math.abs(y.Y) + math.abs(z.Y) + maxDistance,
+			math.abs(x.Z) + math.abs(y.Z) + math.abs(z.Z) + maxDistance
+		)
+		local low = (cframe.Position - extent - origin) / cell
+		local high = (cframe.Position + extent - origin) / cell
+		for ix = math.max(math.ceil(low.X), 0), math.min(math.floor(high.X), points - 1) do
+			for iy = math.max(math.ceil(low.Y), 0), math.min(math.floor(high.Y), points - 1) do
+				for iz = math.max(math.ceil(low.Z), 0), math.min(math.floor(high.Z), points - 1) do
+					local at = ((ix * points + iy) * points + iz) * 4
+					local d = partDistance(part, origin + Vector3.new(ix, iy, iz) * cell)
+					if d < buffer.readf32(data, at) then
+						buffer.writef32(data, at, d)
 					end
 				end
-				buffer.writef32(data, index * 4, best)
-				index += 1
 			end
 		end
 	end

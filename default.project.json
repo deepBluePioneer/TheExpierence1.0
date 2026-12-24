@@ -71,6 +71,20 @@
         "Technology": "Future"
       }
     },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "RawMeat": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Leather",
+          "StudsPerTile": 3,
+          "ColorMap": "rbxassetid://103305909876191",
+          "NormalMap": "rbxassetid://106512749467993",
+          "RoughnessMap": "rbxassetid://139291952359741",
+          "MetalnessMap": "rbxassetid://86275599299380"
+        }
+      }
+    },
     "SoundService": {
       "$properties": {
         "RespectFilteringEnabled": true

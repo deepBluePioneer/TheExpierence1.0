@@ -94,11 +94,14 @@ For the monster in the museum:
 
 ### Simulating a whole night
 After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-notebook-machinations-a-new-way-to-design-game-mechanics): the game as things that flow between pools, played thousands of times at once. In this order:
-- **Put the balanced rules in the game.** 3 lives, 2 minutes quiet, 10 minutes of build-up, a 60-second breather, 25% of the fees lost per catch, a monster 10% bolder for every 10 paintings. (2026-12-22, suggested next)
+- **Fairer nights for one player.** On average they take home $2,110 against $3,668 each for two, and get away from 30% of chases, not 43% (36 nights each). A longer breather (100 s) or a slower build-up (15 min) alone doesn't clearly change that. (2026-12-23)
+- **A reason to look for keys.** Crews open 0.4 locked rooms a night, as the simulated players find keys only by chance. `check_night.mjs` fails its "locked rooms" check for that: 3 of 28 opened, where it wants 4. Hints, or better paintings behind the doors. (2026-12-23)
+- **"Save to the game" in the night simulator.** Writes the changed numbers into the game's own files (`HuntConfig`, `HuntMoves`, `HuntPacing`, `LivesConfig`), so that Rojo brings them to Studio. Shows old and new first, takes only known numbers within their slider's range, and can be undone. Now they can only be copied. Its "Not in the game yet" notes are out of date too. (2026-12-23, suggested next)
+- **The rules of the night as one Luau file,** run by the simulator and the game: lives, pay, fees lost when caught, when the night ends. Now they are written twice, in `night.mjs` and in the services. (2026-12-23)
+- **The rest of the balanced rules in the game.** 25% of the fees lost per catch. (3 lives, the quiet start, the build-up and the 60-second breather are in.) (2026-12-22, suggested next)
 - **Keep the museum while anyone escapes.** Save the seed and the restored paintings for the crew. In the simulator four players then need about 5 nights for a museum and nearly always finish it. If everyone has to escape, they lose 6 in 10 museums, mostly to one player running out of lives. With a new one every day (2 nights a day) they never finish one. (2026-12-22, decided: this is the rule; not in the game yet)
 - **A museum of the day as an extra**, next to the crew's own: the same seed for everybody for 24 hours, with a bonus and a list of the best crews. (2026-12-22)
 - **Everyone escapes: a bonus** on the pay, so it still matters to bring the last one home. (2026-12-22)
-- **The generator in Luau.** The game's layout is fixed now; `generate.py` has to be rewritten for the server to make a museum from a seed. (2026-12-22)
 - **Watching in 3D, from behind the player or the monster**, as it would be in the game. The simulator does it on the map. (2026-12-22)
 - **Signs of the monster before its first chase.** Chases start around minute 7: distant sounds, a flicker, a limb going round a corner from minute 2 on, so the calm feels tense and not empty. (2026-12-22)
 - **For Roblox's Creator Rewards** (https://create.roblox.com/docs/creator-rewards, read 2026-12-22). It pays 5 Robux a day for each active spender who plays 10 minutes or more in total that day, if this is one of their first three games. For new and returning players it pays 35% of their first $100 spent on Roblox in 60 days, if they came by a share link, a direct link or a search for the name, and stayed 10 minutes that first time.
@@ -107,7 +110,7 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
   - Invite friends with a Roblox share link, from the elevator before a night.
   - An easier first night for someone new: a longer quiet start and the Calm monster.
   - Never pad the night with waiting, and nothing that rewards standing idle.
-- **Running out of lives costs something.** With lives alone, never leaving still pays best (99% of nights with three players and three lives), as those who are out are paid all the same. Pay nothing, or only part, if nobody makes it back to the elevator, or only pay those who do. (2026-12-22, suggested next)
+- **Running out of lives costs something, in the simulator too.** The game pays nothing if nobody makes it back to the elevator (2026-12-23); the simulator still pays everyone, so its balance doesn't show it yet. With lives alone, never leaving pays best there (99% of nights with three players and three lives).
 - **Respawn in a room you know, without the monster, in the game too.** The simulator says it cuts being caught again within 30 seconds from about 8 times to 3 for two players on Normal, and from 17 to 5 on Relentless. The game brings everyone back in the elevator now. (2026-12-22, suggested next)
 - **Fewer webbed paintings a night.** The open museum has 498; two players would need over two hours. Web only some of them, or choose how many by crew size. (2026-12-22)
 - **Something to buy with cash.** Cash is saved but never spent; upgrades would link one night to the next. The simulator plays single nights only so far. (2026-12-22)
@@ -128,24 +131,27 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Players who warn each other.** Each one in the simulator only knows what the lights near them tell; with voice or a marker the whole crew would. (2026-12-22)
 - **See the night through a player's eyes.** The 3D view beside the simulator follows from above; the camera could sit in the watched player's head instead. (2026-12-22)
 
-### Bringing a level into the game
-The game's level builder can't make these yet:
-- Shaped rooms (cut corners)
-- Flat angled walls
-- Floor heights and stairs
-- Roofs
-- Props placed the way the viewer places them
-- Room lights, spotlights and floodlights
-- Planes and spacecraft hanging from the ceiling
-- A generated frame for each painting (planned as `FrameGen.lua`; the design rules in `walls.js` can be carried over). Its texture is drawn by the viewer's 3D code, so the game needs an image of each, or a smaller set to share
-- The textures of rooms the game doesn't have yet, and the 19 new images (not uploaded to Roblox)
-- Trim: skirting, cornices, frames, rugs and the rest
-- Door signs
-- Locked doors, alcoves and keys (Roblox's navmesh needs a `PathfindingModifier` or a blocking part in each shut door, so the monster knows)
-- PA speakers in any room (it has 8, in 7 fixed rooms), and several playing the same sound in sync
-- Windows in a new layout (the old level builder has them), and the glass labels for rain and lightning on windows and roofs
+### In the game
+- **Easels.** The generator places none, so a painting can be taken down but not restored yet. They need a rule: how many, in which rooms, clear of the ways. (2026-12-23, suggested next)
+- **Build this museum in Studio.** The one open in the viewer, hand edits too, instead of only a seed. (2026-12-23)
+- **Generate on another thread in the browser.** The page stands still while it makes a museum; a Web Worker would keep it going. (2026-12-23)
+- **Light switches,** with a rule for where: beside a door, clear of paintings, trim and signs. (2026-12-23)
+- **Climb links in the museum,** so the monster can climb over walls in a chase. (2026-12-23)
+- **Images for the other 304 paintings,** which hang as a blank canvas now. Uploading them is up to Aaron. (2026-12-23)
+- **Real models** for the props, planes and lamps.
+- **Hands on a carried painting.** It hangs about 5 studs ahead, out of an arm's reach (2.25), so holding it nearer comes first. (2026-12-23)
+- **Night in the generated museum.** It sets no lighting, so it plays in the place's default afternoon (14:30, full sun), not in the old level's night. (2026-12-23, suggested next)
+- **Others' torches point where they look.** Their arms and beams stay level on your screen; the server would have to share how far up or down each player looks. (2026-12-23)
 
 ## Done
+- **A page for the monster's behavior** ("Monster", or `#monster`): its behavior tree as it runs, how much of the night each behavior takes, and every one of its numbers and moves to change, those in lists too. The flow diagram can be hidden. `sim.mjs` reports the same time per behavior. (2026-12-24)
+- **Comparing variations from the command line** (`sim.mjs`): pacing, difficulty and economy of two or more sets of rules on the same museums with the same luck, how sure each difference is, goals, odd nights, and a link that plays any of them live in the viewer. Nights take 40% less time, and finished museums are kept in files. (2026-12-23)
+- **Three lives and spectating in the game** (`LivesService`, `SpectateController`, `LivesHud`): you come back after 5 seconds in a room you know, away from the monster; out of lives you watch the others, then the monster. If nobody makes it back, the night pays nothing. (2026-12-23)
+- **One answer to "which room is this?"** (`RoomService`): ZoneRoot zones cut from the real floors, for the monster, the paintings and coming back. (2026-12-23)
+- **Arms that hold the flashlight and keys,** by IK, with your forearm in view, drawn over the world in a ViewportFrame so that walls never cut into it. Poses are in `HoldConfig`. (2026-12-23)
+- **No references to assets the game may not load:** package ids, old sound ids, one painting, the spiders. (2026-12-23)
+- **Rain that stays outside,** fitted to the space at each pane. (2026-12-23)
+- **The generator and the monster in Roblox,** as one shared copy in Luau that the viewer runs too. (2026-12-23)
 - **Steadier way over stepped ceilings:** where one comes down towards a wall, the ball hangs lower. (2026-12-23)
 - **One list of moves,** with a panel to switch, weigh and time each. (2026-12-23)
 - **Never the same twice, and it learns habits:** hiding, ways out, looking up. (2026-12-23)

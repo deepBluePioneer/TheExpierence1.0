@@ -1,16 +1,22 @@
 # Level generation rules
 
-How the level viewer builds a museum, in the order it happens. The same seed and room count always give the same plan.
+How a museum is built, in the order it happens. The same seed and room count always give the same museum, in the browser and in Roblox.
 
-These are the viewer's rules, not the game's: the game can't build shaped rooms, angled walls, floor heights, roofs or these props yet.
+**One copy of the code, in Luau:** the generator is `src/ServerStorage/Museum/`, and the monster is in `src/` too. The level viewer and the night simulator run those very files (`luau.mjs`, `roblox.mjs`), and Rojo brings them to Studio. A rule changed for one is changed for the other. JavaScript only draws, edits and plays the crew.
 When a rule changes in the code, change it here too. Ideas for new rules go in [SUGGESTIONS.md](SUGGESTIONS.md).
 
-| Steps | What | Code |
+| Steps | What | Code, in `src/ServerStorage/Museum/` |
 |---|---|---|
-| 1 to 8 | The plan: rooms, corridors, loops | `generate.py` |
-| 9 | Doors | `../grid_plan.py` |
-| 10 | Floor heights and stairs | `levels.py` |
-| 11 to 27 | Walls, windows, props, roofs, lights, paintings | `walls.js` |
+| 1 to 8 | The plan: rooms, corridors, loops | `Rooms`, `Shapes`, `Plan` |
+| 9 | Doors | `Tiles` |
+| 10 | Floor heights and stairs | `Heights` |
+| 11, 12, 16, 23 | Straight walls, windows, roofs, glass | `Walls`, `Windows`, `Roofs`, `Glass` |
+| 13 to 15 | Where props go, sightlines, props | `PropGrid`, `Sight`, `Furnish`, `PropKinds`, `Props` |
+| 17, 20 to 22 | Lamps, spotlights, planes, floodlights | `Fixtures`, `Lights`, `Spotlights`, `Crafts` |
+| 18, 19 | Paintings and their frames | `PaintGrid`, `Art`, `Frames`, `Artworks` |
+| 24 to 27 | Finishes, trim, signs, speakers | `Finishes`, `TrimStyles`, `Trim`, `Signs`, `Speakers` |
+| 28 | Locked rooms and keys | `Locks` |
+| all | In order; then as parts, in Roblox | `Museum`; `Builder/`, `Level` |
 
 ## Adding something new
 
@@ -18,7 +24,7 @@ Every new idea for the level follows these, whatever it is:
 1. **It gets a rule here**, that works in any generated level: how many, where, and what it keeps clear of. Nothing is placed by hand for one room.
 2. **Nothing clips through or overlaps anything else**: walls, roofs, props, paintings, lights, signs, trim, or whatever comes next.
 3. **No two surfaces share a plane where they can be seen.** Faces of different colours in the same place flicker (z-fighting). One stands at least 0.01 studs in front of the other, or stops where the other starts.
-4. **It is added to `check_clipping.js`**, which tests everything against everything. `node check_clipping.js` checks the level open in the viewer; run it on other levels too. It finds flicker by itself, in everything the 3D view draws.
+4. **It is added to `check_clipping.mjs`**, which tests everything against everything. `node check_clipping.mjs` checks the level open in the viewer; run it on other levels too. It finds flicker by itself, in everything the 3D view draws, and rain that would fall indoors.
 
 What keeps things apart now:
 - Props against a wall stand 1.15 studs from its middle, in front of the skirting, pilasters and curtains.
@@ -148,7 +154,7 @@ Tall sash windows with an iron frame and a stone sill, as in the game.
 3. Each tile gets two results: how much of the ways can see it, and which of the room's doorways can.
 
 ### Step 15: Place the props
-Props are **placeholders**: plain named blocks that mark where a kind of thing goes, to be swapped for models later. The colour says what it is for (star, exhibit, cover, hide, furniture, storage, machine, plant) and the dark band along the top marks its front. Kinds and sizes are in `KINDS`, each room's set in `FURNISH`, both in `walls.js`.
+Props are **placeholders**: plain named blocks that mark where a kind of thing goes, to be swapped for models later. The colour says what it is for (star, exhibit, cover, hide, furniture, storage, machine, plant) and the dark band along the top marks its front. Kinds and sizes are in `KINDS`, each room's set in `FURNISH`, in `PropKinds` and `Furnish`.
 
 Props on the open floor keep 2 free tiles between them. In each room, in this order:
 1. **Centrepiece:** what the room is about, near its middle, where the most doorways see it. Galleries put a bench on each long side, facing it. The Theater puts its stage against a wall instead, away from the doors.
@@ -261,7 +267,7 @@ Pools of light with dark gaps: the ways between doors are lit, some of the floor
 ### Step 19: Hang the art
 The downloaded art goes into the grid from step 18. It is what the art review (`tools/art-review`) lets hang, read again each time the page loads: marking something "don't hang" there takes it off the walls here.
 1. Each artwork hangs once, whole and in proportion, inside one slot of the grid.
-2. Each set has its own rooms, in `HOMES` in `walls.js`: Egyptian art in the Egyptian Hall, Hiroshige in the East Asian Gallery, Monet in the Sculpture Garden. If the level has none of a set's rooms, or they are full, it hangs in the corridors.
+2. Each set has its own rooms, in `HOMES` in `Art.lua`: Egyptian art in the Egyptian Hall, Hiroshige in the East Asian Gallery, Monet in the Sculpture Garden. If the level has none of a set's rooms, or they are full, it hangs in the corridors.
 3. At most 60% of a room's slots are used, so walls keep some empty space.
 4. The widest and tallest pictures choose first. Each takes the slot where it is biggest, fills it best, is nearest 7 studs up and furthest from the others, with some chance.
 5. A frame's long side is from 4.5 to 12 studs. What finds no slot that size stays down: small levels can't hold all of it.
@@ -286,9 +292,10 @@ Up to 3 a room, on things at least 16 studs apart, and none in corridors, so the
 4. No painting or exhibit within 10 studs of a hiding place gets one.
 5. Each hangs from the roof, 14 studs up or more, a little to the side, where nothing blocks its beam and clear of the room lights. Where nothing hangs (all-glass roofs, the Planetarium), paintings get a lamp on an arm from the wall, and other things one on the floor shining up, off the ways.
 6. The beam is just wide enough for what it lights, in warm white.
+7. Two spotlights hang at least 2 studs apart, or one's rod would go through the other.
 
 ### Step 21: Hang planes and spacecraft
-Only in the Flight Hall. **Placeholders** of a few blocks each, to be swapped for models later: propeller plane, space shuttle, biplane, satellite, jet, lunar lander. Their shapes are in `CRAFTS` and the rooms that get them in `HANGS`, both in `walls.js`.
+Only in the Flight Hall. **Placeholders** of a few blocks each, to be swapped for models later: propeller plane, space shuttle, biplane, satellite, jet, lunar lander. Their shapes are in `CRAFTS` and the rooms that get them in `HANGS`, in `PropKinds` and `Furnish`.
 1. One per 1,500 square studs of floor, 6 at most: a plane, then a spacecraft, in turn. The seed picks which comes first. Where one doesn't fit, the next kind that does takes its place.
 2. They hang in two staggered lines down the room, turned up to 20 degrees off its length, each on 4 wires to the roof.
 3. The lowest part is 16 to 21 studs above the floor, level with the lamps. One that doesn't fit there goes above the lamps, or is left out.
@@ -312,7 +319,12 @@ Every window, and every stretch of glass in a roof, gets a label for the rain an
 
 1. Names are the room, the label and a number, such as `Atrium_RoofGlass_1`.
 2. Roof panes that touch share a label; each coffer has its own. Upright glass gets one for each way it faces, out of eight.
-3. Each label also has its middle, the way it faces (outwards), its size, its area and the corners of its panes: `glassOf` in `walls.js`.
+3. Each label also has its middle, the way it faces (outwards), its size, its area and the corners of its panes: `Glass.lua`.
+4. **Rain never falls indoors.** Drops go through roofs and floors, so `Rain.lua` looks at what is under them:
+   - Outside a window it falls only where there is no roof below: up to 9 studs past each side of the window and up to 16 deep, less where another wing is in the way.
+   - Over a glass roof it stops just above the highest roof under it. In front of upright roof glass too, from 2 studs out, past the eaves.
+   - Where not even 3 studs of depth fit, that pane has no rain of its own: about 1 in 200. It keeps its sound and its lightning.
+   - A small stretch gets fewer drops than a wide one, so it is as thick everywhere (`Share`, `StormController`).
 
 ### Step 24: Put on the textures
 Plain colour images: no bump, shine or roughness maps.
@@ -353,7 +365,7 @@ Every room has at least one audio location on its ceiling; corridors have none.
 In the game, a room's speakers must all play the same sound in sync. It has one track per speaker now, so it has never needed to.
 
 ### Step 28: Lock some rooms, and hide their keys
-`locksOf` in `walls.js`; its numbers are in `LOCK`, `LEAF` and `ALCOVE`.
+The code is `Locks.lua`; the sizes of leaves and alcoves are in `Sizes.lua`.
 1. **How many:** about 1 room in 5 is locked, 6 at most. Which ones, and where their keys are, comes from the level's seed.
 2. **Which rooms:** never the Elevator or the Lobby, a room with another inside it, or one inside another. It has at least 4 paintings, so that it is worth opening, and 3 doorways at most. If a small museum has none like that, one with fewer paintings or up to 5 doorways will do. Now and then there is still none.
 3. **One colour and one shape to a room,** on all of its doors and on its key: red circle, blue square, yellow triangle, green hexagon, purple pentagon, white octagon. The shape is for those who can't tell the colours apart. One key opens every door of the room.
@@ -361,7 +373,7 @@ In the game, a room's speakers must all play the same sound in sync. It has one 
 5. **The key is behind a random painting in a room next to the locked one,** along corridors only, never through another room. It is never in the locked room itself: with all of its doors shut, nobody could get to it there.
 6. **Its alcove** is 2.2 studs square and 1.6 deep, 4.5 to 8 studs over the floor, in a straight wall with only outside behind it and no window in that tile. The painting covers it with at least 0.3 studs to spare on every side. Players find it by taking the painting down to clean it. Nothing gives it away: that painting hangs, looks and sounds like any other.
 7. **Every museum can be finished.** The rooms are locked one by one, and each only if all the keys can still be had in some order: one may be in a locked room, but only if that room can be opened first. At least 60% of the paintings can be reached without any key (40% in the small museums of rule 2).
-8. **Check it:** `node check_locks.mjs` walks 120 museums as players would, from the elevator, picking up keys and opening doors, and tests every rule above (about 50 seconds). `check_clipping.js` tests the doors, sheets and alcoves against everything else.
+8. **Check it:** `node check_locks.mjs` walks 120 museums as players would, from the elevator, picking up keys and opening doors, and tests every rule above (about 50 seconds). `check_clipping.mjs` tests the doors, sheets and alcoves against everything else.
 
 In 3D, "Locked doors" shows them, and they stop you when you walk inside. "Show keys" takes down the paintings with keys behind them. The ball monster's own mode in 3D opens them all, as its navmesh has no doors yet.
 
@@ -377,7 +389,7 @@ Not generated: it is the game's own test level, the same every time. Choose it a
 6. **Three cabinets to hide in, for Hunt only** (`cabinetsOf` in `proving_rules.mjs`). They aren't in the game's level. Each stands flat against a wall at least 24 studs long, one to a station, 12 studs or more from any pad, 6 from any other part, with floor in front for the ball. Every wall is covered in climb routes, so a cabinet goes where it closes the fewest, and never closes a hand-made one.
 
 ### How the monster hunts
-After Alien: Isolation. The code is in `monster/ServerStorage/Components/`: `NavHunt`, `HuntSenses`, `HuntSearch`, `HuntDirector`, `TerrorDirector` with one file for each scare in `Scares/`, `MoveDeck`, `HuntHabits`, `NavFeeler`, `NavSnatch`, `NavHaul`, `NavCeiling`, `CeilingWay` and `LooseWay`. It is one monster: all of these are its moves, and it picks among them. Every number is in `monster/ReplicatedStorage/Shared/HuntConfig.lua`.
+After Alien: Isolation. The code is in `src/ServerStorage/Components/`: `NavHunt`, `HuntSenses`, `HuntSearch`, `HuntDirector`, `TerrorDirector` with one file for each scare in `Scares/`, `MoveDeck`, `HuntHabits`, `NavFeeler`, `NavSnatch`, `NavHaul`, `NavCeiling`, `CeilingWay` and `LooseWay`. It is one monster: all of these are its moves, and it picks among them. Every number is in `src/ReplicatedStorage/Shared/HuntConfig.lua`.
 1. **A monster and its directors.** `HuntDirector` always knows where players are, but only sets the pace: it says when to hunt, when to go away, and when it is the turn of another director. `TerrorDirector` is the first of those (see "Terror"). The monster itself knows what it senses, plus the director's vague hints (at least 12 studs off).
 2. **It sees at once.** A player in any of its three cones, with nothing in between, is seen that moment and attacked, whatever it is doing: standing, patrolling, resting or lying in wait. Close is 8 studs all round, Normal 60 studs ahead (70° wide, 45° high), Edge 25 studs to the sides (150° by 70°). They tilt with its look: up or down at what it attends to, slowly up and down as it stands, and down while it climbs. So being well above or below its gaze, behind it or behind something hides you. A flashlight is seen 1.5 times as far. It thinks 10 times a second, so "at once" is within 0.2 seconds. Hearing still fills up and fades: steps carry up to 35 studs, half as far through a wall; standing still is silent. Touch is certain at once.
 3. **It attacks only when sight or touch is certain.** A noise makes it come and search.
@@ -388,7 +400,7 @@ After Alien: Isolation. The code is in `monster/ServerStorage/Components/`: `Nav
 8. **It turns off or stops only on open floor,** 7 studs past the foot of a climb, never on top of a wall. It never takes a straight line through walls: with no path, it does something else.
 
 #### One list of moves
-Every move it picks at random is one line in `monster/ReplicatedStorage/Shared/HuntMoves.lua`: its name, its words, on or off, how likely (`Share`), from what strength (`From`), how long it rests (`Rest`), and which habit changes it (`Learn`). `MoveDeck.lua` picks. Whether there is room for a move is up to the code that makes it. The simulator's "Its moves" is made from this list, so a new line shows up there by itself.
+Every move it picks at random is one line in `src/ReplicatedStorage/Shared/HuntMoves.lua`: its name, its words, on or off, how likely (`Share`), from what strength (`From`), how long it rests (`Rest`), and which habit changes it (`Learn`). `MoveDeck.lua` picks. Whether there is room for a move is up to the code that makes it. The simulator's "Its moves" is made from this list, so a new line shows up there by itself.
 1. **Never the same twice.** Scares and surprises never come twice running if there is another. After one its share drops to a quarter and grows back over 3 minutes; one it hasn't used yet that night counts 1.5 times.
 2. **It learns habits** (`HuntHabits.lua`), for the whole crew and one night long. Each fades by half every 4 minutes, so changing your ways pays off:
    - They hide: it checks cabinets up to 3 times as often.
@@ -509,17 +521,15 @@ Behaviors that only scare: it never chases or grabs during them. `TerrorDirector
 
 ### Keeping it fast
 1. **A limb that only rows is worked out every second step,** taking turns, and is carried along with the body in between. Limbs that walk, grab, haul or dangle are worked out every step.
-2. **The limbs' own maths is lighter** (`monster/ReplicatedStorage/Verlet/`: `DistanceField` and `SpatialHash`). Same results, less work, so it is worth taking back for every behavior.
+2. **The limbs' own maths is lighter** (`src/ReplicatedStorage/Verlet/`: `DistanceField` and `SpatialHash`). Same results, less work.
 3. **A new move borrows limbs it has;** it adds none.
 4. **A step in the biggest museum should stay near 3 ms,** and a whole frame under 16 ms.
 
-### Developing the monster here, and taking it back to Roblox
-1. **Copy the file to change** from `src/` into `monster/` in this folder, at the same path: `src/ServerStorage/Components/NavArm.lua` becomes `monster/ServerStorage/Components/NavArm.lua`. The viewer then runs that copy; every other file stays the game's own. `src/` isn't touched.
-2. **Change it, then press "Load it again".** The side panel names the changed files, and shows the line of any mistake.
-3. **A new behavior** is a new Luau file in `monster/`, added to `NavCrawler`'s list as in the game, to `FILES`, and to `BEHAVIORS`.
-4. **Check it:** `node check_monster.mjs` runs every behavior and expects its phases in turn (about 20 seconds). For Hunt, use `check_night.mjs` and `check_museum.mjs`. The older `node check_hunt.mjs` plays each sense, chase, grab, search and hiding scene and six ten-minute hunts (about a minute). A new behavior gets a line in `RUNS`.
-5. **`NavCrawler` has a fix the game's own lacks:** both ends of a climb link must match its route (`LINK_END_TOLERANCE`). Without it the ball can circle a door frame for good.
-6. **Take it back:** copy the files in `monster/` over the same ones in `src/`, delete them from `monster/`, and playtest in Studio.
+### Developing the monster here
+1. **Change the game's own file** in `src/`, then press "Load it again". The side panel shows the line of any mistake. Rojo brings the same file to Studio.
+2. **A new behavior** is a new Luau file beside `NavCrawler`, added to its list, to `FILES` in `monster.mjs`, and to `BEHAVIORS`.
+3. **Check it:** `node check_night.mjs` and `node check_museum.mjs` for Hunt; `node check_monster.mjs` runs every behavior and expects its phases in turn; `node check_hunt.mjs` plays each sense, chase, grab, search and hiding scene. A new behavior gets a line in `RUNS`. Then playtest it in Studio.
+4. **How it builds up** over a night is in `HuntPacing.lua` (the simulator's balanced rules start from it, and Chapter 1 goes by it) and `HuntPace.lua` (what that does to it; used by both).
 
 **What is only a stand-in**, so check it in Studio before trusting it:
 - Limb, head and player shapes, and the meat colour. The real meshes are only in Studio.
@@ -530,10 +540,22 @@ Behaviors that only scare: it never chases or grabs during them. `TerrorDirector
 
 What the check says of the level as it is: see "Ball monster proving grounds" in [SUGGESTIONS.md](SUGGESTIONS.md).
 
+## In Roblox
+Chapter 1 makes a new museum as each server starts: `LevelConfig` with `Builder = "Generated"`, `Rooms` and `Seed` (0: another each time). To look at one in Studio without playing: `require(game.ServerStorage.Source.Museum.Level).Build(0, 15, true)` in the command bar, or the debug window's "Grid level" while playing.
+1. **The same museum:** `node check_port.mjs` prints what the browser makes, `Fingerprint.lua` what Studio makes; every part of every line must be the same.
+2. **A Model for each room,** tagged so that the game's own systems find it: lamps (`LightFixture`, `FlickerLight`), windows and glass roofs (`StormWindow`), cabinets (`HidingSpot`), paintings (`Carryable`), locked doors, key alcoves, speakers and the lift.
+3. **Lamps are steady** (`FlickerStyle` "Steady") until the monster is within 90 studs, and stay so while it stalks someone (`HuntQuiet`).
+4. **The monster** (`HuntService`) comes in after the quiet start, in a room 80 to 200 studs from everyone if there is one, from where it can walk to the Lobby. It gets stronger as `HuntPacing` says. After it caught someone it stays away for the breather.
+5. **Simpler than in the viewer,** to stay near 20,000 parts for 30 rooms: round roofs in fewer, larger facets; plainer frames and trim; no trim outdoors; one cornice step in corridors; roofs with only their inside finish; Roblox's own materials, tinted.
+6. **Paintings without an image on Roblox** hang as a framed blank canvas. Nothing is uploaded by itself. One that Roblox refuses to show ("not approved") has its id cleared in `new_art()` of `tools/art-review/server.py`, so it hangs blank too.
+7. **No light switches,** so rooms are always lit.
+8. **The place's `AuthorityMode` must be Server** for hiding and carrying. Rojo can't set it; it is saved with the place. In that mode a text in an attribute may be 50 bytes at most, or the build fails: cut titles as `Dressing` does.
+9. **Coming back** (`LivesService`): on bare floor with 4 by 4 studs clear and 6 high, near the middle of a room the player has been in: never a corridor, never the monster's room, and the elevator only if they know no other. `RoomService` says which room is where, by zones cut from the floors.
+
 ## The night simulator
 "Night simulator" in the museum's header plays the crew's night in the open museum as numbers, on the map and as a Machinations diagram. `night.mjs` is the night, `night_view.mjs` the page. It changes nothing in the level or the game. The monster and the crew are tried out here and in the museum in 3D; the proving grounds are no longer used for that.
 
-**One monster everywhere:** the monster here is the one of the 3D view, with Hunt's own Luau files, so it sees, hears, searches, chases, grabs and climbs the same (`hunter.mjs` puts it in the night, `monster.mjs` runs it). Change a file in `monster/` and both have it. A new behavior needs nothing more in the simulator. Only the crew is made up.
+**One monster everywhere:** the monster here is the one of the 3D view, with Hunt's own Luau files, so it sees, hears, searches, chases, grabs and climbs the same (`hunter.mjs` puts it in the night, `monster.mjs` runs it). Change a file in `src/` and both have it, and the game. A new behavior needs nothing more in the simulator. Only the crew is made up.
 
 **What it senses, on the map:** its eyes (red ahead, yellow for the corner of its eye), how far it hears steps, the way it means to go, where it last saw someone, and where it is searching. "What it senses" switches them off.
 
@@ -545,7 +567,7 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 
 **Where players look, on the map:** a blue cone for each, 90° wide and 40 studs far, up to walls and props. It shows the way they last walked. They don't act on it, but the monster does: looked at while it only wants to scare, it scurries off.
 
-**Tuning it:** under Monster, sliders change its numbers from `HuntConfig` while the night plays. What was changed is listed, with a button that copies it. To keep a value, put it in `monster/ReplicatedStorage/Shared/HuntConfig.lua`. A new slider is a line in `TUNES` in `night.mjs`.
+**Tuning it:** under Monster, sliders change its numbers from `HuntConfig` while the night plays. What was changed is listed, with a button that copies it. To keep a value, put it in `src/ReplicatedStorage/Shared/HuntConfig.lua`. A new slider is a line in `TUNES` in `night.mjs`.
 
 **Where its numbers come from**
 - **Read from the game's settings:** fees by size, the shine after wiping, when the monster wakes, how far lights flicker, and all of Hunt's numbers for each preset.
@@ -596,6 +618,27 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 
 **Adding a rule to try:** a line in `RULES` (0 is the game as it is), what it does in `createNight`, and a check in `check_night.mjs`.
 
+**The monster's page** ("Monster" in the header, or `localhost:8766/#monster`; `monster_page.mjs`): the simulator's own night, with the monster's behavior tree and numbers in place of the crew's.
+1. **The tree's rows come from the monster** (`ROOT` in `NavHunt.lua`), in the order it tries them; the lit one is what it does now. A new job shows up by itself, and needs a line in `WHAT` for its words, steps and numbers.
+2. **Every number of `HuntConfig` and every move has exactly one place** on the page. A new one needs to be named in `WHAT` too. `node check_monster_page.mjs` tells what is missing, and tries each in the running monster.
+3. **Its note is the comment behind it** in `HuntConfig.lua`. Name, unit and range are from `TUNES` in `night.mjs`; without a line there, from its key, and from a quarter to four times its value.
+4. **What the night itself sets** (its strength, first minutes, whom it goes for) is only shown there: it is changed under Pacing.
+5. A least can't go over its most: it takes that along.
+6. "Copy as a comparison" gives the `sim.mjs` command that tries the changed numbers over many nights.
+
+The flow diagram (Machinations) is hidden until "Flow diagram" is ticked; the browser remembers.
+
+**Comparing variations** (`sim.mjs`, without the browser):
+1. `node sim.mjs crew=2 vs SightRange=1.2 vs quiet=4 breather=90`: what comes before the first "vs" holds for all; each "vs" is a variation. `RushPace=2.75,3.25` after a "vs" makes one of each. `node sim.mjs keys` lists every number there is, with its note from the code; one in a list by its place: `Cones.2.Range`.
+2. **It starts from the game as it is** (`asGame` in `night.mjs`): `HuntPacing`, `HuntConfig`, `HuntMoves`, the lives in `LivesConfig`, six locked rooms, nothing paid if nobody makes it back. A rule added to the game has to be added there too.
+3. **Every variation plays the same nights:** the same museums, the same luck, and the three ways to play in turn. So a small difference shows after few nights. `*` marks one that is hardly chance.
+4. **It stops when it knows enough,** after 48 to 120 nights each, or after `--nights`.
+5. **Goals** are in `GOALS`: 10 minutes or more, and no catch in the first 5. `--goal='lost<=40'` tries others.
+6. **What the monster spends its time on** is in every comparison: hunting, searching, patrolling, scaring, away. The same count as on its page.
+7. **Odd nights,** where someone gets nowhere or something breaks, come with a link.
+8. **To watch:** the link it prints, or `--watch`, plays that night live, on the map or in 3D, with a list to switch variations. It never touches the draft. The viewer has to be running.
+9. Numbers are only tried out here. What is chosen is written into the game's own files by hand.
+
 ## Always true, or only aimed for
 
 **Always true for a generated level**
@@ -609,6 +652,7 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 - Every room and corridor has a roof with no gaps in it.
 - No spotlight's beam is blocked by a prop, or by anything hanging.
 - Every pane of glass has one label, and no two labels share a name.
+- No rain falls through a roof.
 - No floodlight stands on a way or in a prop.
 - Nothing that hangs in the Flight Hall is lower than 16 studs above its floor, or within 8 studs of a wall.
 - Every room has a PA speaker, and all of its floor can hear one.

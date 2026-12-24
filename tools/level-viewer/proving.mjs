@@ -123,8 +123,8 @@ export async function createGround(root, panel) {
   world.add(lockers)
   const view = createMonsterView(world), huntParts = [...solid, ...cabinets], map = createNavMap(world, () => monster)
   const hunt = createHunt(world, { monster: () => monster, walking: () => walking(), cam: () => cam, redraw: () => { say(); redraw() }, restart: () => { start(); redraw() }, bring, click: 'Double-click', ground: 0 })
-  let sources, changed = [], monster = null, paused = false, wrong = '', due = 0, way = null
-  async function read() { ({ sources, changed } = await readCode()) }
+  let sources, monster = null, paused = false, wrong = '', due = 0, way = null
+  async function read() { ({ sources } = await readCode()) }
   await read()
   const alone = () => !joins && !walking()
   function start() {
@@ -318,7 +318,7 @@ export async function createGround(root, panel) {
       add('h2', { textContent: `Station ${station.order}: ${spaced(station.name)}` }),
       ...facts.map(textContent => add('p', { textContent })),
       add('h2', { textContent: 'Its code' }),
-      add('p', { textContent: changed.length ? `Running the game's own, but for ${changed.length} changed here: ${changed.map(f => f.split('/').at(-1)).join(', ')}.` : "Running the game's own files, unchanged." }),
+      add('p', { textContent: "Running the game's own files (src/)." }),
       add('button', { textContent: 'Load it again', title: 'After changing a file', onclick: async () => { try { await read(); start(); show() } catch (e) { fail(e) } } }),
       add('h2', { textContent: 'Stations' }),
       ...data.stations.map(s => add('button', { textContent: `${s.order} ${spaced(s.name)}`, title: s.about || 'glass cell in the lab', className: 'station', ariaPressed: String(s === station), onclick: () => choose({ station: s.name }) }, add('small', { textContent: s.about || 'glass cell in the lab' }))),

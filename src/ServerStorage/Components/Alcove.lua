@@ -4,6 +4,7 @@
 
 	  Alcove.Spot(canvas, settings) -> Spot?   where one fits behind this canvas, or nil
 	  Alcove.new(spot, settings) -> Alcove     cuts it
+	  Alcove.Built(place) -> Alcove            one the level was built with (Tags.KeyPlace, its lamp beside it)
 	  alcove.Center                            its middle; looks out into the room
 	  alcove:Light(brightness, range)
 	  alcove:Destroy()                         puts the wall back as it was
@@ -138,6 +139,15 @@ function Alcove.new(spot: Spot, settings: Settings)
 		Center = face * CFrame.new(0, 0, depth / 2),
 		_light = light,
 		_trove = trove,
+	}, Alcove)
+end
+
+function Alcove.Built(place: BasePart)
+	local model = place.Parent :: Instance
+	return setmetatable({
+		Center = place.CFrame,
+		_light = model:FindFirstChildWhichIsA("PointLight", true) :: PointLight,
+		_trove = Trove.new(), -- it stays: nothing to put back
 	}, Alcove)
 end
 

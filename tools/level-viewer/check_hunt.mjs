@@ -1,4 +1,4 @@
-// Checks the hunting ball monster (monster/ServerStorage/Components/NavHunt.lua and its parts):
+// Checks the hunting ball monster (src/ServerStorage/Components/NavHunt.lua and its parts):
 //     node check_hunt.mjs            everything, about a minute
 //     node check_hunt.mjs feeler     only the checks with that in their name
 // Each check plays a scene with the stand-in player, or watches ten minutes with them walking about.
@@ -8,7 +8,7 @@ import { createMonster, FILES } from './monster.mjs'
 import * as rules from './proving_rules.mjs'
 import { V, CF } from './roblox.mjs'
 
-const here = new URL('.', import.meta.url), read = file => { const changed = new URL(`monster/${file}`, here); return fs.readFileSync(fs.existsSync(changed) ? changed : new URL(`../../src/${file}`, here), 'utf8') }
+const here = new URL('.', import.meta.url), read = file => fs.readFileSync(new URL(`../../src/${file}`, here), 'utf8')
 const TICK = 1 / 60, flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2])
 let data, sources, solid
 // How likely a move is (HuntMoves), or one of HuntConfig's numbers.
