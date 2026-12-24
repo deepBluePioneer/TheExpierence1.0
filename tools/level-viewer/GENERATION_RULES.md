@@ -337,7 +337,7 @@ Plain colour images: no bump, shine or roughness maps.
 ### Step 25: Finish the rooms with trim
 Placeholder shapes, one style for each room (`TRIM_OF`), with the "Trim" checkbox in the 3D view.
 1. **Walls:** a skirting along the floor and a two-step cornice under the ceiling. Some rooms also get wood panelling, a painted lower wall or coloured bands, all under 4 studs so they stay below the paintings. Where the walls are over 21 studs high, some have a picture rail at 20.
-2. **Doors:** a frame to suit the room, such as a pediment in the Greek Rooms, a heavy stone lintel in the Egyptian Hall, a timber beam in Arms & Armour and hazard stripes in the Loading Dock. A stone strip lies in each doorway that has the same floor height on both sides.
+2. **Doors:** a frame to suit the room, such as a pediment in the Greek Rooms, a heavy stone lintel in the Egyptian Hall, a timber beam in Arms & Armour and hazard stripes in the Loading Dock. A stone strip lies in each doorway that has the same floor height on both sides. Where the wall ends in a round post (beside an angled wall), the frame starts in the middle of the wall instead of on it, so that no gap shows behind it; `check_clipping.mjs` checks that.
 3. **Windows:** a surround in most rooms, and curtains in the Lobby, Great Hall, Library and Gift Shop.
 4. **Floors:** an inlaid border, a rug in the middle or a round star inlay, where there is clear floor for them.
 5. **Rooms with something extra:** pilasters (at most one every 14 studs, never over a painting, window or door), beams under timber gable and hipped roofs (never through a lamp's cord or a spotlight's beam), and pipes in the plant rooms.

@@ -119,6 +119,11 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **A sound for what lurks overhead.** A creak or drip from the ceiling (bought sounds only) as someone comes near, so that looking up is a skill and pays off. (2026-12-23)
 - **Know where the player's camera points.** The monster only knows which way their body faces; with the camera's own direction, looking up at it on a ceiling would count too. The game has to send it to the server. (2026-12-23)
 - **More terror behaviors.** Scratching or a dragging sound from the next room (bought sounds only); lamps going out one by one towards them. (2026-12-22)
+- **Random scares by the museum itself,** also while the monster is far away. Aaron asked for more random events, then put it off. (2026-12-24)
+  - Lamps going out one by one towards someone, a short power cut, a flashlight that fails, a painting that slips crooked behind them, a slam on a locked door, a lamp or plane that starts to swing. Later: a shape in the lightning, a cabinet that rattles.
+  - About 1 in 4 is real: the monster is in the next room. Never in a chase, just after a catch, in the elevator, or twice running. No strobing.
+  - A tilt or swing goes only as far as it stays clear of everything, and a crooked painting says nothing about keys.
+  - Rows in `HuntMoves` in a group of their own, picked by one Luau director that the simulator and the game both run. Silent until there are sounds.
 - **Do it now.** A button beside each move that makes the monster do it at once, to look at it. (2026-12-23)
 - **A log of its choices.** What it picked, what else it could have, and why. (2026-12-23)
 - **Reacting to events.** A move set off by something players do: a key found, a room opened, the 50th painting. (2026-12-23)

@@ -8,6 +8,7 @@
 // Then the flicker (z-fighting): what scene.js draws is searched for faces of different colours that look the same way
 // in the same plane and overlap where they can be seen. Nothing needs adding for that.
 // And the rain (Rain.lua): none of it may fall through a roof.
+// And door frames at a round post: they start in the middle of the wall, or there is a gap behind them to look through.
 import fs from 'node:fs'
 import { G as W, artList, museum } from './make_level.mjs'
 const EPS = 0.12
@@ -176,13 +177,26 @@ const flickers = (L, { out, parts: [casts, matte, solid, lines, roof, glass, bar
   return sum
 }
 
+function gaps(L) {
+  const T = L.tile, found = [], frames = L.trim.filter(t => t.part === 'door' && t.by && !t.by[1] && Math.max(...t.base.map(p => p[1])) - Math.min(...t.base.map(p => p[1])) > 5)
+  for (const { axis, line, s0, s1 } of L.openings) for (const [end, into] of [[s0, 0.5], [s1, -0.5]]) {
+    const x = axis === 'x'
+    if (!L.walls.posts.get(x ? `${end},${line}` : `${line},${end}`)?.round) continue
+    for (const { room, base } of frames) {
+      const along = base.map(p => p[x ? 0 : 2]), off = Math.abs(base[0][x ? 2 : 0] - line * T)
+      if (off < 1 && along.some(v => Math.abs(v - end * T - into) < 0.01) && base.every(p => Math.abs(p[x ? 2 : 0] - base[0][x ? 2 : 0]) < 0.01) && off > 0.01) found.push(`a door frame stands ${off.toFixed(2)} studs off its round post: ${room} at ${base[0].map(v => v.toFixed(1)).join(' ')}`)
+    }
+  }
+  return found
+}
+
 const draw = await drawing(), art = await artList(), [first, rooms = 15] = process.argv.slice(2), [from, to = from] = (first?.match(/^\d+(-\d+)?$/) ? first.split('-') : []).map(Number)
 const levels = from ? Array.from({ length: to - from + 1 }, (_, k) => [`seed ${from + k}, ${rooms} rooms`, from + k, +rooms]) : first ? process.argv.slice(2).map(f => [f, f]) : [['the open level', new URL('draft.lua', import.meta.url)]]
 for (const [name, ...which] of levels) {
-  const L = museum(...which, ...which.length < 2 ? [undefined] : [], art), found = Object.entries(clips(L)), flicker = Object.entries(flickers(L, draw(L))), rain = wet(L)
+  const L = museum(...which, ...which.length < 2 ? [undefined] : [], art), found = Object.entries(clips(L)), flicker = Object.entries(flickers(L, draw(L))), rain = wet(L), gap = gaps(L)
   console.log(`${name}: ${found.length ? 'CLIPPING' : 'nothing clips'}, ${flicker.length ? 'FLICKERING' : 'nothing flickers'}, ${rain.found.length ? 'RAIN INDOORS' : 'no rain indoors'} (${rain.of - rain.dry} of ${rain.of} panes have rain)`)
-  for (const line of rain.found) console.log(`  ${line}`)
+  for (const line of [...rain.found, ...gap]) console.log(`  ${line}`)
   for (const [pair, { n, most, eg }] of found) console.log(`  ${pair}: ${n}, up to ${most.toFixed(2)} studs. ${eg}`)
   for (const [pair, { n, most, eg }] of flicker) console.log(`  ${pair}: ${n}, up to ${most.toFixed(2)} square studs. ${eg}`)
-  if (found.length || flicker.length || rain.found.length) process.exitCode = 1
+  if (found.length || flicker.length || rain.found.length || gap.length) process.exitCode = 1
 }

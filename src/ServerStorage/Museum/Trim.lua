@@ -37,7 +37,7 @@ export type Run = {
 	long: number,
 	floor: number | false, -- false beside stairs
 	top: number,
-	doors: { { index: number, from: number, to: number, high: number } }, -- studs along it
+	doors: { { index: number, from: number, to: number, high: number, round: { boolean } } }, -- studs along it; round: the wall's end at from and at to is a round post
 	windows: { { mid: number, low: number, high: number } },
 	at: (d: number, last: number) -> Point, -- the corner at its start (0) or end (1), d studs out from the middle of the wall: where two mouldings meet
 }
@@ -152,6 +152,10 @@ function Trim.Runs(L: any): { Run }
 	Pace.Rest()
 
 	local runs: { Run }, used: { [any]: boolean } = {}, {}
+	local function round(p: Point): boolean
+		local post = walls.postAt[key(p[1] / T, p[2] / T)]
+		return post ~= nil and post.round == true
+	end
 	for _, any in faces do
 		if used[any] then
 			continue
@@ -170,11 +174,15 @@ function Trim.Runs(L: any): { Run }
 				local open = doors[#doors]
 				if open and open.index == door.index then
 					open.to = long + f.long - HALF
+					open.round[2] = round(f.b)
 				else
-					table.insert(
-						doors,
-						{ index = door.index, from = long + HALF, to = long + f.long - HALF, high = door.height }
-					)
+					table.insert(doors, {
+						index = door.index,
+						from = long + HALF,
+						to = long + f.long - HALF,
+						high = door.height,
+						round = { round(f.a), round(f.b) },
+					})
 				end
 			end
 			long += f.long
@@ -292,19 +300,21 @@ local DOOR_WIDE: { [string]: number } = { pylon = 1.3, beam = 1 } -- else Sizes.
 local DOOR_DEEP: { [string]: number } =
 	{ cased = 0.68, steel = 0.72, grand = 0.75, temple = 0.75, pylon = 0.9, beam = 0.85 }
 
--- The frame of one doorway, from s0 to s1 along the wall with its jambs. left, right: the wall's ends; under: its cornice.
+-- The frame of one doorway, from s0 to s1 along the wall with its jambs. One at a round post starts in the middle
+-- of the wall, not on it: the post curves away from it, and would leave a gap to look through. left, right: the wall's ends; under: its cornice.
 -- stylua: ignore
 local function doorFrame(out: { Piece }, run: Run, kind: string, tone: any, door: any, s0: number, s1: number, left: number, right: number, under: number)
 	local floor = run.floor :: number
 	local from, to, high = door.from, door.to, door.high
 	local space = under - high -- over the door
+	local back = { if door.round[1] then 0 else HALF, if door.round[2] then 0 else HALF }
 	if kind == "hazard" then
 		local INK = TrimStyles.Tones.Ink
 		for side = 1, 2 do
 			local p, q = if side == 1 then s0 else to, if side == 1 then from else s1
 			local k = 0
 			while k * 1.5 < high - floor do
-				box(out, run, "door", if k % 2 == 1 then INK else tone, p, q, floor + k * 1.5, math.min(high, floor + (k + 1) * 1.5), 0.65)
+				box(out, run, "door", if k % 2 == 1 then INK else tone, p, q, floor + k * 1.5, math.min(high, floor + (k + 1) * 1.5), 0.65, back[side])
 				k += 1
 			end
 		end
@@ -318,7 +328,7 @@ local function doorFrame(out: { Piece }, run: Run, kind: string, tone: any, door
 	local classic = kind == "grand" or kind == "temple"
 	for side = 1, 2 do
 		local p, q = if side == 1 then s0 else to, if side == 1 then from else s1
-		box(out, run, "door", tone, p, q, floor, high, deep)
+		box(out, run, "door", tone, p, q, floor, high, deep, back[side])
 		if classic then
 			box(out, run, "door", tone, p, q, floor, floor + 1.5, deep + 0.15) -- its foot
 		end
