@@ -26,6 +26,14 @@ Every new idea for the level follows these, whatever it is:
 3. **No two surfaces share a plane where they can be seen.** Faces of different colours in the same place flicker (z-fighting). One stands at least 0.01 studs in front of the other, or stops where the other starts.
 4. **It is added to `check_clipping.mjs`**, which tests everything against everything. `node check_clipping.mjs` checks the level open in the viewer; run it on other levels too. It finds flicker by itself, in everything the 3D view draws, and rain that would fall indoors.
 
+5. **Its check runs from `check_all.mjs`**, the one command for every check, which shares the Mac's cores between them:
+   - `node check_all.mjs`: every check on a few museums and its cheaper parts, in about a minute and a half. While working.
+   - `node check_all.mjs changed`: only the checks that the files changed since the last commit can break.
+   - `node check_all.mjs full`: all of every check. Before a commit.
+   - Words pick checks by name (`node check_all.mjs full walk map`). `studio=<file>` compares Studio's fingerprints too.
+   - A new check gets a line in its `CHECKS`: what it reads, its quick run and its full run. One that makes many museums takes its number of workers from `CHECK_WORKERS`.
+   - In Studio the repeat jobs are one call each (`tools/studio-checks`): `fingerprints.lua` (four museums' lines, for `studio=`), `rebuild.lua` (the preview from the code as it is now), and in a playtest `playtest_server.lua`, then `playtest_client.lua`.
+
 What keeps things apart now:
 - Props against a wall stand 1.15 studs from its middle, in front of the skirting, pilasters and curtains.
 - Lamps hang at least 1.3 studs, from their rim, from the middle of a wall, and spotlights 1.4.

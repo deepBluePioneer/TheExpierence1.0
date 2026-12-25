@@ -98,7 +98,8 @@ console.log('ok    it walks, steps, jumps, holds and fires as in Roblox')
 
 // ---- In museums
 const [first, rooms = 15] = process.argv.slice(2), [from, to = from] = first ? first.split('-').map(Number) : [], draw = await drawing(), art = await artList(), { view } = draw
-const levels = from ? Array.from({ length: to - from + 1 }, (_, k) => [from + k, +rooms]) : [[new URL('draft.lua', import.meta.url), undefined], [3, 8], [5, 15], [7, 30]]
+const open = [new URL('draft.lua', import.meta.url), undefined] // "draft": only the level open in the viewer
+const levels = from ? Array.from({ length: to - from + 1 }, (_, k) => [from + k, +rooms]) : first === 'draft' ? [open] : [open, [3, 8], [5, 15], [7, 30]]
 let dice = 7
 const chance = () => (dice = dice * 16807 % 2147483647) / 2147483647
 for (const [seed, size] of levels) {

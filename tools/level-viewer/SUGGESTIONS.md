@@ -150,6 +150,10 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **The minimap in the level viewer** while walking inside, from the same `MapPlan.lua`. (2026-12-24)
 - **Frustum Streaming with a smaller radius** (`Player.FrustumStreaming`, set on the server). The museum streams in whole now (target radius 1024 studs, the museum is about 700 across). To use it as culling: bring the radius down to about 150 and let the view cone load what is ahead. It doesn't know walls, so rooms behind the wall in front load too, and a fast turn has to load what is behind you again. Try it on a 30-room museum and count instances and memory before keeping it. (2026-12-24)
 - **Upright roof glass less clear than the roof's own,** so the lantern reads as glass by day too; it is 75% clear like the rest. (2026-12-24)
+- **Faster checks, what is left** (2026-12-25):
+  - **A switch that sends the monster at a player at once,** for developers. Seeing one grab in a Studio playtest takes 5 to 6 minutes of waiting now. Game code, so it needs its design first.
+  - **The night check is most of a full run** (about 3,200 of 5,500 seconds of processor time). Its nights are played by the monster's real code; quicker only by making that code or the viewer's Luau runner quicker. The runner is 30 to 40% of every check: table reads, writes and loops.
+  - **A made museum can't be kept between checks:** it holds live Luau tables and functions. Each check makes its own, 3 to 6 seconds each.
 - **From the code audit, not done yet** (2026-12-24):
   - **No easels in the generated museum:** no part carries the `Easel` tag, so paintings can't be stood up and cleaned there. The hand-made level had them; the generator needs a rule for where they stand.
   - **Culling still to add:** security cameras and spiders (none in the museum now), dust motes behind walls, hiding spots' prompts further than 20 studs.
@@ -188,6 +192,7 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Others' torches point where they look.** Their arms and beams stay level on your screen; the server would have to share how far up or down each player looks. (2026-12-23)
 
 ## Done
+- **Faster checks:** one command for all of them (`check_all.mjs`: quick, changed, full), Studio's repeat jobs as one call each (`tools/studio-checks`), and museums made about a quarter faster (the rain rule), in Roblox too. (2026-12-25)
 - **A frame round upright roof glass:** the Lobby's raised lantern (and sawtooth roofs) looked open at the sides in Roblox; rails and posts now, in the viewer too. (2026-12-24)
 - **The monster's grab in Roblox:** what each shot caught could not be written (the ball held too many attributes) and its step stopped; its limbs' state is on children of the ball now (`BallState.lua`). (2026-12-24)
 - **Camera culling:** eggs, Hatchlings, lamps, lamp shadows, the ball monster's limbs and other players' arms are no longer moved while the camera can't see them (`ViewCull`, F4 "Culling"). (2026-12-24)

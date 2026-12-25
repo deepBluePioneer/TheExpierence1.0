@@ -57,7 +57,7 @@ function wrongWith(L) {
 if (isMainThread) {
   const many = +process.argv[2] || 120, art = await artList(), jobs = Array.from({ length: many }, (_, k) => [7000 + k, 8 + k % 23]), counts = {}
   let bad = 0, none = 0
-  await Promise.all(Array.from({ length: Math.min(6, os.cpus().length - 2) }, () => new Promise((done, fail) => {
+  await Promise.all(Array.from({ length: +process.env.CHECK_WORKERS || Math.min(6, os.cpus().length - 2) }, () => new Promise((done, fail) => {
     const worker = new Worker(new URL(import.meta.url)), next = () => jobs.length ? worker.postMessage([...jobs.shift(), art]) : (worker.terminate(), done())
     worker.on('error', fail)
     worker.on('message', ({ seed, rooms, locks, wrong }) => {

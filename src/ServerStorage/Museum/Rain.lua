@@ -34,6 +34,7 @@ local STEP = 1 -- studs between the points looked at...
 local WALL = 0.75 -- ...and round each: half a wall, and a little
 local LEAST = 4 -- studs it falls, or it isn't worth having
 local CELL = 8
+local NO_PIECES: { any } = table.freeze({})
 
 local Rain = {}
 Rain.Streak = 2.8
@@ -64,7 +65,7 @@ function Rain.Cover(L: any): Cover
 					c = o[2] - a * o[1] - b * o[3]
 				end
 			end
-			local flat = { points = points, a = a, b = b, c = c }
+			local flat = { points = points, a = a, b = b, c = c, x0 = x0, x1 = x1, z0 = z0, z1 = z1 }
 			for i = x0 // CELL, x1 // CELL do
 				for j = z0 // CELL, z1 // CELL do
 					local key = Lists.Key(i, j)
@@ -77,7 +78,11 @@ function Rain.Cover(L: any): Cover
 	end
 	return function(x: number, z: number): number?
 		local highest: number? = nil
-		for _, piece in cells[Lists.Key(x // CELL, z // CELL)] or {} do
+		for _, piece in cells[Lists.Key(x // CELL, z // CELL)] or NO_PIECES do
+			-- Most pieces in a cell are not over the point: their box says so at once.
+			if x < piece.x0 or x > piece.x1 or z < piece.z0 or z > piece.z1 then
+				continue
+			end
 			local points, within = piece.points, false
 			local q = points[#points]
 			for _, p in points do

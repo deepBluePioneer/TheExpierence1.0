@@ -118,7 +118,7 @@ if (isMainThread) {
   let bad = 0
   const told = (name, { wrong, text }) => { if (wrong.length) bad++; console.log(`${wrong.length ? 'WRONG' : 'ok   '} ${name}: ${text}${[...new Set(wrong)].slice(0, 8).map(w => `\n        ${w}`).join('')}`) }
   told('how they open', feel())
-  await Promise.all(Array.from({ length: 6 }, async () => {
+  await Promise.all(Array.from({ length: +process.env.CHECK_WORKERS || 6 }, async () => {
     for (let job; job = jobs.shift();) try { told(job.name, await new Promise((done, fail) => new Worker(new URL(import.meta.url), { workerData: job }).on('message', done).on('error', fail))) } catch (e) { bad++; console.log(`WRONG ${job.name}: ${e.stack}`) }
   }))
   console.log(bad ? `${bad} wrong` : 'the eggs are laid and open as they should', `(${Math.round((performance.now() - started) / 1000)} s)`)

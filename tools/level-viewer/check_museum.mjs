@@ -104,11 +104,11 @@ function check({ from, rooms: many, stairs }) {
 }
 
 if (isMainThread) {
-  const files = process.argv.slice(2), started = performance.now()
-  const jobs = files.length ? files.map(f => ({ name: f, from: f })) : Array.from({ length: 12 }, (_, k) => ({ name: `seed ${k + 1}, ${[30, 15, 8][k % 3]} rooms`, from: k + 1, rooms: [30, 15, 8][k % 3] }))
+  const files = process.argv.slice(2), many = /^\d+$/.test(files[0] ?? '') ? +files.shift() : 12, started = performance.now() // a number first: that many museums
+  const jobs = files.length ? files.map(f => ({ name: f, from: f })) : Array.from({ length: many }, (_, k) => ({ name: `seed ${k + 1}, ${[30, 15, 8][k % 3]} rooms`, from: k + 1, rooms: [30, 15, 8][k % 3] }))
   jobs.push(...jobs.map(job => ({ ...job, name: `${job.name}, on its stairs`, stairs: true })))
   let bad = 0
-  await Promise.all(Array.from({ length: 7 }, async () => {
+  await Promise.all(Array.from({ length: +process.env.CHECK_WORKERS || 7 }, async () => {
     for (let job; job = jobs.shift();) try {
       const { wrong, text } = await new Promise((done, fail) => new Worker(new URL(import.meta.url), { workerData: job }).on('message', done).on('error', fail))
       if (wrong.length) bad++

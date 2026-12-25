@@ -809,11 +809,11 @@ for (const preset of ['Calm', 'Normal', 'Relentless']) for (const half of [1, 2]
 }
 
 if (isMainThread) {
-  const names = Object.keys(CHECKS).filter(n => n.includes(process.argv[2] || '')).sort((a, b) => b.startsWith('ten') - a.startsWith('ten')), started = performance.now()
+  const words = process.argv.slice(2), names = Object.keys(CHECKS).filter(n => !words.length || words.some(w => n.includes(w))).sort((a, b) => b.startsWith('ten') - a.startsWith('ten')), started = performance.now()
   let wrong = 0
-  await Promise.all(Array.from({ length: 8 }, async () => {
-    for (let name; name = names.shift();) await new Promise(done => new Worker(new URL(import.meta.url), { workerData: name })
-      .on('message', ({ bad, text }) => { if (bad) wrong++; console.log(`${bad ? 'WRONG' : 'ok   '} ${name}: ${text}`) })
+  await Promise.all(Array.from({ length: +process.env.CHECK_WORKERS || 8 }, async () => {
+    for (let name, from; name = names.shift();) await new Promise(done => new Worker(new URL(import.meta.url), { workerData: (from = performance.now(), name) })
+      .on('message', ({ bad, text }) => { if (bad) wrong++; console.log(`${bad ? 'WRONG' : 'ok   '} ${name}: ${text} (${Math.round((performance.now() - from) / 1000)} s)`) })
       .on('error', e => { wrong++; console.log(`WRONG ${name}: ${e.stack}`) }).on('exit', done))
   }))
   console.log(wrong ? `${wrong} wrong` : 'it hunts as it should', `(${Math.round((performance.now() - started) / 1000)} s)`)

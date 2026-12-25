@@ -622,7 +622,7 @@ if (isMain) {
   const art = await artList()
   let bad = 0
   const say = (wrong, name, text) => { if (wrong) bad++; console.log(`${wrong ? 'WRONG' : 'ok   '} ${name}${text ? `: ${text}` : ''}`) }
-  await Promise.all(Array.from({ length: Math.min(7, jobs.length) }, () => new Promise(done => {
+  await Promise.all(Array.from({ length: Math.min(+process.env.CHECK_WORKERS || 7, jobs.length) }, () => new Promise(done => {
     const worker = fork(new URL(import.meta.url), { execArgv: ['--no-warnings', '--max-semi-space-size=64'] })
     worker.send({ art })
     let job, start
