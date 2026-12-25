@@ -12,25 +12,20 @@
 	doorway or a tile along the walls off from the others, walking over the room's
 	floor tiles to their four sides. Fill of the tiles left get one, Most at most.
 
-	Some hold a Hatchling (Shared/HatchlingMind.Pick): HatchlingConfig.Share of a
-	room's eggs, Least at least, by each egg's own number, and only eggs over
-	which one may stand, clear of the walls. Picking them draws no numbers, so
-	the eggs are the same with or without them.
+	Every one holds a brood of Hatchlings (Shared/SwarmMind): they climb out over
+	its rim and down its side, so it needs no room of its own for them.
 
 	  Eggs.Rooms                the rooms that get them
 	  Eggs.Of(L) -> { Egg }     for a layout with .props (the prop grid), .examples, .lights and .spots
 	      each { room, tile, x, y, z (the floor under its middle), size, turn, lean, leanTo
 	      (radians), own (0 to 1: its own, for when it opens), reach, high (studs it takes up),
-	      solid (studs from its middle to the side of the block that stops a walker),
-	      holds (whether a Hatchling waits in it) }
+	      solid (studs from its middle to the side of the block that stops a walker) }
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
 local EggModel = require(ReplicatedStorage.Source.Shared.EggModel)
-local HatchlingConfig = require(ReplicatedStorage.Source.Shared.HatchlingConfig)
-local HatchlingMind = require(ReplicatedStorage.Source.Shared.HatchlingMind)
 local Lists = require(script.Parent.Lists)
 local Rng = require(script.Parent.Rng)
 
@@ -41,6 +36,18 @@ local SIDES = { keyOf(1, 0) - keyOf(0, 0), keyOf(0, 0) - keyOf(1, 0), 1, -1 } --
 local Eggs = {}
 
 Eggs.Rooms = table.freeze({ Hatchery = true })
+
+-- As big as it is, or as fits `spare` studs round its middle: what it takes up, measured (EggModel).
+local function fit(egg: any, spare: number)
+	local reach, high = EggModel.Extent(egg)
+	if reach > spare then -- too big for a tile: a smaller one. What it reaches goes with its size
+		local by = spare / reach * 0.999
+		egg.size *= by
+		reach, high = reach * by, high * by
+	end
+	egg.reach, egg.high = reach, high
+	egg.solid = egg.size * EggConfig.Solid
+end
 
 function Eggs.Of(L: any): { any }
 	local T = L.tile
@@ -149,7 +156,6 @@ function Eggs.Of(L: any): { any }
 			free[n], free[k] = free[k], free[n]
 		end
 		local count, most = 0, math.min(EggConfig.Most, Lists.Round(EggConfig.Fill * #free))
-		local mine = {}
 		for _, spot in free do
 			if count >= most then
 				break
@@ -174,24 +180,13 @@ function Eggs.Of(L: any): { any }
 				reach = 0,
 				high = 0,
 				solid = 0,
-				holds = false,
 			}
 			local spare = T / 2 - EggConfig.Keep
-			egg.reach = EggModel.Reach(EggConfig, egg)
-			while egg.reach > spare do -- too big for a tile, as the numbers are now: a smaller one
-				egg.size *= 0.95
-				egg.reach = EggModel.Reach(EggConfig, egg)
-			end
-			egg.high = EggModel.High(EggConfig, egg)
-			egg.solid = egg.size * EggConfig.Solid
+			fit(egg, spare)
 			-- Anywhere in its tile that keeps it inside.
 			egg.x += (random() * 2 - 1) * (spare - egg.reach)
 			egg.z += (random() * 2 - 1) * (spare - egg.reach)
 			table.insert(eggs, egg)
-			table.insert(mine, egg)
-		end
-		for _, egg in HatchlingMind.Pick(HatchlingConfig, HatchlingMind.Den(T, L.floors[s.name] or {}, mine)) do
-			egg.holds = true
 		end
 	end
 	return eggs

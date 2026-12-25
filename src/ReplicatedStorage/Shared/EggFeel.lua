@@ -1,118 +1,138 @@
 --!strict
 --[[
-	EggFeel: how a Hatchery egg wakes, shivers, opens and closes again, as plain
-	maths over EggConfig's numbers. The game's client and the level viewer
-	(tools/level-viewer) both run it, so both feel alike.
+	EggFeel: how a Hatchery egg bursts: which of its tapes it plays, and how far
+	in (Shared/Machines/EggFigure has the tapes, EggModel its machine). The
+	game's clients and server and the level viewer (tools/level-viewer) all run
+	it, so all feel alike.
 
-	An egg sleeps until someone is within Range. It waits its own share of Wave,
-	shivers for ShiverTime, then its flaps open over OpenTime, one after the
-	other. Once everyone has been gone for Linger it closes over CloseTime; come
-	back while it closes and it opens again from where it is.
+	An egg sleeps, shut and dark, until someone in its room is within Range. It
+	waits its own share of Wave, then plays "burst", once and for all: it
+	shivers, its petals fly open, its lift comes up and a puff of air throws out
+	each spider of its brood in turn (SwarmMind). Then "empty", ever after: open,
+	its lamp low.
 
 	  New() -> State                                 a sleeping egg
-	  Near(settings, was, far) -> boolean            whether someone that far counts as near (the game's server asks)
 	  Step(settings, state, own, far, dt) -> string? moves it on. own: the egg's own number, 0 to 1 (Museum/Eggs);
-	                                                 far: studs to the nearest person
-	                                                 (the game's client: 0 or math.huge, as the server says). "Wake" as it starts to
-	                                                 shiver, "Open" as its flaps part, "Close" as they start back
+	                                                 far: studs to the nearest person. "Burst" as it starts to shiver
+	  Hatched(state, since)                          it began to burst `since` seconds ago
 	  Asleep(state) -> boolean                       shut and still: nothing to draw anew
-	  Pose(settings, state, own, t) -> flaps, swayX, swayZ, glow
-	      flaps: { 0 to 1 } for each of the four; sway: radians it rocks; glow: how bright the inside is
-	  Changes(defaults, tuning) -> string            the numbers that differ, to copy into EggConfig
+	  Tape(state) -> string?, number                 the tape it plays and the seconds into it; none: at rest
+	  Pose(settings, state, input) -> glow           fills input (EggModel.Parts takes it); glow: how bright its lamp is
+	  Wakes(k) -> number                             seconds into "burst" at which the kth spider comes out
+	  Changes(defaults, tuning) -> string            the numbers that differ, to copy into a config
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local EggModel = require(ReplicatedStorage.Source.Shared.EggModel)
+
 export type State = {
-	Phase: string, -- "Asleep", "Waiting", "Shiver", "Opening", "Open" or "Closing"
-	Open: number, -- 0 to 1: how far it has opened
+	Phase: string, -- "Asleep", "Waiting", "Bursting" or "Empty"
 	Clock: number, -- seconds in this phase
-	Away: number, -- seconds since anyone was near, while open
-	Near: boolean,
 }
 
-local TAU = 2 * math.pi
+local TAPES = { Bursting = "burst", Empty = "empty" }
+local X_BYTE = string.byte("x")
 
+local Def = EggModel.Def
 local EggFeel = {}
 
-function EggFeel.New(): State
-	return { Phase = "Asleep", Open = 0, Clock = 0, Away = 0, Near = false }
+-- Which input a valve's cylinder is.
+local function inputOf(id: string): number
+	for k, ch in Def.Channels do
+		if ch[1] == id then
+			return #Def.Joints + k
+		end
+	end
+	error("the egg has no valve " .. id)
+end
+local LAMP = inputOf("lamp")
+
+local lens: { [string]: number } = {}
+local function lenOf(id: string): number
+	local len = lens[id]
+	if not len then
+		len = (EggModel.Machine().Clip(id) :: any).Len
+		lens[id] = len
+	end
+	return len
 end
 
--- Whether someone `far` studs away counts as near it: within Range, or not yet Leave further once they were.
-function EggFeel.Near(settings: any, was: boolean, far: number): boolean
-	return far <= settings.Range or was and far <= settings.Range + settings.Leave
+-- Seconds into a tape at which a valve first opens.
+local function firstOn(id: string, valve: string): number
+	for _, c in Def.Clips do
+		if c.Id == id then
+			local row = c.Rows[valve]
+			for st = 1, if row then #row else 0 do
+				if string.byte(row, st) == X_BYTE then
+					return (st - 1) * 60 / c.Bpm / 4
+				end
+			end
+		end
+	end
+	return 0
+end
+
+function EggFeel.New(): State
+	return { Phase = "Asleep", Clock = 0 }
 end
 
 function EggFeel.Step(settings: any, state: State, own: number, far: number, dt: number): string?
-	local near = EggFeel.Near(settings, state.Near, far)
-	state.Near = near
 	local phase = state.Phase
 	if phase == "Asleep" then
-		if near then
+		if far <= settings.Range then
 			state.Phase, state.Clock = "Waiting", 0
 		end
-	elseif phase == "Waiting" then
+	elseif phase == "Waiting" then -- it is too late to turn back
 		state.Clock += dt
-		if not near then
-			state.Phase = "Asleep"
-		elseif state.Clock >= own * settings.Wave then
-			state.Phase, state.Clock = "Shiver", 0
-			return "Wake"
+		if state.Clock >= own * settings.Wave then
+			state.Phase, state.Clock = "Bursting", 0
+			return "Burst"
 		end
-	elseif phase == "Shiver" then
+	else
 		state.Clock += dt
-		if state.Clock >= settings.ShiverTime then
-			state.Phase, state.Clock = "Opening", 0
-			return "Open"
-		end
-	elseif phase == "Opening" then
-		state.Open = math.min(1, state.Open + dt / math.max(settings.OpenTime, 0.001))
-		if state.Open >= 1 then
-			state.Phase, state.Away = "Open", 0
-		end
-	elseif phase == "Open" then
-		state.Away = if near then 0 else state.Away + dt
-		if state.Away >= settings.Linger then
-			state.Phase = "Closing"
-			return "Close"
-		end
-	else -- closing
-		if near then
-			state.Phase = "Opening"
-			return "Open"
-		end
-		state.Open = math.max(0, state.Open - dt / math.max(settings.CloseTime, 0.001))
-		if state.Open <= 0 then
-			state.Phase = "Asleep"
+		if phase == "Bursting" and state.Clock >= lenOf("burst") then
+			state.Phase, state.Clock = "Empty", state.Clock - lenOf("burst")
 		end
 	end
 	return nil
+end
+
+function EggFeel.Hatched(state: State, since: number)
+	local len = lenOf("burst")
+	if since >= len then
+		state.Phase, state.Clock = "Empty", since - len
+	else
+		state.Phase, state.Clock = "Bursting", math.max(0, since)
+	end
 end
 
 function EggFeel.Asleep(state: State): boolean
 	return state.Phase == "Asleep" or state.Phase == "Waiting"
 end
 
-local function smooth(v: number): number
-	local t = math.clamp(v, 0, 1)
-	return t * t * (3 - 2 * t)
+function EggFeel.Tape(state: State): (string?, number)
+	return TAPES[state.Phase], state.Clock
 end
 
-function EggFeel.Pose(settings: any, state: State, own: number, t: number): ({ number }, number, number, number)
-	-- Each flap starts a little after the one before; which goes first is the egg's own.
-	local stagger, first = settings.Stagger, math.floor(own * 4)
-	local flaps = table.create(4, 0)
-	for k = 1, 4 do
-		local turn = (k - 1 + first) % 4
-		flaps[k] = smooth(state.Open * (1 + 3 * stagger) - turn * stagger)
+function EggFeel.Pose(settings: any, state: State, input: { number }): number
+	local tape = TAPES[state.Phase]
+	if tape then
+		EggModel.Machine().Pose(tape, state.Clock, input)
+	else
+		EggModel.Machine().Rest(input)
 	end
-	local swayX, swayZ = 0, 0
-	if state.Phase == "Shiver" then
-		local rock = math.rad(settings.Shiver) * math.sin(math.pi * math.min(1, state.Clock / math.max(settings.ShiverTime, 0.001)))
-		local at = t * TAU * settings.ShiverSpeed + own * 40
-		swayX, swayZ = rock * math.sin(at), rock * math.sin(at * 1.31 + 1.7)
+	return settings.Glow * input[LAMP]
+end
+
+local wakes: { number } = {}
+function EggFeel.Wakes(k: number): number
+	local at = wakes[k]
+	if not at then
+		at = firstOn("burst", "air" .. k)
+		wakes[k] = at
 	end
-	local pulse = 1 + settings.Pulse * math.sin(t * TAU * settings.PulseSpeed + own * 9)
-	return flaps, swayX, swayZ, settings.Glow * state.Open * state.Open * pulse
+	return at
 end
 
 function EggFeel.Changes(defaults: any, tuning: any): string

@@ -1,157 +1,222 @@
 --!strict
 --[[
-	EggModel: the shape of a Hatchery egg, as plain data: a foot, a body, the glow
-	inside and four flaps that close over the top. A stand-in of plain parts, to
-	be swapped for a model. The game makes Parts of it (the museum's Builder, then
-	Components/Egg on each client) and the level viewer (tools/level-viewer)
-	draws the same list, so both show the same egg.
+	EggModel: the shape of a Hatchery egg, as plain data: a foot bolted to the
+	floor, a body of eight staves with a lamp inside that shows through the
+	seams, a deck on a lift, and four petals that open over the top. It is the
+	teardown's egg (Shared/Machines/EggFigure) stood where the generator laid it.
+	The game makes Parts of it (the museum's Builder, then Components/Egg on each
+	client) and the level viewer (tools/level-viewer) draws the same list, so
+	both show the same egg.
 
-	  Names                       its parts' names, in the order Parts gives them
-	  Parts(settings, egg, flaps?, swayX?, swayZ?, glow?) -> { Part }   where each part is now, in the world
+	  Def, Names, Inputs          its figure, its parts' names in the order Parts gives them, how many inputs it has
+	  Machine()                   its machine (Shared/Machines/Machine), which plays its tapes
+	  Rest() -> input             every valve shut: do not change it
+	  Parts(egg, input?, damage?, out?) -> { Part }   where each part is now, in the world
 	      egg: { x, y, z (the floor under its middle), size, turn, lean, leanTo } (Museum/Eggs)
-	      flaps: 0 (shut) to 1 (open) for each; sway: radians it rocks; glow: how bright the inside is
-	  Reach(settings, egg) -> number   studs from its middle to the furthest it gets sideways, open or shivering
-	  High(settings, egg) -> number    studs from the floor to the highest it gets
+	      input: what its machine says (EggFeel.Pose); none: shut. damage: 0 whole (Figure)
+	  Extent(egg) -> reach, high  studs from its middle to the furthest it gets sideways in any of its tapes,
+	                              and from the floor to the highest
+	  Reach(egg), High(egg)       each alone
+	  Deck(egg, lift) -> number   how high the top of its deck is, the lift that far up (0 to 1): an egg that stands upright
 
-	A Part: Name, Shape ("Ball": an ellipsoid as big as Size), Size, At, Right and
-	Up (its X and Y axes; Z is Right x Up), Color, Glow (the inside only).
+	A Part is Figure's: Name, Shape ("Ball", "Block", "Rod" or "Wedge"), Size, At, Right,
+	Up, Color, Mat, Stage, Gone, Glow.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
+local Def = require(ReplicatedStorage.Source.Shared.Machines.EggFigure)
+local Figure = require(ReplicatedStorage.Source.Shared.Machines.Figure)
+local Machine = require(ReplicatedStorage.Source.Shared.Machines.Machine)
+
 export type Egg = { x: number, y: number, z: number, size: number, turn: number, lean: number, leanTo: number }
-export type Part = {
-	Name: string,
-	Shape: string,
-	Size: { number },
-	At: { number },
-	Right: { number },
-	Up: { number },
-	Color: { number },
-	Glow: number?,
-}
+export type Part = Figure.Part
 
--- Studs, for an egg of size 1.
-local FOOT = { 2.3, 0.7, 2.3 }
-local BODY = { 2, 2.4, 2 }
-local INSIDE = { 1.3, 0.8, 1.3 }
-local INSIDE_HIGH = 2.2 -- its middle over the floor
-local FLAP = { 1.45, 1.25, 0.34 } -- across, from hinge to tip, thick
-local HINGE_OUT, HINGE_HIGH = 0.72, 2.1 -- where a flap turns: from the middle, over the floor
-local HINGE_IN = 0.12 -- of a flap's length is behind its hinge
-
-local SKIN = { 0.27, 0.3, 0.22 }
-local ROOTS = { 0.17, 0.18, 0.14 }
-local PETAL = { 0.34, 0.36, 0.25 }
-local DARK = { 0.08, 0.07, 0.05 } -- the inside, unlit
+local SCALE = 1 / Def.Stud -- studs to a metre of the model
+local IN = 0.0254
+local WAYS = 32 -- ways round that are tried; between two of them it is under a two hundredth more
+local EVERY = 1 / 60 -- seconds between the poses of a tape that are measured: as its machine keeps them
+local TIPS = 8 -- ways an egg may lean that its height is measured for
 
 local EggModel = {}
 
-EggModel.Names = table.freeze({ "Foot", "Body", "Glow", "Flap1", "Flap2", "Flap3", "Flap4" })
+EggModel.Def = Def
+EggModel.Names = Figure.Names(Def)
+EggModel.Inputs = Figure.Inputs(Def)
 
-function EggModel.Parts(settings: any, egg: Egg, flaps: { number }?, swayX: number?, swayZ: number?, glow: number?): { Part }
-	local size = egg.size
-	local c, s = math.cos(egg.turn), math.sin(egg.turn)
-	-- It leans about its foot: its top goes this way by this much.
-	local lx = egg.lean * math.cos(egg.leanTo) + (swayX or 0)
-	local lz = egg.lean * math.sin(egg.leanTo) + (swayZ or 0)
-	local angle = math.sqrt(lx * lx + lz * lz)
-	local ax, az = 0, 0
-	if angle > 1e-6 then
-		ax, az = lz / angle, -lx / angle
-	end
-	local cosA, sinA = math.cos(angle), math.sin(angle)
-	-- A direction of the egg's own, in the world: turned about its height, then leant.
-	local function turned(x: number, y: number, z: number): (number, number, number)
-		local wx, wz = x * c + z * s, -x * s + z * c
-		local along = (ax * wx + az * wz) * (1 - cosA)
-		return wx * cosA - az * y * sinA + ax * along, y * cosA + (az * wx - ax * wz) * sinA, wz * cosA + ax * y * sinA + az * along
-	end
-	local parts: { Part } = {}
-	local function add(name: string, box: { number }, at: { number }, right: { number }, up: { number }, color: { number }, lit: number?)
-		local x, y, z = turned(at[1] * size, at[2] * size, at[3] * size)
-		table.insert(parts, {
-			Name = name,
-			Shape = "Ball",
-			Size = { box[1] * size, box[2] * size, box[3] * size },
-			At = { egg.x + x, egg.y + y, egg.z + z },
-			Right = { turned(right[1], right[2], right[3]) },
-			Up = { turned(up[1], up[2], up[3]) },
-			Color = color,
-			Glow = lit,
-		})
-	end
-	local X, Y = { 1, 0, 0 }, { 0, 1, 0 }
-	add("Foot", FOOT, { 0, FOOT[2] * 0.42, 0 }, X, Y, ROOTS)
-	add("Body", BODY, { 0, BODY[2] / 2 + 0.05, 0 }, X, Y, SKIN)
-	local lit = math.clamp(glow or 0, 0, 1)
-	local bright = settings.GlowColor
-	add("Glow", INSIDE, { 0, INSIDE_HIGH, 0 }, X, Y, {
-		DARK[1] + (bright[1] - DARK[1]) * lit,
-		DARK[2] + (bright[2] - DARK[2]) * lit,
-		DARK[3] + (bright[3] - DARK[3]) * lit,
-	}, glow or 0)
-	local half = FLAP[2] / 2 - HINGE_IN
-	for k = 1, 4 do
-		local around = (k - 0.5) * math.pi / 2
-		local ox, oz = math.cos(around), math.sin(around)
-		local share = if flaps then flaps[k] else 0
-		local out = math.rad(-settings.Closed + (settings.Closed + settings.Opened) * share) -- how far it leans out from upright
-		local dx, dy, dz = ox * math.sin(out), math.cos(out), oz * math.sin(out)
-		add(
-			"Flap" .. k,
-			FLAP,
-			{ ox * HINGE_OUT + dx * half, HINGE_HIGH + dy * half, oz * HINGE_OUT + dz * half },
-			{ -oz, 0, ox },
-			{ dx, dy, dz },
-			PETAL
-		)
-	end
-	return parts
+local machine: Machine.Machine? = nil
+function EggModel.Machine(): Machine.Machine
+	local made = machine or Machine.Of(Def)
+	machine = made
+	return made
 end
 
--- How far the parts get from the egg's middle sideways, and how high.
-local WAYS = 32 -- ways round that are tried; between two of them it is under a two hundredth more
+local rest: { number }? = nil
+function EggModel.Rest(): { number }
+	local input = rest
+	if not input then
+		input = table.create(EggModel.Inputs, 0)
+		EggModel.Machine().Rest(input)
+		rest = input
+	end
+	return input
+end
+
+local place = table.create(12, 0)
+
+-- Where it stands: turned about its height, then leant about its foot, its top going leanTo.
+local function stand(egg: Egg): { number }
+	Figure.Place(egg.x, egg.y, egg.z, egg.turn, place)
+	local lx, lz = egg.lean * math.cos(egg.leanTo), egg.lean * math.sin(egg.leanTo)
+	local angle = math.sqrt(lx * lx + lz * lz)
+	if angle > 1e-6 then
+		local ax, az = lz / angle, -lx / angle
+		local cosA, sinA = math.cos(angle), math.sin(angle)
+		for n = 4, 10, 3 do
+			local x, y, z = place[n], place[n + 1], place[n + 2]
+			local along = (ax * x + az * z) * (1 - cosA)
+			place[n] = x * cosA - az * y * sinA + ax * along
+			place[n + 1] = y * cosA + (az * x - ax * z) * sinA
+			place[n + 2] = z * cosA + ax * y * sinA + az * along
+		end
+	end
+	return place
+end
+
+function EggModel.Parts(egg: Egg, input: { number }?, damage: number?, out: { Part }?): { Part }
+	return Figure.Parts(Def, input or EggModel.Rest(), stand(egg), SCALE * egg.size, damage, out)
+end
+
+-- How far a part gets along a way (nx, ny, nz), from its middle.
+local function along(p: Part, nx: number, ny: number, nz: number): number
+	local r, u, s = p.Right, p.Up, p.Size
+	local bx, by, bz = r[2] * u[3] - r[3] * u[2], r[3] * u[1] - r[1] * u[3], r[1] * u[2] - r[2] * u[1]
+	local a = s[1] / 2 * (r[1] * nx + r[2] * ny + r[3] * nz)
+	local b = s[2] / 2 * (u[1] * nx + u[2] * ny + u[3] * nz)
+	local c = s[3] / 2 * (bx * nx + by * ny + bz * nz)
+	if p.Shape == "Block" then
+		return math.abs(a) + math.abs(b) + math.abs(c)
+	elseif p.Shape == "Wedge" then -- its top is only at its back
+		return math.abs(a) + math.max(math.abs(c) - b, b + c)
+	elseif p.Shape == "Rod" then
+		return math.abs(b) + math.sqrt(a * a + c * c)
+	end
+	return math.sqrt(a * a + b * b + c * c)
+end
+
 local function ends(parts: { Part }, egg: Egg): (number, number)
 	local reach, high = 0, 0
 	for _, p in parts do
-		local r, u = p.Right, p.Up
-		local back = { r[2] * u[3] - r[3] * u[2], r[3] * u[1] - r[1] * u[3], r[1] * u[2] - r[2] * u[1] }
-		local axes = { r, u, back }
-		local tall = 0
-		for n, axis in axes do
-			tall += (p.Size[n] / 2 * axis[2]) ^ 2
+		if p.Gone then
+			continue
 		end
-		high = math.max(high, p.At[2] - egg.y + math.sqrt(tall))
+		high = math.max(high, p.At[2] - egg.y + along(p, 0, 1, 0))
 		local cx, cz = p.At[1] - egg.x, p.At[3] - egg.z
 		for way = 1, WAYS do
 			local nx, nz = math.cos(way / WAYS * 2 * math.pi), math.sin(way / WAYS * 2 * math.pi)
-			local wide = 0
-			for n, axis in axes do
-				wide += (p.Size[n] / 2 * (axis[1] * nx + axis[3] * nz)) ^ 2
-			end
-			reach = math.max(reach, cx * nx + cz * nz + math.sqrt(wide))
+			reach = math.max(reach, cx * nx + cz * nz + along(p, nx, 0, nz))
 		end
 	end
-	return reach * 1.005, high
+	return reach, high
 end
 
-local OPEN = table.freeze({ 1, 1, 1, 1 })
+-- The poses of its tapes in which it reaches furthest each way round, and stands highest, found once on an
+-- egg that stands upright: an egg that leans is widest in another of them than one that does not.
+local extreme: { { number } }? = nil
 
-local function most(settings: any, egg: Egg): (number, number)
-	-- Fully open, and shut but rocked as far over as it shivers.
-	local rock = math.rad(settings.Shiver)
-	local reach, high = ends(EggModel.Parts(settings, egg, OPEN), egg)
-	local shut, top = ends(EggModel.Parts(settings, egg, nil, rock * math.cos(egg.leanTo), rock * math.sin(egg.leanTo)), egg)
-	return math.max(reach, shut), math.max(high, top)
+local function extremes(): { { number } }
+	if extreme then
+		return extreme
+	end
+	local m = EggModel.Machine()
+	local unit = { x = 0, y = 0, z = 0, size = 1, turn = 0, lean = 0, leanTo = 0 }
+	local input = table.create(EggModel.Inputs, 0)
+	local scratch: { Part }? = nil
+	-- The ways it is measured along: round it, level; straight up; and up but tipped each way as far as an egg leans.
+	local ways: { { number } } = {}
+	for way = 1, WAYS do
+		table.insert(ways, { math.cos(way / WAYS * 2 * math.pi), 0, math.sin(way / WAYS * 2 * math.pi) })
+	end
+	table.insert(ways, { 0, 1, 0 })
+	local tip = math.rad(EggConfig.Tilt)
+	for way = 1, TIPS do
+		local round = way / TIPS * 2 * math.pi
+		table.insert(ways, { math.sin(tip) * math.cos(round), math.cos(tip), math.sin(tip) * math.sin(round) })
+	end
+	local most: { number } = table.create(#ways, -1) -- the furthest yet each way
+	local from: { number } = table.create(#ways, 0) -- which pose that was
+	local poses: { { number } } = {}
+	for _, c in Def.Clips do
+		local clip = m.Clip(c.Id) :: Machine.Clip
+		for n = 0, math.ceil(clip.Len / EVERY) do
+			m.Pose(c.Id, math.min(clip.Len, n * EVERY), input)
+			scratch = EggModel.Parts(unit, input, 0, scratch)
+			local kept = false
+			local function keep(k: number, far: number)
+				if far > most[k] + 1e-4 then
+					if not kept then
+						kept = true
+						table.insert(poses, table.clone(input))
+					end
+					most[k], from[k] = far, #poses
+				end
+			end
+			for _, p in scratch :: { Part } do
+				for k, way in ways do
+					local nx, ny, nz = way[1], way[2], way[3]
+					keep(k, p.At[1] * nx + p.At[2] * ny + p.At[3] * nz + along(p, nx, ny, nz))
+				end
+			end
+		end
+	end
+	-- Only those that are still the furthest some way.
+	local list: { { number } }, seen: { [number]: boolean } = {}, {}
+	for k = 1, #ways do
+		if not seen[from[k]] then
+			seen[from[k]] = true
+			table.insert(list, poses[from[k]])
+		end
+	end
+	extreme = list
+	return list
 end
 
-function EggModel.Reach(settings: any, egg: Egg): number
-	local reach = most(settings, egg)
+function EggModel.Extent(egg: Egg): (number, number)
+	-- A list of its own: a list of parts is of one size of egg (Figure.Parts).
+	local parts: { Part }? = nil
+	local reach, high = 0, 0
+	for _, pose in extremes() do
+		parts = EggModel.Parts(egg, pose, 0, parts)
+		local r, h = ends(parts :: { Part }, egg)
+		reach, high = math.max(reach, r), math.max(high, h)
+	end
+	-- A hair more: between the poses that were measured it shakes on its stops.
+	return reach * 1.01, high * 1.01
+end
+
+function EggModel.Reach(egg: Egg): number
+	local reach = EggModel.Extent(egg)
 	return reach
 end
 
-function EggModel.High(settings: any, egg: Egg): number
-	local _, high = most(settings, egg)
+function EggModel.High(egg: Egg): number
+	local _, high = EggModel.Extent(egg)
 	return high
+end
+
+-- The deck's top over the floor, in the model: the lift down, and how far the lift takes it.
+local liftStroke = 0
+for _, ch in Def.Channels do
+	if ch[1] == "lift" then
+		liftStroke = ch[4] * IN
+	end
+end
+EggModel.DeckLow = Def.Deck or 0 -- metres, set below from its parts when the figure does not say
+EggModel.Lift = liftStroke
+
+function EggModel.Deck(egg: Egg, lift: number): number
+	return egg.y + egg.size * SCALE * (EggModel.DeckLow + liftStroke * math.clamp(lift, 0, 1))
 end
 
 return EggModel

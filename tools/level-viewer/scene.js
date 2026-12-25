@@ -334,7 +334,7 @@ export function createScene(root, onPick, G) {
     return thing
   }
 
-  let L, T, walls, hatched, solids = [], blocks = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, locks = true, keys = false, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
+  let L, T, walls, hatched, staged = [], solids = [], blocks = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, locks = true, keys = false, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
      tags = [], shown = null
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
   const { walking, redraw, look, wish } = steer(root, canvas, cam, null, draw)
@@ -537,8 +537,10 @@ export function createScene(root, onPick, G) {
         blocks.push({ l: x - w / 2, r: x + w / 2, b: z - d / 2, f: z + d / 2, low: y + y0, top: y + y1 })
       })
     }
-    // The Hatchery's eggs are drawn by eggs.mjs; here only what is walked into: an egg's body, not its open flaps.
+    // The Hatchery's eggs are drawn by eggs.mjs; here only what is walked into: an egg's body, not its open petals.
     hatched = done && examples && L.eggs || undefined
+    // The Theater's cast is drawn by mascot_view.mjs, each figure at its place on each stage's top.
+    staged = done && examples ? L.examples.filter(e => e.kind === 'stage').map(({ x, y, z, face }) => ({ x, y: y + PROPS.stage.parts[0][3], z, face })) : []
     for (const { x, y, z, solid, high } of hatched || []) blocks.push({ l: x - solid, r: x + solid, b: z - solid, f: z + solid, low: y, top: y + high }) // as the game's Collider (Fittings.lua)
 
     // Trim: a flat shape, drawn out; or only the shape, on the floor.
@@ -1173,9 +1175,10 @@ export function createScene(root, onPick, G) {
     pane.uniforms.opacity.value = night ? 0.25 : 0.35
     for (const thing of overhead) thing.visible = roofed
     for (const { lit: [thing], ends } of shone) thing.geometry.setDrawRange(ends[0], ends[roofed ? 3 : 2] - ends[0])
-    const walked = made.player?.step(dt, wish()), people = [...walking() ? [[cam.x, cam.y - EYE, cam.z]] : [], ...made.guests?.players?.() || []]
-    const stirred = made.eggs?.frame(dt, night, hatched, people), crawled = made.hatchlings?.frame(dt, hatched && L, people) // the Hatchlings after the eggs: they are drawn with them
-    const moving = made.guests?.frame(dt, night) || walked || stirred || crawled, lights = made.guests?.lights()
+    const walked = made.player?.step(dt, wish()), people = [walking() ? { at: [cam.x, cam.y - EYE, cam.z], hidden: !!made.guests?.tucked?.(), fire: made.player?.flame() } : undefined, ...made.guests?.players?.() || []]
+    const crawled = made.hatchlings?.frame(dt, hatched && L, people, locks ? L.locks.flatMap(l => l.doors.map(d => d.opening)) : [], eye.position.toArray()), stirred = made.eggs?.frame(night, hatched) // the Hatchlings first: their swarm steps the eggs, and is drawn with them
+    const performed = made.mascots?.frame(dt, night, staged, L.cast)
+    const moving = made.guests?.frame(dt, night) || walked || stirred || crawled || performed, lights = made.guests?.lights()
     if (lights || dimmed.size) flicker(lights?.factor, lights?.off || [0, 0, 0], lights?.deep || 0)
     look(eye, w / h)
     eye.updateMatrixWorld()
@@ -1184,6 +1187,7 @@ export function createScene(root, onPick, G) {
     renderer.render(world, eye)
     renderer.autoClear = false // over the museum, behind its walls
     made.eggs?.draw(renderer, eye)
+    made.mascots?.draw(renderer, eye)
     if (made.guests?.world.visible) renderer.render(made.guests.world, eye)
     made.player?.draw(renderer, eye, night)
     const inside = walking() && walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`)

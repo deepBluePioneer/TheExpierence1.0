@@ -12,8 +12,8 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Crafts = require(script.Parent.Parent.Crafts)
-local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
 local EggModel = require(ReplicatedStorage.Source.Shared.EggModel)
+local Body = require(ReplicatedStorage.Source.Shared.Machines.Body)
 local Fixtures = require(script.Parent.Parent.Fixtures)
 local Materials = require(script.Parent.Materials)
 local Pace = require(script.Parent.Parent.Pace)
@@ -24,7 +24,8 @@ local Solids = require(script.Parent.Solids)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local HANGING: string = (Tags :: any).Hanging or "Hanging" -- (Studio's command bar keeps an older Tags loaded)
 local EGG: string = (Tags :: any).Egg or "Egg"
-local EGG_ZONE: string = (Tags :: any).EggZone or "EggZone"
+local MASCOT: string = (Tags :: any).Mascot or "Mascot"
+local EGG_SHADOWS = 10 -- parts of an egg that cast a shadow: its biggest
 local Weather = require(script.Parent.Weather)
 
 type Rooms = (string) -> Instance
@@ -475,13 +476,29 @@ local function props(L: any, room: Rooms)
 	end
 end
 
--- The Hatchery's eggs, shut: each a Model tagged Egg. EggService says which have someone near (attribute
--- Near) and every client opens those for itself (EggController). What a client moves only shows: the
+-- The Theater's cast: a root for each figure, at its feet on the stage, looking out. Every client draws
+-- the figure on it and plays its show (MascotController); nothing of it is solid.
+local function cast(L: any, room: Rooms)
+	for _, c in L.cast or {} do
+		local root = Solids.Ghost(
+			Solids.Box(
+				group(room(c.room), "Mascot"),
+				"Root",
+				CFrame.lookAlong(Vector3.new(c.x, c.y, c.z), Vector3.new(c.fx, 0, c.fz)),
+				Vector3.one,
+				Weather.Hidden
+			)
+		)
+		root:SetAttribute("Figure", c.figure)
+		CollectionService:AddTag(root, MASCOT)
+	end
+end
+
+-- The Hatchery's eggs, shut: each a Model tagged Egg. HatchlingService says when one bursts (attribute
+-- Hatch) and every client opens it for itself (EggController). What a client moves only shows: the
 -- Collider stops walkers and never moves, so the server and every client agree on what is solid.
 local function eggs(L: any, room: Rooms)
-	local rooms: { [string]: boolean } = {}
 	for n, egg in L.eggs or {} do
-		rooms[egg.room] = true
 		local model = group(room(egg.room), "Egg")
 		model:SetAttribute("At", Vector3.new(egg.x, egg.y, egg.z))
 		model:SetAttribute("Size", egg.size)
@@ -489,21 +506,14 @@ local function eggs(L: any, room: Rooms)
 		model:SetAttribute("Lean", egg.lean)
 		model:SetAttribute("LeanTo", egg.leanTo)
 		model:SetAttribute("Own", egg.own)
-		model:SetAttribute("Near", false)
-		for _, p in EggModel.Parts(EggConfig, egg) do
-			local part = Solids.Ghost(
-				Solids.Box(
-					model,
-					p.Name,
-					CFrame.fromMatrix(Vector3.new(p.At[1], p.At[2], p.At[3]), Vector3.new(p.Right[1], p.Right[2], p.Right[3]), Vector3.new(p.Up[1], p.Up[2], p.Up[3])),
-					Vector3.new(p.Size[1], p.Size[2], p.Size[3]),
-					Materials.Plain(p.Color)
-				)
-			)
-			part.CastShadow = p.Name == "Body" or p.Name == "Foot"
-			local round = Instance.new("SpecialMesh") -- an ellipsoid as big as the part
-			round.MeshType = Enum.MeshType.Sphere
-			round.Parent = part
+		-- Its parts at rest, as its figure has them (Shared/Machines/Body). The biggest cast a shadow.
+		local parts = Body.Build(EggModel.Parts(egg), model)
+		local big = table.clone(parts)
+		table.sort(big, function(a, b)
+			return a.Size.X * a.Size.Y * a.Size.Z > b.Size.X * b.Size.Y * b.Size.Z
+		end)
+		for k = 1, math.min(EGG_SHADOWS, #big) do
+			big[k].CastShadow = true
 		end
 		-- The same block that stops a walker in the level viewer.
 		local collider = Solids.Box(
@@ -520,23 +530,6 @@ local function eggs(L: any, room: Rooms)
 		CollectionService:AddTag(model, EGG)
 		if n % 20 == 0 then
 			Pace.Rest()
-		end
-	end
-	-- Where EggService looks for players: the room's box. It grows it by how far eggs feel.
-	for _, space in L.spaces do
-		if rooms[space.name] then
-			local b, T = space.box, L.tile
-			local zone = Solids.Ghost(
-				Solids.Box(
-					room(space.name),
-					"EggZone",
-					CFrame.new((b[1] + b[2]) / 2 * T, (space.floor + space.top) / 2, (b[3] + b[4]) / 2 * T),
-					Vector3.new((b[2] - b[1]) * T, space.top - space.floor, (b[4] - b[3]) * T),
-					Weather.Hidden
-				)
-			)
-			zone:SetAttribute("Room", space.name)
-			CollectionService:AddTag(zone, EGG_ZONE)
 		end
 	end
 end
@@ -563,7 +556,7 @@ local function ambience(L: any, room: Rooms)
 end
 
 function Fittings.Build(L: any, room: Rooms)
-	for _, build in { windows, lamps, spots, speakers, signs, crafts, props, eggs, ambience } do
+	for _, build in { windows, lamps, spots, speakers, signs, crafts, props, cast, eggs, ambience } do
 		build(L, room)
 		Pace.Rest()
 	end

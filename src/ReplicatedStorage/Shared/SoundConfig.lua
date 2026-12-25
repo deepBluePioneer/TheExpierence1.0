@@ -118,14 +118,13 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Flame.Stop"] = { Asset = "", Volume = 0.6, PitchJitter = 0.06, Min = 5, Max = 50 }, -- the last puff as you let go
 	["Flame.Pilot"] = { Asset = "", Volume = 0.25, Loop = true, Min = 1, Max = 10 }, -- the pilot flame's hiss while it is in the hand
 	-- Hatchery eggs (EggController; silent until sounds are picked), each from its own egg
-	["Egg.Stir"] = { Asset = "", Volume = 0.5, PitchJitter = 0.15, Min = 3, Max = 30, Cooldown = 0.12, MaxVoices = 4 }, -- it shivers before it opens: a wet creak
-	["Egg.Open"] = { Asset = "", Volume = 0.7, PitchJitter = 0.12, Min = 4, Max = 40, Cooldown = 0.12, MaxVoices = 4 }, -- its flaps peel apart
-	["Egg.Close"] = { Asset = "", Volume = 0.4, PitchJitter = 0.12, Min = 3, Max = 30, Cooldown = 0.12, MaxVoices = 4 }, -- they fold back
+	["Egg.Burst"] = { Asset = "", Volume = 0.8, PitchJitter = 0.12, Min = 4, Max = 45, Cooldown = 0.1, MaxVoices = 4 }, -- it shivers and its petals fly open: a rattle, then air
 
-	-- Hatchlings (HatchlingController; silent until sounds are picked), each from its own body
-	["Hatchling.Hatch"] = { Asset = "", Volume = 0.8, PitchJitter = 0.1, Min = 4, Max = 45 }, -- its legs come over the rim of its egg
-	["Hatchling.Dart"] = { Asset = "", Volume = 0.7, PitchJitter = 0.15, Min = 4, Max = 40, Cooldown = 0.3 }, -- it darts off: a hiss, a scuttle
-	["Hatchling.Step"] = { Asset = "", Volume = 0.25, PitchJitter = 0.25, Min = 2, Max = 22, Cooldown = 0.06, MaxVoices = 4 }, -- a foot comes down
+	-- Hatchlings (HatchlingController; silent until sounds are picked), each from the spider itself
+	["Hatchling.Skitter"] = { Asset = "", Volume = 0.6, Loop = true, Min = 3, Max = 45 }, -- many steel legs on stone: from the nearest few places the swarm is at, louder the more there are
+	["Hatchling.Leap"] = { Asset = "", Volume = 0.7, PitchJitter = 0.15, Min = 4, Max = 40, Cooldown = 0.2, MaxVoices = 3 }, -- it jumps at a face: a ram fires
+	["Hatchling.Hold"] = { Asset = "", Volume = 0.9, PitchJitter = 0.1, Min = 2, Max = 25, Cooldown = 0.2, MaxVoices = 2 }, -- its legs shut round a head
+	["Hatchling.Burn"] = { Asset = "", Volume = 0.6, PitchJitter = 0.2, Min = 4, Max = 40, Cooldown = 0.08, MaxVoices = 4 }, -- fire has it: it hisses and curls up
 
 	-- The Map tool (MapController), from the map in the hand; silent until sounds are picked
 	["Map.Open"] = { Asset = "", Volume = 0.5, PitchJitter = 0.1, Min = 2, Max = 18, Cooldown = 0.15 }, -- the map is taken out: paper unfolds

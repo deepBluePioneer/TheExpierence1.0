@@ -1,65 +1,86 @@
 --!strict
 --[[
-	HatchlingConfig: the Hatchling, a head on six legs that climbs out of some of
-	the Hatchery's eggs. The museum's generator picks its eggs (Museum/Eggs),
-	HatchlingMind is what it does (the game's server), HatchlingBody its legs and
-	parts (each client), and the level viewer (tools/level-viewer) runs the same
-	three files, so a number changed here changes both. It only looks and moves:
-	it does nothing to anyone yet.
+	HatchlingConfig: the Hatchlings, small mechanical spiders that pour out of
+	every egg of the Hatchery and hunt players as a swarm, over floors, walls and
+	ceilings, through the whole museum. SwarmMind is what they do (the game's
+	server), CrawlMap where they can, and the level viewer (tools/level-viewer)
+	runs the same files, so a number changed here changes both.
+
+	They only frighten: they do no harm and take no lives. Fire kills them, and a
+	shut door stops them.
+
+	The spider itself is a machine (Shared/Machines/SpiderFigure, made from its
+	teardown model in tools/animatronic): how its legs move is its tapes, not
+	numbers here.
 ]]
 
 return table.freeze({
-	-- Which eggs hold one. A change here changes the museum: build it again.
-	Share = 0.1, -- of a Hatchery's eggs
-	Least = 1, -- in a Hatchery that has eggs
+	-- How many
+	Brood = 5, -- spiders in every egg (6 at most: the egg has air for six)
+	Most = 200, -- alive at once, in the whole museum. What a frame costs goes by this (measured in Studio: see Near)
+	SpareFar = 40, -- studs from everyone, and out of their room, before one may be taken away to make place for new ones
 
-	-- When it comes out
-	Most = 3, -- out of their eggs at once, in a Hatchery
-	HatchRange = 6, -- studs: someone this near its open egg
-	HatchWait = 3, -- seconds they stay there before it comes
-	HatchTime = 4, -- seconds it takes to climb out
+	-- How big, times the model's own size (a stud across)
+	SizeLeast = 0.6,
+	SizeMost = 0.8,
 
-	-- Its body
-	Head = 1.3, -- studs across
-	Ride = 2, -- studs its middle is over open floor
-	Clear = 0.45, -- studs it keeps over an egg it crosses
-	Rise = 9, -- how fast it comes up and down to that (times a second)
-	WallKeep = 4, -- studs its middle keeps from walls, doorways and cut floor
-	Apart = 3, -- studs two keep from each other
+	-- How they run (a player does 16 studs a second)
+	PaceLeast = 13,
+	PaceMost = 18,
+	CatchUp = 1.8, -- times faster, and straighter, the furthest behind run: straying costs them, and you would lose them
+	CatchFar = 30, -- studs of way beyond Ring at which they run so; nearer it eases off
+	RunLeast = 0.35, -- seconds between the split seconds it stands dead still, at least
+	RunMost = 1.5,
+	Still = 0.12, -- seconds it stands so, about
+	WanderPace = 5, -- studs a second with nobody to hunt
+	Turn = 14, -- how fast it turns to where it goes (times a second)
 
-	-- Its legs
-	Upper = 2.9, -- studs from hip to knee (as long as the other, so a leg can fold right up)
-	Lower = 2.9, -- from knee to foot
-	Thick = 0.2,
-	Spread = 2.3, -- studs from its middle a foot wants to stand
-	Stride = 1.2, -- studs a foot may be from there before it steps
-	StepTime = 0.14, -- seconds a step takes
-	Lift = 0.8, -- studs a foot rises in a step
-	Lead = 0.1, -- seconds ahead of the body a foot steps to
-	FootKeep = 0.25, -- studs a foot keeps from what stops a walker at an egg
+	-- The hunt
+	Reach = 150, -- studs of way, over floors, walls and ceilings, at which one finds you
+	Stray = 5, -- studs further than the best way that one may choose, so they spread out
+	Ring = 13, -- studs of way from you within which it stops running at you and goes round you
+	MillFor = 6, -- seconds they go on round a place you have hidden in
 
-	-- What it does
-	Follow = 8, -- studs it keeps from whoever is nearest
-	Slack = 1.5, -- studs more or less than that it lets be
-	Speed = 7, -- studs a second, following
-	Scare = 5, -- studs: come this near and it darts off
-	DartSpeed = 20, -- studs a second (a player walks 16)
-	DartFar = 18, -- studs away it darts to, when the room has it
-	Calm = 2.5, -- seconds it waits there before it follows again
-	Turn = 7, -- radians a second it turns to look
+	-- The leap at a face
+	Grips = 3, -- on one player at once, and on their way there
+	LeapEvery = 0.5, -- seconds between two leaps at the same player
+	LeapRest = 5, -- seconds before the same spider leaps again
+	LeapLeast = 2, -- studs from it to the face
+	LeapMost = 8,
+	LeapPace = 17, -- studs a second through the air
+	Catch = 1.6, -- studs a face may have moved from where it aimed and still be caught
+	Hold = 1, -- seconds it holds on
+	Cling = 0.75, -- studs from the middle of a head it holds on
+	DropNear = 7, -- studs to the side of you within which one lets go of the ceiling
 
-	-- Its look: stand-in parts
-	Skin = { 0.74, 0.7, 0.6 },
-	Limb = { 0.15, 0.13, 0.11 },
-	Eye = { 0.62, 1, 0.42 }, -- the eggs' glow
+	-- Fire
+	Flame = 18, -- studs from the nozzle the flame kills
+	Fear = 5, -- studs from a flame at which one runs from it
+	FleeFor = 1.4, -- seconds
+	DeadFor = 5, -- seconds a dead one lies there
+
+	-- How they are drawn: parts of a spider by how near it is (the client)
+	Near = 6, -- the nearest ones, drawn whole (61 parts)...
+	NearRange = 25, -- ...within this many studs
+	Middle = 40, -- the next ones, drawn simply (19 parts); any more are 6 parts
+	SendRange = 180, -- studs from a player within which the server tells them of a spider
+
+	-- To look at only (the debug window, the viewer): 1 knocks off its shells, 2 its leg guards, 3 its deck plates.
+	Damage = 0,
+	Eye = { 0.62, 1, 0.42 }, -- what its eyes light to: the eggs' glow
 
 	-- What can be tried live, in the game's debug window and in the viewer: { name, least, most, step }.
 	Sliders = {
-		{ "Most", 0, 8, 1 }, { "HatchRange", 1, 20, 0.5 }, { "HatchWait", 0, 15, 0.25 }, { "HatchTime", 0.5, 12, 0.1 },
-		{ "Ride", 1.2, 3.5, 0.05 }, { "Clear", 0.2, 1.2, 0.05 }, { "Rise", 2, 30, 0.5 }, { "Apart", 0, 8, 0.25 },
-		{ "Spread", 1.6, 2.8, 0.05 }, { "Stride", 0.4, 2, 0.05 }, { "StepTime", 0.04, 0.5, 0.01 }, { "Lift", 0, 2, 0.05 },
-		{ "Lead", 0, 0.25, 0.01 },
-		{ "Follow", 5.5, 20, 0.5 }, { "Slack", 0.25, 5, 0.25 }, { "Speed", 1, 16, 0.25 }, { "Scare", 1, 12, 0.25 },
-		{ "DartSpeed", 4, 30, 0.5 }, { "DartFar", 4, 30, 0.5 }, { "Calm", 0, 15, 0.25 }, { "Turn", 1, 20, 0.5 },
+		{ "Brood", 1, 6, 1 }, { "Most", 0, 400, 10 }, { "SpareFar", 10, 150, 5 },
+		{ "SizeLeast", 0.3, 2, 0.05 }, { "SizeMost", 0.3, 2, 0.05 },
+		{ "PaceLeast", 4, 30, 0.5 }, { "PaceMost", 4, 30, 0.5 }, { "CatchUp", 1, 3, 0.05 }, { "CatchFar", 5, 100, 5 },
+		{ "RunLeast", 0.1, 3, 0.05 }, { "RunMost", 0.1, 5, 0.05 },
+		{ "Still", 0, 1, 0.01 }, { "WanderPace", 1, 16, 0.5 }, { "Turn", 2, 40, 1 },
+		{ "Reach", 20, 400, 10 }, { "Stray", 0, 20, 0.5 }, { "Ring", 4, 40, 1 }, { "MillFor", 0, 30, 0.5 },
+		{ "Grips", 0, 8, 1 }, { "LeapEvery", 0, 5, 0.1 }, { "LeapRest", 0, 20, 0.5 }, { "LeapLeast", 0.5, 6, 0.1 }, { "LeapMost", 3, 14, 0.25 },
+		{ "LeapPace", 6, 40, 1 }, { "Catch", 0.2, 5, 0.1 }, { "Hold", 0, 5, 0.1 }, { "Cling", 0, 2, 0.05 }, { "DropNear", 1, 20, 0.5 },
+		{ "Flame", 4, 40, 1 }, { "Fear", 0, 20, 0.5 }, { "FleeFor", 0, 6, 0.1 }, { "DeadFor", 0, 30, 0.5 },
+		{ "Near", 0, 40, 1 }, { "NearRange", 5, 80, 1 }, { "Middle", 0, 200, 5 }, { "SendRange", 40, 400, 10 },
+		{ "Damage", 0, 3, 1 },
 	} :: { { any } },
 }) -- stylua: ignore

@@ -8,6 +8,8 @@
 //     G.read(text)                         the plan in a draft
 //     G.layout(plan) -> L                  on the grid: .spaces, .stairs, .edges, .openings, .links, .problems, .warnings
 //     G.fitOut(L, art) -> L                and everything in it. art: [{ id, set, title, artist, aspect }]
+//     G.crawlMap(L) -> map                 everywhere the swarm can crawl (CrawlMap.lua), as plain lists; G.luaMap(L): Luau's own,
+//     for G.ways, the module itself; coarse: from the plainer roofs the game builds; G.shared(name): a file of Shared, as Luau
 //     G.paintingGrid(L), G.frameFaces(hung), G.studs(L, props), G.coverDistance(L, view, name), G.wallRuns(L)   for drawing and checks
 //     G.PROPS, FIXTURES, CRAFTS, ROLES, WINDOW, SIGN, SPEAKER, LEAF, ALCOVE, HANG   the generator's own measures
 //
@@ -98,6 +100,14 @@ export function createGenerator(sources) {
       return { ...rest, block: floats(block), floor: floats(floor), roof: floats(roof) }
     },
     coverDistance: (L, view, name) => call(Sight, 'Cover', twins.get(L), twins.get(view), name),
+    ways: load('CrawlMap'), shared: name => world.load(`ReplicatedStorage/Shared/${name}.lua`),
+    roofs: (L, grain) => plain(call(load('Roofs'), 'Of', twins.get(L), grain), new Map()),
+    luaMap: (L, coarse) => coarse ? call(load('CrawlMap'), 'Of', twins.get(L), call(load('Roofs'), 'Of', twins.get(L), 1)) : call(load('CrawlMap'), 'Of', twins.get(L)),
+    crawlMap(L) {
+      const map = call(load('CrawlMap'), 'Of', twins.get(L)), byTile = t => new Map(t.entries().map(([k, v]) => [pointOf(k), v.arr]))
+      const lists = Object.fromEntries(['Kind', 'Room', 'X', 'Y', 'Z', 'A0', 'A1', 'B0', 'B1', 'Face', 'First', 'To', 'Long', 'Turn', 'Door'].map(k => [k, map.get(k).arr]))
+      return { Count: map.get('Count'), ...lists, ...Object.fromEntries(['N', 'A', 'B'].map(k => [k, map.get(k).arr.map(v => v.arr)])), Corners: byTile(map.get('Corners')) }
+    },
     wallRuns: L => plain(call(load('Trim'), 'Runs', twins.get(L)), new Map()),
     finishOf(space) { const { floor, wall } = plain(call(Finishes, 'Of', twins.get(space)), new Map()); return [floor, wall] },
     OUTSIDE: plain(Finishes.get('Outside'), new Map()), roofSkin: (color, below) => call(Finishes, 'Roof', twins.get(color), below === 1),

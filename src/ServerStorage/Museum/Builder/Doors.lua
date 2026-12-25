@@ -5,10 +5,11 @@
 	KeyService, GameFlowService and ElevatorController take it from there by tag.
 
 	  Doors.Build(L, room)   room(name) -> the Model for a space's parts
-	    Doorway   a marker in every opening (tagged Doorway): From, To
+	    Doorway   a marker in every opening (tagged Doorway): From, To, Opening
 	    Leaves    four panels to a closed doorway, two to a side, which slide one
 	              behind the other into the wall (tagged Door, one DoorId to a room);
-	              a lock on it, and an unseen button on both sides
+	              a lock on it, and an unseen button on both sides, which unlocks it, and
+	              from then on shuts and opens it
 	    Alcove    the lining of the hole behind a key's painting, its lamp, and a
 	              KeyPlace in the middle
 	    Lift      zone, lever, floor display and the spawn, in the room "Elevator"
@@ -262,6 +263,7 @@ function Doors.Build(L: any, room: Rooms)
 		)
 		marker:SetAttribute("From", o.a)
 		marker:SetAttribute("To", o.b)
+		marker:SetAttribute("Opening", k) -- its number in L.openings (HatchlingService: which are shut)
 		CollectionService:AddTag(marker, Tags.Doorway)
 	end
 	for _, locked in L.locks do
@@ -283,7 +285,6 @@ function Doors.Build(L: any, room: Rooms)
 				button:SetAttribute("DoorId", "Lock" .. id)
 				button:SetAttribute("KeyId", id)
 				button:SetAttribute("Label", opens)
-				button:SetAttribute("Once", true)
 				local place = unseen(button, PromptLocation.Name, button.CFrame, button.Size)
 				place:SetAttribute("ActionText", "Unlock")
 				place:SetAttribute("ObjectText", opens)

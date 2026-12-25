@@ -26,6 +26,7 @@ local PARTS = {
 	"signs",
 	"lights",
 	"examples",
+	"cast",
 	"eggs",
 	"hung",
 	"spots",

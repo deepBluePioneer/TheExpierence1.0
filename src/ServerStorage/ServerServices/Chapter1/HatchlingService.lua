@@ -1,29 +1,39 @@
 --!strict
 --[[
-	HatchlingService (server): where every Hatchling is.
+	HatchlingService (server): the Hatchery's eggs and the swarm that comes out
+	of them.
 
-	Some of the Hatchery's eggs hold one (the museum's generator: Museum/Eggs
-	marks them, the layout is Museum/Level.Made). This runs Shared/HatchlingMind
-	for each, the same maths the level viewer runs: it waits in its egg until the
-	egg is open and someone has stood by it, climbs out, follows whoever is
-	nearest and darts off when they come close. It does nothing to anyone yet.
+	Someone comes near an egg and it bursts; its spiders hunt whoever is nearest
+	through the whole museum, over floors, walls and ceilings. What they do is
+	Shared/SwarmMind over Museum/CrawlMap, the same as the level viewer runs.
+	This gives it the players (where they are, whether they hide, the fire they
+	make), the doors that are shut, and time. They hurt no one: fire kills them
+	and a shut door stops them.
 
-	One that is out is an invisible anchored Part tagged Hatchling in
-	Workspace.Monsters, which this moves every Heartbeat; clients draw its head
-	and legs on it (HatchlingController). Its egg gets the attribute Hatched, and
-	stays open. Who is in the room comes from EggService (its zone), looked up on
-	a Timer. With nobody there and none on the move it does nothing.
+	What clients are told:
+	  the swarm     Shared/SwarmWire's packets over the unreliable signal Swarm, ten times a second, to everyone
+	                within SendRange of a spider. No instance is made for one. Every packet says all there is to say
+	                of a spider, so whoever joins late needs nothing more
+	  an egg        attribute Hatch on its Model: the server's time as it began to burst. It stays open
 
-	Dev only (Studio / DebugConfig.AllowedUserIds), from the "Hatchlings" section
-	of the debug window: SetTuning(key, value) for any HatchlingConfig slider,
-	HatchNow() (the one nearest you climbs out, if fewer than Most are out) and
-	PutBack() (all back in their eggs).
+	Workspace attributes, once a second, for the debug window and tests: SwarmAlive; SwarmStep and SwarmWorst
+	(milliseconds a frame spent on the swarm, on average and at worst); SwarmSent (kilobytes sent in that second to
+	whoever was sent the most).
 
-	Patterns: Knit service; state machine (HatchlingMind's, one per Hatchling);
-	Timer for the periodic look.
+	The CrawlMap is made when the museum stands (spread over frames). With no
+	eggs, or before that, nothing is done.
+
+	Dev only (Studio / DebugConfig.AllowedUserIds), from the debug window's
+	"Hatchlings" and "Hatchery eggs" sections: SetTuning(key, value) for the
+	sliders of HatchlingConfig and EggConfig, Burst(all) (the nearest egg, or all
+	of them), Kill() (the nearest spider), Clear() (every spider is gone) and
+	PutBack() (every egg is whole again).
+
+	Patterns: Knit service; state machine (SwarmMind's); Timer for the periodic looks.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
@@ -37,249 +47,348 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
-local EggFeel = require(ReplicatedStorage.Source.Shared.EggFeel)
 local HatchlingConfig = require(ReplicatedStorage.Source.Shared.HatchlingConfig)
-local HatchlingMind = require(ReplicatedStorage.Source.Shared.HatchlingMind)
+local HidingSpots = require(ReplicatedStorage.Source.Shared.HidingSpots)
+local SwarmMind = require(ReplicatedStorage.Source.Shared.SwarmMind)
+local SwarmWire = require(ReplicatedStorage.Source.Shared.SwarmWire)
+local CrawlMap = require(ServerStorage.Source.Museum.CrawlMap)
 local MuseumLevel = require(ServerStorage.Source.Museum.Level)
+local Pace = require(ServerStorage.Source.Museum.Pace)
+local Roofs = require(ServerStorage.Source.Museum.Roofs)
 
-local LOOK = 0.15 -- seconds between looks at who is in the room, and at whether the museum is another
+local LOOK = 0.15 -- seconds between looks at the doors, and at whether the museum is another
 local FEET = Vector3.new(0, 3, 0) -- from the middle of a character down to the floor
-local SLOW = 0.1 -- seconds a step counts for, at most
+local SLOW = 0.1 -- seconds a frame counts for, at most
+local BUSY = 0.01 -- seconds of a frame spent on making the CrawlMap
+local EYE_FAR = 8 -- studs the camera a player says they have may be from their body
+local EYE = Vector3.new(0, 1.5, 0) -- from the middle of a character to its eyes
 
--- What the debug window may change, and between what (HatchlingConfig.Sliders).
-local TUNABLE: { [string]: { number } } = {}
-for _, e in HatchlingConfig.Sliders do
-	TUNABLE[e[1]] = { e[2], e[3] }
+-- What the debug window may change, between what, and whose number it is.
+local TUNABLE: { [string]: { any } } = {}
+for whose, config in { Swarm = HatchlingConfig :: any, Eggs = EggConfig :: any } do
+	for _, e in config.Sliders do
+		if e[1] ~= "Damage" then -- each screen's own
+			TUNABLE[e[1]] = { e[2], e[3], whose }
+		end
+	end
 end
-
-type Kept = {
-	state: HatchlingMind.State,
-	egg: Instance?, -- its egg's Model
-	root: BasePart?, -- once it is out
-	phase: string, -- as its root says
-}
-type Room = { den: HatchlingMind.Den, minds: { Kept } }
 
 local HatchlingService = Knit.CreateService({
 	Name = "HatchlingService",
 	Client = {
+		Swarm = Knit.CreateUnreliableSignal(), -- (packet): SwarmWire's
 		SetTuning = Knit.CreateSignal(), -- (key, value), dev only
-		HatchNow = Knit.CreateSignal(), -- (), dev only
+		Burst = Knit.CreateSignal(), -- (all: boolean), dev only
+		Kill = Knit.CreateSignal(), -- (), dev only
+		Clear = Knit.CreateSignal(), -- (), dev only
 		PutBack = Knit.CreateSignal(), -- (), dev only
 	},
 })
 
 function HatchlingService:KnitInit()
-	self.Tuning = TableUtil.Copy(HatchlingConfig, true) :: any
+	self.Tuning = { Swarm = TableUtil.Copy(HatchlingConfig, true) :: any, Eggs = TableUtil.Copy(EggConfig, true) :: any }
 	self._trove = Trove.new()
-	self._rooms = {} :: { Room }
-	self._layout = nil :: any -- the museum these are of
+	self._layout = nil :: any -- the museum this swarm is of
 	self._ready = false -- whether it was built, at the last look
-	self._roots = {} :: { BasePart } -- the players in an egg room
+	self._making = nil :: any -- the promise of its CrawlMap
+	self._map = nil :: any
+	self._swarm = nil :: SwarmMind.Swarm?
+	self._models = {} :: { [number]: Instance } -- the eggs' Models, by the tile each stands on
+	self._beat, self._sinceBeat = 0, 0
+	self._sent = {} :: { [Player]: number } -- bytes, this second
+	self._spent, self._worst, self._frames = 0, 0, 0
 end
 
-local canTune = DevAccess.Allowed
-
-local function folder(): Folder
-	local existing = Workspace:FindFirstChild("Monsters")
-	if existing and existing:IsA("Folder") then
-		return existing
-	end
-	local made = Instance.new("Folder")
-	made.Name = "Monsters"
-	made.Parent = Workspace
-	return made
-end
-
-local function place(state: HatchlingMind.State): CFrame
-	return CFrame.lookAlong(Vector3.new(state.X, state.Y, state.Z), Vector3.new(math.cos(state.Face), 0, math.sin(state.Face)))
-end
-
--- Everything back as a museum starts: no Hatchling out, no egg left open.
-function HatchlingService:_clear()
-	for _, room in self._rooms do
-		for _, kept in room.minds do
-			if kept.root then
-				kept.root:Destroy()
-			end
-			if kept.egg and kept.egg.Parent then
-				kept.egg:SetAttribute("Hatched", nil)
-			end
+---------------------------------------------------------------------------
+-- The museum
+---------------------------------------------------------------------------
+-- All eggs whole, no spider anywhere.
+function HatchlingService:_fill()
+	for _, model in self._models do
+		if model.Parent then
+			model:SetAttribute("Hatch", nil)
 		end
 	end
-	table.clear(self._rooms)
-end
-
--- One in each egg the museum's layout says holds one.
-function HatchlingService:_fill()
-	self:_clear()
-	local L = MuseumLevel.Made
-	self._layout = L
-	if not (L and L.eggs and Workspace:GetAttribute("LevelReady") == true) then
+	table.clear(self._models)
+	self._swarm = nil
+	local L, map = self._layout, self._map
+	if not (L and map) then
 		return
 	end
-	-- The eggs' Models, by the tile each stands on (an egg has a tile to itself).
 	local T = L.tile
-	local models: { [string]: Instance } = {}
 	for _, model in CollectionService:GetTagged(Tags.Egg) do
 		local at = model:GetAttribute("At")
 		if typeof(at) == "Vector3" and model:IsDescendantOf(Workspace) then
-			models[math.floor(at.X / T) .. "," .. math.floor(at.Z / T)] = model
+			self._models[at.X // T * 4096 + at.Z // T] = model
 		end
 	end
-	local names: { string }, byRoom: { [string]: { any } } = {}, {}
-	for _, egg in L.eggs do
-		if not byRoom[egg.room] then
-			byRoom[egg.room] = {}
-			table.insert(names, egg.room)
-		end
-		table.insert(byRoom[egg.room], egg)
+	self._swarm = SwarmMind.New(CrawlMap, map, L.eggs, L.seed or 1)
+	self:_doors()
+end
+
+-- Another museum, or this one only now ready: makes its CrawlMap, then its swarm.
+function HatchlingService:_look()
+	local L, ready = MuseumLevel.Made, Workspace:GetAttribute("LevelReady") == true
+	if L == self._layout and ready == self._ready then
+		self:_doors()
+		return
 	end
-	for _, name in names do
-		local den = HatchlingMind.Den(T, L.floors[name] or {}, byRoom[name])
-		local minds: { Kept } = {}
-		for _, egg in byRoom[name] do
-			if egg.holds then
-				table.insert(minds, {
-					state = HatchlingMind.New(den, egg),
-					egg = models[math.floor(egg.x / T) .. "," .. math.floor(egg.z / T)],
-					root = nil,
-					phase = "Inside",
-				})
-			end
-		end
-		if #minds > 0 then
-			table.insert(self._rooms, { den = den, minds = minds })
+	self._layout, self._ready = L, ready
+	if self._making then
+		self._making:cancel()
+		self._making = nil
+	end
+	self._map = nil
+	self:_fill()
+	if not (L and ready and L.eggs and #L.eggs > 0) then
+		return
+	end
+	self._making = Pace.Run(function()
+		return CrawlMap.Of(L, Roofs.Of(L, 1)) -- the roofs the game builds
+	end, BUSY)
+		:andThen(function(map)
+			self._making = nil
+			self._map = map
+			self:_fill()
+		end)
+		:catch(warn)
+end
+
+-- Which openings are shut (DoorService keeps DoorClosed on their markers).
+function HatchlingService:_doors()
+	local swarm = self._swarm
+	if not swarm then
+		return
+	end
+	for _, marker in CollectionService:GetTagged(Tags.Doorway) do
+		local k = marker:GetAttribute("Opening")
+		if typeof(k) == "number" then
+			swarm.Closed[k] = if marker:GetAttribute("DoorClosed") == true then true else nil :: any
 		end
 	end
 end
 
--- It starts out of its egg: its root, for clients to draw it on.
-function HatchlingService:_hatch(kept: Kept)
-	local state = kept.state
-	local egg = state.Egg
-	local root = Instance.new("Part")
-	root.Name = "Hatchling"
-	root.Anchored = true
-	root.CanCollide, root.CanQuery, root.CanTouch = false, false, false
-	root.Transparency = 1
-	root.CastShadow = false
-	root.Size = Vector3.one * self.Tuning.Head
-	root.CFrame = place(state)
-	root:SetAttribute("Phase", state.Phase)
-	root:SetAttribute("Egg", Vector3.new(egg.x, egg.y, egg.z))
-	root:SetAttribute("EggSize", egg.size)
-	root:SetAttribute("EggHigh", egg.high)
-	CollectionService:AddTag(root, Tags.Hatchling)
-	root.Parent = folder()
-	kept.root, kept.phase = root, state.Phase
-	if kept.egg and kept.egg.Parent then
-		kept.egg:SetAttribute("Hatched", true)
+---------------------------------------------------------------------------
+-- The players
+---------------------------------------------------------------------------
+-- The fire somebody makes: from their eyes the way they look, as their own screen draws it. Their camera is what
+-- their client says, so it counts only if it is by their head.
+local function fireOf(player: Player, root: BasePart, reach: number): { number }?
+	if root:GetAttribute("Firing") ~= true then
+		return nil
+	end
+	local at, way = root.Position + EYE, root.CFrame.LookVector
+	local fine, state = pcall(function()
+		return (player :: any):GetCameraState()
+	end)
+	local camera = if fine and state then state.CFrame else nil
+	if typeof(camera) == "CFrame" and (camera.Position - root.Position).Magnitude <= EYE_FAR then
+		at, way = camera.Position, camera.LookVector
+	end
+	return { at.X, at.Y, at.Z, way.X, way.Y, way.Z, reach }
+end
+
+function HatchlingService:_people(): { any }
+	local people = {}
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not (character and root and root:IsA("BasePart") and humanoid and humanoid.Health > 0) then
+			continue
+		end
+		local feet, head = root.Position - FEET, character:FindFirstChild("Head")
+		local face = if head and head:IsA("BasePart") then head.Position else root.Position + EYE
+		table.insert(people, {
+			id = player.UserId,
+			x = feet.X,
+			y = feet.Y,
+			z = feet.Z,
+			hx = face.X,
+			hy = face.Y,
+			hz = face.Z,
+			hidden = HidingSpots.StateOf(root) ~= "",
+			fire = fireOf(player, root, self.Tuning.Swarm.Flame),
+		})
+	end
+	return people
+end
+
+-- From where somebody sees the museum: their body, or whoever they watch once they are out (LivesService).
+local function placeOf(player: Player): Vector3?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		return root.Position
+	end
+	local focus = player.ReplicationFocus
+	return if focus and focus:IsA("BasePart") then focus.Position else nil
+end
+
+---------------------------------------------------------------------------
+-- Every frame
+---------------------------------------------------------------------------
+function HatchlingService:_send(swarm: SwarmMind.Swarm)
+	self._beat += 1
+	if #swarm.Spiders == 0 then
+		return
+	end
+	local range = self.Tuning.Swarm.SendRange
+	for _, player in Players:GetPlayers() do
+		local at = placeOf(player)
+		if not at then
+			continue
+		end
+		for _, packet in SwarmWire.For(swarm.Clock, swarm.Spiders, at.X, at.Y, at.Z, range, self._beat) do
+			self.Client.Swarm:Fire(player, packet)
+			self._sent[player] = (self._sent[player] or 0) + buffer.len(packet)
+		end
 	end
 end
 
 function HatchlingService:_step(dt: number)
-	if #self._rooms == 0 then
+	local swarm: SwarmMind.Swarm? = self._swarm
+	if not swarm then
 		return
 	end
-	local people: { any } = {}
-	for _, root in self._roots do
-		if root.Parent then
-			local feet = root.Position - FEET
-			table.insert(people, { x = feet.X, y = feet.Y, z = feet.Z })
+	local from = os.clock()
+	SwarmMind.Step(swarm, self.Tuning.Swarm, self.Tuning.Eggs, self:_people(), dt)
+	for _, event in swarm.Events do
+		if event[1] == "Burst" then
+			local egg = swarm.Nests[event[5]].Egg
+			local model = self._models[egg.x // self._layout.tile * 4096 + egg.z // self._layout.tile]
+			if model and model.Parent then
+				model:SetAttribute("Hatch", Workspace:GetServerTimeNow())
+			end
 		end
 	end
-	for _, room in self._rooms do
-		for _, kept in room.minds do
-			local state = kept.state
-			-- In its egg with the egg shut and nobody about: nothing to do.
-			if state.Phase == "Inside" and #people == 0 and EggFeel.Asleep(state.Feel) then
-				continue
-			end
-			local x, y, z, face = state.X, state.Y, state.Z, state.Face
-			if HatchlingMind.Step(self.Tuning, self._eggTuning, room.den, state, people, dt) == "Hatch" then
-				self:_hatch(kept)
-			end
-			local root = kept.root
-			if not root then
-				continue
-			end
-			if state.X ~= x or state.Y ~= y or state.Z ~= z or state.Face ~= face then
-				root.CFrame = place(state)
-			end
-			if kept.phase ~= state.Phase then
-				kept.phase = state.Phase
-				root:SetAttribute("Phase", state.Phase)
-			end
+	self._sinceBeat += dt
+	if self._sinceBeat >= SwarmWire.Beat then
+		self._sinceBeat %= SwarmWire.Beat
+		self:_send(swarm)
+	end
+	local spent = (os.clock() - from) * 1000
+	self._spent += spent
+	self._worst = math.max(self._worst, spent)
+	self._frames += 1
+end
+
+-- What it costs, for the debug window and tests.
+function HatchlingService:_report()
+	local most = 0
+	for _, bytes in self._sent do
+		most = math.max(most, bytes)
+	end
+	table.clear(self._sent)
+	local swarm: SwarmMind.Swarm? = self._swarm
+	Workspace:SetAttribute("SwarmAlive", if swarm then swarm.Alive else 0)
+	Workspace:SetAttribute("SwarmStep", math.round(self._spent / math.max(1, self._frames) * 100) / 100)
+	Workspace:SetAttribute("SwarmWorst", math.round(self._worst * 100) / 100)
+	Workspace:SetAttribute("SwarmSent", math.round(most / 100) / 10)
+	self._spent, self._worst, self._frames = 0, 0, 0
+end
+
+---------------------------------------------------------------------------
+-- Dev tools
+---------------------------------------------------------------------------
+-- The one of `list` nearest a player; at(one): where it is, nil to leave it out.
+local function nearestTo<T>(player: Player, list: { T }, at: (T) -> Vector3?): T?
+	local from = placeOf(player)
+	if not from then
+		return nil
+	end
+	local best: T?, least = nil, math.huge
+	for _, one in list do
+		local where = at(one)
+		local far = if where then (where - from).Magnitude else math.huge
+		if far < least then
+			best, least = one, far
+		end
+	end
+	return best
+end
+
+function HatchlingService:_burst(player: Player, all: boolean)
+	local swarm: SwarmMind.Swarm? = self._swarm
+	if not swarm then
+		return
+	end
+	local shut = {}
+	for _, nest in swarm.Nests do
+		if nest.Feel.Phase == "Asleep" or nest.Feel.Phase == "Waiting" then
+			table.insert(shut, nest)
+		end
+	end
+	if not all then
+		shut = { nearestTo(player, shut, function(nest: SwarmMind.Nest): Vector3?
+			return Vector3.new(nest.Egg.x, nest.Egg.y, nest.Egg.z)
+		end) }
+	end
+	for _, nest in shut do
+		SwarmMind.Burst(swarm, nest)
+		local egg = nest.Egg
+		local model = self._models[egg.x // self._layout.tile * 4096 + egg.z // self._layout.tile]
+		if model then -- (the swarm's events are cleared before the next step)
+			model:SetAttribute("Hatch", Workspace:GetServerTimeNow())
 		end
 	end
 end
 
 function HatchlingService:KnitStart()
 	local trove = self._trove
-	local eggs = Knit.GetService("EggService")
-	-- The eggs' numbers as the server has them: Range and Leave may be tuned live (EggService).
-	self._eggTuning = setmetatable({}, {
-		__index = function(_, key)
-			local tuned = eggs.Tuning[key]
-			return if tuned ~= nil then tuned else (EggConfig :: any)[key]
-		end,
-	})
-
 	local clock = trove:Add(Timer.new(LOOK))
 	trove:Connect(clock.Tick, function()
-		self._roots = eggs:Roots()
-		-- Another museum, or this one only now ready: start over.
-		local ready = Workspace:GetAttribute("LevelReady") == true
-		if MuseumLevel.Made ~= self._layout or ready ~= self._ready then
-			self._ready = ready
-			self:_fill()
-		end
+		self:_look()
 	end)
 	clock:StartNow()
+	local second = trove:Add(Timer.new(1))
+	trove:Connect(second.Tick, function()
+		self:_report()
+	end)
+	second:Start()
 	trove:Connect(RunService.Heartbeat, function(dt: number)
 		self:_step(math.min(dt, SLOW))
 	end)
-	trove:Add(function()
-		self:_clear()
+	trove:Connect(Players.PlayerRemoving, function(player: Player)
+		self._sent[player] = nil
 	end)
 
 	-- Dev tools: validate everything, the client may send anything.
+	local allowed = DevAccess.Allowed
 	trove:Connect(self.Client.SetTuning, function(player: Player, key: unknown, value: unknown)
 		local range = if typeof(key) == "string" then TUNABLE[key] else nil
-		if not canTune(player) or range == nil then
+		if not allowed(player) or range == nil then
 			return
 		end
 		if typeof(value) ~= "number" or value ~= value or value < range[1] or value > range[2] then
 			return
 		end
-		self.Tuning[key :: string] = value
+		self.Tuning[range[3]][key :: string] = value
 	end)
-	trove:Connect(self.Client.HatchNow, function(player: Player)
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if not (canTune(player) and root and root:IsA("BasePart")) then
+	trove:Connect(self.Client.Burst, function(player: Player, all: unknown)
+		if allowed(player) then
+			self:_burst(player, all == true)
+		end
+	end)
+	trove:Connect(self.Client.Kill, function(player: Player)
+		local swarm: SwarmMind.Swarm? = self._swarm
+		if not allowed(player) or not swarm then
 			return
 		end
-		local best: Kept?, least, home: Room? = nil, math.huge, nil
-		for _, room in self._rooms do
-			if HatchlingMind.Out(room.den) >= self.Tuning.Most then
-				continue
-			end
-			for _, kept in room.minds do
-				local egg = kept.state.Egg
-				local far = (Vector3.new(egg.x, egg.y, egg.z) - root.Position).Magnitude
-				if kept.state.Phase == "Inside" and far < least then
-					best, least, home = kept, far, room
-				end
-			end
+		local spider = nearestTo(player, swarm.Spiders, function(s: SwarmMind.Spider): Vector3?
+			return if s.Phase == "Dead" then nil else Vector3.new(s.X, s.Y, s.Z)
+		end)
+		if spider then
+			SwarmMind.Kill(swarm, spider)
 		end
-		if best and home then
-			best.state.Phase, best.state.Clock, best.state.Stood = "Hatching", 0, 0
-			self:_hatch(best)
+	end)
+	trove:Connect(self.Client.Clear, function(player: Player)
+		if allowed(player) and self._swarm then
+			SwarmMind.Clear(self._swarm)
 		end
 	end)
 	trove:Connect(self.Client.PutBack, function(player: Player)
-		if canTune(player) then
+		if allowed(player) then
 			self:_fill()
 		end
 	end)

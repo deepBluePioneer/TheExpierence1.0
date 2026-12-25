@@ -16,6 +16,7 @@ return table.freeze({
 	-- How far away each kind of thing is still stepped while in view (studs)
 	EggFar = 220,
 	HatchlingFar = 260,
+	MascotFar = 400, -- the Theater's cast (they stand still past MascotConfig.Far anyway)
 	HeldFar = 160, -- other players' arms holding their tools
 
 	-- The ball monster: within this of the camera its limbs are always moved (their
@@ -27,6 +28,7 @@ return table.freeze({
 		table.freeze({ "Near", 0, 60, 1 }),
 		table.freeze({ "EggFar", 20, 1200, 10 }),
 		table.freeze({ "HatchlingFar", 20, 1200, 10 }),
+		table.freeze({ "MascotFar", 20, 1200, 10 }),
 		table.freeze({ "HeldFar", 20, 1200, 10 }),
 		table.freeze({ "BallNear", 0, 300, 5 }),
 	}),

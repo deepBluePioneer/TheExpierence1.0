@@ -3,19 +3,20 @@
 	EggController (client, visual only)
 
 	Opens the Hatchery's eggs (Models tagged Egg, built by the museum's Builder
-	from Shared/EggModel) on this screen: an Egg component each. The server says
-	which have someone near (attribute Near, EggService); such an egg shivers and
-	its four flaps open, with a glow inside, and closes once it is left alone
-	(Shared/EggFeel, the same maths the level viewer runs). They only open: they
-	do nothing to anyone yet.
+	from Shared/EggModel) on this screen: an Egg component each. Someone comes
+	near one, the server says it bursts (attribute Hatch, HatchlingService): it
+	shivers, its four petals fly open, and it lets out its spiders
+	(HatchlingController). It stays open and dark (its tapes, played by
+	Shared/EggFeel: the same maths the level viewer runs).
 
-	The eggs most open light the room, Lights of them at most. Their sounds come
-	from each egg (SoundConfig Egg.Stir, Egg.Open, Egg.Close; silent until picked).
+	The brightest light the room, Lights of them at most. Their sound comes from
+	each egg (SoundConfig Egg.Burst; silent until picked).
 
 	Debug window (F4) section "Hatchery eggs": every slider of EggConfig, live
-	(Range and Leave go to the server, the rest is your own screen), gizmos, and
-	Print changes for the numbers to copy into EggConfig. Workspace attribute
-	EggDebug = true switches the gizmos on without the window.
+	(Range and Wave go to the server, the rest is your own screen; Damage knocks
+	parts off every egg, to look at), gizmos, Burst the nearest, Burst all, All
+	whole again, and Print changes for the numbers to copy into EggConfig.
+	Workspace attribute EggDebug = true switches the gizmos on without the window.
 
 	Patterns: Knit controller; component per tagged Model (streams in and out);
 	data-driven config (Tuning, a copy of EggConfig read every frame).
@@ -47,15 +48,13 @@ local EGG_RADIUS = 4 -- studs round its middle that hold all of it, flaps open (
 local function brighter(a: Egg.Egg, b: Egg.Egg): boolean
 	return a.Lit > b.Lit
 end
-local SOUNDS = { Wake = "Egg.Stir", Open = "Egg.Open", Close = "Egg.Close" }
-local SERVER = { Range = true, Leave = true } -- the sliders EggService uses
+local SERVER = { Range = true, Wave = true } -- the sliders HatchlingService uses
 
 local Tuning = TableUtil.Copy(EggConfig, true) :: any
-local DebugDraw = { Enabled = false, Range = true, Awake = true, Zone = false }
+local DebugDraw = { Enabled = false, Range = true, State = true }
 local GIZMO_GROUPS = {
-	{ "Range", "How far eggs feel, round each player (green)" },
-	{ "Awake", "Eggs: someone near yellow, still open orange" },
-	{ "Zone", "Where the server looks for players (blue)" },
+	{ "Range", "How near they burst, round each player (green)" },
+	{ "State", "Eggs: bursting (yellow), empty (orange)" },
 }
 
 local EggController = Knit.CreateController({ Name = "EggController" })
@@ -83,11 +82,10 @@ function EggController:_remove(model: Instance)
 	end
 end
 
-function EggController:_step(dt: number)
+function EggController:_step()
 	if next(self._eggs) == nil then
 		return
 	end
-	local now = time()
 	ViewCull.Refresh()
 	local far = ViewCull.Tuning.EggFar
 	local glowing = self._glowing
@@ -95,14 +93,13 @@ function EggController:_step(dt: number)
 	local all, stepped = 0, 0
 	for _, egg in self._eggs do
 		all += 1
-		-- Only an egg that is awake is asked about: a sleeping one does nothing anyway.
-		local seen = EggFeel.Asleep(egg.State) and not (egg.Near or egg.Hatched) or ViewCull.Sees(egg.At + EGG_MIDDLE, EGG_RADIUS, far)
+		-- Only an egg that has burst is asked about: a whole one does nothing anyway.
+		local seen = not egg.Hatch or ViewCull.Sees(egg.At + EGG_MIDDLE, EGG_RADIUS, far)
 		if seen then
 			stepped += 1
 		end
-		local turned = egg:Step(dt, now, seen)
-		if turned and egg.Glow then
-			self._audio:Play(SOUNDS[turned], egg.Glow)
+		if egg:Step(seen) and egg.Glow then
+			self._audio:Play("Egg.Burst", egg.Glow)
 		end
 		if egg.Lit > 0.02 then
 			table.insert(glowing, egg)
@@ -142,40 +139,40 @@ function EggController:_drawGizmos()
 			end
 		end
 	end
-	if DebugDraw.Awake then
+	if DebugDraw.State then
 		for _, egg in self._eggs do
-			if egg.Near or not EggFeel.Asleep(egg.State) then
-				Ceive.PushProperty("Color3", if egg.Near then Color3.fromRGB(255, 225, 60) else Color3.fromRGB(255, 140, 40))
+			if egg.Hatch then
+				local empty = egg.State.Phase == "Empty"
+				Ceive.PushProperty("Color3", if empty then Color3.fromRGB(255, 140, 40) else Color3.fromRGB(255, 225, 60))
 				Ceive.Ray:Draw(egg.At, egg.At + Vector3.yAxis * 5)
-			end
-		end
-	end
-	if DebugDraw.Zone then
-		Ceive.PushProperty("Color3", Color3.fromRGB(70, 150, 255))
-		local grow = Vector3.one * 2 * (Tuning.Range + Tuning.Leave)
-		for _, part in CollectionService:GetTagged(Tags.EggZone) do
-			if part:IsA("BasePart") then
-				Ceive.Box:Draw(part.CFrame, part.Size + grow, false)
 			end
 		end
 	end
 end
 
 function EggController:_drawPanel()
-	local count, near, awake = 0, 0, 0
+	local count, burst = 0, 0
 	for _, egg in self._eggs do
 		count += 1
-		near += if egg.Near then 1 else 0
-		awake += if EggFeel.Asleep(egg.State) then 0 else 1
+		burst += if egg.Hatch then 1 else 0
 	end
-	Iris.Text({ string.format("%d eggs here: %d with someone near, %d awake", count, near, awake) })
+	Iris.Text({ string.format("%d eggs here, %d have burst", count, burst) })
 	Iris.Text({ "How many and how big: EggConfig, then build the museum again" })
+	if Iris.Button({ "Burst the nearest egg" }).clicked() then
+		self._service.Burst:Fire(false)
+	end
+	if Iris.Button({ "Burst all" }).clicked() then
+		self._service.Burst:Fire(true)
+	end
+	if Iris.Button({ "All whole again" }).clicked() then
+		self._service.PutBack:Fire()
+	end
 	Iris.SeparatorText({ "Gizmos" })
 	IrisBind.Checkbox(DebugDraw, "Enabled", "Draw gizmos")
 	for _, g in GIZMO_GROUPS do
 		IrisBind.Checkbox(DebugDraw, g[1], g[2])
 	end
-	Iris.SeparatorText({ "Tuning (Range and Leave: server)" })
+	Iris.SeparatorText({ "Tuning (Range and Wave: server)" })
 	for _, e in EggConfig.Sliders do
 		if IrisBind.Slider(Tuning, e[1], e[1], e[2], e[3], e[4]) and SERVER[e[1]] then
 			self._service.SetTuning:Fire(e[1], Tuning[e[1]])
@@ -197,7 +194,7 @@ end
 function EggController:KnitStart()
 	local trove = self._trove
 	self._audio = Knit.GetController("AudioController")
-	self._service = Knit.GetService("EggService")
+	self._service = Knit.GetService("HatchlingService")
 	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Egg), function(model)
 		self:_add(model)
 	end)
@@ -207,8 +204,8 @@ function EggController:KnitStart()
 	for _, model in CollectionService:GetTagged(Tags.Egg) do
 		self:_add(model)
 	end
-	trove:Connect(RunService.RenderStepped, function(dt: number)
-		self:_step(dt)
+	trove:Connect(RunService.RenderStepped, function()
+		self:_step()
 		self:_drawGizmos()
 	end)
 	trove:Add(function()

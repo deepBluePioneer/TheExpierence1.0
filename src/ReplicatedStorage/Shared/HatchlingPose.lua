@@ -1,0 +1,127 @@
+--!strict
+--!native
+--[[
+	HatchlingPose: how a Hatchling looks while it does what SwarmMind says: which
+	tape of its machine it plays, how it stands on a floor, a wall or a ceiling,
+	and with how many parts. The game's clients (Components/Hatchling) and the
+	level viewer (tools/level-viewer/hatchlings.mjs) both draw it by this.
+
+	  Defs                                     the spider whole, and its two plainer bodies (Machines/SpiderFigure)
+	  Tape(phase, since, moving, clock, id) -> tape, seconds
+	      since: seconds in that phase; clock: seconds that go on for all of them; id: its own number, so that
+	      no two step in time
+	  Fill(phase, since, moving, clock, id, input)      that pose's inputs, for Parts (Inputs() of them)
+	  Shared(phase, since, moving, clock, id) -> input  the same, worked out once for all that go in step at that
+	      clock (STEPS of them do not): for drawing a crowd. Good until the next call
+	  Place(x, y, z, nx, ny, nz, fx, fy, fz, out) -> place     Figure's place: at a point of a surface, n out of it, f ahead
+	  Parts(detail, input, place, size, damage?, out?) -> { Part }     detail: 1 whole to 3 plainest
+	  Detail(rank, far, settings) -> detail    for the rank-th nearest (from 1), so many studs off
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Machines = ReplicatedStorage.Source.Shared.Machines
+local Def = require(Machines.SpiderFigure)
+local Figure = require(Machines.Figure)
+local Machine = require(Machines.Machine)
+
+local RATE = 1.6 -- times the scuttle tape's own speed: as fast as the eye still sees legs step
+local STEP = 60 / 240 / 4 -- seconds a step of the leap's and the dead tape takes
+local SPREAD, SHUT, HELD = 5 * STEP, 11 * STEP, 27 * STEP -- in the leap's tape: legs spread; they shut round a face; just before it lets go
+local KICKS = 9 * STEP -- in the dead tape: past its stagger
+
+local STEPS = 12 -- how many ways of being out of step there are
+
+local HEIGHT = #Def.Joints + #Def.Channels + 1 -- the input that is its height; its pitch comes after
+
+local Pose = {}
+
+local function plainer(k: number): any
+	local def: any = table.clone(Def :: any)
+	local less = (Def :: any).Plainer[k]
+	def.Bones, def.Parts, def.Spans = less.Bones, less.Parts, less.Spans
+	return def
+end
+Pose.Defs = { Def :: any, plainer(1), plainer(2) }
+
+local machine = Machine.Of(Def)
+
+function Pose.Inputs(): number
+	return Figure.Inputs(Def)
+end
+
+function Pose.Tape(phase: string, since: number, moving: boolean, clock: number, id: number): (string, number)
+	if phase == "Dead" then
+		return "dead", KICKS + since
+	elseif phase == "Leap" or phase == "Drop" then
+		return "attackIdle", math.min(SPREAD + since, SHUT)
+	elseif phase == "Hold" then
+		return "attackIdle", math.min(SHUT + since, HELD)
+	elseif moving then
+		return "scuttle", clock * RATE + id % STEPS * 0.137
+	end
+	return "idle", clock + id % STEPS * 1.618
+end
+
+function Pose.Fill(phase: string, since: number, moving: boolean, clock: number, id: number, input: { number })
+	local tape, t = Pose.Tape(phase, since, moving, clock, id)
+	machine.Pose(tape, t, input)
+	input[HEIGHT] = 0 -- where it is says that
+	if phase ~= "Dead" then
+		input[HEIGHT + 1] = 0 -- and which way it stands; only a dead one turns over on its own
+	end
+end
+
+local own = table.create(Figure.Inputs(Def), 0)
+local shared: { [number]: { At: number, Input: { number } } } = {}
+function Pose.Shared(phase: string, since: number, moving: boolean, clock: number, id: number): { number }
+	if phase == "Dead" or phase == "Leap" or phase == "Drop" or phase == "Hold" then
+		Pose.Fill(phase, since, moving, clock, id, own)
+		return own
+	end
+	local key = id % STEPS + (if moving then STEPS else 0)
+	local kept = shared[key]
+	if not kept then
+		kept = { At = -1, Input = table.create(Figure.Inputs(Def), 0) }
+		shared[key] = kept
+	end
+	if kept.At ~= clock then
+		kept.At = clock
+		Pose.Fill(phase, since, moving, clock, id, kept.Input)
+	end
+	return kept.Input
+end
+
+function Pose.Place(x: number, y: number, z: number, nx: number, ny: number, nz: number, fx: number, fy: number, fz: number, out: { number }): { number }
+	local long = math.max(1e-6, math.sqrt(nx * nx + ny * ny + nz * nz))
+	nx, ny, nz = nx / long, ny / long, nz / long
+	local off = fx * nx + fy * ny + fz * nz
+	fx, fy, fz = fx - nx * off, fy - ny * off, fz - nz * off
+	long = math.sqrt(fx * fx + fy * fy + fz * fz)
+	if long < 1e-3 then -- half way through turning right round: any way along the surface
+		fx, fy, fz = ny, -nx, 0
+		if math.abs(nz) > 0.9 then
+			fx, fy, fz = nz, 0, -nx
+		end
+		long = math.max(1e-6, math.sqrt(fx * fx + fy * fy + fz * fz))
+	end
+	fx, fy, fz = fx / long, fy / long, fz / long
+	out[1], out[2], out[3] = x, y, z
+	out[4], out[5], out[6] = ny * fz - nz * fy, nz * fx - nx * fz, nx * fy - ny * fx -- its left: up x front
+	out[7], out[8], out[9] = nx, ny, nz
+	out[10], out[11], out[12] = fx, fy, fz
+	return out
+end
+
+function Pose.Parts(detail: number, input: { number }, place: { number }, size: number, damage: number?, out: { Figure.Part }?): { Figure.Part }
+	return Figure.Parts(Pose.Defs[detail], input, place, size / Def.Stud, damage, out)
+end
+
+function Pose.Detail(rank: number, far: number, settings: any): number
+	if rank <= settings.Near and far <= settings.NearRange then
+		return 1
+	end
+	return if rank <= settings.Near + settings.Middle then 2 else 3
+end
+
+return Pose

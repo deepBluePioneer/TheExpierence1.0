@@ -273,6 +273,8 @@ import { spaced } from '/hunt_words.mjs'
 import { GLASS, LAY_NAMES, lightMap, litShare } from '/looks.mjs'
 
 const $ = id => document.getElementById(id)
+// Where the Hatchlings can crawl in a layout (hatchery.mjs), by the generator that made it.
+const mapOf = L => ({ ways: G.ways, map: G.luaMap(L) })
 let G, plan, L, steps = [], timer, selected, drawing, view, overlay, scene
 
 const add = (parent, tag, attrs, text) => {
@@ -385,7 +387,7 @@ function overview() {
 }
 $('walk').onclick = () => {
   if (scene.cam.dist === 0) { guests?.exit(); return overview() }
-  scene.walk(selected || 'Lobby')
+  scene.walk(selected || document.body.classList.contains('twin') && mirror?.room() || 'Lobby')
   guests?.enter()
   scene.player.enter()
   $('walk').textContent = 'Back to overview'
@@ -430,7 +432,9 @@ async function load3D() { // Three.js loads the first time it is needed -> wheth
   try { scene = (await import('/scene.js')).createScene($('scene'), name => document.body.classList.contains('night') || select(name), G)
     if (scene) scene.player = await (await import('/first_person.mjs')).createFirstPerson(scene)
     if (scene) scene.eggs = await (await import('/eggs.mjs')).createEggs(scene)
-    if (scene) scene.hatchlings = await (await import('/hatchlings.mjs')).createHatchlings(scene, scene.eggs) } catch (e) {
+    if (scene) scene.hatchlings = await (await import('/hatchlings.mjs')).createHatchlings(scene, scene.eggs, mapOf)
+    // The Theater's cast is new: a server started before it was added can't hand it out, and the rest still shows.
+    if (scene) try { scene.mascots = (await import('/mascot_view.mjs')).createMascots(scene) } catch (e) { console.warn('No mascot on the stage: restart the viewer\'s server.', e) } } catch (e) {
     console.error(e)
     scene = undefined
     $('error').textContent = "Couldn't load the 3D view. If the viewer was just updated, restart its server and reload."
@@ -479,7 +483,7 @@ $('nightMode').onclick = async () => {
   if (on && !night) {
     $('nightMode').disabled = true
     try {
-      night = await (await import('/night_view.mjs')).createNightView({ map: $('map'), box: $('night'), panel: $('nightPanel'), monster: $('monsterPanel'), toMonster: () => showMonster(true), legend: $('mapLegend'), renew: () => $('generate').click(), beside }, G.PROPS, G.CRAFTS)
+      night = await (await import('/night_view.mjs')).createNightView({ mapOf, map: $('map'), box: $('night'), panel: $('nightPanel'), monster: $('monsterPanel'), toMonster: () => showMonster(true), legend: $('mapLegend'), renew: () => $('generate').click(), beside }, G.PROPS, G.CRAFTS)
       if (L) night.level(L)
     } catch (e) {
       console.error(e)

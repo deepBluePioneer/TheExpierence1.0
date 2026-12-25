@@ -27,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GridConfig = require(ReplicatedStorage.Source.Shared.GridConfig)
 local Art = require(script.Parent.Art)
 local Crafts = require(script.Parent.Crafts)
+local Cast = require(script.Parent.Cast)
 local Eggs = require(script.Parent.Eggs)
 local Glass = require(script.Parent.Glass)
 local Heights = require(script.Parent.Heights)
@@ -113,6 +114,7 @@ function Museum.FitOut(L: any, art: { any }): any
 	L.lights = Lights.Standing(L) -- first those that stand, which the props keep clear of
 	local filled = Props.Of(L)
 	L.examples, L.sight = filled.props, { bare = filled.bare, full = filled.full }
+	L.cast = Cast.Of(L) -- the Theater's, on its stage
 	Lists.Add(L.lights, Lights.Hanging(L))
 	Pace.Rest()
 	L.art = art

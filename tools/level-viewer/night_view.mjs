@@ -1,11 +1,13 @@
 // The night simulator in the page: the map with everyone on it, the night as a Machinations diagram, its rules, and
 // what hundreds of nights come to. The night itself is night.mjs.
 // The monster's own page (monster_page.mjs) shows the same night: its tree goes into box too, its numbers into monster.
-//   const view = await createNightView({ map, box, panel, monster, legend, renew, beside, toMonster }, PROPS, CRAFTS)   view.on(true)   view.level(L)
+//   const view = await createNightView({ mapOf, map, box, panel, monster, legend, renew, beside, toMonster }, PROPS, CRAFTS)   view.on(true)   view.level(L)
 import { createMonsterPage } from './monster_page.mjs'
 import { ENDS, FROM, MUSEUMS, ODD, PLANS, RESPAWNS, RULES, STEP, asGame, balanced, createNight, defaults, middleOf, museumFor, numbersOf, placeOf, readRules, spread, stays, withRules } from './night.mjs'
 import { FILES, lairOf } from './hunter.mjs'
 import { doing } from './hunt_words.mjs'
+import { createRoblox } from './roblox.mjs'
+import { HATCHERY_FILES, createHatchery } from './hatchery.mjs'
 
 const NS = 'http://www.w3.org/2000/svg'
 const svg = (parent, tag, attrs = {}, text) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); if (text !== undefined) el.textContent = text; return parent.appendChild(el) }
@@ -19,6 +21,8 @@ const HATCH = { Fierce: 'M-.5 .5L.5 -.5M0 2L2 0M1.5 2.5L2.5 1.5', Wild: 'M0 1Q.5
 const VIEW = { wide: 90, far: 40 } // degrees, studs: a player's cone on the map
 const GOLD = '#e0a11b', TEAL = '#0f8a80', BLUE = '#2868c8' // as in 3D: seen from the corner of its eye, where it searches, what it hears
 const STAGE = { webbed: '#8d877b', wiping: '#f2a600', clean: '#257de0', restored: '#008a17' }, INK = '#2b2a28', SOFT = '#55524c', RED = '#c9372c'
+const EGG = { Shut: '#3f3a34', Hatching: '#e8e23a', Empty: '#cfc8bb' } // an egg on the map, by what it is doing
+const CAST_COLOR = '#c98a14'
 const SPEEDS = [1, 5, 20, 60, 200], NIGHTS = 40, ROWS = 4, ROW = 12 // of nights in a row: how many, and how long
 const BUDGET = 14 // milliseconds of every frame the night may take: faster than that it can't go
 const WATCH = 15 // seconds someone who is out watches one of the others, before the next
@@ -29,15 +33,25 @@ const MARKS = {
   // A lock's shape, and a key with that shape for a head.
   badge: (g, x, y, { sides, color }, r) => sides ? svg(g, 'path', { d: `M${Array.from({ length: sides }, (_, k) => { const t = (sides === 4 ? Math.PI / 4 : 0) + k * 2 * Math.PI / sides; return `${x + Math.sin(t) * r} ${y - Math.cos(t) * r}` }).join('L')}z`, fill: color, stroke: INK, 'stroke-width': r * 0.16 }) : svg(g, 'circle', { cx: x, cy: y, r, fill: color, stroke: INK, 'stroke-width': r * 0.16 }),
   key: (g, x, y, lock, r) => { const d = `M${x} ${y}v${r * 2}m0 ${-r * 0.75}h${r * 0.6}M${x} ${y + r * 1.9}h${r * 0.7}`; svg(g, 'path', { d, fill: 'none', stroke: INK, 'stroke-width': r * 0.6 }); svg(g, 'path', { d, fill: 'none', stroke: lock.color, 'stroke-width': r * 0.32 }); return MARKS.badge(g, x, y, lock, r) },
+  // An egg from above. A spider; and one of the Theater's cast, by its first letter.
+  egg: (g, x, y, r = 0.32) => svg(g, 'circle', { cx: x, cy: y, r, fill: EGG.Shut, stroke: '#fff', 'stroke-width': r * 0.2 }),
+  spider: g => { svg(g, 'path', { d: 'M-1.1 -.9L-.3 -.2L.3 .2L1.1 .9M-1.1 .9L-.3 .2L.3 -.2L1.1 -.9M-1.3 0H1.3M-.5 -1.2L0 0L.5 1.2M.5 -1.2L0 0L-.5 1.2', fill: 'none', stroke: INK, 'stroke-width': 0.22, 'stroke-linejoin': 'round' }); return svg(g, 'circle', { r: 0.5, fill: INK, stroke: '#fff', 'stroke-width': 0.12 }) },
+  cast: (g, letter) => { svg(g, 'rect', { x: -1, y: -1, width: 2, height: 2, rx: 0.45, fill: CAST_COLOR, stroke: '#fff', 'stroke-width': 0.2 }); svg(g, 'text', { y: 0.5, 'text-anchor': 'middle' }, letter).style.cssText = 'font-size:1.45px;fill:#fff;font-weight:700' },
   easel: (g, x, y) => svg(g, 'path', { d: `M${x - 0.6} ${y + 0.5}h1.2l-.6 -1.2z`, fill: STAGE.wiping, stroke: '#fff', 'stroke-width': 0.15 }),
 }
 
+// mapOf: createHatchery's (hatchery.mjs)
 // renew(): makes a new museum, which then comes in through level(L)
 // toMonster(): goes to the monster's page
-export async function createNightView({ map, box, panel, monster, legend, renew, beside, toMonster }, PROPS, CRAFTS) {
+export async function createNightView({ mapOf, map, box, panel, monster, legend, renew, beside, toMonster }, PROPS, CRAFTS) {
   const get = async url => { const res = await fetch(url); if (!res.ok) throw Error(`${url}: ${res.status}`); return res }
-  const sources = Object.fromEntries(await Promise.all([...new Set([...FROM, ...FILES])].map(async f => [f, await (await get(`/game/${f}`)).text()])))
+  const sources = Object.fromEntries(await Promise.all([...new Set([...FROM, ...FILES, ...HATCHERY_FILES])].map(async f => [f, await (await get(`/game/${f}`)).text()])))
   const numbers = numbersOf(sources)
+  // The Hatchery's eggs and spiders, on the night's own clock: they hunt the crew, but hurt nobody, so the night's numbers are the same
+  // without them, and the hundreds of nights go without.
+  const { load } = createRoblox({ sources }), hatchery = createHatchery(name => load(`ReplicatedStorage/Shared/${name}.lua`), mapOf)
+  const hunted = () => { const at = night.state.crew.map(p => ['out', 'gone', 'aboard'].includes(p.doing) ? undefined : { at: [p.at[0], night.hunter.eyes(p) - 4.5, p.at[1]], hidden: p.doing === 'hidden' }), you = mirror?.walker(); return you ? [...at, you] : at }
+  const shut = () => night.state.locks.flatMap((l, k) => l.stage === 'used' ? [] : level.locks[k].doors.map(d => d.opening)) // the locked doors nobody has opened yet
   const rules = { ...defaults(), ...balanced(2, numbers) }, still = matchMedia('(prefers-reduced-motion: reduce)').matches
   let place, night, shown = false, playing = false, speed = 20, seed = 1, last = 0, owed = 0, results, before, level, T = 4
   let lair, minds = true // the museum as the monster meets it; whether what it senses is drawn
@@ -158,25 +172,29 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
   next.setAttribute('aria-label', 'Watch the next one')
   const see = html(html(eyes, 'label', { textContent: 'What it senses ' }), 'input', { type: 'checkbox', checked: true, onchange: () => { minds = see.checked; draw() } })
   const outs = html(eyes, 'span')
-  who.onchange = () => { watch(who.value); draw() }
+  const hatch = html(eyes, 'button', { textContent: 'Hatch an egg', hidden: true, title: 'Bursts one now, the nearest if you walk inside, as the debug window does in the game. Otherwise an egg bursts when someone comes near it', onclick: () => { const you = mirror?.walker(), far = ({ egg }) => you ? Math.hypot(egg.x - you[0], egg.z - you[2]) : 0, [next] = hatchery.eggs.filter(({ state }) => hatchery.phase(state) === 'Shut').sort((a, b) => far(a) - far(b)); if (next) { hatchery.hatch(next.n); spots.hatchery = { ...den, at: [next.egg.x, next.egg.y, next.egg.z], wide: 28, face: [den.at[0] - next.egg.x, den.at[2] - next.egg.z], far: 14, pitch: 0.5 }; watch('hatchery') } if (!playing && !night.state.over) setPlaying(true); draw() } })
+  who.onchange = () => { if (den) spots.hatchery = den; watch(who.value); draw() } // the whole Hatchery again, after one of its eggs
   const stillIn = () => night.state.crew.filter(p => p.doing !== 'gone' && p.doing !== 'aboard')
   const watchable = () => [...stillIn().map(p => String(p.id)), 'monster']
-  const nameOf = key => key === 'all' ? 'The whole museum' : key === 'monster' ? 'The monster' : `Player ${+key + 1}`
+  let den // the Hatchery as one of them, all of it
+  let spots = {} // places to watch: { key: { name, at: [x, y, z], wide: studs, and how it is seen in 3D (museum_view.mjs) } }
+  const nameOf = key => spots[key] ? spots[key].name : key === 'all' ? 'The whole museum' : key === 'monster' ? 'The monster' : `Player ${+key + 1}`
   const subject = key => key === 'monster' ? night.state.beast : night.state.crew[key]
-  const turn = by => { const list = ['all', ...watchable()]; watch(list[(list.indexOf(watched) + by + list.length) % list.length]); draw() }
+  const turn = by => { const list = ['all', ...watchable(), ...Object.keys(spots)]; watch(list[(list.indexOf(watched) + by + list.length) % list.length]); draw() }
   function watch(key) {
     if (key !== 'all' && watched === 'all') { home = map.getAttribute('viewBox'); view = home.split(' ').map(Number) }
     if (key === 'all' && home) { map.setAttribute('viewBox', home); home = undefined }
     watched = key
-    mirror?.watch(key)
+    hatch.hidden = key !== 'hatchery'
+    mirror?.watch(key, spots[key])
   }
   // Whom someone who is out watches now: the others one by one, then the monster.
   const watches = p => { const list = watchable(); return list[Math.floor((night.state.time - p.left) / WATCH) % list.length] }
   function follow() {
     const S = night.state, gone = S.crew.filter(p => p.doing === 'gone')
-    if (S.over && watched !== 'all') watch('all')
-    if (watched !== 'all' && !watchable().includes(watched)) watch(watchable().find(k => k > watched) || watchable()[0]) // they are out, or home: on to the next
-    const options = ['all', ...watchable()]
+    if (S.over && watched !== 'all' && !spots[watched]) watch('all')
+    if (watched !== 'all' && !spots[watched] && !watchable().includes(watched)) watch(watchable().find(k => k > watched) || watchable()[0]) // they are out, or home: on to the next
+    const options = ['all', ...watchable(), ...Object.keys(spots)]
     if (who.dataset.has !== options.join()) { who.dataset.has = options.join(); who.replaceChildren(); for (const value of options) html(who, 'option', { value, textContent: nameOf(value) }) }
     who.value = watched
     let text = S.over || !gone.length ? '' : gone.map(p => `Player ${p.id + 1} is out, watching ${nameOf(watches(p)).replace('The', 'the')}`).join('. ') + '.'
@@ -185,12 +203,12 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
     if (outs.textContent !== text) outs.textContent = text
     let zoom = 1
     if (watched !== 'all') {
-      const [, , w, h] = home.split(' ').map(Number), { at } = subject(watched), wide = Math.min(w, 48), high = wide * h / w, to = [at[0] / T - wide / 2, at[1] / T - high / 2, wide, high]
+      const [, , w, h] = home.split(' ').map(Number), spot = spots[watched], at = spot ? [spot.at[0], spot.at[2]] : subject(watched).at, wide = Math.min(w, spot ? spot.wide / T : 48), high = wide * h / w, to = [at[0] / T - wide / 2, at[1] / T - high / 2, wide, high]
       view = playing && !still && speed <= 60 ? view.map((v, k) => v + (to[k] - v) * 0.15) : to // glides to them
       map.setAttribute('viewBox', view.join(' '))
       zoom = view[2] / w
     }
-    return Math.max(0.45, zoom)
+    return Math.max(spots[watched] ? 0.2 : 0.45, zoom)
   }
   box.append(treeBox)
   // The flow diagram, only if wanted: this browser remembers.
@@ -306,6 +324,10 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
       ['Search', g => svg(g, 'circle', { r: 1.1, fill: 'none', stroke: TEAL, 'stroke-width': 0.25 }), () => 'The part it is searching, and the places in it that it still wants to look at.'],
       ['Terror', g => { svg(g, 'circle', { cx: -0.6, cy: 0.4, r: 0.7, fill: 'none', stroke: DREAD, 'stroke-width': 0.3 }); svg(g, 'path', { d: 'M0 0L1.3 -1', stroke: DREAD, 'stroke-width': 0.25, 'stroke-dasharray': '.3 .2' }) }, () => `Whom it is out to scare, and where it goes for that: the next room. It stands there in their sight, paces about out of it so that their lights flicker, waits on the ceiling for them to come in, darts across a doorway, feels round the door frame with a limb, or follows them along the ceiling. It scurries off once they look; only waiting on the ceiling it may drop on someone who doesn't. All its moves are listed under "Its moves". ${rules.terror ? `For ${rules.terror} minutes after the quiet start it does nothing else; later` : 'It does this'} only while it keeps away.`],
       ['Flickering lights', g => svg(g, 'circle', { r: 1.1, fill: RED, 'fill-opacity': 0.12, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.4 .3' }), () => `Lights flicker inside this ring, ${game.flicker} studs around the monster. They stay steady while it sneaks up to scare someone. Players it reaches leave for where the lights are steady; careful ones hide if they can.`],
+      ['Egg', g => MARKS.egg(g, 0, 0, 0.5), () => "The Hatchery's eggs. Each bursts soon after a player comes near, and spiders pour out."],
+      ['Bursting, empty egg', g => ['Hatching', 'Empty'].forEach((is, k) => MARKS.egg(g, k - 0.5, 0, 0.4).setAttribute('fill', EGG[is])), () => 'Yellow: its spiders are coming out. Pale: they have left it.'],
+      ['Spider', g => MARKS.spider(g), () => 'Hunts the nearest player through the whole museum, over floors, walls and ceilings (paler: up there), leaps at their face and holds on for a second: its body is red then. A door that is still locked stops it, and only fire kills it: walk inside with the flamethrower. It hurts nobody, so it does not change the night. Played fast, the swarm skips some of its steps.'],
+      ['Stage cast', g => MARKS.cast(g, 'D'), () => "The Theater's figures, by their first letters: the dodo, the owl usher and the maestro. They play their show, and do nothing to anyone. Pick \"The stage\" beside the map's arrows, with the 3D view on, to watch them."],
       ['Webbed painting', disc(STAGE.webbed), () => 'Still covered in web: on its wall, being carried to an easel, or dropped where someone was chased.'],
       ['Painting on an easel', disc(STAGE.wiping), () => 'Its web is being wiped off now. If the player runs, it has to be started again.'],
       ['Clean painting', disc(STAGE.clean), () => 'Wiped, and on its way back to its own spot on the wall. It pays nothing until it hangs there.'],
@@ -391,7 +413,7 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
 
   // ---------------------------------------------------------------- The map
   let mirror // the same night in 3D, beside the map (museum_view.mjs)
-  let layer, moods = [], floors = [], dots = [], people = [], bolts = [], keys = [], looks, mind, beast, flicker, big = 1
+  let layer, moods = [], floors = [], dots = [], people = [], bolts = [], keys = [], shells = [], crawlers = [], crowd, actors = [], looks, mind, beast, flicker, big = 1
   function drawMap() {
     layer?.remove()
     layer = svg(map, 'g', { class: 'nightmap' })
@@ -409,6 +431,9 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
     dots = S.art.map(a => ({ stage: '', el: svg(layer, 'circle', { ...at(a.home.at), r: 0.45, stroke: '#fff', 'stroke-width': 0.12 }) }))
     keys = S.locks.map(l => { const g = svg(svg(layer, 'g'), 'g'); MARKS.key(g, 0, 0, l, 1); return g.parentNode })
     flicker = svg(layer, 'circle', { r: numbers.game.flicker / T, fill: RED, 'fill-opacity': 0.07, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.6 .6' })
+    shells = hatchery.eggs.map(({ egg }, n) => ({ n, is: 'Shut', el: MARKS.egg(layer, egg.x / T, egg.z / T) }))
+    crowd = svg(layer, 'g'); crawlers = [] // a mark for each spider that is out, as many as there have been at once
+    actors = (level.cast || []).map(c => { const g = svg(layer, 'g'); MARKS.cast(g, c.figure[0]); svg(g, 'title', {}, `${c.figure}: plays its show on the stage`); return { el: g, at: `translate(${c.x / T} ${c.z / T})` } })
     looks = svg(layer, 'g', { 'pointer-events': 'none' })
     mind = svg(layer, 'g', { 'pointer-events': 'none' })
     beast = svg(layer, 'circle', { r: 1.7 * big, fill: RED, stroke: '#fff', 'stroke-width': 0.3 })
@@ -481,6 +506,20 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
       keys[k].firstChild.setAttribute('transform', `scale(${big * zoom * 0.8})`)
       keys[k].style.opacity = l.stage === 'hidden' ? 0.55 : 1
     })
+    for (const shell of shells) { const is = hatchery.phase(hatchery.eggs[shell.n].state); if (is !== shell.is) shell.el.setAttribute('fill', EGG[shell.is = is]) }
+    const out = hatchery.spiders
+    while (crawlers.length < out.length) { const g = svg(crowd, 'g'); crawlers.push({ el: g, body: MARKS.spider(g) }) }
+    crawlers.forEach(({ el, body }, k) => {
+      const spider = out[k]
+      el.style.display = spider ? '' : 'none'
+      if (!spider) return
+      const phase = spider.get('Phase'), [x, , z, , up, , fx, , fz] = hatchery.look(spider)
+      el.setAttribute('transform', `translate(${x / T} ${z / T}) rotate(${Math.atan2(fz, fx) * 180 / Math.PI}) scale(${Math.max(0.12, 0.3 * big * zoom)})`)
+      body.setAttribute('fill', phase === 'Leap' || phase === 'Hold' ? RED : INK)
+      el.style.opacity = phase === 'Dead' ? 0.25 : up > 0.5 ? 1 : 0.55
+    })
+    for (const { el, at } of actors) el.setAttribute('transform', `${at} scale(${Math.max(0.35, 0.8 * big * zoom)})`)
+    hatch.disabled = !hatchery.eggs.some(({ state }) => hatchery.phase(state) === 'Shut')
     const scaring = !S.over && S.beast.hunt?.scaring // purple while it is only out to scare, red while it hunts
     beast.setAttribute('fill', scaring ? DREAD : RED)
     beast.setAttribute('fill-opacity', scaring || S.beast.stage === 'Front' ? 1 : 0.45)
@@ -499,14 +538,16 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
     for (const { el, mood } of moods) el.style.display = rules.moods && mood ? '' : 'none'
     const it = S.beast.hunt ? doing(S.beast.hunt).replace(/\byou\b/g, 'them').replace(/^./, a => a.toLowerCase()) : 'asleep'
     const same = S.over && stays(rules, night.result(), nights), up = `${S.before + S.restored} of ${S.art.length}`
-    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${rules.own ? `paid ${S.pays.map(money).join(', ')}` : `${money(S.paid)} each`}, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · scared them ${times(numbers.moves[0].list.reduce((sum, m) => sum + (S.beast.hunt?.times[m.name] || 0), 0))} · caught ${times(S.caught)}${S.locks.length ? ` · locked rooms opened ${S.locks.filter(l => l.stage === 'used').length} of ${S.locks.length}` : ''}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
+    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${rules.own ? `paid ${S.pays.map(money).join(', ')}` : `${money(S.paid)} each`}, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · scared them ${times(numbers.moves[0].list.reduce((sum, m) => sum + (S.beast.hunt?.times[m.name] || 0), 0))} · caught ${times(S.caught)}${S.locks.length ? ` · locked rooms opened ${S.locks.filter(l => l.stage === 'used').length} of ${S.locks.length}` : ''}${hatchery.eggs.length ? ` · eggs hatched ${hatchery.seen.hatched} of ${hatchery.eggs.length}, spiders out ${hatchery.spiders.length}, took hold ${times(hatchery.seen.held)}` : ''}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
   }
   function restart() {
     if (!place) return
     night = createNight(place, rules, numbers, seed, kept)
     seen = 0
     owed = 0
-    mirror?.night(night, level, lair)
+    hatchery.level(level)
+    hatchery.follow(night.state.time, hunted(), shut())
+    mirror?.night(night, level, lair, hatchery)
     if (shown) { drawMap(); draw(); setPlaying(playing) }
   }
   async function setMirror(on) {
@@ -519,8 +560,8 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
     twin.setAttribute('aria-pressed', on)
     if (!on) return
     fast.value = speed = 1
-    mirror.night(night, level, lair)
-    mirror.watch(watched)
+    mirror.night(night, level, lair, hatchery)
+    mirror.watch(watched, spots[watched])
   }
   function setPlaying(on) {
     playing = on
@@ -541,9 +582,11 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
       owed += Math.min(0.1, (now - last) / 1000) * speed
       const lazy = speed > 1
       let went = false
-      for (const from = performance.now(); owed >= STEP && !night.state.over; went = true) { mirror?.before(STEP, lazy); night.step(STEP); if (!lazy) mirror?.after(lazy); owed -= STEP; if (performance.now() - from > BUDGET) owed %= STEP }
+      for (const from = performance.now(); owed >= STEP && !night.state.over; went = true) { mirror?.before(STEP, lazy); night.step(STEP); hatchery.follow(night.state.time, hunted(), shut()); if (!lazy) mirror?.after(lazy); owed -= STEP; if (performance.now() - from > BUDGET) owed %= STEP }
       if (lazy && went) mirror?.after(lazy)
-      mirror?.time(night.state.over ? night.state.time : night.state.time - STEP + owed)
+      const moment = night.state.over ? night.state.time : night.state.time - STEP + owed
+      hatchery.until(moment, BUDGET)
+      mirror?.time(moment)
       const S = night.state
       for (const e of S.log) if (e.time > seen) {
         if (e.kind === 'easel') send('easel', STAGE.webbed)
@@ -724,6 +767,12 @@ export async function createNightView({ map, box, panel, monster, legend, renew,
     results = before = undefined
     report.replaceChildren(); rows.replaceChildren()
     kept = undefined; nights = 1
+    spots = {}
+    const home_ = level.spaces.find(s => level.eggs?.some(e => e.room === s.name))
+    den = undefined
+    if (home_) { const [x0, x1, z0, z1] = home_.box.map(v => v * T); den = spots.hatchery = { name: 'The Hatchery', room: home_.name, at: [(x0 + x1) / 2, level.eggs.find(e => e.room === home_.name).y, (z0 + z1) / 2], wide: Math.max(x1 - x0, z1 - z0) * 1.6 } }
+    if (level.cast?.length) { const c = level.cast, mid = k => c.reduce((sum, m) => sum + m[k], 0) / c.length; spots.stage = { name: 'The stage', room: c[0].room, at: [mid('x'), mid('y') + 4, mid('z')], wide: 90, face: [c[0].fx, c[0].fz], far: 32, pitch: 0.25 } }
+    hatch.hidden = true
     watched = 'all'; home = undefined // the map was drawn anew, whole
     sources_.textContent = `${place.art.length} paintings, ${place.easels.length} easels and ${place.hides.length} hiding places in this museum. Easels stand as many to a room as the game would put there. Fees and speeds are read from the game's settings, and the monster is the one of the 3D view.`
     inputs.target.input.max = Math.max(1, place.art.length)

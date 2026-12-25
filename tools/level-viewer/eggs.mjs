@@ -1,23 +1,26 @@
-// The Hatchery's eggs in the 3D view, as the game has them: the same model (EggModel.lua), the same opening
-// (EggFeel.lua) and the same numbers (EggConfig.lua), run here. They open near whoever walks inside, and near the
-// players of a night that is being watched. They only open: they do nothing to anyone, neither here nor in the game.
+// The Hatchery's eggs in the 3D view, as the game has them: the same mechanical egg (EggModel.lua over
+// Machines/EggFigure.lua, the game's copy of the teardown model), the same tapes played the same way (EggFeel.lua) and
+// the same numbers (EggConfig.lua), run here. Each bursts once, near whoever walks inside or a player of a night that is
+// being watched, and lets out its spiders (hatchlings.mjs), whose swarm steps every egg: here they are only drawn.
 //
 //   const eggs = await createEggs(scene)
-//   eggs.frame(dt, night, list, people) -> whether any moves    list: a layout's .eggs, or none; people: [[x, y, z]], their feet
+//   eggs.frame(night, list) -> whether any moves    list: a layout's .eggs, or none
 //   eggs.draw(renderer, eye)        over the museum, behind its walls
-//   eggs.count, eggs.open           how many there are, and how many are not shut
+//   eggs.count, eggs.open           how many there are, and how many have burst
 //   eggs.panel                      its sliders (EggConfig.Sliders), shown in a museum that has eggs; kept in this browser.
 //                                   panel.add(title, file, config, defaults, kept) puts another file's sliders in it
-//   eggs.gone                       a Set of the eggs, by their place in the list, a Hatchling has left: they stay open, dark
+//   eggs.ruled                      a Map: an egg's place in the list -> its state (EggFeel's), which hatchlings.mjs puts
+//                                   there. One with none is shut
+//   eggs.list() -> [{ phase, lit }] for checks
 //
 // In the game each open egg near you is a light. Here they light each other, and a pool of light lies on the floor.
 import * as THREE from '/vendor/three/three.module.js'
 import { Many, R, table } from '/luau.mjs'
 import { createRoblox } from '/roblox.mjs'
+import { createFlock } from '/figure_view.mjs'
 
-const FILES = ['EggConfig', 'EggModel', 'EggFeel'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
+export const EGG_FILES = ['EggConfig', 'EggModel', 'EggFeel', 'Machines/Machine', 'Machines/Figure', 'Machines/EggFigure'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
 const KEPT = 'eggs' // the sliders, kept in this browser
-const SKIN = 6 // parts of an egg besides its glow
 const LIGHTS = 16 // the most the sliders allow
 const NONE = []
 
@@ -64,7 +67,7 @@ function createPanel(root, feel, changed) {
 }
 
 export async function createEggs(scene) {
-  const sources = Object.fromEntries(await Promise.all(FILES.map(async file => {
+  const sources = Object.fromEntries(await Promise.all(EGG_FILES.map(async file => {
     const res = await fetch(`/game/${file}`)
     if (!res.ok) throw Error(`${file}: ${res.status}`)
     return [file, await res.text()]
@@ -78,86 +81,74 @@ export async function createEggs(scene) {
   sun.position.set(90, 260, 120)
   const lights = Array.from({ length: LIGHTS }, () => new THREE.PointLight('#ffffff', 0, 10, 1))
   world.add(sun, sky, lamp, lamp.target, ...lights)
-  const ball = new THREE.SphereGeometry(0.5, 14, 10), flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+  const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
   const spread = document.createElement('canvas')
   spread.width = spread.height = 64
   const pen = spread.getContext('2d'), fade = pen.createRadialGradient(32, 32, 0, 32, 32, 32)
   fade.addColorStop(0, '#fff'); fade.addColorStop(0.35, '#777'); fade.addColorStop(1, '#000')
   pen.fillStyle = fade
   pen.fillRect(0, 0, 64, 64)
-  let skin, glow, pool, list = NONE, kept = [], time = 0, open = 0
-  const panel = createPanel(scene.root, feel, () => scene.redraw()), gone = new Set() // gone: the eggs (by their place in the list) a Hatchling has left: open and dark
+  let flock, pool, list = NONE, kept = [], open = 0
+  const panel = createPanel(scene.root, feel, () => scene.redraw()), ruled = new Map()
   panel.add('When and how they open', 'EggConfig', config, defaults, KEPT)
-  const put = new THREE.Matrix4(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), tone = new THREE.Color()
+  const put = new THREE.Matrix4(), tone = new THREE.Color()
+  const rest = all(model.get('Rest')())[0]
 
-  // Its parts where they are now.
-  function shape(egg, n, flaps, swayX, swayZ, lit, first) {
-    const parts = all(model.get('Parts')(config, egg.lua, flaps, swayX, swayZ, lit))[0].arr
-    let k = 0
-    for (const part of parts) {
-      const size = part.get('Size').arr, at = part.get('At').arr
-      x.fromArray(part.get('Right').arr); y.fromArray(part.get('Up').arr); z.crossVectors(x, y)
-      put.makeBasis(x.multiplyScalar(size[0]), y.multiplyScalar(size[1]), z.multiplyScalar(size[2])).setPosition(at[0], at[1], at[2])
-      const inside = part.get('Glow') !== undefined
-      if (inside) {
-        glow.setMatrixAt(n, put)
-        glow.setColorAt(n, tone.fromArray(part.get('Color').arr).multiplyScalar(1 + 0.6 * Math.max(0, lit)))
-        egg.top = at
-      } else {
-        skin.setMatrixAt(n * SKIN + k, put)
-        if (first) skin.setColorAt(n * SKIN + k, tone.fromArray(part.get('Color').arr))
-        k++
-      }
-    }
+  // Its parts where its inputs have them now.
+  function shape(egg, n, lit) {
+    egg.parts = all(model.get('Parts')(egg.lua, egg.input, Math.floor(num('Damage')), egg.parts))[0]
+    flock.put(n, egg.parts, num('GlowColor').arr)
     const wide = lit > 0.01 ? num('LightRange') * 1.5 * egg.lua.get('size') : 0
     put.makeScale(wide, 1, wide).setPosition(egg.at[0], egg.at[1] + 0.07, egg.at[2])
     pool.setMatrixAt(n, put)
     pool.setColorAt(n, tone.fromArray(num('GlowColor').arr).multiplyScalar(Math.min(1, 0.22 * lit * num('LightBrightness'))))
     egg.lit = lit
+    egg.damage = Math.floor(num('Damage'))
   }
   function level(next) {
-    for (const mesh of [skin, glow, pool]) if (mesh) { world.remove(mesh); mesh.dispose() }
+    flock?.dispose()
+    if (pool) { world.remove(pool); pool.dispose() }
     list = next
-    gone.clear()
-    kept = list.map(e => ({ at: [e.x, e.y, e.z], own: e.own, state: all(feel.get('New')())[0], lit: 0, top: [e.x, e.y, e.z], lua: table([], Object.entries(e).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, v])) }))
+    ruled.clear()
+    kept = list.map(e => {
+      const lua = table([], Object.entries(e).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, v]))
+      return { at: [e.x, e.y, e.z], high: e.high, state: all(feel.get('New')())[0], lit: 0, shut: true, lua, input: table([...rest.arr]) }
+    })
     open = 0
-    skin = glow = pool = undefined
+    flock = pool = undefined
     panel.hidden = !kept.length
     if (!kept.length) return
-    skin = new THREE.InstancedMesh(ball, new THREE.MeshLambertMaterial(), kept.length * SKIN)
-    glow = new THREE.InstancedMesh(ball, new THREE.MeshBasicMaterial(), kept.length)
+    kept[0].parts = all(model.get('Parts')(kept[0].lua))[0]
+    flock = createFlock(world, kept[0].parts, kept.length)
     pool = new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(spread), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), kept.length)
-    for (const mesh of [skin, glow, pool]) { mesh.frustumCulled = false; world.add(mesh) }
-    kept.forEach((egg, n) => shape(egg, n, undefined, 0, 0, 0, true))
-    for (const mesh of [skin, glow, pool]) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true }
+    pool.frustumCulled = false
+    world.add(pool)
+    kept.forEach((egg, n) => shape(egg, n, 0))
+    flock.done()
+    pool.instanceMatrix.needsUpdate = pool.instanceColor.needsUpdate = true
   }
 
   const eggs = {
-    world, config, defaults, feel, panel, gone,
+    world, config, defaults, feel, model, panel, ruled,
     get count() { return kept.length }, get open() { return open },
-    frame(dt, night, next = NONE, people = NONE) {
+    list: () => kept.map((egg, n) => ({ phase: (ruled.get(n) || egg.state).get('Phase'), lit: egg.lit })),
+    frame(night, next = NONE) {
       if (next !== list) level(next)
       if (!kept.length) return false
-      time += dt
       sun.intensity = night ? 0.12 : 2
       sky.intensity = night ? 0.3 : 2.2
-      const reach = num('Range') + num('Leave'), step = feel.get('Step'), pose = feel.get('Pose')
+      const pose = feel.get('Pose'), asleep = feel.get('Asleep'), damage = Math.floor(num('Damage'))
       let moved = false
       open = 0
       kept.forEach((egg, n) => {
-        let far = Infinity
-        for (const p of people) far = Math.min(far, Math.hypot(p[0] - egg.at[0], p[1] - egg.at[1], p[2] - egg.at[2]))
-        const { state } = egg
-        const left = gone.has(n)
-        if (left) far = 0
-        if (far > reach && state.get('Phase') === 'Asleep') return
-        step(config, state, egg.own, far, dt)
-        if (state.get('Open') > 0) open++
-        const [flaps, swayX, swayZ, lit] = all(pose(config, state, egg.own, time))
-        shape(egg, n, flaps, swayX, swayZ, left ? 0 : lit)
+        const state = ruled.get(n) || egg.state, shut = !!R.first(asleep(state))
+        if (shut && egg.shut && egg.damage === damage) return
+        if (!shut) open++
+        shape(egg, n, R.first(pose(config, state, egg.input)))
+        egg.shut = shut
         moved = true
       })
-      if (moved) for (const mesh of [skin, glow, pool]) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
+      if (moved) { flock.done(); pool.instanceMatrix.needsUpdate = pool.instanceColor.needsUpdate = true }
       // The brightest light the others.
       const lit = kept.filter(e => e.lit > 0.02).sort((a, b) => b.lit - a.lit).slice(0, Math.min(LIGHTS, num('Lights')))
       lights.forEach((light, k) => {
@@ -166,7 +157,7 @@ export async function createEggs(scene) {
         if (!egg) return
         light.color.fromArray(num('GlowColor').arr)
         light.distance = num('LightRange')
-        light.position.set(egg.top[0], egg.top[1] + 0.9, egg.top[2])
+        light.position.set(egg.at[0], egg.at[1] + egg.high + 0.9, egg.at[2])
       })
       return moved
     },

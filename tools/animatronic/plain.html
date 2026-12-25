@@ -1,0 +1,108 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The game's copy of a figure</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #e9e3d8; font: 12px/1.4 ui-monospace, Menlo, monospace; color: #2a2a2a; overflow: hidden }
+  canvas { display: block; width: 100%; height: 100% }
+  #bar { position: fixed; left: 12px; top: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+  #bar span { margin: 0 6px 0 10px; opacity: .6 }
+  button { font: inherit; padding: 4px 9px; border: 1px solid #b9b1a2; background: #f6f2ea; border-radius: 3px; cursor: pointer }
+  button.on { background: #d9582b; border-color: #d9582b; color: #fff }
+  #note { position: fixed; left: 12px; bottom: 12px; opacity: .7 }
+</style>
+<div id="bar"></div>
+<div id="note"></div>
+<canvas id="c"></canvas>
+<script type="module">
+// The game's copy of each figure (plain parts: what Roblox will show) beside its teardown model, on the same tape.
+// Served by the level viewer's server: /animatronic/plain.html#spider. Drag to turn, wheel to come nearer.
+import * as THREE from '/vendor/three/three.module.js'
+import { FIGURES, GAME, makePlain } from '/animatronic/plain.js'
+
+const plain = makePlain(THREE), canvas = document.getElementById('c'), bar = document.getElementById('bar'), note = document.getElementById('note')
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, 0.01, 100)
+scene.background = new THREE.Color('#e9e3d8')
+scene.add(new THREE.HemisphereLight('#ffffff', '#8a8580', 2.4))
+const sun = new THREE.DirectionalLight('#fff4e0', 2.2)
+sun.position.set(2, 5, 3)
+scene.add(sun)
+const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: '#d8d0c2' }))
+floor.rotation.x = -Math.PI / 2
+scene.add(floor)
+const WEDGE = new THREE.BoxGeometry(1, 1, 1).toNonIndexed() // Roblox's: a block whose high front edge is brought down to its back
+{ const p = WEDGE.attributes.position; for (let k = 0; k < p.count; k++) if (p.getZ(k) < 0 && p.getY(k) > 0) p.setY(k, -0.5); WEDGE.computeVertexNormals() }
+const GEO = { Wedge: WEDGE, Ball: new THREE.SphereGeometry(0.5, 20, 14), Block: new THREE.BoxGeometry(1, 1, 1), Rod: new THREE.CylinderGeometry(0.5, 0.5, 1, 16) }
+const GLOW = new THREE.Color('#9eff6b'), DIM = new THREE.Color('#1d2a18')
+
+let F, K, S, data, model, copy, meshes, clip, damage = 0, both = true, t0 = performance.now(), turn = 0.6, tilt = 0.25, away = 3, wide = 1, tall = 1
+function pick(id) {
+  F = FIGURES.find(f => f.id === id) || FIGURES[0]
+  K = F.kin
+  S = plain.study(F)
+  data = plain.dataOf(S)
+  for (const o of [model, copy]) if (o) scene.remove(o)
+  const fig = F.build(THREE, { flat: false, ...GAME[F.id].build })
+  model = fig.root
+  model.userData.fig = fig
+  copy = new THREE.Group()
+  meshes = plain.partsAt(data, Array(S.NI).fill(0)).map(p => {
+    const m = new THREE.Mesh(GEO[p.shape], new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...p.color, THREE.SRGBColorSpace), roughness: p.mat === 2 ? 0.4 : 0.85, metalness: p.mat === 2 ? 0.7 : 0 }))
+    m.matrixAutoUpdate = false
+    copy.add(m)
+    return m
+  })
+  scene.add(model, copy)
+  clip = K.BEHAVIOURS[0]
+  damage = 0
+  t0 = performance.now()
+  wide = tall = 0.05
+  for (const p of plain.partsAt(data, Array(S.NI).fill(0))) { wide = Math.max(wide, Math.hypot(p.at.x, p.at.z) + Math.max(...p.size) / 2); tall = Math.max(tall, p.at.y + Math.max(...p.size) / 2) }
+  away = Math.max(wide * 2, tall) * 3.4
+  location.hash = F.id
+  buttons()
+}
+function buttons() {
+  bar.textContent = ''
+  const add = (text, on, act) => { const b = document.createElement('button'); b.textContent = text; b.className = on ? 'on' : ''; b.onclick = () => { act(); buttons() }; bar.append(b) }
+  const say = text => { const s = document.createElement('span'); s.textContent = text; bar.append(s) }
+  for (const f of FIGURES) add(f.id, f === F, () => pick(f.id))
+  say('tape')
+  for (const id of K.CLIP_IDS) add(id, id === clip, () => { clip = id; t0 = performance.now() })
+  say('damage')
+  for (let d = 0; d < F.DAMAGE.length; d++) add(String(d), d === damage, () => { damage = d })
+  add('model beside', both, () => { both = !both })
+}
+const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4()
+function frame() {
+  requestAnimationFrame(frame)
+  const w = innerWidth, h = innerHeight
+  if (canvas.width !== w * devicePixelRatio || canvas.height !== h * devicePixelRatio) { renderer.setPixelRatio(devicePixelRatio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix() }
+  const C = K.CLIPS[clip], t = (performance.now() - t0) / 1000, P = K.poseAt(clip, C.loop ? t : t % (C.len + 1.2))
+  const u = [...K.JOINTS.map(j => P.ang[j.id]), ...P.x, P.root.y ?? 0, P.root.pitch ?? 0]
+  const gap = both ? wide * 1.1 : 0
+  model.visible = both
+  model.position.set(-gap, 0, 0)
+  model.userData.fig.update(P, { shell: {}, explode: 0, damage, dock: true })
+  copy.position.set(gap, 0, 0)
+  plain.partsAt(data, u).forEach((p, k) => {
+    const m = meshes[k]
+    m.visible = !(p.stage && damage >= p.stage)
+    X.copy(p.right).multiplyScalar(p.size[0]); Y.copy(p.up).multiplyScalar(p.size[1]); Z.crossVectors(p.right, p.up).multiplyScalar(p.size[2])
+    m.matrix.copy(M.makeBasis(X, Y, Z).setPosition(p.at))
+    if (p.glow !== undefined) { m.material.color.copy(DIM).lerp(GLOW, p.glow); m.material.emissive.copy(GLOW); m.material.emissiveIntensity = 1.6 * p.glow }
+  })
+  const high = tall * 0.5
+  camera.position.set(Math.sin(turn) * Math.cos(tilt) * away, high + Math.sin(tilt) * away, Math.cos(turn) * Math.cos(tilt) * away)
+  camera.lookAt(0, high, 0)
+  note.textContent = `${F.name}: the game's copy, ${data.Parts.length} parts and ${data.Spans.length} stretched bars on ${data.Bones.length} bones (right), its teardown model (left). ${C.name}, ${(C.loop ? t % C.len : Math.min(t % (C.len + 1.2), C.len)).toFixed(1)} of ${C.len.toFixed(1)} s`
+  renderer.render(scene, camera)
+}
+let drag
+canvas.onpointerdown = e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId) }
+canvas.onpointerup = () => { drag = null }
+canvas.onpointermove = e => { if (!drag) return; turn -= (e.clientX - drag[0]) * 0.008; tilt = Math.min(1.4, Math.max(-0.1, tilt + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY] }
+canvas.onwheel = e => { away *= Math.exp(e.deltaY * 0.001) }
+window.plain = { get state() { return { fig: F.id, clip, parts: meshes.length } }, view(a, b, c) { turn = a; tilt = b; away = Math.max(wide * 2, tall) * c }, tape(id) { clip = id; t0 = performance.now(); buttons() }, hurt(d) { damage = d; buttons() }, beside(v) { both = v; buttons() } }
+pick(location.hash.slice(1))
+frame()
+</script>

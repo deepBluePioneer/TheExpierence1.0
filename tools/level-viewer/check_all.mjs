@@ -13,7 +13,8 @@ import os from 'node:os'
 // What a check reads. A changed file under one of these can break it.
 const MUSEUM = ['src/ServerStorage/Museum/', 'src/ReplicatedStorage/Shared/Grid', 'src/ReplicatedStorage/Shared/Egg', 'src/ReplicatedStorage/Shared/Map', 'generator.mjs', 'make_level.mjs', 'museum.mjs', 'drawing.mjs', 'scene.js', 'looks.mjs']
 const MONSTER = ['src/ServerStorage/Components/', 'src/StarterPlayerScripts/Components/TentacleBall', 'src/ReplicatedStorage/Shared/Hunt', 'src/ReplicatedStorage/Shared/Nav', 'src/ReplicatedStorage/Shared/BallState', 'src/ReplicatedStorage/Shared/RouteHolder', 'src/ReplicatedStorage/CustomPackages/BehaviorTree', 'monster.mjs', 'nav.mjs', 'proving', 'hunter.mjs', 'hunt_words.mjs']
-const NIGHT = ['night.mjs', 'sim.mjs', 'src/ReplicatedStorage/Shared/Restoration', 'src/ReplicatedStorage/Shared/Lives', 'src/ReplicatedStorage/Shared/Hatchling', 'hatchlings.mjs', 'eggs.mjs']
+const NIGHT = ['night.mjs', 'sim.mjs', 'src/ReplicatedStorage/Shared/Restoration', 'src/ReplicatedStorage/Shared/Lives', 'src/ReplicatedStorage/Shared/Hatchling', 'src/ReplicatedStorage/Shared/Swarm', 'src/ReplicatedStorage/Shared/Machines/', 'hatchlings.mjs', 'hatchery.mjs', 'eggs.mjs', 'figure_view.mjs', 'things.mjs']
+const MASCOT = ['tools/animatronic/', 'mascot_view.mjs', 'src/ReplicatedStorage/Shared/Mascot', 'src/ReplicatedStorage/Shared/Machines/'] // the Theater's cast: the teardown's models, drawn on the stage, and the game's copies of them
 const ALL = ['luau.mjs', 'roblox.mjs', 'check_all.mjs'] // the Luau runner itself: everything
 
 // Words from the names of the cheaper parts of the two long checks.
@@ -24,11 +25,16 @@ const NIGHT_QUICK = ['a small museum', 'the same seed', 'the list of moves', 'th
 const one = (...args) => [args.map(String)], each = (seeds, rooms, form) => seeds.map(seed => form(seed, rooms).map(String))
 const CHECKS = [
   { name: 'port', reads: MUSEUM, quick: one(1, 1, 15), full: [...each([1, 2, 3], 15, (s, r) => [s, s, r]), ...one(7, 7, 30)] },
-  { name: 'clipping', reads: MUSEUM, quick: [...one(1, 15), ...one(7, 30)], full: [[], ...each([1, 2, 3, 4, 5, 6], 31, (s, r) => [s, r])] },
+  { name: 'clipping', reads: [...MUSEUM, ...MASCOT], quick: [...one(1, 15), ...one(7, 30)], full: [[], ...each([1, 2, 3, 4, 5, 6], 31, (s, r) => [s, r])] },
   { name: 'walk', reads: [...MUSEUM, 'walker.mjs', 'first_person.mjs'], quick: one(3, 8), full: [...one('draft'), ...one(3, 8), ...one(5, 15), ...one(7, 30)] },
   { name: 'map', reads: MUSEUM, quick: one(3, 3, 15), full: [...each([1, 2], 8, (s, r) => [s, s, r]), ...each([3, 4], 15, (s, r) => [s, s, r]), ...each([5, 7], 31, (s, r) => [s, s, r])] },
   { name: 'eggs', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(1, 2, 31), full: one() },
   { name: 'hatchlings', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(1, 2, 31), full: one() },
+  { name: 'swarm', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(12, 15), full: one() },
+  { name: 'wire', reads: [...MUSEUM, ...NIGHT], quick: one(), full: one() },
+  { name: 'mascot', reads: [...MUSEUM, ...MASCOT], quick: one(), full: one() },
+  { name: 'hatchery', reads: ['tools/animatronic/'], quick: one(), full: one() },
+  { name: 'machines', reads: ['tools/animatronic/', 'src/ReplicatedStorage/Shared/Machines/'], quick: one(), full: one() },
   { name: 'locks', reads: MUSEUM, pool: 8, quick: one(16), full: one(120) },
   { name: 'monster', reads: MONSTER, pool: 4, quick: one(), full: one() },
   { name: 'monster_page', reads: [...MONSTER, ...MUSEUM, 'monster_page.mjs'], quick: one(), full: one() },

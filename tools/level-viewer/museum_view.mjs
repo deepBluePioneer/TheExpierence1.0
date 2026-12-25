@@ -104,7 +104,7 @@ export async function createGuests(scene, panel, PROPS, CRAFTS) {
       const chest = here && monster && !walking() && !monster.held() && !monster.hidden() && monster.health() > 0 && monster.body().find(p => p.props.Name === 'UpperTorso')?.props.CFrame, at = chest && monster.at()
       return at ? { at, yaw: Math.atan2(-chest.z.X, chest.z.Z) } : undefined
     },
-    players() { const who = this.person(); return who ? [who.at] : [] }, // whose feet the Hatchery's eggs feel
+    players() { const who = this.person(); return who ? [who] : [] }, // whom the Hatchery's eggs feel (hatchery.mjs)
     tucked: () => here && !!monster?.hidden(),
     holds: () => here && !!monster && !!(monster.held() || monster.hidden() || monster.stunned()), // the monster has whoever walks, or they are in a cabinet
   }
@@ -188,7 +188,7 @@ export function createMirror(scene) {
   const over = add('div', { className: 'labels who' })
   over.append(...['Monster', 1, 2, 3, 4, 5, 6].map(k => add('span', { textContent: +k ? `Player ${k}` : k, hidden: true })))
   scene.root.querySelector('.labels').after(over)
-  let night, L, lair, here = false, before, frames = [], shown = 0, watched = 'all', people = [], bodies = [], covers, things
+  let night, L, lair, here = false, before, frames = [], shown = 0, watched = 'all', spot, people = [], bodies = [], covers, things
   // Boxes, all in one go: each { at, along (the way its width goes, [x, z]), size, color }.
   function boxes(old, list, look) {
     let made = old
@@ -259,7 +259,7 @@ export function createMirror(scene) {
       people = [between(at.a.beast, at.b?.beast, at.share), ...at.a.at.map((p, k) => between(p, at.b?.at[k], at.share))]
       over.firstChild.style.background = at.a.scaring ? '#7b3fa0' : ''
       museum()
-      const to = watched === 'all' || walking() ? undefined : people[watched === 'monster' ? 0 : +watched + 1]
+      const to = watched === 'all' || spot || walking() ? undefined : people[watched === 'monster' ? 0 : +watched + 1]
       if (to) { const far = Math.hypot(to[0] - cam.x, to[2] - cam.z) > 60 ? 1 : 0.2; cam.x += (to[0] - cam.x) * far; cam.y += (to[1] - cam.y) * far; cam.z += (to[2] - cam.z) * far }
     },
     lights: () => here && night && awake() && { factor: ({ x, y, z }) => beast().lampAt([x, y, z]), off: LAMP_OFF, deep: beast().lampDark },
@@ -277,10 +277,12 @@ export function createMirror(scene) {
         for (const tag of over.children) tag.hidden = true
         if (night) { night.hunter.onTick = undefined; beast().grow(false) }
         night = undefined; frames = []
+        scene.hatchlings?.show()
       }
       scene.redraw()
     },
-    night(next, layout, where) {
+    night(next, layout, where, hatchery) { // hatchery: hatchery.mjs's, stepped with the night
+      scene.hatchlings?.show(hatchery)
       if (night && night !== next) { night.hunter.onTick = undefined; beast().grow(false) }
       night = next; L = layout; lair = where; frames = []
       beast().grow()
@@ -296,12 +298,16 @@ export function createMirror(scene) {
     },
     after(lazy) { if (lazy) beast().catchUp(); if (lazy || !awake()) keep(night.state.time) },
     time(t) { shown = t; scene.redraw() },
-    near() { if (watched !== 'all') Object.assign(cam, { dist: Math.min(cam.dist, 90), pitch: Math.max(cam.pitch, 1.2) }) },
-    watch(key) {
-      const was = watched
-      watched = key
+    walker: () => here && walking() ? { at: [cam.x, cam.y - EYE, cam.z], hidden: !!guest.tucked?.(), fire: scene.player?.flame() } : undefined, // whoever walks inside: the spiders hunt them too (hatchery.mjs)
+    near() { if (spot) this.at(spot); else if (watched !== 'all') Object.assign(cam, { dist: Math.min(cam.dist, 90), pitch: Math.max(cam.pitch, 1.2) }) },
+    room: () => spot?.room, // whoever walks inside starts in the room that is watched
+    // At a place: { room: its name, at, wide, far: the camera's distance, pitch, face: the way it is seen from }, the last three if they matter.
+    at: ({ at: [x, y, z], wide, face, far = wide * 0.75, pitch = 0.7 }) => Object.assign(cam, { x, y, z, dist: far, pitch, yaw: face ? -Math.atan2(face[0], face[1]) : 0.35 }),
+    watch(key, place) { // place: for a key that is a place, not someone
+      const was = watched, there = spot
+      watched = key; spot = place
       if (walking()) return
-      if (key !== 'all' && was === 'all') this.near()
+      if (key !== 'all' && (was === 'all' || spot || there)) this.near()
       else if (key === 'all' && was !== 'all') scene.fit()
       scene.redraw()
     },

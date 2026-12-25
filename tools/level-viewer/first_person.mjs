@@ -7,7 +7,9 @@
 //   player.enter()        whoever walks in: takes the mouse (from a click)
 //   player.lit()          whether their flashlight is on, and in their hand     player.light(on)
 //   player.beam()         { at, to, on }: from where it shines, and which way
-//   player.fire           the flamethrower's fire (flame.mjs). It touches nothing yet, neither here nor in the game
+//   player.fire           the flamethrower's fire (flame.mjs)
+//   player.flame()        while it burns: [x, y, z, dx, dy, dz, reach], where it leaves the nozzle, which way and how many
+//                         studs it kills Hatchlings (hatchery.mjs); it touches nothing else yet, neither here nor in the game
 //
 // Your own arm isn't in the museum. It is drawn over it by a camera of its own, as the game's HeldView does it in a
 // ViewportFrame: no wall cuts into it, and its light is one colour from all round and one from a side (ViewLight).
@@ -249,6 +251,10 @@ export async function createFirstPerson(scene) {
 
   return {
     lit, light, level, fire, beam: () => beam,
+    flame() {
+      if (!inside || held !== FLAME || tucked() || fire.power < 0.3) return
+      return [...jet.Position.all, ...jet.z.by(-1).Unit.all, (scene.hatchlings?.config.get('Flame') ?? 18) * fire.power]
+    },
     enter() { raised = 0; look = Infinity; take_mouse(); scene.redraw() },
     step(dt, wish) {
       const here = walking()
