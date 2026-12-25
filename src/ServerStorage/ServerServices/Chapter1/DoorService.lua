@@ -41,7 +41,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local DoorConfig = require(ReplicatedStorage.Source.Shared.DoorConfig)
 local KeyConfig = require(ReplicatedStorage.Source.Shared.KeyConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local Doors = require(ReplicatedStorage.Source.Simulation.Doors)
 local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 local DoorSide = require(ReplicatedStorage.Source.Shared.DoorSide)
@@ -81,9 +81,7 @@ function DoorService:KnitInit()
 	self._overlap.FilterType = Enum.RaycastFilterType.Include
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 local function doorId(instance: Instance): string?
 	local id = instance:GetAttribute("DoorId")

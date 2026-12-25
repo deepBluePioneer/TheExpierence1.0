@@ -148,6 +148,19 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Hatchlings in the night simulator,** so that what they do to a night can be compared with `sim.mjs` once they do something to players. (2026-12-24)
 - **Hatchlings that leave the Hatchery** after a while, through its doors, and wander the rooms next to it. (2026-12-24)
 - **The minimap in the level viewer** while walking inside, from the same `MapPlan.lua`. (2026-12-24)
+- **Frustum Streaming with a smaller radius** (`Player.FrustumStreaming`, set on the server). The museum streams in whole now (target radius 1024 studs, the museum is about 700 across). To use it as culling: bring the radius down to about 150 and let the view cone load what is ahead. It doesn't know walls, so rooms behind the wall in front load too, and a fast turn has to load what is behind you again. Try it on a 30-room museum and count instances and memory before keeping it. (2026-12-24)
+- **Upright roof glass less clear than the roof's own,** so the lantern reads as glass by day too; it is 75% clear like the rest. (2026-12-24)
+- **From the code audit, not done yet** (2026-12-24):
+  - **No easels in the generated museum:** no part carries the `Easel` tag, so paintings can't be stood up and cleaned there. The hand-made level had them; the generator needs a rule for where they stand.
+  - **Culling still to add:** security cameras and spiders (none in the museum now), dust motes behind walls, hiding spots' prompts further than 20 studs.
+  - **Wasted work each frame:** `CarryController` lists a painting's parts again every frame while you aim at or carry it; `HidingController` builds the list of who hides every frame.
+  - **The monster's thinking on the `timer` package:** left as it is, counted from the step's time, because the night simulator runs the same code many times faster than a clock.
+  - **Its path searches** (`NavHunt`, `TerrorDirector`, `HuntDirector`) can finish after the monster is gone. Harmless and bounded; owning them with a Trove also needs the viewer's Trove to forget finished ones.
+  - **Rooms by hand-written box maths** instead of a Zone: `SpiderCrawler`, `SpiderService`, `HuntSearch`'s ignore boxes.
+  - **Tuning remotes with one wide range for every key:** Door, GameFlow, Key, Restoration, Spider, SecurityCamera, TentacleBall, Carry. Map, Egg, Hatchling, Hiding and Lives check each key's own range.
+  - **Numbers still in the code:** about 22 of the monster's movement in `NavCrawler`, 10 of its hanging limbs in `TentacleBall`, the lift's rumble, `AmbienceController`'s and `SpeakerController`'s whole tables.
+  - **Big files that could shed a piece:** `AudioController` (its debug window), `RestorationService` (the end of the night and the way home), `TentacleBall` (its debug drawing).
+  - **Eight debug sections without one "Draw gizmos" switch** of their own (their groups start off): Audio, Ambience, Dust, Elevator, Flamethrower, Hold, Lives, Speaker. Spectating has no section; its sliders are under "Lives".
 - **Only the rooms you have been in** on the map, the rest greyed out or blank (`RoomService` already knows which). (2026-12-24)
 - **A large map** on a key, over the middle of the screen, with the rooms' names. (2026-12-24)
 - **More on the map:** locked doors in their key's colour, the lift, the easels; the monster only as a scare, for a moment. (2026-12-24)
@@ -175,6 +188,10 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Others' torches point where they look.** Their arms and beams stay level on your screen; the server would have to share how far up or down each player looks. (2026-12-23)
 
 ## Done
+- **A frame round upright roof glass:** the Lobby's raised lantern (and sawtooth roofs) looked open at the sides in Roblox; rails and posts now, in the viewer too. (2026-12-24)
+- **The monster's grab in Roblox:** what each shot caught could not be written (the ball held too many attributes) and its step stopped; its limbs' state is on children of the ball now (`BallState.lua`). (2026-12-24)
+- **Camera culling:** eggs, Hatchlings, lamps, lamp shadows, the ball monster's limbs and other players' arms are no longer moved while the camera can't see them (`ViewCull`, F4 "Culling"). (2026-12-24)
+- **Code audit against the house rules:** long arm and feeler routes no longer error; one developer check for all tuning remotes; leaks with every respawn and streamed-in painting closed; hide sounds come from the hiding spot. (2026-12-24)
 - **A Map tool** in the game: held in the hand it shows the whole museum in the lower right corner, with your arrow turned where you look and a dot for each other player. The plan is made from the layout and checked against it (`check_map.mjs`). (2026-12-24)
 - **The Hatchling:** a head on six jointed legs that climbs out of 1 egg in 10 when someone stands by it, walks by IK over the eggs, follows the nearest player at 8 studs and darts off when walked at. It only looks and moves. One copy for the game and the viewer, with sliders in both; its look is ours, plain stand-in parts for now. (2026-12-24)
 - **An egg room, the Hatchery:** a dark, round staff room whose open floor is filled with up to 150 eggs, clear of the ways, the walls and the props. Each shivers and opens its four flaps, glowing, when someone comes near, and closes again. One set of numbers and one model for the game and the viewer, with sliders in both, and `check_eggs.mjs`. They only open. (2026-12-24, branch `museum-egg-room`)

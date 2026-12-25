@@ -33,7 +33,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Timer = require(ReplicatedStorage.Packages.timer)
 
 local StormConfig = require(ReplicatedStorage.Source.Shared.StormConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 
 local CHECK_STEP = 0.25
 
@@ -42,9 +42,7 @@ local StormService = Knit.CreateService({
 	Client = {},
 })
 
-local function isDev(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local isDev = DevAccess.Allowed
 
 function StormService:KnitInit()
 	self._trove = Trove.new()
@@ -108,7 +106,8 @@ function StormService.Client:StrikeNow(player: Player, power: unknown)
 	if not isDev(player) then
 		return
 	end
-	self.Server:Strike(if typeof(power) == "number" then math.clamp(power, 0, 1) else nil)
+	-- (power == power: a NaN gets through math.clamp and would reach every client)
+	self.Server:Strike(if typeof(power) == "number" and power == power then math.clamp(power, 0, 1) else nil)
 end
 
 function StormService.Client:SetEnabled(player: Player, enabled: unknown)
@@ -121,6 +120,9 @@ end
 function StormService.Client:SetInterval(player: Player, min: unknown, max: unknown)
 	if not isDev(player) or typeof(min) ~= "number" or typeof(max) ~= "number" then
 		return
+	end
+	if min ~= min or max ~= max then
+		return -- NaN: the next strike's time would never come
 	end
 	local t = self.Server._tuning
 	t.IntervalMin = math.clamp(min, 2, 600)

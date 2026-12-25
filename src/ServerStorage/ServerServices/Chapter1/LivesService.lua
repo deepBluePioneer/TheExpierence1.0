@@ -43,7 +43,7 @@ local Timer = require(ReplicatedStorage.Packages.timer)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Config = require(ReplicatedStorage.Source.Shared.LivesConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local Tags = require(ReplicatedStorage.Source.Tags)
 
 local STEP = 0.25 -- seconds
@@ -84,9 +84,7 @@ local function now(): number
 	return Workspace:GetServerTimeNow()
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 local function ball(): BasePart?
 	for _, part in CollectionService:GetTagged(Tags.TentacleBall) do

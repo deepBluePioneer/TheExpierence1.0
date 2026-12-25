@@ -89,7 +89,7 @@ local TUNING = {
 	{ "Speed", 0.1, 2, 0.05 },
 	{ "LetterboxRatio", 1.5, 3, 0.01 },
 }
-local DebugDraw = { Enabled = true, Paths = true, Points = true, Names = true }
+local DebugDraw = { Enabled = false, Paths = true, Points = true, Names = true } -- (off until ticked, like every feature's)
 
 type Shot = {
 	Name: string,

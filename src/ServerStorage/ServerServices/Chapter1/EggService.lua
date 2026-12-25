@@ -29,7 +29,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Zone = require(ReplicatedStorage.CustomPackages.ZoneRoot.Zone)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
 local EggFeel = require(ReplicatedStorage.Source.Shared.EggFeel)
 
@@ -59,9 +59,7 @@ function EggService:KnitInit()
 	self._near = false -- some egg has someone near
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 function EggService:_addEgg(model: Instance)
 	local at = model:GetAttribute("At")

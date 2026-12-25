@@ -223,6 +223,11 @@ A roof starts at the room's ceiling height and rises from there. It follows the 
 
 2. Barrel vaults, gables and glasshouses need a room that fills at least 80% of its box. Other shapes get the version that slopes in from every wall.
 3. Domes rise 30 studs at most.
+4. **Upright glass has a frame** (lanterns, sawtooths; `frame` in `Roofs.lua`), or the clear side reads as a gap under the roof:
+   - a rail along its foot and along its top, the whole way round;
+   - a post at each corner, at each end of a run, and where it crosses a line 8 studs apart, which is under the roof's own bars.
+   - The frame lies on the glass's own edges, 0.25 studs thick round glass 0.2 thick, so no faces meet in one plane. Rails that lie in one line are joined into one bar, and a rail that falls on one of the roof's bars is the same bar. `check_clipping.mjs` looks for flicker.
+   - In Roblox every rail and post is built; of the roof's own bars only those 8 studs apart.
 
 ### Step 17: Hang the room lights
 Pools of light with dark gaps: the ways between doors are lit, some of the floor off them stays dark.
@@ -620,6 +625,16 @@ Chapter 1 makes a new museum as each server starts: `LevelConfig` with `Builder 
     - **Drawn once per museum** as one picture on each client (`MapPicture`, up to 4 pixels a tile). A published game needs "Enable Mesh / Image APIs" switched on in Experience Settings; without it the paper, the arrow and the dots still show.
     - **Where the others are:** a far player's character isn't streamed to you, so the server writes every living player's place 5 times a second (Player attribute `MapAt`), only while someone holds a map. Your own arrow follows your character and camera every frame.
     - **Numbers** in `MapConfig.lua`, with sliders under F4, "Map". A number attribute on your own Map named as a slider changes it for you only. Sounds `Map.Open` and `Map.Close` come from the map in the hand, silent until files are picked.
+12. **What the camera can't see isn't moved** (`Components/ViewCull`, numbers in `CullConfig.lua`, F4 "Culling"). Roblox already doesn't draw it; this saves the scripts' share.
+    - **Asked each frame:** eggs, Hatchlings, lamps, which lamps cast shadows, the ball monster's limbs, other players' arms. `ViewCull.Sees(place, radius, far)` is true inside the screen widened by 10 degrees, or within 10 studs of the camera.
+    - **Only looks are skipped.** Clocks, sounds and what the server decides go on, so a thing is right the frame it is seen again. A lamp is asked about with its light's reach as radius; the ball monster's limbs are always moved within 60 studs, for their shadows.
+    - **Nothing is left standing in view:** what moves (Hatchling, ball monster) is also asked about at the place its parts were last put.
+    - **Not in the viewer,** which draws from its own eye: its camera has no screen, so `Sees` is always true there.
+13. **A route for the client** (an arm's, the feeler's) goes on the ball's `ProbeRoute` holder through `RouteHolder.lua`, 8 points to a child. An instance holds about 1024 bytes of attributes in a Server Authority place: 14 points. A longer route written straight onto the holder errors and the arm never comes.
+14. **The ball's state for its limbs** sits on children of the ball, for the same reason (`BallState.lua`): the ball itself was at 1024 bytes with 41 attributes, so what a grab's shot caught could not be written and that step of the monster stopped. The server writes with `BallState.Set`, the client reads with `BallState.Get`, and neither names the child:
+    - `ArmState`: `Arm...`, `Probe...`. `StrikeState`: `Strike...`, `GrabCaught`, `CapturedId`. `GrabShots`: `GrabHit<n>`, `GrabRip<n>`. `HaulState`: `Grapple...`, `Dangle...`.
+    - Everything else (`Hunt...`, `Behavior`, `Room`, how it walks) stays on the ball: 18 attributes at most in a night, with room for 38 more numbers.
+    - A new attribute of the monster's: through `BallState`, and a new family gets its own child. The browser has no limit, so only a Studio playtest shows an overflow: look for "Attribute total payload exceeds 1024 bytes" in the server's log.
 
 ## The night simulator
 "Night simulator" in the museum's header plays the crew's night in the open museum as numbers, on the map and as a Machinations diagram. `night.mjs` is the night, `night_view.mjs` the page. It changes nothing in the level or the game. The monster and the crew are tried out here and in the museum in 3D; the proving grounds are no longer used for that.

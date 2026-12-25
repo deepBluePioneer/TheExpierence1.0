@@ -40,7 +40,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Timer = require(ReplicatedStorage.Packages.timer)
 local Promise = require(ReplicatedStorage.Packages.promise)
 
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local Places = require(ReplicatedStorage.Source.Shared.Places)
 local SoundConfig = require(ReplicatedStorage.Source.Shared.SoundConfig)
 local SoundMixConfig = require(ReplicatedStorage.Source.Shared.SoundMixConfig)
@@ -56,9 +56,7 @@ local SoundMixService = Knit.CreateService({
 	},
 })
 
-local function isDev(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local isDev = DevAccess.Allowed
 
 function SoundMixService:KnitInit()
 	self._trove = Trove.new()

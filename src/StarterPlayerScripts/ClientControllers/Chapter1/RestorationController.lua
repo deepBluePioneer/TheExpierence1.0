@@ -50,7 +50,7 @@ local RestorationHud = require(Components.RestorationHud)
 local New, Children, Value, Computed = Fusion.New, Fusion.Children, Fusion.Value, Fusion.Computed
 
 local SEND_STEP = 0.1 -- seconds between Wipe messages
-local MAX_NUMBERS = 24 -- the most one message may hold (RestorationService)
+local MAX_NUMBERS = Config.WipeNumbers -- the most one message may hold (RestorationService)
 local REFRESH = 0.1 -- seconds between looks at markers and the label
 
 local Tuning = table.clone(Config) :: { [string]: any }

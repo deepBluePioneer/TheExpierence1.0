@@ -44,6 +44,7 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Config = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
 local Tags = require(ReplicatedStorage.Source.Tags)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 local NavCageCrack = require(script.Parent.NavCageCrack)
 
 local CLEAR_AFTER = 4 -- seconds a GrabRip<shot> attribute stays
@@ -147,9 +148,9 @@ end
 function NavCageBreak._announce(self: NavCageBreak, now: number)
 	local ball = self.Ball
 	self.Shots += 1
-	ball:SetAttribute("StrikeLook", self._middle)
-	ball:SetAttribute("StrikeShotStart", now + Config.CageBreakWindup)
-	ball:SetAttribute("StrikeShot", self.Shots)
+	BallState.Set(ball, "StrikeLook", self._middle)
+	BallState.Set(ball, "StrikeShotStart", now + Config.CageBreakWindup)
+	BallState.Set(ball, "StrikeShot", self.Shots)
 	self.Phase = "Windup"
 	self._phaseEnd = now + Config.CageBreakWindup
 end
@@ -163,11 +164,11 @@ function NavCageBreak._fire(self: NavCageBreak, now: number, center: Vector3)
 	local point = middle + (side * math.cos(angle) + up * math.sin(angle)) * radius
 	local flight = (point - center).Magnitude / math.max(Config.CageBreakSpeed, 1)
 	local ball = self.Ball
-	ball:SetAttribute("StrikeShotTime", flight)
-	ball:SetAttribute("StrikeAimHit", true)
-	ball:SetAttribute("StrikeAim", point)
-	ball:SetAttribute("StrikeForce", Config.CageBreakForce) -- the smash lands hardest of all
-	ball:SetAttribute("StrikeAimShot", self.Shots)
+	BallState.Set(ball, "StrikeShotTime", flight)
+	BallState.Set(ball, "StrikeAimHit", true)
+	BallState.Set(ball, "StrikeAim", point)
+	BallState.Set(ball, "StrikeForce", Config.CageBreakForce) -- the smash lands hardest of all
+	BallState.Set(ball, "StrikeAimShot", self.Shots)
 	self._fired += 1
 	table.insert(self._out, self.Shots)
 	self._lastArrive = math.max(self._lastArrive, now + flight)
@@ -265,7 +266,7 @@ end
 
 function NavCageBreak._letGo(self: NavCageBreak, now: number, shot: number)
 	local name = "GrabRip" .. shot
-	self.Ball:SetAttribute(name, "")
+	BallState.Set(self.Ball, name, "")
 	table.insert(self._toClear, { Name = name, At = now + CLEAR_AFTER })
 end
 
@@ -292,9 +293,9 @@ function NavCageBreak._stepCrack(self: NavCageBreak, now: number, feet: Vector3,
 	self._crack = nil
 	self.Ball:SetAttribute("CageAlert", true) -- still on alert (the crack step's Destroy cleared it)
 	local ball = self.Ball
-	ball:SetAttribute("StrikeLook", self._middle)
-	ball:SetAttribute("StrikeShot", self.Shots)
-	ball:SetAttribute("Strike", "Telegraph")
+	BallState.Set(ball, "StrikeLook", self._middle)
+	BallState.Set(ball, "StrikeShot", self.Shots)
+	BallState.Set(ball, "Strike", "Telegraph")
 	self.Phase = "Telegraph"
 	self._phaseEnd = now + Config.CageBreakTelegraph
 end
@@ -312,7 +313,7 @@ function NavCageBreak.Step(self: NavCageBreak, feet: Vector3, center: Vector3)
 	local ball = self.Ball
 	local phase = self.Phase
 	if phase == "Telegraph" then
-		ball:SetAttribute("Strike", "Volley")
+		BallState.Set(ball, "Strike", "Volley")
 		self:_announce(now)
 	elseif phase == "Windup" then
 		self:_fire(now, center)
@@ -335,7 +336,7 @@ function NavCageBreak.Step(self: NavCageBreak, feet: Vector3, center: Vector3)
 			self:_letGo(now, shot)
 			self._phaseEnd = now + Config.CageBreakReleaseGap
 		else
-			ball:SetAttribute("Strike", "")
+			BallState.Set(ball, "Strike", "")
 			self.Phase = "Broken"
 			self._phaseEnd = math.huge
 		end
@@ -354,12 +355,12 @@ function NavCageBreak.Destroy(self: NavCageBreak)
 	end
 	self._trove:Destroy()
 	for _, shot in self._out do
-		ball:SetAttribute("GrabRip" .. shot, nil)
+		BallState.Set(ball, "GrabRip" .. shot, nil)
 	end
 	for _, entry in self._toClear do
-		ball:SetAttribute(entry.Name, nil)
+		BallState.Set(ball, entry.Name, nil)
 	end
-	ball:SetAttribute("Strike", "")
+	BallState.Set(ball, "Strike", "")
 	ball:SetAttribute("CageShatter", nil)
 	ball:SetAttribute("CageShatterAt", nil)
 	ball:SetAttribute("CageBroken", nil)

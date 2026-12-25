@@ -60,7 +60,7 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.GameFlowConfig)
 local HuntPacing = require(ReplicatedStorage.Source.Shared.HuntPacing)
 local LevelConfig = require(ReplicatedStorage.Source.Shared.LevelConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 
 local STEP = 0.1 -- seconds between state checks
@@ -92,9 +92,7 @@ local function now(): number
 	return Workspace:GetServerTimeNow()
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 function GameFlowService:KnitInit()
 	self.Tuning = table.clone(Config) :: { [string]: any }

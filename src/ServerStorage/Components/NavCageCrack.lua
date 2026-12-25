@@ -47,6 +47,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
 local Tags = require(ReplicatedStorage.Source.Tags)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 local CLEAR_AFTER = 4 -- seconds a GrabRip<shot> attribute stays (clients have read it)
 
@@ -99,8 +100,8 @@ function NavCageCrack.new(ball: BasePart): NavCageCrack
 		_lastArrive = 0,
 		_toClear = {},
 	}
-	ball:SetAttribute("ArmTargetId", 0)
-	ball:SetAttribute("Strike", "")
+	BallState.Set(ball, "ArmTargetId", 0)
+	BallState.Set(ball, "Strike", "")
 	return setmetatable(self, NavCageCrack)
 end
 
@@ -174,9 +175,9 @@ end
 function NavCageCrack._announce(self: NavCageCrack, now: number)
 	local ball = self.Ball
 	self.Shots += 1
-	ball:SetAttribute("StrikeLook", self._focus)
-	ball:SetAttribute("StrikeShotStart", now + Config.CageCrackWindup)
-	ball:SetAttribute("StrikeShot", self.Shots)
+	BallState.Set(ball, "StrikeLook", self._focus)
+	BallState.Set(ball, "StrikeShotStart", now + Config.CageCrackWindup)
+	BallState.Set(ball, "StrikeShot", self.Shots)
 	self.Phase = "Windup"
 	self._phaseEnd = now + Config.CageCrackWindup
 end
@@ -189,11 +190,11 @@ function NavCageCrack._fire(self: NavCageCrack, now: number, center: Vector3)
 	end
 	local flight = (point - center).Magnitude / math.max(Config.CageCrackSpeed, 1)
 	local ball = self.Ball
-	ball:SetAttribute("StrikeShotTime", flight)
-	ball:SetAttribute("StrikeAimHit", true)
-	ball:SetAttribute("StrikeAim", point)
-	ball:SetAttribute("StrikeForce", self:_force()) -- how hard it lands (clients shake cameras by it)
-	ball:SetAttribute("StrikeAimShot", self.Shots)
+	BallState.Set(ball, "StrikeShotTime", flight)
+	BallState.Set(ball, "StrikeAimHit", true)
+	BallState.Set(ball, "StrikeAim", point)
+	BallState.Set(ball, "StrikeForce", self:_force()) -- how hard it lands (clients shake cameras by it)
+	BallState.Set(ball, "StrikeAimShot", self.Shots)
 	self._fired += 1
 	table.insert(self._out, self.Shots)
 	table.insert(self._landings, { Pane = pane, Point = point, Normal = normal, At = now + flight })
@@ -251,7 +252,7 @@ end
 
 function NavCageCrack._letGo(self: NavCageCrack, now: number, shot: number)
 	local name = "GrabRip" .. shot
-	self.Ball:SetAttribute(name, "")
+	BallState.Set(self.Ball, name, "")
 	table.insert(self._toClear, { Name = name, At = now + CLEAR_AFTER })
 end
 
@@ -265,7 +266,7 @@ function NavCageCrack.Step(self: NavCageCrack, _feet: Vector3, center: Vector3)
 	local phase = self.Phase
 	if phase == "None" or phase == "Rest" then
 		if not self:_pickPane(center) then
-			ball:SetAttribute("Strike", "")
+			BallState.Set(ball, "Strike", "")
 			self.Phase = "None"
 			self._phaseEnd = now + 1 -- no glass in reach: try again in a moment
 			return
@@ -277,14 +278,14 @@ function NavCageCrack.Step(self: NavCageCrack, _feet: Vector3, center: Vector3)
 		)
 		self._fired = 0
 		self._lastArrive = now
-		ball:SetAttribute("StrikeLook", self._focus)
-		ball:SetAttribute("StrikeShot", self.Shots) -- no new arm yet
-		ball:SetAttribute("Strike", "Telegraph")
+		BallState.Set(ball, "StrikeLook", self._focus)
+		BallState.Set(ball, "StrikeShot", self.Shots) -- no new arm yet
+		BallState.Set(ball, "Strike", "Telegraph")
 		ball:SetAttribute("CageAlert", true) -- the lab goes to alert (LabAlertController) from the first barrage
 		self.Phase = "Telegraph"
 		self._phaseEnd = now + Config.CageCrackTelegraph
 	elseif phase == "Telegraph" then
-		ball:SetAttribute("Strike", "Volley")
+		BallState.Set(ball, "Strike", "Volley")
 		self:_announce(now)
 	elseif phase == "Windup" then
 		self:_fire(now, center)
@@ -323,13 +324,13 @@ end
 function NavCageCrack.Destroy(self: NavCageCrack)
 	local ball = self.Ball
 	for _, shot in self._out do
-		ball:SetAttribute("GrabRip" .. shot, nil)
+		BallState.Set(ball, "GrabRip" .. shot, nil)
 	end
 	for _, entry in self._toClear do
-		ball:SetAttribute(entry.Name, nil)
+		BallState.Set(ball, entry.Name, nil)
 	end
 	ball:SetAttribute("CageAlert", nil)
-	ball:SetAttribute("Strike", "")
+	BallState.Set(ball, "Strike", "")
 end
 
 return NavCageCrack

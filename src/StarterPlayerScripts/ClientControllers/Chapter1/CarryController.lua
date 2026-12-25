@@ -413,15 +413,7 @@ function CarryController:_drawGizmos(camera: Camera, carryId: string)
 	end
 end
 
-local function checkbox(target: { [string]: any }, key: string, label: string)
-	Iris.PushId(key)
-	local state = IrisBind.State(target, key)
-	local box = Iris.Checkbox({ label }, { isChecked = state })
-	if box.checked() or box.unchecked() then
-		target[key] = state:get()
-	end
-	Iris.PopId()
-end
+local checkbox = IrisBind.Checkbox -- (label, live value, and it follows a Reset)
 
 function CarryController:_drawPanel()
 	local service = Knit.GetService("CarryService")

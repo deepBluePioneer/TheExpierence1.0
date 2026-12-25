@@ -75,6 +75,7 @@ function FlashlightController:KnitInit()
 	self._trove = Trove.new()
 	self._lamps = {} :: { [Attachment]: any } -- lamp -> its Trove (the click sound)
 	self._held = {} :: { [BasePart]: boolean } -- carried parts with their shadows off
+	self._carried = {} :: { [Instance]: any } -- Carryable root -> its Trove
 	self._aimAt = nil :: Vector3?
 	self._hitDistance = 0
 	self._dim = 1 -- current share of full beam brightness (glare dimming)
@@ -317,9 +318,30 @@ function FlashlightController:_watchCarry(root: Instance)
 			end
 		end
 	end
-	self._trove:Connect(root:GetAttributeChangedSignal("CarriedBy"), update)
+	-- One Trove a piece, gone when the piece streams out (_unwatchCarry).
+	local old = self._carried[root]
+	if old then
+		old:Destroy()
+	end
+	local trove = Trove.new()
+	self._carried[root] = trove
+	trove:Connect(root:GetAttributeChangedSignal("CarriedBy"), update)
 	if root:GetAttribute("CarriedBy") == me then
 		update()
+	end
+end
+
+function FlashlightController:_unwatchCarry(root: Instance)
+	local trove = self._carried[root]
+	if trove then
+		self._carried[root] = nil
+		trove:Destroy()
+	end
+	-- Its parts are gone with it: forget the ones marked as in your hands.
+	for part in self._held do
+		if not part:IsDescendantOf(Workspace) then
+			self._held[part] = nil
+		end
 	end
 end
 
@@ -447,9 +469,17 @@ function FlashlightController:KnitStart()
 	trove:Connect(CollectionService:GetInstanceAddedSignal(Tags.Carryable), function(root)
 		self:_watchCarry(root)
 	end)
+	trove:Connect(CollectionService:GetInstanceRemovedSignal(Tags.Carryable), function(root)
+		self:_unwatchCarry(root)
+	end)
 	for _, root in CollectionService:GetTagged(Tags.Carryable) do
 		self:_watchCarry(root)
 	end
+	trove:Add(function()
+		for root in self._carried do
+			self:_unwatchCarry(root)
+		end
+	end)
 	trove:Add(function()
 		for part in self._held do
 			part.CastShadow = true

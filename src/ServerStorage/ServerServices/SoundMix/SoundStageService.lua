@@ -22,6 +22,8 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 
 local SoundConfig = require(ReplicatedStorage.Source.Shared.SoundConfig)
 local Stage = require(ReplicatedStorage.Source.Shared.SoundMixConfig).Stage
+
+local GO_COOLDOWN = 0.5 -- seconds between one player's GoTo calls
 local Tags = require(ReplicatedStorage.Source.Tags)
 
 -- Rows, nearest the spawn first: { title, key prefixes }. A prefix that isn't
@@ -178,10 +180,17 @@ end
 function SoundStageService:KnitInit()
 	self._trove = Trove.new()
 	self._at = {} :: { [string]: Vector3 } -- key -> where its stand is
+	self._went = setmetatable({}, { __mode = "k" }) :: any -- player -> when they last went (weak: gone with the player)
 	self:_build()
 end
 
 function SoundStageService.Client:GoTo(player: Player, key: any): boolean
+	-- No faster than twice a second each: every call asks for streaming and moves them.
+	local now = os.clock()
+	if now - (self.Server._went[player] or 0) < GO_COOLDOWN then
+		return false
+	end
+	self.Server._went[player] = now
 	return self.Server:GoTo(player, key)
 end
 

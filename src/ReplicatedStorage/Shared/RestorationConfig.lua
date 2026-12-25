@@ -9,6 +9,10 @@
 	The crew leaves by the elevator whenever it likes; nothing carries over.
 ]]
 return table.freeze({
+	-- The most numbers one Wipe message may hold (12 points). The client sends no
+	-- more and the server takes no more: one number, so the two can't drift apart.
+	WipeNumbers = 24,
+
 	-- Fees by the painting's CarrySize (studs): { below this size, dollars }
 	Tiers = table.freeze({
 		table.freeze({ Name = "Small", Below = 4, Fee = 100 }),

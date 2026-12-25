@@ -305,11 +305,12 @@ end
 local function bars(roof: any, parent: Instance)
 	type Line = { from: Vector3, u: Vector3, spans: { { number } } }
 	local lines: { Line }, lineOf: { [string]: Line } = {}, {}
-	for _, bar in roof.bars do
+	-- All of an upright glass side's frame; of the glass's own bars, those on every BARS studs.
+	local function add(bar: any, all: boolean)
 		local a, b = vector(bar[1]), vector(bar[2])
 		local level = if math.abs(a.X - b.X) < 1e-3 then a.X elseif math.abs(a.Z - b.Z) < 1e-3 then a.Z else nil
-		if not level or math.abs(level % BARS) > 0.01 or (b - a).Magnitude < 0.05 then
-			continue
+		if (b - a).Magnitude < 0.05 or not all and (not level or math.abs(level % BARS) > 0.01) then
+			return
 		end
 		local u = (b - a).Unit
 		if u.X + u.Z < 0 then
@@ -317,9 +318,10 @@ local function bars(roof: any, parent: Instance)
 		end
 		local foot = a - u * a:Dot(u)
 		local key = string.format(
-			"%d %d %d %d %d",
+			"%d %d %d %d %d %d",
 			math.round(u.X * 100),
 			math.round(u.Y * 100),
+			math.round(u.Z * 100),
 			math.round(foot.X * 4),
 			math.round(foot.Y * 4),
 			math.round(foot.Z * 4)
@@ -332,6 +334,12 @@ local function bars(roof: any, parent: Instance)
 		end
 		local p, q = a:Dot(u), b:Dot(u)
 		table.insert(line.spans, { math.min(p, q), math.max(p, q) })
+	end
+	for _, bar in roof.bars do
+		add(bar, false)
+	end
+	for _, bar in roof.frame do
+		add(bar, true)
 	end
 	for _, line in lines do
 		table.sort(line.spans, function(a, b)

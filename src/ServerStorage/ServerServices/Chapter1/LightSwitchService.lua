@@ -26,7 +26,7 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 
 local REACH = 8 -- studs (MaxActivationDistance)
@@ -49,9 +49,7 @@ function LightSwitchService:KnitInit()
 	self._state = {} :: { [string]: boolean } -- room -> on
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 function LightSwitchService:IsOn(room: string): boolean
 	return self._state[room] ~= false

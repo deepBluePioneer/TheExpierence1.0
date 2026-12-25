@@ -54,6 +54,7 @@ local Workspace = game:GetService("Workspace")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local Config = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
 local Tags = require(ReplicatedStorage.Source.Tags)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 export type Phase = "None" | "Telegraph" | "Windup" | "Gap" | "Hold" | "Rip"
 
@@ -153,10 +154,10 @@ function NavGrapple.new(ball: BasePart): NavGrapple
 	collection.Name = HttpService:GenerateGUID(false)
 	collection.Parent = capturedRoot()
 	self._collection = collection
-	ball:SetAttribute("CapturedId", collection.Name)
-	ball:SetAttribute("Strike", "")
-	ball:SetAttribute("ArmTargetId", 0)
-	ball:SetAttribute("GrabCaught", 0)
+	BallState.Set(ball, "CapturedId", collection.Name)
+	BallState.Set(ball, "Strike", "")
+	BallState.Set(ball, "ArmTargetId", 0)
+	BallState.Set(ball, "GrabCaught", 0)
 	return setmetatable(self, NavGrapple)
 end
 
@@ -248,12 +249,12 @@ function NavGrapple._stop(self: NavGrapple, now: number)
 	self._aimed = nil
 	self._target = nil
 	for _, name in self._published do
-		ball:SetAttribute(name, nil)
+		BallState.Set(ball, name, nil)
 	end
 	table.clear(self._published)
-	ball:SetAttribute("GrabCaught", 0)
-	ball:SetAttribute("ArmTargetId", 0)
-	ball:SetAttribute("Strike", "")
+	BallState.Set(ball, "GrabCaught", 0)
+	BallState.Set(ball, "ArmTargetId", 0)
+	BallState.Set(ball, "Strike", "")
 	self:_setPhase("None", 0)
 	self._readyAt = now + Config.GrabCooldown
 end
@@ -274,9 +275,9 @@ function NavGrapple._announce(self: NavGrapple, now: number): boolean
 	local ball = self.Ball
 	self._aimed = part
 	self._shotCount += 1
-	ball:SetAttribute("StrikeLook", part.Position)
-	ball:SetAttribute("StrikeShotStart", now + Config.GrabWindupTime)
-	ball:SetAttribute("StrikeShot", self._shotCount)
+	BallState.Set(ball, "StrikeLook", part.Position)
+	BallState.Set(ball, "StrikeShotStart", now + Config.GrabWindupTime)
+	BallState.Set(ball, "StrikeShot", self._shotCount)
 	self:_setPhase("Windup", now + Config.GrabWindupTime)
 	return true
 end
@@ -304,10 +305,10 @@ function NavGrapple._fire(self: NavGrapple, now: number, center: Vector3, params
 	local stop = if hit then hit.Position else aim
 	flight = (stop - center).Magnitude / math.max(Config.GrabShotSpeed, 1)
 	local ball = self.Ball
-	ball:SetAttribute("StrikeShotTime", flight)
-	ball:SetAttribute("StrikeAimHit", true) -- the tip holds where it lands until the server says caught / missed
-	ball:SetAttribute("StrikeAim", stop)
-	ball:SetAttribute("StrikeAimShot", self._shotCount)
+	BallState.Set(ball, "StrikeShotTime", flight)
+	BallState.Set(ball, "StrikeAimHit", true) -- the tip holds where it lands until the server says caught / missed
+	BallState.Set(ball, "StrikeAim", stop)
+	BallState.Set(ball, "StrikeAimShot", self._shotCount)
 	self._lastArrive = math.max(self._lastArrive, now + flight)
 	table.insert(self._shots, {
 		Number = self._shotCount,
@@ -363,8 +364,8 @@ function NavGrapple._resolve(self: NavGrapple, now: number)
 		end
 		local name = "GrabHit" .. shot.Number
 		table.insert(self._published, name)
-		self.Ball:SetAttribute(name, if caught then part.Name elseif shot.Blocked then "#wall" else "")
-		self.Ball:SetAttribute("GrabCaught", self._caughtCount)
+		BallState.Set(self.Ball, name, if caught then part.Name elseif shot.Blocked then "#wall" else "")
+		BallState.Set(self.Ball, "GrabCaught", self._caughtCount)
 	end
 end
 
@@ -491,8 +492,8 @@ function NavGrapple._stepRip(self: NavGrapple, now: number)
 		end
 		local attribute = "GrabRip" .. entry.Number
 		table.insert(self._published, attribute)
-		self.Ball:SetAttribute(attribute, name)
-		self.Ball:SetAttribute("GrabCaught", self._caughtCount)
+		BallState.Set(self.Ball, attribute, name)
+		BallState.Set(self.Ball, "GrabCaught", self._caughtCount)
 	end
 end
 
@@ -516,11 +517,11 @@ function NavGrapple.Step(self: NavGrapple, _feet: Vector3, center: Vector3)
 		self._lastCatch = 0
 		self._lastArrive = 0
 		local ball = self.Ball
-		ball:SetAttribute("ArmTargetId", target.UserId)
-		ball:SetAttribute("StrikeLook", root.Position)
-		ball:SetAttribute("StrikeShot", 0)
-		ball:SetAttribute("StrikeAimShot", 0) -- so the last attack's aim can't be taken for this one's
-		ball:SetAttribute("Strike", "Telegraph")
+		BallState.Set(ball, "ArmTargetId", target.UserId)
+		BallState.Set(ball, "StrikeLook", root.Position)
+		BallState.Set(ball, "StrikeShot", 0)
+		BallState.Set(ball, "StrikeAimShot", 0) -- so the last attack's aim can't be taken for this one's
+		BallState.Set(ball, "Strike", "Telegraph")
 		self:_setPhase("Telegraph", now + Config.GrabTelegraphTime)
 		return
 	end
@@ -546,7 +547,7 @@ function NavGrapple.Step(self: NavGrapple, _feet: Vector3, center: Vector3)
 	end
 
 	if self.Phase == "Telegraph" then
-		self.Ball:SetAttribute("Strike", "Volley")
+		BallState.Set(self.Ball, "Strike", "Volley")
 		if not self:_announce(now) then
 			self:_stop(now)
 		end
@@ -584,7 +585,7 @@ function NavGrapple.Destroy(self: NavGrapple)
 	self._trove:Destroy()
 	local ball = self.Ball
 	for _, name in self._published do
-		ball:SetAttribute(name, nil)
+		BallState.Set(ball, name, nil)
 	end
 end
 

@@ -24,6 +24,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Promise = require(ReplicatedStorage.Packages.promise)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 local THUD = "Cage.GlassThud"
 local SLAM = "Cage.GlassSlam"
@@ -41,12 +42,12 @@ function CageController:_onFired(ball: BasePart, trove: any)
 	if ball:GetAttribute("Behavior") ~= "Caged" then
 		return
 	end
-	local shot = ball:GetAttribute("StrikeAimShot")
-	local aim = ball:GetAttribute("StrikeAim")
+	local shot = BallState.Get(ball, "StrikeAimShot")
+	local aim = BallState.Get(ball, "StrikeAim")
 	if typeof(shot) ~= "number" or shot <= 0 or typeof(aim) ~= "Vector3" then
 		return
 	end
-	local flight = tonumber(ball:GetAttribute("StrikeShotTime")) or 0
+	local flight = tonumber(BallState.Get(ball, "StrikeShotTime")) or 0
 	local key = if ball:GetAttribute("CageLunge") == shot then SLAM else THUD
 	local audio = self._audio
 	trove:AddPromise(Promise.delay(math.max(flight, 0)):andThen(function()
@@ -60,9 +61,9 @@ function CageController:_onAdded(ball: Instance)
 	end
 	local trove = self._trove:Extend()
 	self._balls[ball] = trove
-	trove:Connect(ball:GetAttributeChangedSignal("StrikeAimShot"), function()
+	trove:Add(BallState.Observe(ball, "StrikeAimShot", function()
 		self:_onFired(ball, trove)
-	end)
+	end))
 	trove:Connect(ball:GetAttributeChangedSignal("CageShatter"), function()
 		local at = ball:GetAttribute("CageShatterAt")
 		if ball:GetAttribute("CageShatter") ~= nil and typeof(at) == "Vector3" then

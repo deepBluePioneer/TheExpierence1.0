@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local DangleTips = require(ReplicatedStorage.Source.Shared.DangleTips)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 local MoveDeck = require(script.Parent.MoveDeck)
 
 local ASIDE = 3.5 -- studs to both sides of its middle: where the arms hold on
@@ -103,7 +104,7 @@ end
 function NavCeiling._end(self: NavCeiling, rest: number)
 	self:Gather()
 	if self.Phase == "Shoot" or self.Phase == "Up" then
-		self.Ball:SetAttribute("Grapple", "")
+		BallState.Set(self.Ball, "Grapple", "")
 	end
 	self.Phase, self.Stuck, self._sent = "None", false, false
 	self._readyAt = clock() + rest
@@ -155,9 +156,9 @@ function NavCeiling.Dangle(self: NavCeiling, state: any): boolean
 	self._dangle, self.Dangling, self._hung = dangle, true, true
 	self._deck:Used("Dangle")
 	self._downAt = math.max(self._downAt, dangle.Until + 2)
-	self.Ball:SetAttribute("DangleFloor", dangle.Floor)
-	self.Ball:SetAttribute("DangleLimbs", dangle.Count)
-	self.Ball:SetAttribute("DangleStart", now)
+	BallState.Set(self.Ball, "DangleFloor", dangle.Floor)
+	BallState.Set(self.Ball, "DangleLimbs", dangle.Count)
+	BallState.Set(self.Ball, "DangleStart", now)
 	return true
 end
 
@@ -165,7 +166,7 @@ end
 function NavCeiling.Gather(self: NavCeiling)
 	if self.Dangling then
 		self._dangle, self.Dangling = nil, false
-		self.Ball:SetAttribute("DangleStart", nil)
+		BallState.Set(self.Ball, "DangleStart", nil)
 	end
 end
 
@@ -199,11 +200,11 @@ function NavCeiling._shoot(self: NavCeiling, center: Vector3, perch: Vector3)
 		end
 	end
 	local flight = up.Y / self._config.CeilShotSpeed
-	ball:SetAttribute("GrappleAnchor", spots[1] or perch)
-	ball:SetAttribute("GrappleAnchor2", spots[2])
-	ball:SetAttribute("GrappleShootTime", flight)
-	ball:SetAttribute("GrappleStart", now)
-	ball:SetAttribute("Grapple", "Shoot")
+	BallState.Set(ball, "GrappleAnchor", spots[1] or perch)
+	BallState.Set(ball, "GrappleAnchor2", spots[2])
+	BallState.Set(ball, "GrappleShootTime", flight)
+	BallState.Set(ball, "GrappleStart", now)
+	BallState.Set(ball, "Grapple", "Shoot")
 	self:_setPhase("Shoot", flight + self._config.CeilGrip)
 end
 
@@ -254,13 +255,13 @@ function NavCeiling.Step(self: NavCeiling, state: any, may: boolean, leave: bool
 		end
 	elseif phase == "Shoot" then
 		if now >= self._phaseEnd then
-			self.Ball:SetAttribute("Grapple", "Pull")
+			BallState.Set(self.Ball, "Grapple", "Pull")
 			self:_setPhase("Up", LONGEST)
 			return "Up"
 		end
 	elseif phase == "Up" then
 		if up then
-			self.Ball:SetAttribute("Grapple", "")
+			BallState.Set(self.Ball, "Grapple", "")
 			self:_setPhase("Aloft", 0)
 			self._downAt = if self._sent then math.huge else now + self:_between("Ceil")
 			self._hung = false

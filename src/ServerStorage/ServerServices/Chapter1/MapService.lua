@@ -34,7 +34,7 @@ local Timer = require(ReplicatedStorage.Packages.timer)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local MapConfig = require(ReplicatedStorage.Source.Shared.MapConfig)
 local MapPlan = require(ReplicatedStorage.Source.Shared.MapPlan)
 local HandTool = require(ServerStorage.Source.Components.HandTool)
@@ -65,9 +65,7 @@ function MapService:KnitInit()
 	self._shown = false -- whether MapAt is being written
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 -- The sheet: a Tool with a paper Handle (held by its near edge, +Z) and a fold across it.
 local function makeTool(): Tool

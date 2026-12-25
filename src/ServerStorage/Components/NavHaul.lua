@@ -16,9 +16,11 @@
 	(nil: only one), so clients draw it with the same limbs.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local MoveDeck = require(script.Parent.MoveDeck)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 local ANGLES = { 12, 17, 23, 30, 38, 47 } -- degrees off the way it goes at which it looks for a wall, the furthest spot first
 local LIFTS = { 9, 3 } -- degrees up
@@ -67,7 +69,7 @@ end
 
 function NavHaul.Destroy(self: NavHaul)
 	for _, name in { "Grapple", "GrappleAnchor", "GrappleAnchor2", "GrappleStart", "GrappleShootTime" } do
-		self.Ball:SetAttribute(name, nil)
+		BallState.Set(self.Ball, name, nil)
 	end
 end
 
@@ -79,7 +81,7 @@ function NavHaul.End(self: NavHaul)
 	local config = self._config
 	self.Phase = "None"
 	self._readyAt = Workspace:GetServerTimeNow() + self._random:NextNumber(config.HaulApartMin, config.HaulApartMax)
-	self.Ball:SetAttribute("Grapple", "")
+	BallState.Set(self.Ball, "Grapple", "")
 end
 
 -- A spot to hold on to on the wall to one side (1 | -1) ahead, no further along than `along`.
@@ -119,11 +121,11 @@ function NavHaul._shoot(self: NavHaul, center: Vector3, along: number): boolean
 	end
 	local flight = far / self._config.HaulShotSpeed
 	local ball = self.Ball
-	ball:SetAttribute("GrappleAnchor", first)
-	ball:SetAttribute("GrappleAnchor2", second)
-	ball:SetAttribute("GrappleShootTime", flight)
-	ball:SetAttribute("GrappleStart", now)
-	ball:SetAttribute("Grapple", "Shoot")
+	BallState.Set(ball, "GrappleAnchor", first)
+	BallState.Set(ball, "GrappleAnchor2", second)
+	BallState.Set(ball, "GrappleShootTime", flight)
+	BallState.Set(ball, "GrappleStart", now)
+	BallState.Set(ball, "Grapple", "Shoot")
 	self._near = near
 	self._shots += 1
 	self.Phase = "Shoot"
@@ -180,7 +182,7 @@ function NavHaul.Step(self: NavHaul, state: any, may: boolean, pace: number): (n
 		if now >= self._phaseEnd then
 			self.Phase = "Pull"
 			self._phaseEnd = now + LONGEST
-			self.Ball:SetAttribute("Grapple", "Pull")
+			BallState.Set(self.Ball, "Grapple", "Pull")
 		end
 		return if self._shots > 1 then self._pace else 0, config.HaulAccel
 	end

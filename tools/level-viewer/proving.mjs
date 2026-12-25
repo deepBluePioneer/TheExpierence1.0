@@ -288,7 +288,7 @@ export async function createGround(root, panel) {
   function say() {
     let text = wrong && `Its code stopped: ${wrong}`
     if (monster) {
-      const { Context } = monster.ball.attributes, health = monster.health(), limbs = monster.ball.attributes.GrabCaught
+      const { Context } = monster.ball.attributes, health = monster.health(), limbs = monster.ball.FindFirstChild('StrikeState')?.attributes.GrabCaught
       const hunting = hunt.now()
       text = `${paused ? 'Paused' : 'Now'}: ${hunting || (monster.phase() === 'None' ? 'Waiting' : spaced(monster.phase()))}, ${ON[Context]}.${health === 0 ? ' The player is dead, and comes back in a moment.' : limbs ? ` It holds ${limbs} of the player's limbs.` : ''}`
     }

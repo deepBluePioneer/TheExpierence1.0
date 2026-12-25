@@ -65,13 +65,13 @@ local Config = require(ReplicatedStorage.Source.Shared.RestorationConfig)
 local ArtFee = require(ReplicatedStorage.Source.Shared.ArtFee)
 local WebMask = require(ReplicatedStorage.Source.Shared.WebMask)
 local Places = require(ReplicatedStorage.Source.Shared.Places)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local EaselZone = require(ReplicatedStorage.Source.Shared.EaselZone)
 local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 local Carry = require(ReplicatedStorage.Source.Simulation.Carry)
 
 local STEP = 0.2 -- seconds between checks of who stepped away and what fell out of the world
-local MAX_POINTS = 24 -- numbers in one Wipe message (12 points)
+local MAX_POINTS = Config.WipeNumbers -- numbers in one Wipe message (12 points)
 local FALL = 60 -- studs below its place on the wall: a lost painting goes back up (still webbed)
 
 type Painting = {
@@ -109,9 +109,7 @@ local RestorationService = Knit.CreateService({
 	},
 })
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 local function playing(): boolean
 	return Workspace:GetAttribute("FlowState") == "Play"

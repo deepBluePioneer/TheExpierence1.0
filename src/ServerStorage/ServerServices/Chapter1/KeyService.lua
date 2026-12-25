@@ -51,7 +51,7 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local KeyConfig = require(ReplicatedStorage.Source.Shared.KeyConfig)
 local LevelConfig = require(ReplicatedStorage.Source.Shared.LevelConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local PromptLocation = require(ReplicatedStorage.Source.Shared.PromptLocation)
 local Alcove = require(ServerStorage.Source.Components.Alcove)
 local KeyModel = require(ServerStorage.Source.Components.KeyModel)
@@ -86,9 +86,7 @@ local KeyService = Knit.CreateService({
 	},
 })
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 local function aliveRoot(player: Player): BasePart?
 	local character = player.Character

@@ -40,7 +40,7 @@ local USES_NAV = Places.Current() == "ProvingGrounds" or LevelConfig.Builder == 
 -- Held back in the hand-made levels (2026-12-18). Set true to bring it back everywhere.
 local SPAWN_MONSTER = USES_NAV
 local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local TentacleCrawler = require(ServerStorage.Source.Components.TentacleCrawler)
 local NavCrawler = require(ServerStorage.Source.Components.NavCrawler)
 local HuntSenses = require(ServerStorage.Source.Components.HuntSenses)
@@ -216,9 +216,7 @@ function TentacleBallService:KnitInit()
 	self.Tuning = table.clone(Config)
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 function TentacleBallService:KnitStart()
 	local trove = self._trove

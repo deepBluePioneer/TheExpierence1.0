@@ -39,6 +39,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Zone = require(ReplicatedStorage.CustomPackages.ZoneRoot.Zone)
 local Config = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
 local Tags = require(ReplicatedStorage.Source.Tags)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 local CLEAR_AFTER = 4 -- seconds a GrabRip<shot> attribute stays (clients have read it)
 
@@ -89,8 +90,8 @@ function NavCage.new(ball: BasePart): NavCage
 		_lungeHead = nil,
 		Lunges = 0,
 	}
-	ball:SetAttribute("ArmTargetId", 0)
-	ball:SetAttribute("Strike", "")
+	BallState.Set(ball, "ArmTargetId", 0)
+	BallState.Set(ball, "Strike", "")
 	ball:SetAttribute("CageLunge", 0)
 	local object = setmetatable(self, NavCage)
 	object:_nextLunge(Workspace:GetServerTimeNow())
@@ -193,9 +194,9 @@ function NavCage._announce(self: NavCage, now: number, center: Vector3, params: 
 		self._lungeHead = head
 		self._aim = head.Position
 		self._aimDirection = (head.Position - center).Unit
-		ball:SetAttribute("StrikeLook", head.Position)
-		ball:SetAttribute("StrikeShotStart", now + Config.CageLungeWindup)
-		ball:SetAttribute("StrikeShot", self.Shots)
+		BallState.Set(ball, "StrikeLook", head.Position)
+		BallState.Set(ball, "StrikeShotStart", now + Config.CageLungeWindup)
+		BallState.Set(ball, "StrikeShot", self.Shots)
 		self.Phase = "Windup"
 		self._phaseEnd = now + Config.CageLungeWindup
 		return true
@@ -207,9 +208,9 @@ function NavCage._announce(self: NavCage, now: number, center: Vector3, params: 
 	self.Shots += 1
 	self._aim = point
 	self._aimDirection = direction
-	ball:SetAttribute("StrikeLook", point)
-	ball:SetAttribute("StrikeShotStart", now + Config.CageWindupTime)
-	ball:SetAttribute("StrikeShot", self.Shots)
+	BallState.Set(ball, "StrikeLook", point)
+	BallState.Set(ball, "StrikeShotStart", now + Config.CageWindupTime)
+	BallState.Set(ball, "StrikeShot", self.Shots)
 	self.Phase = "Windup"
 	self._phaseEnd = now + Config.CageWindupTime
 	return true
@@ -250,10 +251,10 @@ function NavCage._fire(self: NavCage, now: number, center: Vector3)
 	if head then
 		ball:SetAttribute("CageLunge", self.Shots) -- before the aim: clients read it with the aim
 	end
-	ball:SetAttribute("StrikeShotTime", flight)
-	ball:SetAttribute("StrikeAimHit", true)
-	ball:SetAttribute("StrikeAim", point)
-	ball:SetAttribute("StrikeAimShot", self.Shots)
+	BallState.Set(ball, "StrikeShotTime", flight)
+	BallState.Set(ball, "StrikeAimHit", true)
+	BallState.Set(ball, "StrikeAim", point)
+	BallState.Set(ball, "StrikeAimShot", self.Shots)
 	local hold = if head
 		then Config.CageLungeHold
 		else self._random:NextNumber(Config.CageHoldMin, math.max(Config.CageHoldMin, Config.CageHoldMax))
@@ -274,7 +275,7 @@ function NavCage._release(self: NavCage, now: number)
 		if now >= arm.ReleaseAt then
 			table.remove(arms, i)
 			local name = "GrabRip" .. arm.Number
-			ball:SetAttribute(name, "")
+			BallState.Set(ball, name, "")
 			table.insert(self._toClear, { Name = name, At = now + CLEAR_AFTER })
 		else
 			i += 1
@@ -306,11 +307,11 @@ function NavCage.Step(self: NavCage, _feet: Vector3, center: Vector3)
 		return
 	end
 	if self:_announce(now, center, params) then
-		self.Ball:SetAttribute("Strike", "Volley")
+		BallState.Set(self.Ball, "Strike", "Volley")
 	else
 		-- No glass in reach (not in the box): rest, and try again in a moment.
 		if #self._arms == 0 then
-			self.Ball:SetAttribute("Strike", "")
+			BallState.Set(self.Ball, "Strike", "")
 		end
 		self.Phase = "None"
 		self._phaseEnd = now + 1
@@ -325,12 +326,12 @@ function NavCage.Destroy(self: NavCage)
 	self._trove:Destroy()
 	local ball = self.Ball
 	for _, arm in self._arms do
-		ball:SetAttribute("GrabRip" .. arm.Number, nil)
+		BallState.Set(ball, "GrabRip" .. arm.Number, nil)
 	end
 	for _, entry in self._toClear do
-		ball:SetAttribute(entry.Name, nil)
+		BallState.Set(ball, entry.Name, nil)
 	end
-	ball:SetAttribute("Strike", "")
+	BallState.Set(ball, "Strike", "")
 end
 
 return NavCage

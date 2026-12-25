@@ -115,7 +115,9 @@ function Egg.new(model: Model, tuning: any): Egg?
 	return self
 end
 
-function Egg.Step(self: Egg, dt: number, t: number): string?
+-- seen = false (the camera can't see it, ViewCull): its clock, sounds and glow
+-- go on, its parts aren't moved; they are put right the frame it is seen again.
+function Egg.Step(self: Egg, dt: number, t: number, seen: boolean?): string?
 	local settings, state = self._settings, self.State
 	local near = self.Near or self.Hatched
 	if state.Phase == "Asleep" and not near and self._shut then
@@ -125,6 +127,11 @@ function Egg.Step(self: Egg, dt: number, t: number): string?
 	local flaps, swayX, swayZ, glow = EggFeel.Pose(settings, state, self._own, t)
 	if self.Hatched then
 		glow = 0
+	end
+	if seen == false then
+		self.Lit = glow
+		self._shut = false -- not drawn as it is now: it can't go to sleep like this
+		return turned
 	end
 	for _, p in EggModel.Parts(settings, self._record, flaps, swayX, swayZ, glow) do
 		local part = self._parts[p.Name]
@@ -151,7 +158,9 @@ function Egg.Light(self: Egg, on: boolean)
 	if not light then
 		return
 	end
-	light.Enabled = on
+	if light.Enabled ~= on then
+		light.Enabled = on
+	end
 	if on then
 		local color = settings.GlowColor
 		light.Color = Color3.new(color[1], color[2], color[3])

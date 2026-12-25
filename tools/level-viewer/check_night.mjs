@@ -479,7 +479,7 @@ const CHECKS = {
             if (phase === 'Feel' && was !== 'Feel') { many++; still = [...ball]; over = p?.space }
             if (h.tip) {
               need(!still || Math.hypot(ball[0] - still[0], ball[2] - still[2]) < 1.5, 'it walks with its limb out')
-              const holder = m.ball.FindFirstChild('ProbeRoute').attributes, points = Array.from({ length: holder.Count }, (_, n) => holder[`Point${n + 1}`].all)
+              const holder = m.ball.FindFirstChild('ProbeRoute'), points = Array.from({ length: holder.attributes.Count }, (_, n) => holder.FindFirstChild(`Part${Math.floor(n / 8) + 1}`).attributes[`Point${n % 8 + 1}`].all) // (RouteHolder.lua: 8 points a child)
               for (let n = 1; n < points.length; n++) need(m.open(points[n - 1], points[n]), `its limb goes through something at ${points[n].map(v => v.toFixed(1))}`)
               if (p) { const end = points.at(-1); inside += place.spaceAt([end[0], end[2]]) === place.spaceAt(p.at) || m.open([p.at[0], night.hunter.eyes(p), p.at[1]], end) ? 1 : 0; spaces++; nearest = Math.min(nearest, Math.hypot(end[0] - p.at[0], end[2] - p.at[1])) }
             }

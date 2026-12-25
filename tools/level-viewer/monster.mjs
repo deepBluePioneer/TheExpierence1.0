@@ -21,9 +21,9 @@ import { R } from './luau.mjs'
 const CLIENT = 'StarterPlayerScripts', SHARED = 'ReplicatedStorage/Shared', CONFIG = `${SHARED}/NavCrawlerConfig.lua`
 export const FILES = [
   ...['NavCrawler', 'NavArm', 'NavGrapple', 'NavCage', 'NavCageCrack', 'NavCageBreak', 'NavCageEscape', 'ClimbRoutes', 'NavHunt', 'NavSnatch', 'NavHaul', 'NavCeiling', 'CeilingWay', 'LooseWay', 'HuntSenses', 'HuntDirector', 'HuntSearch', 'TerrorDirector', 'NavFeeler', 'HuntPace', 'MoveDeck', 'HuntHabits', 'Scares/Show', 'Scares/Haunt', 'Scares/Lurk', 'Scares/Dart', 'Scares/Feel', 'Scares/Follow'].map(f => `ServerStorage/Components/${f}.lua`),
-  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'HuntMoves', 'HuntTempers', 'Places', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
+  ...['NavCrawlerConfig', 'TentacleBallConfig', 'ProbeRoute', 'ArmTiming', 'HuntConfig', 'HuntMoves', 'HuntTempers', 'Places', 'DangleTips', 'HidingSpots', 'HidingConfig', 'LightFlicker', 'LightingConfig', 'CullConfig', 'RouteHolder', 'BallState'].map(f => `${SHARED}/${f}.lua`), 'ReplicatedStorage/Tags.lua', 'ReplicatedStorage/AI/BehaviorTree.lua',
   ...['VerletChain', 'DistanceField', 'SpatialHash'].map(f => `ReplicatedStorage/Verlet/${f}.lua`),
-  ...['TentacleBall', 'LimbLibrary'].map(f => `${CLIENT}/Components/${f}.lua`),
+  ...['TentacleBall', 'LimbLibrary', 'ViewCull'].map(f => `${CLIENT}/Components/${f}.lua`),
   `${CLIENT}/ClientControllers/Monster/TentacleBallController.lua`, `${CLIENT}/ClientControllers/ProvingGrounds/CrackController.lua`,
 ]
 const WALK = 16, RESPAWN = 4, SPAWN_HEIGHT = 4 // studs a second; seconds; MonsterSpawnService's

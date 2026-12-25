@@ -66,10 +66,12 @@ local Workspace = game:GetService("Workspace")
 local Promise = require(ReplicatedStorage.Packages.promise)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ProbeRoute = require(ReplicatedStorage.Source.Shared.ProbeRoute)
+local RouteHolder = require(ReplicatedStorage.Source.Shared.RouteHolder)
 local ArmTiming = require(ReplicatedStorage.Source.Shared.ArmTiming)
 local Config = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
 local ClimbRoutes = require(script.Parent.ClimbRoutes)
 local Tags = require(ReplicatedStorage.Source.Tags)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 local MAX_ROUTE_POINTS = 90 -- snaking routes
 local MAX_HUNT_POINTS = 240 -- hunting routes (uncapped in length: points spread out instead)
@@ -116,7 +118,7 @@ function NavArm.new(ball: BasePart): NavArm
 	local holder = trove:Add(Instance.new("Configuration"))
 	holder.Name = "ProbeRoute"
 	holder.Parent = ball
-	ball:SetAttribute("ArmFromCenter", true)
+	BallState.Set(ball, "ArmFromCenter", true)
 	local self: NavArmData = {
 		Ball = ball,
 		Phase = "None",
@@ -152,7 +154,7 @@ function NavArm._setPhase(self: NavArm, phase: Phase, ends: number)
 	self._phaseEnd = ends
 	local published = if phase == "None" or phase == "Plan" then "" else phase
 	self._timing.Phase = published
-	self.Ball:SetAttribute("Probe", published)
+	BallState.Set(self.Ball, "Probe", published)
 end
 
 function NavArm._finish(self: NavArm, now: number, rest: number)
@@ -167,8 +169,8 @@ function NavArm._setTarget(self: NavArm, player: Player?)
 	self._target = player
 	self._goal = nil
 	local id = if player then player.UserId else 0
-	if self.Ball:GetAttribute("ArmTargetId") ~= id then
-		self.Ball:SetAttribute("ArmTargetId", id)
+	if BallState.Get(self.Ball, "ArmTargetId") ~= id then
+		BallState.Set(self.Ball, "ArmTargetId", id)
 	end
 end
 
@@ -551,20 +553,9 @@ function NavArm._publishRoute(self: NavArm, route: Route, routeId: number)
 	self._normals = normals
 	self._cumulative = ProbeRoute.Measure(points)
 	self._routeLength = route.Length
-	for i, point in points do
-		holder:SetAttribute("Point" .. i, point)
-		holder:SetAttribute("Normal" .. i, normals[i])
-		holder:SetAttribute("Time" .. i, times[i])
-	end
-	for i = #points + 1, self._routePoints do
-		holder:SetAttribute("Point" .. i, nil)
-		holder:SetAttribute("Normal" .. i, nil)
-		holder:SetAttribute("Time" .. i, nil)
-	end
 	self._routePoints = #points
-	holder:SetAttribute("Count", #points)
-	holder:SetAttribute("RouteId", routeId)
-	self.Ball:SetAttribute("ProbeLength", route.Length)
+	RouteHolder.Write(holder, points, normals, times, routeId) -- (spread over children: an instance holds 14 points at most)
+	BallState.Set(self.Ball, "ProbeLength", route.Length)
 end
 
 function NavArm._begin(self: NavArm, now: number, route: Route)
@@ -577,9 +568,9 @@ function NavArm._begin(self: NavArm, now: number, route: Route)
 	timing.Speed = Config.ArmSpeed
 	timing.Length = length
 	local ball = self.Ball
-	ball:SetAttribute("ProbeSpeed", timing.Speed)
-	ball:SetAttribute("ProbeLength", length)
-	ball:SetAttribute("ProbeStart", start)
+	BallState.Set(ball, "ProbeSpeed", timing.Speed)
+	BallState.Set(ball, "ProbeLength", length)
+	BallState.Set(ball, "ProbeStart", start)
 	self:_setPhase("Rise", start)
 end
 
@@ -591,10 +582,10 @@ function NavArm._retract(self: NavArm, now: number)
 	timing.RetractFrom = from
 	timing.RetractSpeed = Config.ArmRetractSpeed
 	local ball = self.Ball
-	ball:SetAttribute("ProbeRetractFrom", from)
-	ball:SetAttribute("ProbeRetractSpeed", timing.RetractSpeed)
-	ball:SetAttribute("ArmRetractTime", duration)
-	ball:SetAttribute("ProbeRetractStart", now)
+	BallState.Set(ball, "ProbeRetractFrom", from)
+	BallState.Set(ball, "ProbeRetractSpeed", timing.RetractSpeed)
+	BallState.Set(ball, "ArmRetractTime", duration)
+	BallState.Set(ball, "ProbeRetractStart", now)
 	self:_setPhase("Retract", now + duration)
 end
 
@@ -611,9 +602,9 @@ end
 
 function NavArm._setTip(self: NavArm, tip: number)
 	self._tip = tip
-	local shown = self.Ball:GetAttribute("ArmTip")
+	local shown = BallState.Get(self.Ball, "ArmTip")
 	if typeof(shown) ~= "number" or math.abs(shown - tip) > 0.1 then
-		self.Ball:SetAttribute("ArmTip", tip)
+		BallState.Set(self.Ball, "ArmTip", tip)
 	end
 end
 
@@ -1037,7 +1028,7 @@ function NavArm.IsEmerging(self: NavArm): boolean
 end
 
 function NavArm.Destroy(self: NavArm)
-	self.Ball:SetAttribute("Probe", "")
+	BallState.Set(self.Ball, "Probe", "")
 	self._trove:Destroy()
 end
 

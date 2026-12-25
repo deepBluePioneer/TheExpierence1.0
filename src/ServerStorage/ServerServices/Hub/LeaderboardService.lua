@@ -30,7 +30,7 @@ local Timer = require(ReplicatedStorage.Packages.timer)
 local Promise = require(ReplicatedStorage.Packages.promise)
 
 local Config = require(ReplicatedStorage.Source.Shared.LeaderboardConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 
 type Row = { Rank: number, UserId: number, Name: string, Best: number }
 
@@ -43,9 +43,7 @@ local LeaderboardService = Knit.CreateService({
 	},
 })
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 function LeaderboardService:KnitInit()
 	self.Tuning = table.clone(Config) :: { [string]: any }

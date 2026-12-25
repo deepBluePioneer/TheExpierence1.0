@@ -23,7 +23,7 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local CarryConfig = require(ReplicatedStorage.Source.Shared.CarryConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 
 local CARRYABLE_GROUP = "Carryable"
 local CHARACTER_GROUP = "Characters"
@@ -35,9 +35,7 @@ local CarryService = Knit.CreateService({
 	},
 })
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 local function ensureGroup(name: string)
 	if not PhysicsService:IsCollisionGroupRegistered(name) then
@@ -47,6 +45,7 @@ end
 
 function CarryService:KnitInit()
 	self._trove = Trove.new()
+	self._characters = {} :: { [Player]: any } -- a Trove each, for what hangs on their character
 	ensureGroup(CARRYABLE_GROUP)
 	ensureGroup(CHARACTER_GROUP)
 	PhysicsService:CollisionGroupSetCollidable(CARRYABLE_GROUP, CHARACTER_GROUP, false)
@@ -61,11 +60,21 @@ function CarryService:_onCharacter(character: Model)
 	for _, descendant in character:GetDescendants() do
 		set(descendant)
 	end
-	self._trove:Connect(character.DescendantAdded, set)
+	-- One Trove a player, emptied for each new character, so that the service's
+	-- own doesn't grow with every respawn.
+	local player = Players:GetPlayerFromCharacter(character)
+	local own = if player then self._characters[player] else nil
+	if own then
+		own:Clean()
+		own:Connect(character.DescendantAdded, set)
+	end
 end
 
 function CarryService:_onPlayer(player: Player)
 	player.CameraMode = Enum.CameraMode.LockFirstPerson
+	if not self._characters[player] then
+		self._characters[player] = Trove.new()
+	end
 	if player.Character then
 		self:_onCharacter(player.Character)
 	end
@@ -77,6 +86,13 @@ end
 function CarryService:KnitStart()
 	self._trove:Connect(Players.PlayerAdded, function(player)
 		self:_onPlayer(player)
+	end)
+	self._trove:Connect(Players.PlayerRemoving, function(player)
+		local own = self._characters[player]
+		if own then
+			self._characters[player] = nil
+			own:Destroy()
+		end
 	end)
 	for _, player in Players:GetPlayers() do
 		self:_onPlayer(player)

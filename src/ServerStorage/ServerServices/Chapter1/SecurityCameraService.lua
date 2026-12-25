@@ -38,7 +38,7 @@ local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.SecurityCameraConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local SecurityCamera = require(ServerStorage.Source.Components.SecurityCamera)
 local SecurityDrone = require(ServerStorage.Source.Components.SecurityDrone)
 
@@ -67,9 +67,7 @@ function SecurityCameraService:KnitInit()
 	self.Enabled = true
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 -- What sight rays and bullets pass through: cameras, docks, drones.
 function SecurityCameraService:IgnoreList(): { Instance }

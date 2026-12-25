@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local MoveConfig = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 local NavGrapple = require(script.Parent.NavGrapple)
 
 local CHEST = { UpperTorso = true, Torso = true }
@@ -75,11 +76,11 @@ function NavSnatch.Begin(self: NavSnatch, target: Player, fake: boolean, sudden:
 		end
 	end
 	self._shotCount, self._lastCatch, self._lastArrive = 0, 0, 0
-	ball:SetAttribute("ArmTargetId", target.UserId)
-	ball:SetAttribute("StrikeLook", root.Position)
-	ball:SetAttribute("StrikeShot", 0)
-	ball:SetAttribute("StrikeAimShot", 0)
-	ball:SetAttribute("Strike", "Telegraph")
+	BallState.Set(ball, "ArmTargetId", target.UserId)
+	BallState.Set(ball, "StrikeLook", root.Position)
+	BallState.Set(ball, "StrikeShot", 0)
+	BallState.Set(ball, "StrikeAimShot", 0)
+	BallState.Set(ball, "Strike", "Telegraph")
 	self:_setPhase("Warn", Workspace:GetServerTimeNow() + (if sudden then 0 else config.SnatchWarn))
 end
 
@@ -113,9 +114,9 @@ function NavSnatch._coil(self: NavSnatch, now: number, coil: number, phase: stri
 	self._aimed = part
 	self._shotCount += 1
 	local ball = self.Ball
-	ball:SetAttribute("StrikeLook", part.Position)
-	ball:SetAttribute("StrikeShotStart", now + coil)
-	ball:SetAttribute("StrikeShot", self._shotCount)
+	BallState.Set(ball, "StrikeLook", part.Position)
+	BallState.Set(ball, "StrikeShotStart", now + coil)
+	BallState.Set(ball, "StrikeShot", self._shotCount)
 	self:_setPhase(phase, now + coil)
 	return true
 end
@@ -137,10 +138,10 @@ function NavSnatch._shoot(self: NavSnatch, now: number, center: Vector3)
 	local stop = if hit then hit.Position else center + offset
 	local flight = (stop - center).Magnitude / speed
 	local ball = self.Ball
-	ball:SetAttribute("StrikeShotTime", flight)
-	ball:SetAttribute("StrikeAimHit", true)
-	ball:SetAttribute("StrikeAim", stop)
-	ball:SetAttribute("StrikeAimShot", self._shotCount)
+	BallState.Set(ball, "StrikeShotTime", flight)
+	BallState.Set(ball, "StrikeAimHit", true)
+	BallState.Set(ball, "StrikeAim", stop)
+	BallState.Set(ball, "StrikeAimShot", self._shotCount)
 	self._lastArrive = math.max(self._lastArrive, now + flight)
 	table.insert(
 		self._shots,
@@ -181,7 +182,7 @@ function NavSnatch.Step(self: NavSnatch, _feet: Vector3, center: Vector3)
 	elseif phase == "Miss" or away and (phase == "Warn" or phase == "Coil") then
 		self:End(config.SnatchMissRest)
 	elseif phase == "Warn" then
-		self.Ball:SetAttribute("Strike", "Volley")
+		BallState.Set(self.Ball, "Strike", "Volley")
 		self:_coil(now, config.SnatchCoil, "Coil")
 	elseif phase == "Coil" then
 		self:_shoot(now, center)

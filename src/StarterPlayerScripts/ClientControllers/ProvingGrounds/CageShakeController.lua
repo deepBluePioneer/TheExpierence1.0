@@ -33,6 +33,7 @@ local Shake = require(ReplicatedStorage.Packages.Shake)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.TentacleBallConfig)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 -- Behaviors whose arms hit the glass hard enough to shake the camera.
 local SHAKES: { [string]: boolean } = { CageCrack = true, CageBreak = true, CageEscape = true }
@@ -129,12 +130,12 @@ function CageShakeController:_onFired(ball: BasePart, trove: any)
 	if not SHAKES[tostring(ball:GetAttribute("Behavior"))] then
 		return
 	end
-	local aim = ball:GetAttribute("StrikeAim")
+	local aim = BallState.Get(ball, "StrikeAim")
 	if typeof(aim) ~= "Vector3" then
 		return
 	end
-	local force = tonumber(ball:GetAttribute("StrikeForce")) or 1
-	local flight = tonumber(ball:GetAttribute("StrikeShotTime")) or 0
+	local force = tonumber(BallState.Get(ball, "StrikeForce")) or 1
+	local flight = tonumber(BallState.Get(ball, "StrikeShotTime")) or 0
 	trove:AddPromise(Promise.delay(math.max(flight, 0)):andThen(function()
 		self:_jolt(strengthAt(aim, force)) -- judged when it lands: where they are then
 	end))
@@ -154,9 +155,9 @@ function CageShakeController:_onAdded(ball: Instance)
 	end
 	local trove = self._trove:Extend()
 	self._balls[ball] = trove
-	trove:Connect(ball:GetAttributeChangedSignal("StrikeAimShot"), function()
+	trove:Add(BallState.Observe(ball, "StrikeAimShot", function()
 		self:_onFired(ball, trove)
-	end)
+	end))
 	trove:Connect(ball:GetAttributeChangedSignal("CageShatter"), function()
 		self:_onShatter(ball)
 	end)

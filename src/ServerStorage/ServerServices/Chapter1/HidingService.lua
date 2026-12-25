@@ -21,7 +21,7 @@ local Knit = require(ReplicatedStorage.Packages.Knit)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local HidingSpots = require(ReplicatedStorage.Source.Shared.HidingSpots)
 
 -- Simulation tunables the client may change (dev only), with their allowed ranges.
@@ -44,9 +44,7 @@ function HidingService:KnitInit()
 	self._trove = Trove.new()
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 function HidingService:Flush(spot: BasePart)
 	HidingSpots.Flush(spot)

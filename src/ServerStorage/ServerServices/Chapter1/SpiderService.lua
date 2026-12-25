@@ -26,7 +26,7 @@ local Trove = require(ReplicatedStorage.Packages.Trove)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local SpiderConfig = require(ReplicatedStorage.Source.Shared.SpiderConfig)
 local SpiderScale = require(ReplicatedStorage.Source.Shared.SpiderScale)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local SpiderCrawler = require(ServerStorage.Source.Components.SpiderCrawler)
 
 -- Server-side keys the debug window may change (the rest are client-only).
@@ -61,9 +61,7 @@ function SpiderService:KnitInit()
 	self._seed = 7
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 local function folder(): Folder
 	local existing = Workspace:FindFirstChild("Monsters")
@@ -210,7 +208,7 @@ function SpiderService:KnitStart()
 		trove:Connect(player.CharacterAdded, refreshIgnore)
 		trove:Connect(player.CharacterRemoving, function()
 			-- (the character is still parented now; refresh once it's gone)
-			trove:Add(task.defer(refreshIgnore))
+			task.defer(refreshIgnore) -- (not kept in the Trove: one would pile up there with every respawn)
 		end)
 	end
 	for _, player in Players:GetPlayers() do

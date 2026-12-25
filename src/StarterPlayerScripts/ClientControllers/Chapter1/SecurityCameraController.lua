@@ -693,18 +693,7 @@ function SecurityCameraController:_drawGizmos(params: RaycastParams)
 	end
 end
 
-local function checkbox(target: { [string]: any }, key: string, label: string): boolean
-	local changed = false
-	Iris.PushId(key)
-	local state = IrisBind.State(target, key)
-	local box = Iris.Checkbox({ label }, { isChecked = state })
-	if box.checked() or box.unchecked() then
-		target[key] = state:get()
-		changed = true
-	end
-	Iris.PopId()
-	return changed
-end
+local checkbox = IrisBind.Checkbox -- (label, live value, and it follows a Reset)
 
 function SecurityCameraController:_drawPanel()
 	local service = Knit.GetService("SecurityCameraService")

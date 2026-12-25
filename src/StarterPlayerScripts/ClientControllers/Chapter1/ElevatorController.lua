@@ -351,15 +351,7 @@ end
 ---------------------------------------------------------------------------
 -- Debug
 ---------------------------------------------------------------------------
-local function checkbox(target: { [string]: any }, key: string, label: string)
-	Iris.PushId(key)
-	local state = IrisBind.State(target, key)
-	local box = Iris.Checkbox({ label }, { isChecked = state })
-	if box.checked() or box.unchecked() then
-		target[key] = state:get()
-	end
-	Iris.PopId()
-end
+local checkbox = IrisBind.Checkbox -- (label, live value, and it follows a Reset)
 
 local SERVER_SLIDERS = {
 	{ "RideTime", 2, 60, 0.5 },

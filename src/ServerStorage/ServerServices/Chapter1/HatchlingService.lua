@@ -35,7 +35,7 @@ local Timer = require(ReplicatedStorage.Packages.timer)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
 local EggFeel = require(ReplicatedStorage.Source.Shared.EggFeel)
 local HatchlingConfig = require(ReplicatedStorage.Source.Shared.HatchlingConfig)
@@ -78,9 +78,7 @@ function HatchlingService:KnitInit()
 	self._roots = {} :: { BasePart } -- the players in an egg room
 end
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 local function folder(): Folder
 	local existing = Workspace:FindFirstChild("Monsters")

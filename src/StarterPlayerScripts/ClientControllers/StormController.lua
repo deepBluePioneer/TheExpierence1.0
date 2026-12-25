@@ -474,9 +474,7 @@ function StormController:_drawGizmos()
 	end
 end
 
-local function checkbox(target: { [string]: any }, key: string, label: string): boolean
-	return IrisBind.Checkbox(target, key, label)
-end
+local checkbox = IrisBind.Checkbox -- (label, live value, and it follows a Reset)
 
 -- Stops every window's rain sounds; the next scan starts them again with the
 -- current settings (their distances are fixed when a loop starts).
@@ -518,16 +516,13 @@ function StormController:_drawPanel()
 	checkbox(Switches, "Rain", "Rain")
 
 	Iris.SeparatorText({ "Strike interval (server)" })
-	Iris.PushId("Interval")
-	local minState = Iris.State(Tuning.IntervalMin)
-	local maxState = Iris.State(Tuning.IntervalMax)
-	local changed = Iris.SliderNum({ "IntervalMin", 1, 2, 120 }, { number = minState }).numberChanged()
-	changed = Iris.SliderNum({ "IntervalMax", 1, 2, 240 }, { number = maxState }).numberChanged() or changed
+	-- (IrisBind, so that Reset shows in the sliders too and no old number is sent after it)
+	local changed = IrisBind.Slider(Tuning, "IntervalMin", "IntervalMin", 2, 120, 1)
+	changed = IrisBind.Slider(Tuning, "IntervalMax", "IntervalMax", 2, 240, 1) or changed
 	if changed then
-		Tuning.IntervalMin, Tuning.IntervalMax = minState:get(), math.max(minState:get(), maxState:get())
+		Tuning.IntervalMax = math.max(Tuning.IntervalMin, Tuning.IntervalMax)
 		self._service:SetInterval(Tuning.IntervalMin, Tuning.IntervalMax)
 	end
-	Iris.PopId()
 
 	Iris.SeparatorText({ "Gizmos" })
 	checkbox(DebugDraw, "Enabled", "Draw gizmos")

@@ -363,9 +363,9 @@ function HidingController:_renderView(now: number)
 			camera.CameraType = Enum.CameraType.Scriptable
 			self:_setBodyHidden(character, true)
 			-- Sound: creak in, muffled world, heartbeat and breath.
-			self._audio:Play("Hide.Enter", root)
+			-- From the hiding spot itself (you're inside it), never from the listener.
+			self._audio:Play("Hide.Enter", spot)
 			self._audio:SetMuffle(1)
-			-- From the hiding spot itself (you're inside it), not from the listener.
 			self._spot = spot
 			self._heartbeat = self._audio:Loop("Hide.Heartbeat", spot, 1)
 			self._breath = self._audio:Loop("Hide.Breath", spot, 1)
@@ -401,8 +401,8 @@ function HidingController:_renderView(now: number)
 		camera.CameraType = Enum.CameraType.Custom
 		self:_setBodyHidden(character, false)
 		self:_stopHideSounds()
-		if root then
-			self._audio:Play("Hide.Exit", root)
+		if self._spot then
+			self._audio:Play("Hide.Exit", self._spot) -- the spot you came out of, not you
 		end
 	end
 	ui.EdgeAlpha:set(1)
@@ -458,18 +458,7 @@ function HidingController:_drawGizmos()
 	end
 end
 
-local function checkbox(target: { [string]: any }, key: string, label: string): boolean
-	local changed = false
-	Iris.PushId(key)
-	local state = IrisBind.State(target, key)
-	local box = Iris.Checkbox({ label }, { isChecked = state })
-	if box.checked() or box.unchecked() then
-		target[key] = state:get()
-		changed = true
-	end
-	Iris.PopId()
-	return changed
-end
+local checkbox = IrisBind.Checkbox -- (label, live value, and it follows a Reset)
 
 local function slider(entry: { any }): boolean
 	local key, min, max, increment = entry[1], entry[2], entry[3], entry[4]

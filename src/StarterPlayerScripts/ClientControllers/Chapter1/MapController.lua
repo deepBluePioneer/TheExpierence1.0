@@ -191,12 +191,15 @@ end
 
 -- Asks the server for the museum's plan (again when another museum is ready).
 function MapController:_ask()
-	self._service:GetPlan():andThen(function(packed: unknown)
+	if self._asking then
+		self._asking:cancel() -- an older answer must not come in over a newer one
+	end
+	self._asking = self._trove:AddPromise(self._service:GetPlan():andThen(function(packed: unknown)
 		self._plan = if typeof(packed) == "buffer" then MapPlan.Unpack(packed) else nil
 		self:_draw()
 	end):catch(function(problem)
 		warn("[MapController] no plan from the server: " .. tostring(problem))
-	end)
+	end))
 end
 
 function MapController:_dot(other: Player): Dot

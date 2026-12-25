@@ -784,7 +784,7 @@ export function createScene(root, onPick, G) {
       }
       parts.push(size / STRIDE)
     }
-    for (const { bars } of tops) for (const ends of bars) for (const [x, y, z] of ends) vertex([x, y + APART, z], BAR)
+    for (const { bars, frame } of tops) for (const ends of [...bars, ...frame]) for (const [x, y, z] of ends) vertex([x, y + APART, z], BAR) // frame: round each upright glass side (Roofs.lua)
     parts.push(size / STRIDE)
     // Window glass, seen from both sides.
     for (const w of windows) {

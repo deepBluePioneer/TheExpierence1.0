@@ -38,8 +38,15 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
 local EggFeel = require(ReplicatedStorage.Source.Shared.EggFeel)
 local Egg = require(script.Parent.Parent.Parent.Components.Egg)
+local ViewCull = require(script.Parent.Parent.Parent.Components.ViewCull)
 
 local FEET = Vector3.new(0, 3, 0) -- from the middle of a character down to the floor
+local EGG_MIDDLE = Vector3.new(0, 1.5, 0) -- from an egg's foot to its middle
+local EGG_RADIUS = 4 -- studs round its middle that hold all of it, flaps open (for ViewCull)
+
+local function brighter(a: Egg.Egg, b: Egg.Egg): boolean
+	return a.Lit > b.Lit
+end
 local SOUNDS = { Wake = "Egg.Stir", Open = "Egg.Open", Close = "Egg.Close" }
 local SERVER = { Range = true, Leave = true } -- the sliders EggService uses
 
@@ -56,7 +63,9 @@ local EggController = Knit.CreateController({ Name = "EggController" })
 function EggController:KnitInit()
 	self._trove = Trove.new()
 	self._eggs = {} :: { [Instance]: Egg.Egg }
-	self._lit = {} :: { Egg.Egg } -- the ones that light the room now
+	self._lit = {} :: { [Egg.Egg]: boolean } -- the ones that light the room now
+	self._wasLit = {} :: { [Egg.Egg]: boolean } -- last frame's (the two swap)
+	self._glowing = {} :: { Egg.Egg }
 end
 
 function EggController:_add(model: Instance)
@@ -79,9 +88,19 @@ function EggController:_step(dt: number)
 		return
 	end
 	local now = time()
-	local glowing: { Egg.Egg } = {}
+	ViewCull.Refresh()
+	local far = ViewCull.Tuning.EggFar
+	local glowing = self._glowing
+	table.clear(glowing)
+	local all, stepped = 0, 0
 	for _, egg in self._eggs do
-		local turned = egg:Step(dt, now)
+		all += 1
+		-- Only an egg that is awake is asked about: a sleeping one does nothing anyway.
+		local seen = EggFeel.Asleep(egg.State) and not (egg.Near or egg.Hatched) or ViewCull.Sees(egg.At + EGG_MIDDLE, EGG_RADIUS, far)
+		if seen then
+			stepped += 1
+		end
+		local turned = egg:Step(dt, now, seen)
 		if turned and egg.Glow then
 			self._audio:Play(SOUNDS[turned], egg.Glow)
 		end
@@ -89,17 +108,24 @@ function EggController:_step(dt: number)
 			table.insert(glowing, egg)
 		end
 	end
+	ViewCull.Count("Eggs", stepped, all)
 	-- The brightest light the room.
-	table.sort(glowing, function(a, b)
-		return a.Lit > b.Lit
-	end)
-	for _, egg in self._lit do
-		egg:Light(false)
+	local most = math.floor(Tuning.Lights)
+	if #glowing > most then
+		table.sort(glowing, brighter)
 	end
-	table.clear(self._lit)
-	for n = 1, math.min(#glowing, math.floor(Tuning.Lights)) do
-		glowing[n]:Light(true)
-		table.insert(self._lit, glowing[n])
+	local before, lit = self._lit, self._wasLit
+	self._lit, self._wasLit = lit, before -- swap, so no table is made each frame
+	table.clear(lit)
+	for n = 1, math.min(#glowing, most) do
+		local egg = glowing[n]
+		egg:Light(true)
+		lit[egg] = true
+	end
+	for egg in before do
+		if not lit[egg] then
+			egg:Light(false)
+		end
 	end
 end
 

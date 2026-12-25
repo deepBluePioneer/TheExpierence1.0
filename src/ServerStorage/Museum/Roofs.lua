@@ -5,7 +5,7 @@
 	up. It may use how far the point is from the nearest wall, so it follows any
 	shape.
 
-	  Roofs.Of(L, grain?) -> { { space, kind, label, colors, peak, pieces, sides, bars } },
+	  Roofs.Of(L, grain?) -> { { space, kind, label, colors, peak, pieces, sides, bars, frame } },
 	    for a layout with .walls and .floors
 	      peak    studs from the ceiling height to the highest point
 	      pieces  { points { { x, y, z } }, glass }, in order as seen from above
@@ -13,6 +13,10 @@
 	              between two heights or, edge, over a wall. An upright glass side
 	              also has out: the way it faces, { x, z }.
 	      bars    the glass's frame: { from, to }
+	      frame   an upright glass side's own frame: { from, to }. A rail along its foot
+	              and its top, and a post at each end of a run, at each corner, and
+	              where it crosses a line POSTS studs apart: under the roof's bars.
+	              Without it a clear upright side reads as a gap under the roof
 	    grain: how many pieces to a tile each way (2, as the viewer has it). 1 is
 	    for building it: every piece is flat, and curves are a few flat strips
 	The round room's roof is under the court's, which covers both.
@@ -46,6 +50,8 @@ local COPPER, SLATE, LEAD = { 0.43, 0.63, 0.55 }, { 0.4, 0.44, 0.5 }, { 0.6, 0.6
 local CLAY, SAND, PLASTER = { 0.7, 0.42, 0.32 }, { 0.8, 0.7, 0.52 }, { 0.9, 0.88, 0.83 }
 local STEEL, OAK, NIGHT = { 0.55, 0.57, 0.6 }, { 0.5, 0.36, 0.25 }, { 0.13, 0.15, 0.3 }
 local COFFER = 12 -- studs
+local POSTS = 8 -- studs between the posts of an upright glass side
+local CORNER = 0.35 -- two sides turn a corner past this (the sine of the angle between them)
 
 local function fromWall(v: Point): number
 	return v[3]
@@ -746,7 +752,21 @@ local function roofOf(L: any, space: any, grain: number): any
 	end
 
 	local top, peak = space.top, 0
-	local pieces, sides, bars = {}, {}, {}
+	local pieces, sides, bars, frame = {}, {}, {}, {}
+	-- Where upright glass sides end: { x, z, low, high, ux, uz, corner, count }, in the order met.
+	local ends: { any }, endAt: { [number]: any } = {}, {}
+	local function meets(x: number, z: number, low: number, high: number, ux: number, uz: number)
+		local id = spot(x, z)
+		local at = endAt[id]
+		if not at then
+			at = { x, z, low, high, ux, uz, false, 0 }
+			endAt[id] = at
+			table.insert(ends, at)
+		end
+		at[3], at[4] = math.min(at[3], low), math.max(at[4], high)
+		at[7] = at[7] or math.abs(at[5] * uz - at[6] * ux) > CORNER
+		at[8] += 1
+	end
 	-- The lines between pieces, in order: { a, b, own (heights), and the same from the other side }.
 	local edges: { any }, edgeAt: { [number]: { [number]: any } } = {}, {}
 	for n, cell in cells do
@@ -842,8 +862,20 @@ local function roofOf(L: any, space: any, grain: number): any
 			local long = math.sqrt(nx * nx + nz * nz)
 			local way = math.sign((under.mid[1] - a[1]) * nx + (under.mid[2] - a[3]) * nz)
 			side.out = { nx * way / long, nz * way / long }
+			table.insert(frame, { { a[1], side.low[1], a[3] }, { b[1], side.low[2], b[3] } })
+			table.insert(frame, { { a[1], side.high[1], a[3] }, { b[1], side.high[2], b[3] } })
+			local ux, uz = (b[1] - a[1]) / long, (b[3] - a[3]) / long
+			meets(a[1], a[3], side.low[1], side.high[1], ux, uz)
+			meets(b[1], b[3], side.low[2], side.high[2], ux, uz)
 		end
 		table.insert(sides, side)
+	end
+	for _, at in ends do
+		local onLine = math.abs((at[1] + POSTS / 2) % POSTS - POSTS / 2) < 0.01
+			or math.abs((at[2] + POSTS / 2) % POSTS - POSTS / 2) < 0.01
+		if (at[7] or at[8] == 1 or onLine) and at[4] - at[3] > 0.05 then
+			table.insert(frame, { { at[1], at[3], at[2] }, { at[1], at[4], at[2] } })
+		end
 	end
 	return {
 		space = space,
@@ -854,6 +886,7 @@ local function roofOf(L: any, space: any, grain: number): any
 		pieces = pieces,
 		sides = sides,
 		bars = bars,
+		frame = frame,
 	}
 end
 

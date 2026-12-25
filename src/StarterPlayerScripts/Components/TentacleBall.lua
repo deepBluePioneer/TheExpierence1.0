@@ -58,6 +58,9 @@ local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 local LimbLibrary = require(script.Parent.LimbLibrary)
 local ProbeRoute = require(ReplicatedStorage.Source.Shared.ProbeRoute)
 local ArmTiming = require(ReplicatedStorage.Source.Shared.ArmTiming)
+local HuntConfig = require(ReplicatedStorage.Source.Shared.HuntConfig)
+local RouteHolder = require(ReplicatedStorage.Source.Shared.RouteHolder)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 local TAU = math.pi * 2
@@ -888,7 +891,7 @@ type GrabProfile = {
 }
 -- A steered ball (LegPace) moves with everything it has: its legs walk, the limbs in front grab what is
 -- ahead and haul it along, and all the others row, in waves that run over it from front to back.
-local DANGLE_SHOOT = 0.6 -- seconds hanging limbs take down (HuntConfig.DangleShoot)
+local DANGLE_SHOOT = HuntConfig.Base.DangleShoot -- seconds hanging limbs take down (the server's own number, NavCeiling)
 local DANGLE_SLACK = 1.5 -- studs they are longer than straight, so they wave
 local DANGLE_WAVE = 0.012 -- how strongly
 
@@ -917,11 +920,11 @@ local GRAB_PROFILES: { [string]: GrabProfile } = {
 local function grabProfile(ball: BasePart): GrabProfile
 	local gait = ball:GetAttribute("Gait")
 	local behaviorName = ball:GetAttribute("Behavior")
-	if ball:GetAttribute("Grapple") == "Pull" then
+	if BallState.Get(ball, "Grapple") == "Pull" then
 		return GRAB_PROFILES.Drop -- being hauled: the other limbs let go and trail
 	end
-	local strike = ball:GetAttribute("Strike")
-	local probe = ball:GetAttribute("Probe")
+	local strike = BallState.Get(ball, "Strike")
+	local probe = BallState.Get(ball, "Probe")
 	if strike == "Telegraph" or strike == "Volley" or (typeof(probe) == "string" and probe ~= "") then
 		return GRAB_PROFILES.Pause -- braced: hold on, no new grabs
 	end
@@ -1732,7 +1735,7 @@ end
 -- Follows the server's shot (ball attributes), once per step.
 function TentacleBall._updateGrapple(self: TentacleBall, ballCFrame: CFrame, grabParams: RaycastParams)
 	local ball = self.Ball
-	local state = ball:GetAttribute("Grapple")
+	local state = BallState.Get(ball, "Grapple")
 	local limbs = self._grappleLimbs
 	local function retractAll()
 		for _, limb in limbs do
@@ -1746,17 +1749,17 @@ function TentacleBall._updateGrapple(self: TentacleBall, ballCFrame: CFrame, gra
 	end
 
 	if state == "Shoot" or state == "Pull" then
-		local anchor = ball:GetAttribute("GrappleAnchor")
-		local start = ball:GetAttribute("GrappleStart")
+		local anchor = BallState.Get(ball, "GrappleAnchor")
+		local start = BallState.Get(ball, "GrappleStart")
 		if typeof(anchor) ~= "Vector3" or typeof(start) ~= "number" then
 			return
 		end
 		if self._grappleShot ~= start then
 			retractAll()
 			self._grappleShot = start
-			local shootTime = tonumber(ball:GetAttribute("GrappleShootTime")) or 0.3
+			local shootTime = tonumber(BallState.Get(ball, "GrappleShootTime")) or 0.3
 			-- NavHaul's: a second spot, on the other wall.
-			local second = ball:GetAttribute("GrappleAnchor2")
+			local second = BallState.Get(ball, "GrappleAnchor2")
 			local hauls = ball:GetAttribute("Hunt") ~= nil
 			self:_beginGrapple(ballCFrame, anchor, start, shootTime, grabParams, hauls)
 			if typeof(second) == "Vector3" then
@@ -1777,9 +1780,9 @@ end
 -- Lets limbs hang from a ceiling, like a jellyfish's (ball attributes Dangle..., from NavCeiling).
 function TentacleBall._updateDangle(self: TentacleBall, ballCFrame: CFrame, serverNow: number, params: RaycastParams)
 	local ball = self.Ball
-	local start = ball:GetAttribute("DangleStart")
-	local floorY = tonumber(ball:GetAttribute("DangleFloor"))
-	local count = tonumber(ball:GetAttribute("DangleLimbs")) or 0
+	local start = BallState.Get(ball, "DangleStart")
+	local floorY = tonumber(BallState.Get(ball, "DangleFloor"))
+	local count = tonumber(BallState.Get(ball, "DangleLimbs")) or 0
 	local limbs = self._dangling
 	if self._dangleStart ~= start then
 		for _, limb in limbs do
@@ -1826,7 +1829,7 @@ end
 -- Follows the server's strike (ball attributes), once per step.
 function TentacleBall._updateStrike(self: TentacleBall, ballCFrame: CFrame, serverNow: number)
 	local ball = self.Ball
-	local phase = ball:GetAttribute("Strike")
+	local phase = BallState.Get(ball, "Strike")
 	local limbs = self._strikeLimbs
 	if phase ~= "Telegraph" and phase ~= "Volley" then
 		self._strikeRear = nil
@@ -1843,14 +1846,14 @@ function TentacleBall._updateStrike(self: TentacleBall, ballCFrame: CFrame, serv
 		return
 	end
 
-	local look = ball:GetAttribute("StrikeLook")
+	local look = BallState.Get(ball, "StrikeLook")
 	if typeof(look) ~= "Vector3" then
 		return
 	end
 	self._strikeRear = if phase == "Telegraph" then look else nil
 
 	-- A new limb winds up.
-	local shot = tonumber(ball:GetAttribute("StrikeShot")) or 0
+	local shot = tonumber(BallState.Get(ball, "StrikeShot")) or 0
 	if shot < self._strikeShot then
 		self._strikeShot = shot -- a new strike started
 	end
@@ -1860,7 +1863,7 @@ function TentacleBall._updateStrike(self: TentacleBall, ballCFrame: CFrame, serv
 		local candidates = if toward.Magnitude > 1e-3 then self:_limbsFacing(ballCFrame, toward.Unit) else {}
 		local first = candidates[1]
 		if first then
-			local start = tonumber(ball:GetAttribute("StrikeShotStart")) or serverNow
+			local start = tonumber(BallState.Get(ball, "StrikeShotStart")) or serverNow
 			self:_grappleWith(first.Limb, look, start, 0, 1)
 			local grapple = first.Limb.Grapple :: Grapple
 			grapple.State = "Windup"
@@ -1869,10 +1872,10 @@ function TentacleBall._updateStrike(self: TentacleBall, ballCFrame: CFrame, serv
 	end
 
 	-- The server fired it: fly to where it stops.
-	local aimShot = tonumber(ball:GetAttribute("StrikeAimShot")) or 0
+	local aimShot = tonumber(BallState.Get(ball, "StrikeAimShot")) or 0
 	local limb = limbs[aimShot]
 	local grapple = if limb then limb.Grapple else nil
-	local aim = ball:GetAttribute("StrikeAim")
+	local aim = BallState.Get(ball, "StrikeAim")
 	-- (Not before its fire time: an aim left over from an earlier strike can't skip the wind-up.)
 	if limb and grapple and grapple.State == "Windup" and typeof(aim) == "Vector3" and serverNow >= grapple.Start - 0.1 then
 		local chain = limb.Chain
@@ -1882,19 +1885,19 @@ function TentacleBall._updateStrike(self: TentacleBall, ballCFrame: CFrame, serv
 		limb.Grip = aim
 		grapple.From = chain.Positions[chain.Count]
 		grapple.Start = math.min(grapple.Start, serverNow)
-		grapple.ShootTime = math.max(tonumber(ball:GetAttribute("StrikeShotTime")) or 0.2, 0.05)
-		grapple.Sticks = ball:GetAttribute("StrikeAimHit") == true
+		grapple.ShootTime = math.max(tonumber(BallState.Get(ball, "StrikeShotTime")) or 0.2, 0.05)
+		grapple.Sticks = BallState.Get(ball, "StrikeAimHit") == true
 	end
 
 	-- Grab attack: the server says which arms caught a hand / foot.
-	local targetId = tonumber(ball:GetAttribute("ArmTargetId")) or 0
+	local targetId = tonumber(BallState.Get(ball, "ArmTargetId")) or 0
 	if targetId ~= 0 then
 		for number, shotLimb in limbs do
 			local shotGrapple = shotLimb.Grapple
 			if shotGrapple == nil or shotGrapple.GrabResult or shotGrapple.State ~= "Shoot" then
 				continue
 			end
-			local result = ball:GetAttribute("GrabHit" .. number)
+			local result = BallState.Get(ball, "GrabHit" .. number)
 			if typeof(result) ~= "string" then
 				continue
 			end
@@ -1918,7 +1921,7 @@ function TentacleBall._updateStrike(self: TentacleBall, ballCFrame: CFrame, serv
 		if shotGrapple == nil or shotGrapple.Ripped or shotGrapple.State == "Retract" then
 			continue
 		end
-		local rip = ball:GetAttribute("GrabRip" .. number)
+		local rip = BallState.Get(ball, "GrabRip" .. number)
 		if typeof(rip) ~= "string" then
 			continue
 		end
@@ -2055,7 +2058,7 @@ end
 
 -- The ball's collection of torn-off parts (nil until it has one).
 function TentacleBall._collection(self: TentacleBall): Instance?
-	local id = self.Ball:GetAttribute("CapturedId")
+	local id = BallState.Get(self.Ball, "CapturedId")
 	local live = ReplicatedStorage:FindFirstChild("LiveMonster")
 	local root = if live then live:FindFirstChild("Captured") else nil
 	return if root and typeof(id) == "string" then root:FindFirstChild(id) else nil
@@ -2187,29 +2190,13 @@ end
 -- Follows the server's probe (ball attributes + the ProbeRoute child), once per step.
 -- Reads the route on the ball's ProbeRoute holder into _probeRoute / _probeNormals / _probeTimes.
 function TentacleBall._readProbeRoute(self: TentacleBall, holder: Instance): boolean
-	local route = {}
-	local normals: { Vector3 } = {}
-	local times = {}
-	for i = 1, tonumber(holder:GetAttribute("Count")) or 0 do
-		local point = holder:GetAttribute("Point" .. i)
-		if typeof(point) == "Vector3" then
-			table.insert(route, point)
-			local normal = holder:GetAttribute("Normal" .. i)
-			if typeof(normal) == "Vector3" then
-				table.insert(normals, normal)
-			end
-			local t = holder:GetAttribute("Time" .. i)
-			if typeof(t) == "number" then
-				table.insert(times, t)
-			end
-		end
-	end
-	if #route < 2 then
-		return false
+	local route, normals, times = RouteHolder.Read(holder)
+	if route == nil then
+		return false -- too short, or not all of it has arrived: asked again next step
 	end
 	self._probeRoute = route
-	self._probeNormals = if #normals == #route then normals else nil
-	self._probeTimes = if #times == #route then times else nil
+	self._probeNormals = normals
+	self._probeTimes = times
 	self._probeRouteId = tonumber(holder:GetAttribute("RouteId"))
 	return true
 end
@@ -2218,7 +2205,7 @@ local PROBE_PHASES = { Rise = true, Snake = true, Hold = true, Follow = true, Re
 
 function TentacleBall._updateProbe(self: TentacleBall, ballCFrame: CFrame)
 	local ball = self.Ball
-	local phase = ball:GetAttribute("Probe")
+	local phase = BallState.Get(ball, "Probe")
 	local limb = self._probeLimb
 	if not PROBE_PHASES[phase] then
 		if limb and limb.Grapple then
@@ -2228,7 +2215,7 @@ function TentacleBall._updateProbe(self: TentacleBall, ballCFrame: CFrame)
 		self._probeId = nil
 		return
 	end
-	local start = ball:GetAttribute("ProbeStart")
+	local start = BallState.Get(ball, "ProbeStart")
 	local holder = ball:FindFirstChild("ProbeRoute")
 	if typeof(start) ~= "number" or holder == nil then
 		return
@@ -2266,7 +2253,7 @@ function TentacleBall._updateProbe(self: TentacleBall, ballCFrame: CFrame)
 	self:_grappleWith(first.Limb, route[#route], start, 0, 1)
 	local grapple = first.Limb.Grapple :: Grapple
 	grapple.State = "Probe"
-	grapple.FromCenter = ball:GetAttribute("ArmFromCenter") == true
+	grapple.FromCenter = BallState.Get(ball, "ArmFromCenter") == true
 	if grapple.FromCenter then
 		self:_dressArm(first.Limb, grapple)
 		self._armExit = { Dir = (route[2] - route[1]).Unit, Until = start + self._settings.ArmRecoilTime }
@@ -2276,13 +2263,13 @@ end
 
 local function probeTiming(ball: BasePart): ProbeRoute.Timing
 	return {
-		Phase = tostring(ball:GetAttribute("Probe") or ""),
-		Start = tonumber(ball:GetAttribute("ProbeStart")) or 0,
-		Speed = tonumber(ball:GetAttribute("ProbeSpeed")) or 1,
-		Length = tonumber(ball:GetAttribute("ProbeLength")) or 0,
-		RetractStart = tonumber(ball:GetAttribute("ProbeRetractStart")) or 0,
-		RetractFrom = tonumber(ball:GetAttribute("ProbeRetractFrom")) or 0,
-		RetractSpeed = tonumber(ball:GetAttribute("ProbeRetractSpeed")) or 1,
+		Phase = tostring(BallState.Get(ball, "Probe") or ""),
+		Start = tonumber(BallState.Get(ball, "ProbeStart")) or 0,
+		Speed = tonumber(BallState.Get(ball, "ProbeSpeed")) or 1,
+		Length = tonumber(BallState.Get(ball, "ProbeLength")) or 0,
+		RetractStart = tonumber(BallState.Get(ball, "ProbeRetractStart")) or 0,
+		RetractFrom = tonumber(BallState.Get(ball, "ProbeRetractFrom")) or 0,
+		RetractSpeed = tonumber(BallState.Get(ball, "ProbeRetractSpeed")) or 1,
 	}
 end
 
@@ -2310,11 +2297,11 @@ function TentacleBall._stepProbe(self: TentacleBall, limb: Limb, grapple: Grappl
 			distance = ArmTiming.TipOut(times, cumulative, serverNow - timing.Start)
 		elseif timing.Phase == "Follow" or timing.Phase == "Rear" then
 			-- Hunting: the server moves the head (ArmTip); ease to it.
-			local wanted = tonumber(self.Ball:GetAttribute("ArmTip")) or 0
+			local wanted = tonumber(BallState.Get(self.Ball, "ArmTip")) or 0
 			local shown = grapple.ProbeDistance
 			distance = shown + (wanted - shown) * (1 - math.exp(-s.ArmTipEase * dt))
 		elseif timing.Phase == "Retract" then
-			local duration = tonumber(self.Ball:GetAttribute("ArmRetractTime")) or 1
+			local duration = tonumber(BallState.Get(self.Ball, "ArmRetractTime")) or 1
 			distance = ArmTiming.TipBack(timing.RetractFrom, duration, serverNow - timing.RetractStart, timing.RetractStart)
 		else
 			distance = 0
@@ -2517,7 +2504,7 @@ end
 
 -- Where the hunted player's head is (ball attribute ArmTargetId), if they're here.
 function TentacleBall._armTargetHead(self: TentacleBall): Vector3?
-	local id = self.Ball:GetAttribute("ArmTargetId")
+	local id = BallState.Get(self.Ball, "ArmTargetId")
 	if typeof(id) ~= "number" or id == 0 then
 		return nil
 	end
@@ -2550,7 +2537,7 @@ function TentacleBall._armLook(self: TentacleBall, limb: Limb, grapple: Grapple,
 	end
 	look = look.Unit
 
-	local phase = tostring(self.Ball:GetAttribute("Probe") or "")
+	local phase = tostring(BallState.Get(self.Ball, "Probe") or "")
 	local seed = grapple.Start % 97
 	local stare = if phase == "Rear" or phase == "Follow" then self:_armTargetHead() else nil
 	if (grapple.Backing or 0) > 0.5 and phase == "Follow" then
@@ -2578,8 +2565,8 @@ function TentacleBall._armLook(self: TentacleBall, limb: Limb, grapple: Grapple,
 		end
 	elseif phase == "Retract" then
 		-- Turns to face the ball over the last part of the way back.
-		local duration = tonumber(self.Ball:GetAttribute("ArmRetractTime")) or 1
-		local start = tonumber(self.Ball:GetAttribute("ProbeRetractStart")) or serverNow
+		local duration = tonumber(BallState.Get(self.Ball, "ArmRetractTime")) or 1
+		local start = tonumber(BallState.Get(self.Ball, "ProbeRetractStart")) or serverNow
 		local u = math.clamp((serverNow - start) / math.max(duration, 1e-3), 0, 1)
 		local w = math.clamp((u - 0.35) / 0.4, 0, 1)
 		w = w * w * (3 - 2 * w)
@@ -2979,6 +2966,24 @@ function TentacleBall.Step(self: TentacleBall, dt: number, ctx: StepContext)
 end
 
 -- Appends this ball's parts and CFrames to the shared BulkMoveTo batch.
+-- How far from the ball's middle its limbs reach right now, tips and all (studs):
+-- the ball that ViewCull asks the camera about.
+function TentacleBall.Reach(self: TentacleBall): number
+	local center = self.Ball.Position
+	local most = self.Radius
+	for _, limb in self.Limbs do
+		local chain = limb.Chain
+		local tip = chain.Positions[chain.Count]
+		if tip then
+			local away = (tip - center).Magnitude + (limb.TipLength or 0)
+			if away > most then
+				most = away
+			end
+		end
+	end
+	return most
+end
+
 function TentacleBall.Collect(self: TentacleBall, parts: { BasePart }, cframes: { CFrame })
 	local ballCFrame = self.Ball.CFrame
 	for _, limb in self.Limbs do
@@ -3121,13 +3126,13 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 
 	-- Strike: where it's looking (the player), the phase and hits; its last shot's stop point.
 	if draw.Strike then
-		local phase = ball:GetAttribute("Strike")
-		local look = ball:GetAttribute("StrikeLook")
+		local phase = BallState.Get(ball, "Strike")
+		local look = BallState.Get(ball, "StrikeLook")
 		if (phase == "Telegraph" or phase == "Volley") and typeof(look) == "Vector3" then
 			Ceive.PushProperty("Color3", Color3.fromRGB(255, 40, 40))
 			Ceive.Sphere:Draw(CFrame.new(look), s.StrikeHitRadius, 12, 360)
-			Ceive.Text:Draw(center + Vector3.new(0, self.Radius + 4, 0), string.format("Strike %s shot %s hits %s", phase, tostring(ball:GetAttribute("StrikeShot")), tostring(ball:GetAttribute("StrikeHits") or 0)), 16)
-			local aim = ball:GetAttribute("StrikeAim")
+			Ceive.Text:Draw(center + Vector3.new(0, self.Radius + 4, 0), string.format("Strike %s shot %s hits %s", phase, tostring(BallState.Get(ball, "StrikeShot")), tostring(ball:GetAttribute("StrikeHits") or 0)), 16)
+			local aim = BallState.Get(ball, "StrikeAim")
 			if typeof(aim) == "Vector3" then
 				Ceive.Ray:Draw(center, aim)
 				Ceive.Sphere:Draw(CFrame.new(aim), 0.5, 8, 360)
@@ -3147,7 +3152,7 @@ function TentacleBall.DrawDebug(self: TentacleBall, Ceive: any)
 			end
 			local tip = ProbeRoute.PointAt(path, grapple.ProbeCumulative or ProbeRoute.Measure(path), grapple.ProbeDistance)
 			Ceive.Sphere:Draw(CFrame.new(tip), s.ProbeSenseRadius, 12, 360)
-			Ceive.Text:Draw(tip + Vector3.new(0, 2, 0), string.format("Probe %s %.0f/%.0f", tostring(ball:GetAttribute("Probe")), grapple.ProbeDistance, tonumber(ball:GetAttribute("ProbeLength")) or 0), 14)
+			Ceive.Text:Draw(tip + Vector3.new(0, 2, 0), string.format("Probe %s %.0f/%.0f", tostring(BallState.Get(ball, "Probe")), grapple.ProbeDistance, tonumber(BallState.Get(ball, "ProbeLength")) or 0), 14)
 		end
 	end
 

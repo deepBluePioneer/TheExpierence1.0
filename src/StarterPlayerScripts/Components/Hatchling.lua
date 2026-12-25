@@ -39,6 +39,9 @@ export type Hatchling = typeof(setmetatable(
 		_parts: { [string]: BasePart },
 		_phase: string,
 		_fresh: boolean,
+		_drawn: boolean,
+		DrawnAt: Vector3?, -- where its parts were last put
+		_sizes: { [string]: Vector3 },
 		_trove: any,
 	},
 	Hatchling
@@ -54,6 +57,8 @@ function Hatchling.new(root: BasePart, tuning: any): Hatchling
 	self.Legs = HatchlingBody.New()
 	self._parts = {}
 	self._fresh = true
+	self._drawn = false
+	self._sizes = {}
 	self._trove = Trove.new()
 	self._phase = root:GetAttribute("Phase") or "Follow"
 
@@ -123,7 +128,9 @@ function Hatchling.new(root: BasePart, tuning: any): Hatchling
 	return self
 end
 
-function Hatchling.Step(self: Hatchling, dt: number, eggs: { any }): (number, string?)
+-- seen = false (the camera can't see it, ViewCull): it goes on walking, with
+-- its sounds, and its parts aren't moved until it is seen again.
+function Hatchling.Step(self: Hatchling, dt: number, eggs: { any }, seen: boolean?): (number, string?)
 	local settings, pose, root = self._settings, self.Pose, self.Root
 	local position, look = root.Position, root.CFrame.LookVector
 	local want = math.atan2(look.Z, look.X)
@@ -144,6 +151,11 @@ function Hatchling.Step(self: Hatchling, dt: number, eggs: { any }): (number, st
 	end
 
 	local landed = HatchlingBody.Step(settings, self.Legs, pose, eggs, dt)
+	self._fresh = false
+	if seen == false then
+		return landed, turned
+	end
+	local sizes = self._sizes
 	for _, p in HatchlingBody.Parts(settings, self.Legs, pose) do
 		local part = self._parts[p.Name]
 		if not part then
@@ -151,20 +163,21 @@ function Hatchling.Step(self: Hatchling, dt: number, eggs: { any }): (number, st
 		end
 		local at = Vector3.new(p.At[1], p.At[2], p.At[3])
 		local right, up = Vector3.new(p.Right[1], p.Right[2], p.Right[3]), Vector3.new(p.Up[1], p.Up[2], p.Up[3])
-		if p.Shape == "Rod" then -- a cylinder lies along its X
-			part.Size = Vector3.new(p.Size[2], p.Size[1], p.Size[3])
-			part.CFrame = CFrame.fromMatrix(at, up, right)
-		else
-			part.Size = Vector3.new(p.Size[1], p.Size[2], p.Size[3])
-			part.CFrame = CFrame.fromMatrix(at, right, up)
+		local rod = p.Shape == "Rod" -- a cylinder lies along its X
+		local size = if rod then Vector3.new(p.Size[2], p.Size[1], p.Size[3]) else Vector3.new(p.Size[1], p.Size[2], p.Size[3])
+		if sizes[p.Name] ~= size then
+			sizes[p.Name] = size
+			part.Size = size
 		end
-		if self._fresh then
+		part.CFrame = if rod then CFrame.fromMatrix(at, up, right) else CFrame.fromMatrix(at, right, up)
+		if not self._drawn then
 			part.Color = color(p.Color)
 			part.Material = if p.Glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
 			part.Transparency = 0
 		end
 	end
-	self._fresh = false
+	self._drawn = true
+	self.DrawnAt = Vector3.new(pose.X, pose.Y, pose.Z)
 	return landed, turned
 end
 

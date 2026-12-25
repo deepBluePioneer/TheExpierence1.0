@@ -82,7 +82,7 @@ function LeverModel.new(): Model
 
 	housing:SetAttribute("Hinge", housing.CFrame:ToObjectSpace(HINGE))
 	housing:SetAttribute("Pulled", false)
-	housing:AddTag((Tags :: any).LeaveLever or "LeaveLever") -- (Studio caches modules: an older Tags may lack it)
+	housing:AddTag(Tags.LeaveLever)
 	model.PrimaryPart = housing
 	model.WorldPivot = CFrame.identity
 	housing.PivotOffset = housing.CFrame:Inverse()

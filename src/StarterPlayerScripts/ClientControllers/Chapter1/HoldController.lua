@@ -34,8 +34,10 @@ local HoldConfig = require(ReplicatedStorage.Source.Shared.HoldConfig)
 local HeldItem = require(script.Parent.Parent.Parent.Components.HeldItem)
 local HeldView = require(script.Parent.Parent.Parent.Components.HeldView)
 local ViewLight = require(script.Parent.Parent.Parent.Components.ViewLight)
+local ViewCull = require(script.Parent.Parent.Parent.Components.ViewCull)
 
 local STEP_NAME = "HoldItems"
+local ARM_RADIUS = 6 -- studs round a character that hold it and what it holds (for ViewCull)
 local LIGHT_STEP = 0.1 -- seconds between looks at the lamps
 local LIGHT_SPEED = 14 -- how quickly the arm takes on new light (a flicker still shows)
 local GAMMA = 2.2
@@ -112,6 +114,8 @@ function HoldController:_step(dt: number)
 	if camera and camera.ViewportSize.Y > 0 then
 		halfWidth = math.tan(math.rad(camera.FieldOfView / 2)) * camera.ViewportSize.X / camera.ViewportSize.Y
 	end
+	ViewCull.Refresh()
+	local far = ViewCull.Tuning.HeldFar
 	for _, tool in CollectionService:GetTagged(Tags.HeldItem) do
 		local holder = tool.Parent
 		local held = self._held[tool]
@@ -125,7 +129,10 @@ function HoldController:_step(dt: number)
 		end
 		if held then
 			local own = held.Character == mine
-			held:Update(dt, Tuning, if own then eye else nil, if own then halfWidth else math.huge)
+			-- Another player's arm is aimed only while the camera can see them.
+			if own or ViewCull.Sees(held.Root.Position, ARM_RADIUS, far) then
+				held:Update(dt, Tuning, if own then eye else nil, if own then halfWidth else math.huge)
+			end
 			if own and camera then
 				if self._viewed ~= held then
 					self:_closeView()

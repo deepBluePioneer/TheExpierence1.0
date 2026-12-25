@@ -41,6 +41,9 @@ local DistanceField = require(ReplicatedStorage.Source.Verlet.DistanceField)
 local SpatialHash = require(ReplicatedStorage.Source.Verlet.SpatialHash)
 local TentacleBall = require((script:FindFirstAncestor("ClientControllers") :: Instance).Parent.Components.TentacleBall)
 local LimbLibrary = require((script:FindFirstAncestor("ClientControllers") :: Instance).Parent.Components.LimbLibrary)
+local ViewCull = require((script:FindFirstAncestor("ClientControllers") :: Instance).Parent.Components.ViewCull)
+
+local LIMB_MARGIN = 4 -- studs beyond its furthest tip that still count as the ball (a limb's bow, its thickness)
 
 local FLOOR_RAY_LENGTH = 200
 local PRECREATED_SEGMENTS = 400
@@ -562,6 +565,7 @@ end
 function TentacleBallController:KnitInit()
 	self._trove = Trove.new()
 	self._balls = {} :: { [Instance]: any }
+	self._drawnAt = {} :: { [Instance]: { At: Vector3, Reach: number } } -- where each ball's limbs were last put
 	self._accumulator = 0
 	self._batchParts = {} :: { BasePart }
 	self._batchCFrames = {} :: { CFrame }
@@ -639,6 +643,7 @@ function TentacleBallController:KnitStart()
 		local component = self._balls[instance]
 		if component then
 			self._balls[instance] = nil
+			self._drawnAt[instance] = nil
 			component:Destroy()
 		end
 	end
@@ -865,6 +870,8 @@ function TentacleBallController:_onFrame(dt: number)
 	local now = time()
 
 	-- Level of detail + per-ball context
+	ViewCull.Refresh()
+	local all, stepped = 0, 0
 	local active = {}
 	local chains = self._chains
 	table.clear(chains)
@@ -872,13 +879,31 @@ function TentacleBallController:_onFrame(dt: number)
 		local part = ball :: BasePart
 		local distance = (part.Position - cameraPosition).Magnitude
 		if distance <= Tuning.FreezeDistance then
+			all += 1
+			-- Seen: near enough that its limbs' shadows matter, or on screen where
+			-- it is now, or where its limbs were last put (so none are left
+			-- standing in view). Unseen it goes on at half rate, limbs not moved.
+			local reach = component:Reach() + LIMB_MARGIN
+			local drawn = self._drawnAt[ball]
+			local seen = distance <= ViewCull.Tuning.BallNear
+				or ViewCull.Sees(part.Position, reach)
+				or (drawn ~= nil and ViewCull.Sees(drawn.At, drawn.Reach))
+			if seen then
+				stepped += 1
+				if drawn then
+					drawn.At, drawn.Reach = part.Position, reach
+				else
+					self._drawnAt[ball] = { At = part.Position, Reach = reach }
+				end
+			end
 			component.StepCounter += 1
 			component:BeginFrame()
 			component:SetFloor(self:_floorUnder(part))
 			field:EnsureAround(part.Position, component.Radius + Tuning.MaxLength + Config.FieldMaxDistance)
 			table.insert(active, {
 				Component = component,
-				HalfRate = distance > Tuning.HalfRateDistance,
+				Seen = seen,
+				HalfRate = not seen or distance > Tuning.HalfRateDistance,
 				Context = {
 					Time = now,
 					Field = field,
@@ -892,6 +917,7 @@ function TentacleBallController:_onFrame(dt: number)
 			end
 		end
 	end
+	ViewCull.Count("Ball monsters", stepped, all)
 	field.ChunksPerFrame = Tuning.FieldChunksPerFrame
 	field:Process()
 
@@ -924,7 +950,9 @@ function TentacleBallController:_onFrame(dt: number)
 	table.clear(cframes)
 	local anyDebug = false
 	for _, entry in active do
-		entry.Component:Collect(parts, cframes)
+		if entry.Seen then
+			entry.Component:Collect(parts, cframes)
+		end
 		if entry.Component:IsDebugOn() then
 			anyDebug = true
 			entry.Component:DrawDebug(Ceive)
@@ -975,18 +1003,7 @@ local function brainLines(ball: BasePart): { string }
 end
 
 -- One Iris checkbox bound to a boolean in `target`.
-local function checkbox(target: { [string]: any }, key: string, label: string): boolean
-	local changed = false
-	Iris.PushId(key)
-	local state = IrisBind.State(target, key)
-	local box = Iris.Checkbox({ label }, { isChecked = state })
-	if box.checked() or box.unchecked() then
-		target[key] = state:get()
-		changed = true
-	end
-	Iris.PopId()
-	return changed
-end
+local checkbox = IrisBind.Checkbox -- (label, live value, and it follows a Reset)
 
 -- Push a server-side crawl setting to TentacleBallService (Studio / allow-listed only).
 function TentacleBallController:_sendServer(key: string)

@@ -44,7 +44,7 @@ local TeleportQueueService = require(ReplicatedStorage.CustomPackages.TeleportQu
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Places = require(ReplicatedStorage.Source.Shared.Places)
 local HubConfig = require(ReplicatedStorage.Source.Shared.HubConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 
 type State = "Waiting" | "Countdown" | "Teleporting"
 type Entry = {
@@ -75,9 +75,7 @@ local HubQueueService = Knit.CreateService({
 	},
 })
 
-local function canTune(player: Player): boolean
-	return RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil
-end
+local canTune = DevAccess.Allowed
 
 local function now(): number
 	return Workspace:GetServerTimeNow()

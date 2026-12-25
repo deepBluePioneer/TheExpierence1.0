@@ -47,6 +47,7 @@ local Tags = require(ReplicatedStorage.Source.Tags)
 local LightingConfig = require(ReplicatedStorage.Source.Shared.LightingConfig)
 local LightFlicker = require(ReplicatedStorage.Source.Shared.LightFlicker)
 local FixtureGlow = require(ReplicatedStorage.Source.Shared.FixtureGlow)
+local ViewCull = require(script.Parent.Parent.Parent.Components.ViewCull)
 
 local Tuning = table.clone(LightingConfig)
 local TUNING = {
@@ -94,6 +95,7 @@ type Lamp = {
 	Seed: number,
 	Style: LightFlicker.Style,
 	Factor: number,
+	Range: number, -- how far its light reaches (for ViewCull)
 	Buzz: any?, -- AudioController loop while you're near
 	Glows: { FixtureGlow.Glow }, -- its glass, shade or lens, flickering with it
 }
@@ -115,6 +117,7 @@ function LightingController:KnitInit()
 	self._lamps = {} :: { [Instance]: Lamp }
 	self._chandeliers = {} :: { [Instance]: Chandelier }
 	self._balls = {} :: { BasePart }
+	self._loud = {} :: { Vector3 } -- where the balls are that make lamps flicker
 	self._fixtures = {} :: { [BasePart]: { Light } } -- LightFixture part -> its WantsShadow lights
 	self._casting = {} :: { [Light]: boolean }
 	self._fixtureLights = 0
@@ -157,6 +160,7 @@ function LightingController:_pickShadows()
 	end
 	local eye, look = camera.CFrame.Position, camera.CFrame.LookVector
 	local reach = Tuning.ShadowReach
+	ViewCull.Refresh()
 	local candidates: { { Light: Light, Score: number } } = {}
 	for holder, lights in self._fixtures do
 		local offset = holder.Position - eye
@@ -169,10 +173,16 @@ function LightingController:_pickShadows()
 			if distance > range + reach then
 				continue
 			end
+			-- A light none of whose reach is on screen casts no shadow you could see.
+			if not ViewCull.Sees(holder.Position, range) then
+				continue
+			end
 			-- Reaching the camera first (negative), then nearest; things
-			-- behind you matter half as much.
+			-- behind you matter half as much (a negative score halves, a
+			-- positive one doubles: times 2 on both put those behind you first).
 			local inFront = if distance > 0.1 then offset:Dot(look) / distance else 1
-			local score = (distance - range) * (if inFront < 0 then 2 else 1)
+			local gap = distance - range
+			local score = if inFront >= 0 then gap elseif gap < 0 then gap / 2 else gap * 2
 			table.insert(candidates, { Light = light, Score = score })
 		end
 	end
@@ -224,6 +234,7 @@ function LightingController:_addLamp(instance: Instance)
 		Seed = seedFor(instance, instance.Position),
 		Style = if typeof(style) == "string" and STYLES[style] then style :: any else "Buzz",
 		Factor = 1,
+		Range = if light then math.max((light :: any).Range, 8) else 16,
 		Buzz = nil,
 		Glows = {},
 	}
@@ -319,11 +330,8 @@ function LightingController:_closeness(position: Vector3): number
 		return 0
 	end
 	local best = 0
-	for _, ball in self._balls do
-		if ball:GetAttribute("HuntQuiet") == true then
-			continue -- it stalks someone and mustn't give itself away
-		end
-		local d = (ball.Position - position).Magnitude
+	for _, at in self._loud do
+		local d = (at - position).Magnitude
 		best = math.max(best, 1 - d / Tuning.BallRange)
 	end
 	return best
@@ -345,12 +353,21 @@ function LightingController:_step()
 	local eye = if camera then camera.CFrame.Position else Vector3.zero
 	local far = Tuning.MaxDistance
 
-	self._balls = {}
+	-- The balls, and where the ones are that make lamps flicker (read once a
+	-- frame, not once a lamp).
+	local balls, loud = self._balls, self._loud
+	table.clear(balls)
+	table.clear(loud)
 	for _, ball in CollectionService:GetTagged(Tags.TentacleBall) do
 		if ball:IsA("BasePart") and ball:IsDescendantOf(Workspace) then
-			table.insert(self._balls, ball)
+			table.insert(balls, ball)
+			if ball:GetAttribute("HuntQuiet") ~= true then -- (quiet: it stalks someone and mustn't give itself away)
+				table.insert(loud, ball.Position)
+			end
 		end
 	end
+	ViewCull.Refresh()
+	local all, stepped = 0, 0
 
 	for _, lamp in self._lamps do
 		-- Switched off (LightSwitchController): no flicker work, no hum.
@@ -360,7 +377,9 @@ function LightingController:_step()
 				lamp.Buzz = nil
 			end
 			lamp.Factor = -1 -- re-apply the flicker colour when it comes back on
-			lamp.Glows = {} -- and re-read its glass then (it may have streamed in since)
+			if #lamp.Glows > 0 then
+				table.clear(lamp.Glows) -- and re-read its glass then (it may have streamed in since)
+			end
 			continue
 		end
 		if lamp.Factor == -1 then
@@ -377,6 +396,14 @@ function LightingController:_step()
 		if distance > far then
 			continue
 		end
+		all += 1
+		-- Out of sight, with none of its light on screen and too far to hear
+		-- its spark: left as it is. Flicker comes from the clock, so it is
+		-- right again the frame it is seen.
+		if distance > LAMP_SOUND_RANGE * 2 and not ViewCull.Sees(lamp.Part.Position, lamp.Range) then
+			continue
+		end
+		stepped += 1
 		local closeness = self:_closeness(lamp.Part.Position)
 		local factor = if Switches.Flicker then LightFlicker.Factor(lamp.Seed, lamp.Style, t, Tuning, closeness) else 1
 		local before = lamp.Factor
@@ -390,6 +417,8 @@ function LightingController:_step()
 			self._audio:Play(if closeness > 0.4 then "Light.Crackle" else "Light.Spark", lamp.Part)
 		end
 	end
+
+	ViewCull.Count("Lamps", stepped, all)
 
 	for _, record in self._chandeliers do
 		if (record.Pivot.Position - eye).Magnitude > far then
@@ -454,15 +483,7 @@ end
 ---------------------------------------------------------------------------
 -- Debug window
 ---------------------------------------------------------------------------
-local function checkbox(target: { [string]: any }, key: string, label: string)
-	Iris.PushId(key)
-	local state = IrisBind.State(target, key)
-	local box = Iris.Checkbox({ label }, { isChecked = state })
-	if box.checked() or box.unchecked() then
-		target[key] = state:get()
-	end
-	Iris.PopId()
-end
+local checkbox = IrisBind.Checkbox -- (label, live value, and it follows a Reset)
 
 function LightingController:_drawPanel()
 	local lamps, styles = 0, { Steady = 0, Buzz = 0, Stutter = 0, Dying = 0 }

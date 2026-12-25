@@ -436,9 +436,13 @@ function LightSwitchController:KnitStart()
 		self:_drawPanel()
 	end))
 	-- Gizmos can be forced on without the panel: Workspace attribute LightSwitchDebug.
-	if Workspace:GetAttribute("LightSwitchDebug") == true then
-		DebugDraw.Enabled = true
+	local function fromAttribute()
+		if Workspace:GetAttribute("LightSwitchDebug") == true then
+			DebugDraw.Enabled = true
+		end
 	end
+	trove:Connect(Workspace:GetAttributeChangedSignal("LightSwitchDebug"), fromAttribute)
+	fromAttribute()
 end
 
 return LightSwitchController

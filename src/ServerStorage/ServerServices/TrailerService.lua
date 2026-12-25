@@ -53,7 +53,7 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.TrailerConfig)
-local DebugConfig = require(ReplicatedStorage.Source.Shared.DebugConfig)
+local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 
 export type Shot = {
 	Name: string,
@@ -81,6 +81,7 @@ export type Cue = {
 
 local ACTIONS = { Door = true, Lights = true, AllLights = true, AllDoors = true, Spider = true, Lightning = true }
 local MAX_FOCUS = 32
+local FOCUS_REACH = 20000 -- studs from the origin a focus point may be
 
 local TrailerService = Knit.CreateService({
 	Name = "TrailerService",
@@ -95,7 +96,7 @@ local function active(): boolean
 end
 
 local function canTune(player: Player): boolean
-	return active() and (RunService:IsStudio() or table.find(DebugConfig.AllowedUserIds, player.UserId) ~= nil)
+	return active() and DevAccess.Allowed(player)
 end
 
 -- "1.5 Door HallEast open" -> a Cue, or nil if it doesn't parse.
@@ -463,7 +464,8 @@ function TrailerService:KnitStart()
 			local points = {}
 			for i = 1, MAX_FOCUS do
 				local p = (a :: any)[i]
-				if typeof(p) == "Vector3" then
+				-- (inside the world, and a number at all: p == p is false for NaN)
+				if typeof(p) == "Vector3" and p == p and p.Magnitude < FOCUS_REACH then
 					table.insert(points, p)
 				end
 			end

@@ -23,7 +23,9 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local ArmTiming = require(ReplicatedStorage.Source.Shared.ArmTiming)
 local ProbeRoute = require(ReplicatedStorage.Source.Shared.ProbeRoute)
+local RouteHolder = require(ReplicatedStorage.Source.Shared.RouteHolder)
 local MoveConfig = require(ReplicatedStorage.Source.Shared.NavCrawlerConfig)
+local BallState = require(ReplicatedStorage.Source.Shared.BallState)
 
 local UP = Vector3.yAxis
 local MAX_POINTS = 60
@@ -55,7 +57,7 @@ function NavFeeler.new(ball: BasePart, config: { [string]: any }, params: () -> 
 	local holder = trove:Add(Instance.new("Configuration"))
 	holder.Name = "ProbeRoute"
 	holder.Parent = ball
-	ball:SetAttribute("ArmFromCenter", true)
+	BallState.Set(ball, "ArmFromCenter", true)
 	local self: FeelerData = {
 		Ball = ball,
 		Phase = "None",
@@ -77,7 +79,7 @@ end
 function NavFeeler._setPhase(self: NavFeeler, phase: Phase, ends: number)
 	self.Phase = phase
 	self._ends = ends
-	self.Ball:SetAttribute("Probe", if phase == "None" or phase == "Plan" then "" else phase)
+	BallState.Set(self.Ball, "Probe", if phase == "None" or phase == "Plan" then "" else phase)
 end
 
 -- Floor waypoints as an even, smooth line from the ball's middle, clear of the floor.
@@ -128,23 +130,13 @@ function NavFeeler._begin(self: NavFeeler, points: { Vector3 })
 		times[i] = times[i - 1]
 			+ (cumulative[i] - cumulative[i - 1]) / (speed * ease * (1 + (MoveConfig.ArmCornerSlow - 1) * bend))
 	end
-	for i, point in points do
-		holder:SetAttribute("Point" .. i, point)
-		holder:SetAttribute("Normal" .. i, UP)
-		holder:SetAttribute("Time" .. i, times[i])
-	end
-	for i = #points + 1, self._count do
-		holder:SetAttribute("Point" .. i, nil)
-		holder:SetAttribute("Normal" .. i, nil)
-		holder:SetAttribute("Time" .. i, nil)
-	end
 	self._points, self._cumulative, self._times, self._count = points, cumulative, times, #points
 	self._start = Workspace:GetServerTimeNow() + MoveConfig.ArmRiseTime
-	holder:SetAttribute("Count", #points)
-	holder:SetAttribute("RouteId", self._start)
-	ball:SetAttribute("ProbeSpeed", speed)
-	ball:SetAttribute("ProbeLength", cumulative[#cumulative])
-	ball:SetAttribute("ProbeStart", self._start)
+	-- (spread over children: an instance holds 14 points at most, and a feeler's way is up to 38)
+	RouteHolder.Write(holder, points, table.create(#points, UP), times, self._start)
+	BallState.Set(ball, "ProbeSpeed", speed)
+	BallState.Set(ball, "ProbeLength", cumulative[#cumulative])
+	BallState.Set(ball, "ProbeStart", self._start)
 	self:_setPhase("Rise", self._start)
 end
 
@@ -236,10 +228,10 @@ function NavFeeler.Recall(self: NavFeeler, fast: boolean)
 		local speed = if fast then self._config.FeelAlarm else self._config.FeelRetract
 		local duration = out / speed * MoveConfig.ArmRetractTimeScale
 		local ball = self.Ball
-		ball:SetAttribute("ProbeRetractFrom", out)
-		ball:SetAttribute("ProbeRetractSpeed", speed)
-		ball:SetAttribute("ArmRetractTime", duration)
-		ball:SetAttribute("ProbeRetractStart", now)
+		BallState.Set(ball, "ProbeRetractFrom", out)
+		BallState.Set(ball, "ProbeRetractSpeed", speed)
+		BallState.Set(ball, "ArmRetractTime", duration)
+		BallState.Set(ball, "ProbeRetractStart", now)
 		self:_setPhase("Retract", now + duration)
 	end
 end
@@ -261,7 +253,7 @@ function NavFeeler.Step(self: NavFeeler)
 end
 
 function NavFeeler.Destroy(self: NavFeeler)
-	self.Ball:SetAttribute("Probe", "")
+	BallState.Set(self.Ball, "Probe", "")
 	self._trove:Destroy()
 end
 

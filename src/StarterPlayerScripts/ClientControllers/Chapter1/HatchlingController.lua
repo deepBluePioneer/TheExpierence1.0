@@ -39,9 +39,11 @@ local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
 local EggFeel = require(ReplicatedStorage.Source.Shared.EggFeel)
 local HatchlingConfig = require(ReplicatedStorage.Source.Shared.HatchlingConfig)
 local Hatchling = require(script.Parent.Parent.Parent.Components.Hatchling)
+local ViewCull = require(script.Parent.Parent.Parent.Components.ViewCull)
 
 local FEET = Vector3.new(0, 3, 0) -- from the middle of a character down to the floor
 local SOUNDS = { Hatching = "Hatchling.Hatch", Dart = "Hatchling.Dart" }
+local BODY_RADIUS = 7 -- studs round its middle that hold all of it, legs out (for ViewCull)
 
 local Tuning = TableUtil.Copy(HatchlingConfig, true) :: any
 local DebugDraw = { Enabled = false, Feet = true, Ranges = true, Server = false }
@@ -94,8 +96,18 @@ function HatchlingController:_step(dt: number)
 			table.insert(self._about, egg)
 		end
 	end
+	ViewCull.Refresh()
+	local far = ViewCull.Tuning.HatchlingFar
+	local all, stepped = 0, 0
 	for _, hatchling in self._hatchlings do
-		local landed, turned = hatchling:Step(math.min(dt, 0.1), self._about)
+		local pose = hatchling.Pose
+		-- Seen where it is, or where its parts were last put (so none are left standing in view).
+		local drawnAt = hatchling.DrawnAt
+		local seen = ViewCull.Sees(Vector3.new(pose.X, pose.Y, pose.Z), BODY_RADIUS, far)
+			or (drawnAt ~= nil and ViewCull.Sees(drawnAt, BODY_RADIUS))
+		all += 1
+		stepped += if seen then 1 else 0
+		local landed, turned = hatchling:Step(math.min(dt, 0.1), self._about, seen)
 		if turned and SOUNDS[turned] then
 			self._audio:Play(SOUNDS[turned], hatchling.Root)
 		end
@@ -103,6 +115,7 @@ function HatchlingController:_step(dt: number)
 			self._audio:Play("Hatchling.Step", hatchling.Root)
 		end
 	end
+	ViewCull.Count("Hatchlings", stepped, all)
 end
 
 function HatchlingController:_drawGizmos()

@@ -364,7 +364,7 @@ const CHECKS = {
         if (h.haul === 'Shoot' && was !== 'Shoot') {
           shots++
           need(stood, 'it shot before it had stopped')
-          const anchors = ['GrappleAnchor', 'GrappleAnchor2'].map(k => m.ball.attributes[k]?.all).filter(Boolean)
+          const anchors = ['GrappleAnchor', 'GrappleAnchor2'].map(k => m.ball.FindFirstChild('HaulState')?.attributes[k]?.all).filter(Boolean)
           if (anchors.length === 2) both++
           for (const [x, y, z] of anchors) { need(Math.abs(Math.abs(x + 60) - 12) < 0.3 && y > 2 && y < 18 && z < at[2] - 10, `it grapples ${[x, y, z].map(Math.round)} from ${at.map(Math.round)}`); sides.add(Math.sign(x + 60)) }
         }
@@ -503,7 +503,7 @@ const CHECKS = {
     m.brain().set('_grabReadyAt', 0)
     need(m.until(h => h.snatch === 'Hold', 14), 'it never held them')
     m.until(() => false, 0.3)
-    const caught = m.ball.attributes.GrabCaught, arms = ball().own('Limbs').entries().map(([, l]) => l).filter(l => l.own('Grapple')?.own('FollowPart'))
+    const caught = m.ball.FindFirstChild('StrikeState')?.attributes.GrabCaught, arms = ball().own('Limbs').entries().map(([, l]) => l).filter(l => l.own('Grapple')?.own('FollowPart'))
     const off = Math.max(...arms.map(l => l.own('Chain').own('Positions').arr.at(-1).plus(l.own('Grapple').own('FollowPart').props.CFrame.Position.by(-1)).Magnitude))
     need(arms.length === caught, `it holds ${caught} parts, but ${arms.length} arms are drawn`)
     need(off < 2.5, `an arm's tip is ${off.toFixed(1)} studs off`)
