@@ -328,6 +328,7 @@ local KINDS: { [string]: Kind } = {
 local ROOF_OF: { [string]: { string } } = {
 	Atrium = { "court" },
 	HallOfLegends = { "dome" },
+	Hatchery = { "dome" },
 	Lobby = { "dome", "lantern" },
 	Elevator = { "flat" },
 	EgyptianHall = { "steps" },

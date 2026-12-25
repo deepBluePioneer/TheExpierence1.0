@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Fittings: all that stands, hangs or is let into the rooms: windows, lamps,
-	spotlights, speakers, signs, aircraft and props. Props and aircraft are
+	spotlights, speakers, signs, aircraft, props and eggs. Props and aircraft are
 	placeholder blocks, to be swapped for models: each has the attributes Kind and
 	Role, and its front to its LookVector.
 
@@ -12,6 +12,8 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Crafts = require(script.Parent.Parent.Crafts)
+local EggConfig = require(ReplicatedStorage.Source.Shared.EggConfig)
+local EggModel = require(ReplicatedStorage.Source.Shared.EggModel)
 local Fixtures = require(script.Parent.Parent.Fixtures)
 local Materials = require(script.Parent.Materials)
 local Pace = require(script.Parent.Parent.Pace)
@@ -21,6 +23,8 @@ local Sizes = require(script.Parent.Parent.Sizes)
 local Solids = require(script.Parent.Solids)
 local Tags = require(ReplicatedStorage.Source.Tags)
 local HANGING: string = (Tags :: any).Hanging or "Hanging" -- (Studio's command bar keeps an older Tags loaded)
+local EGG: string = (Tags :: any).Egg or "Egg"
+local EGG_ZONE: string = (Tags :: any).EggZone or "EggZone"
 local Weather = require(script.Parent.Weather)
 
 type Rooms = (string) -> Instance
@@ -471,6 +475,72 @@ local function props(L: any, room: Rooms)
 	end
 end
 
+-- The Hatchery's eggs, shut: each a Model tagged Egg. EggService says which have someone near (attribute
+-- Near) and every client opens those for itself (EggController). What a client moves only shows: the
+-- Collider stops walkers and never moves, so the server and every client agree on what is solid.
+local function eggs(L: any, room: Rooms)
+	local rooms: { [string]: boolean } = {}
+	for n, egg in L.eggs or {} do
+		rooms[egg.room] = true
+		local model = group(room(egg.room), "Egg")
+		model:SetAttribute("At", Vector3.new(egg.x, egg.y, egg.z))
+		model:SetAttribute("Size", egg.size)
+		model:SetAttribute("Turn", egg.turn)
+		model:SetAttribute("Lean", egg.lean)
+		model:SetAttribute("LeanTo", egg.leanTo)
+		model:SetAttribute("Own", egg.own)
+		model:SetAttribute("Near", false)
+		for _, p in EggModel.Parts(EggConfig, egg) do
+			local part = Solids.Ghost(
+				Solids.Box(
+					model,
+					p.Name,
+					CFrame.fromMatrix(Vector3.new(p.At[1], p.At[2], p.At[3]), Vector3.new(p.Right[1], p.Right[2], p.Right[3]), Vector3.new(p.Up[1], p.Up[2], p.Up[3])),
+					Vector3.new(p.Size[1], p.Size[2], p.Size[3]),
+					Materials.Plain(p.Color)
+				)
+			)
+			part.CastShadow = p.Name == "Body" or p.Name == "Foot"
+			local round = Instance.new("SpecialMesh") -- an ellipsoid as big as the part
+			round.MeshType = Enum.MeshType.Sphere
+			round.Parent = part
+		end
+		-- The same block that stops a walker in the level viewer.
+		local collider = Solids.Box(
+			model,
+			"Collider",
+			CFrame.new(egg.x, egg.y + egg.high / 2, egg.z),
+			Vector3.new(egg.solid * 2, egg.high, egg.solid * 2),
+			Weather.Hidden
+		)
+		collider.Transparency = 1
+		collider.CastShadow = false
+		model.PrimaryPart = collider
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		CollectionService:AddTag(model, EGG)
+		if n % 20 == 0 then
+			Pace.Rest()
+		end
+	end
+	-- Where EggService looks for players: the room's box. It grows it by how far eggs feel.
+	for _, space in L.spaces do
+		if rooms[space.name] then
+			local b, T = space.box, L.tile
+			local zone = Solids.Ghost(
+				Solids.Box(
+					room(space.name),
+					"EggZone",
+					CFrame.new((b[1] + b[2]) / 2 * T, (space.floor + space.top) / 2, (b[3] + b[4]) / 2 * T),
+					Vector3.new((b[2] - b[1]) * T, space.top - space.floor, (b[4] - b[3]) * T),
+					Weather.Hidden
+				)
+			)
+			zone:SetAttribute("Room", space.name)
+			CollectionService:AddTag(zone, EGG_ZONE)
+		end
+	end
+end
+
 local function ambience(L: any, room: Rooms)
 	local T = L.tile
 	for _, space in L.spaces do
@@ -493,7 +563,7 @@ local function ambience(L: any, room: Rooms)
 end
 
 function Fittings.Build(L: any, room: Rooms)
-	for _, build in { windows, lamps, spots, speakers, signs, crafts, props, ambience } do
+	for _, build in { windows, lamps, spots, speakers, signs, crafts, props, eggs, ambience } do
 		build(L, room)
 		Pace.Rest()
 	end

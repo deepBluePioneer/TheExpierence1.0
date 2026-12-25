@@ -21,6 +21,7 @@ local ANY = { "L", "T", "U", "H", "cross", "step", "pinwheel", "pyramid", "octag
 	"round", "oval", "quatrefoil", "apse", "keyhole", "ring", "ring" }
 local PLAIN = { "box", "L", "L", "T", "step", "H", "pinwheel", "octagon" }
 local SMALL = { "octagon", "diamond", "apse", "oval" }
+local ROUND = { "round", "oval", "octagon", "hexagon", "apse" }
 
 local Rooms = {}
 
@@ -67,6 +68,7 @@ local ALL: { [string]: { { any } } } = {
 		{ "BoilerRoom", { 12, 18 }, { 12, 18 }, 24, PLAIN },
 		{ "LoadingDock", { 18, 26 }, { 12, 18 }, 32, PLAIN },
 		{ "Archives", { 10, 16 }, { 16, 24 }, 20, PLAIN },
+		{ "Hatchery", { 16, 24 }, { 16, 24 }, 20, ROUND },
 	},
 }
 

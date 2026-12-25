@@ -775,6 +775,9 @@ function Props.Of(L: any): { props: { Prop }, bare: Sight.View, full: Sight.View
 	for _, room in rooms do
 		Pace.Rest()
 		local wall = room.gets.wall
+		if #wall == 0 then
+			continue
+		end
 		for _, t in room.spots do
 			if t.kind ~= "wall" then
 				continue

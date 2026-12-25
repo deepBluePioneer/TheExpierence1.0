@@ -36,6 +36,8 @@ What keeps things apart now:
 - A cornice stops at the frame of a doorway that reaches the ceiling.
 - A spotlight's rod keeps 0.2 studs from the side of a step in the roof.
 - A frame's name plate keeps off the edges of its moulding, and corner blocks stand 0.02 studs proud of the frame.
+- An egg keeps 0.1 studs inside its own floor tile at its widest, and eggs keep a tile away from props.
+- A Hatchling's body keeps 4 studs from anything that isn't whole floor of its room and 0.45 studs over every egg; a foot it stands on keeps 0.25 studs from every egg's body.
 
 ## The grid
 
@@ -46,14 +48,14 @@ What keeps things apart now:
 ## The plan
 
 ### Step 1: Choose the rooms
-1. The level has 8 to 30 rooms (15 by default). The **Lobby** and the **Atrium** are always two of them.
+1. The level has 8 to 31 rooms (15 by default). The **Lobby** and the **Atrium** are always two of them.
 2. The rest are drawn from three zones, in proportion to how many each has:
 
 | Zone | Rooms | Where they want to be |
 |---|---|---|
 | Gallery (14) | Egyptian Hall, Assyrian Rooms, Greek Rooms, Great Hall, East Asian Gallery, Flight Hall, Hall of Fossils, Arms & Armour, Greenhouse, Theater, Planetarium, Library, Discovery Room, Sculpture Garden | Round the Atrium |
 | Front (5) | Cafeteria, Kitchen, Gift Shop, Coat Check, Restrooms | Near the Lobby |
-| Staff (9) | Warehouse, Offices, Storage Vault, Restoration Lab, Specimen Room, Security Room, Boiler Room, Loading Dock, Archives | Together, across the Atrium from the Lobby |
+| Staff (10) | Warehouse, Offices, Storage Vault, Restoration Lab, Specimen Room, Security Room, Boiler Room, Loading Dock, Archives, Hatchery | Together, across the Atrium from the Lobby |
 
 3. A Kitchen only comes with a Cafeteria. Drawn without one, it becomes the Cafeteria.
 4. The Hall of Legends and the lift come with every level and aren't counted.
@@ -307,7 +309,17 @@ One on the floor for each thing that hangs, aimed up at it, in cool white.
 2. Nothing on the floor or hanging blocks its beam. With no such place, that one goes without.
 3. Floodlights keep 6 studs from each other, and 10 from a hiding place where they can.
 
-### Step 23: Label the glass
+### Step 23: Lay the Hatchery's eggs
+Only in the **Hatchery**: a staff room of dark stone, 16 to 24 tiles each way, round, oval, eight- or six-sided or with an apse, under a dome, with no windows, dim green lamps, no props and no paintings. Its open floor is filled with eggs: stand-ins of plain round parts (a foot, a body, the glow inside, four flaps over the top), to be swapped for a model. `Eggs.lua` lays them, last of all that stands on the floor.
+1. **Only on open floor.** Never on the ways kept clear between the doors (3 tiles wide), never on the tiles along the walls.
+2. **Clear of the rest:** none within a tile of a prop, none on a tile that a standing lamp or a floor spotlight is on.
+3. **A tile each, and inside it.** An egg stays 0.1 studs inside its own tile even fully open, leaning and shivering: so it can't touch another egg, a wall or a prop. How far it reaches is measured from its parts (`EggModel.Reach`); one too big for a tile is made smaller.
+4. **Nothing is cut off.** No egg is laid where it would cut a doorway or a tile along the walls off from the others, walking from floor tile to floor tile.
+5. **How many:** 4 of every 5 tiles left, 150 at most, in an order the seed picks. Each has its own size (0.7 to 1.05 times 2 studs wide and 3 high, more big ones than small), turn, lean (up to 6 degrees) and place in its tile.
+6. **Which hold a Hatchling:** 1 egg in 10, at least one a room, and only eggs with 4 studs of whole floor of their own room all round (so the Hatchling can stand over its egg). Which ones follows from each egg's own number, so no dice are rolled for it and the eggs themselves stay as they were. An egg that holds one looks like any other.
+7. **Check it:** `node check_eggs.mjs` measures every egg in six museums from its parts, and walks from every doorway to every other and to every tile along the walls. `check_clipping.mjs` tests them against everything else. `node check_hatchlings.mjs` counts the eggs that hold one and where they stand.
+
+### Step 24: Label the glass
 Every window, and every stretch of glass in a roof, gets a label for the rain and lightning to use in Studio. The tag, `Room` and `Kind` are the ones the game's storm already reads (`Tags.StormWindow`, `StormController`).
 
 | Label | What it is | Tag | Kind |
@@ -326,7 +338,7 @@ Every window, and every stretch of glass in a roof, gets a label for the rain an
    - Where not even 3 studs of depth fit, that pane has no rain of its own: about 1 in 200. It keeps its sound and its lightning.
    - A small stretch gets fewer drops than a wide one, so it is as thick everywhere (`Share`, `StormController`).
 
-### Step 24: Put on the textures
+### Step 25: Put on the textures
 Plain colour images: no bump, shine or roughness maps.
 1. Every room has its own floor and wall texture, each tinted to a colour of its own (`FINISH_OF`). Corridors have granite floors and plaster walls; the outside is pale brick. Each side of a wall gets the finish of the space it faces.
 2. Ceilings follow the roof (`ROOF_SKINS`): plaster under domes and vaults, cedar under timber roofs, coffers and waves, sandstone under stepped roofs, corrugated metal under sawtooth roofs. The planetarium's dome stays plain, dark blue.
@@ -334,7 +346,7 @@ Plain colour images: no bump, shine or roughness maps.
 4. Glass has faint waves and streaks. Window sills and stairs are marble.
 5. The images and where they are from: `textures/CREDITS.md`. All are CC0.
 
-### Step 25: Finish the rooms with trim
+### Step 26: Finish the rooms with trim
 Placeholder shapes, one style for each room (`TRIM_OF`), with the "Trim" checkbox in the 3D view.
 1. **Walls:** a skirting along the floor and a two-step cornice under the ceiling. Some rooms also get wood panelling, a painted lower wall or coloured bands, all under 4 studs so they stay below the paintings. Where the walls are over 21 studs high, some have a picture rail at 20.
 2. **Doors:** a frame to suit the room, such as a pediment in the Greek Rooms, a heavy stone lintel in the Egyptian Hall, a timber beam in Arms & Armour and hazard stripes in the Loading Dock. A stone strip lies in each doorway that has the same floor height on both sides. Where the wall ends in a round post (beside an angled wall), the frame starts in the middle of the wall instead of on it, so that no gap shows behind it; `check_clipping.mjs` checks that.
@@ -345,7 +357,7 @@ Placeholder shapes, one style for each room (`TRIM_OF`), with the "Trim" checkbo
 7. **Outside:** a stone base, a cornice and window surrounds.
 8. Nothing but a doorway's frame and strip stands in its opening. Paintings keep 1 stud clear of doorways on their own wall, 2 studs from the middle of a doorway's wall where theirs meets it, and 1.7 below the ceiling to leave room for trim.
 
-### Step 26: Hang the door signs
+### Step 27: Hang the door signs
 1. Every doorway between two spaces gets one board, hung in the top of the opening on two rods and centred in it.
 2. Each side names the room beyond. If the doorway leads into a corridor, it names the room at the corridor's far end; where corridors branch, the two nearest.
 3. Boards are as wide as their longest name, up to 12 studs, and get smaller to fit narrow doorways. They leave at least 8 studs to walk under.
@@ -354,7 +366,7 @@ Placeholder shapes, one style for each room (`TRIM_OF`), with the "Trim" checkbo
 6. **Nothing that hangs covers a sign.** Lamps, spotlights and speakers keep above or beside the view of it, from up to 40 studs away. Lamps are raised to do so, a room's all together, or go elsewhere.
 7. **A lamp within 10 studs inside a doorway hangs higher still**, so that it doesn't show under the sign from the next room. The Elevator's ceiling is too low for this.
 
-### Step 27: Put up the PA speakers
+### Step 28: Put up the PA speakers
 Every room has at least one audio location on its ceiling; corridors have none.
 1. One speaker for every 5,000 square studs of floor, rounded, from 1 to 4.
 2. They are spread so that no part of the floor is far from one.
@@ -364,7 +376,7 @@ Every room has at least one audio location on its ceiling; corridors have none.
 
 In the game, a room's speakers must all play the same sound in sync. It has one track per speaker now, so it has never needed to.
 
-### Step 28: Lock some rooms, and hide their keys
+### Step 29: Lock some rooms, and hide their keys
 The code is `Locks.lua`; the sizes of leaves and alcoves are in `Sizes.lua`.
 1. **How many:** about 1 room in 5 is locked, 6 at most. Which ones, and where their keys are, comes from the level's seed.
 2. **Which rooms:** never the Elevator or the Lobby, a room with another inside it, or one inside another. It has at least 4 paintings, so that it is worth opening, and 3 doorways at most. If a small museum has none like that, one with fewer paintings or up to 5 doorways will do. Now and then there is still none.
@@ -401,6 +413,32 @@ For now only its look and feel: the fire burns, hurts and scares nothing, and go
 4. **Roblox draws a particle twice as wide as its Size**, so the viewer does too. The strength of its light on the walls (`FIRE_POWER` in `scene.js`) was measured in Studio.
 5. **Its pictures are those every Roblox client has.** The viewer reads them from the Roblox Studio on this computer; without it, it draws a soft blob. None are kept in this repository.
 6. **Its light keeps 1.5 studs off a wall,** measured straight from the nozzle to where it has wandered, so it never shines from inside one.
+
+### The Hatchery's eggs
+For now they only open: they do nothing to anyone, here or in the game.
+1. **An egg sleeps until someone is within 12 studs.** It waits a moment of its own (up to 1.4 seconds, so they open in a wave as you walk past), shivers for 0.9 seconds, then its four flaps open one after the other over 3 seconds, with a glow inside that comes and goes a little.
+2. **It closes again.** Once everyone has been more than 15 studs away for 4 seconds it closes over 5. Come back while it closes and it opens again from where it is, without shivering.
+3. **Who counts:** whoever walks inside, the player with the ball monster on, and the players of a night that is being watched. In the game, every living player, and the server decides: `EggService` looks, about 7 times a second, for players in the room's box (a zone, grown by how far eggs feel) and marks each egg that has one near (attribute `Near`). Every client opens the marked eggs, so all see the same. With nobody in the box the server does nothing. The monster doesn't wake them.
+4. **One set of numbers, one shape.** `EggConfig.lua` has the numbers, `EggFeel.lua` the opening and `EggModel.lua` the parts. The game builds the eggs shut (`Fittings`, tagged `Egg`), the server says which have someone near (`EggService`) and each client moves their parts (`EggController`, `Components/Egg`); the viewer runs the same three files (`eggs.mjs`). Change one and both change.
+5. **Try numbers live.** The "Hatchery eggs" panel shows in a museum that has eggs: sliders for when and how they open and glow, kept in that browser only, with "Copy changes" for `EggConfig.lua`. In Studio the same sliders are under F4, with gizmos that start switched off (how far eggs feel, which are awake, the server's box); Range and Leave go to the server, the rest is your own screen. An attribute on one egg named as a slider changes that number for that egg only. How they are laid (how many, how big) is not on a slider: it changes the museum.
+6. **Their light.** In the game the six eggs most open each light the room. In the viewer they light each other and a pool of light lies on the floor under each, which is close but not the same.
+7. **You walk into an egg's body, not its flaps,** in both: one block per egg, as wide as its foot (`Solid` in `EggConfig`) and as high as it opens. In the game it is a part of its own that never moves (`Collider`), so that the server and every client agree on what is solid; the parts a client moves only show. The ball monster goes round them.
+8. **Sounds** come from each egg: `Egg.Stir`, `Egg.Open` and `Egg.Close` in `SoundConfig`, silent until files are picked.
+
+### The Hatchlings
+A second, small creature: a head the size of a player's with two green eyes, on six jointed legs. Plain stand-in parts for now. It only looks and moves: it hurts no one, here or in the game.
+1. **It waits in its egg** until that egg is fully open and someone has stood within 6 studs of it for 3 seconds. Then it climbs out over 4 seconds: two legs hook the rim, the next two, the last two, the body rises, and the legs step down to the floor pair by pair. At most 3 are out in a room.
+2. **Its egg stays open, and dark,** once it has left.
+3. **It follows whoever is nearest** in its room, and stops about 8 studs from them (6.5 to 9.5), facing them. Alone, it stands still.
+4. **Walk at it and it darts off.** With someone within 5 studs it runs, at 20 studs a second, to an egg up to 18 studs further from them, plans again if they cut it off, waits there 2.5 seconds, then follows again.
+5. **Where its body may be:** 4 studs from anything that isn't whole floor of its own room, so it never reaches a wall or a doorway and never leaves the Hatchery; at least 0.45 studs over every egg, rising and sinking as it crosses them; 3 studs from another Hatchling.
+6. **Where a foot may stand:** on whole floor of the room, 0.25 studs or more from every egg's body, and near enough for the leg to reach. While it climbs out, also on the rim of its own egg.
+7. **How it walks:** a foot stays where it stands until the body has moved 1.2 studs on, then steps in 0.14 seconds to where the body is going. The leg across from it and the legs beside it don't step at the same time. A leg is never longer than its two bones (2.9 studs each), and its knee bends upwards.
+8. **One copy.** `HatchlingConfig.lua` has the numbers, `HatchlingMind.lua` what it does and where its body is, `HatchlingBody.lua` its feet, legs and parts. The viewer runs all three (`hatchlings.mjs`). In the game the server runs the mind (`HatchlingService`) and moves an invisible part tagged `Hatchling`; each client draws the head and legs on it (`HatchlingController`, `Components/Hatchling`) and keeps its egg open (attribute `Hatched` on the egg). With nobody in the room and its egg shut, the server does nothing for it.
+9. **Try numbers live.** 21 sliders, "Hatchlings", under the eggs' sliders in the viewer, and under F4 in Studio, where every change goes to the server too. Studio also has "Hatch the nearest one" and "Back in their eggs", and gizmos that start switched off (feet, the distances it follows and darts at, where the server has it). An attribute on one Hatchling's part named as a slider changes that number for that one only.
+10. **Sounds** come from its body: `Hatchling.Hatch`, `Hatchling.Dart` and `Hatchling.Step` in `SoundConfig`, silent until files are picked.
+11. **Check it:** `node check_hatchlings.mjs` has someone stand by an egg, be followed, walk at the Hatchling, leave and come back, in six museums, and tests rules 1 to 7 on every frame, and that climbing out takes as long at 30, 60 and 144 frames a second.
+12. **Known:** a leg passes through an egg now and then while it steps or the body turns (under 1% of the time); only the feet it stands on and its body are kept clear. The legs are drawn on each screen, so two players see the same body in the same place, but not exactly the same footsteps.
 
 ## The other level: the ball monster's proving grounds
 
@@ -568,14 +606,20 @@ What the check says of the level as it is: see "Ball monster proving grounds" in
 ## In Roblox
 Chapter 1 makes a new museum as each server starts: `LevelConfig` with `Builder = "Generated"`, `Rooms` and `Seed` (0: another each time). To look at one in Studio without playing: `require(game.ServerStorage.Source.Museum.Level).Build(0, 15, true)` in the command bar, or the debug window's "Grid level" while playing.
 1. **The same museum:** `node check_port.mjs` prints what the browser makes, `Fingerprint.lua` what Studio makes; every part of every line must be the same.
-2. **A Model for each room,** tagged so that the game's own systems find it: lamps (`LightFixture`, `FlickerLight`), windows and glass roofs (`StormWindow`), cabinets (`HidingSpot`), paintings (`Carryable`), locked doors, key alcoves, speakers and the lift.
+2. **A Model for each room,** tagged so that the game's own systems find it: lamps (`LightFixture`, `FlickerLight`), windows and glass roofs (`StormWindow`), cabinets (`HidingSpot`), paintings (`Carryable`), the Hatchery's eggs (`Egg`) and their room's box (`EggZone`), locked doors, key alcoves, speakers and the lift.
 3. **Lamps are steady** (`FlickerStyle` "Steady") until the monster is within 90 studs, and stay so while it stalks someone (`HuntQuiet`).
 4. **The monster** (`HuntService`) comes in after the quiet start, in a room 80 to 200 studs from everyone if there is one, from where it can walk to the Lobby. It gets stronger as `HuntPacing` says. After it caught someone it stays away for the breather.
-5. **Simpler than in the viewer,** to stay near 20,000 parts for 30 rooms: round roofs in fewer, larger facets; plainer frames and trim; no trim outdoors; one cornice step in corridors; roofs with only their inside finish; Roblox's own materials, tinted.
+5. **Simpler than in the viewer,** to stay near 20,000 parts for 30 rooms (a Hatchery adds up to 1,200, eight an egg): round roofs in fewer, larger facets; plainer frames and trim; no trim outdoors; one cornice step in corridors; roofs with only their inside finish; Roblox's own materials, tinted.
 6. **Paintings without an image on Roblox** hang as a framed blank canvas. Nothing is uploaded by itself. One that Roblox refuses to show ("not approved") has its id cleared in `new_art()` of `tools/art-review/server.py`, so it hangs blank too.
 7. **No light switches,** so rooms are always lit.
 8. **The place's `AuthorityMode` must be Server** for hiding and carrying. Rojo can't set it; it is saved with the place. In that mode a text in an attribute may be 50 bytes at most, or the build fails: cut titles as `Dressing` does.
 9. **Coming back** (`LivesService`): on bare floor with 4 by 4 studs clear and 6 high, near the middle of a room the player has been in: never a corridor, never the monster's room, and the elevator only if they know no other. `RoomService` says which room is where, by zones cut from the floors.
+10. **Hatchlings** aren't built with the museum: the server makes one (a part tagged `Hatchling` in `Workspace.Monsters`) when it climbs out of its egg, and takes them away when another museum is built.
+11. **The Map tool** (`MapService`, `MapController`): every character gets a Map in the backpack. While it is in your hand the whole museum shows in the lower right corner, north (-Z) up, with an arrow where you are that points where you look, and a dot for every other player who is in. One tool is in the hand at a time, so the map puts the flashlight away.
+    - **The plan is the layout's own** (`MapPlan.lua`): every floor tile once, as room, corridor or stairs, cut where an angled wall cuts it; every wall, with the doorways left open; a tile of margin all round. `node check_map.mjs` tests exactly that in six museums, and that packing it for the way to the client moves nothing by more than 1/32 of a tile.
+    - **Drawn once per museum** as one picture on each client (`MapPicture`, up to 4 pixels a tile). A published game needs "Enable Mesh / Image APIs" switched on in Experience Settings; without it the paper, the arrow and the dots still show.
+    - **Where the others are:** a far player's character isn't streamed to you, so the server writes every living player's place 5 times a second (Player attribute `MapAt`), only while someone holds a map. Your own arrow follows your character and camera every frame.
+    - **Numbers** in `MapConfig.lua`, with sliders under F4, "Map". A number attribute on your own Map named as a slider changes it for you only. Sounds `Map.Open` and `Map.Close` come from the map in the hand, silent until files are picked.
 
 ## The night simulator
 "Night simulator" in the museum's header plays the crew's night in the open museum as numbers, on the map and as a Machinations diagram. `night.mjs` is the night, `night_view.mjs` the page. It changes nothing in the level or the game. The monster and the crew are tried out here and in the museum in 3D; the proving grounds are no longer used for that.
@@ -601,7 +645,7 @@ Chapter 1 makes a new museum as each server starts: `LevelConfig` with `Builder 
 - **Easels:** as many to a room as the game stands there, 1 for every 25 paintings and 3 at most, spread along the room. None in corridors: paintings from there go to the nearest free easel. The viewer has no easels of its own.
 - **Lives:** the game has none, so 0 (no limit) is the game as it is. Each catch costs a life; out of them, a player doesn't come back, and the night ends when nobody is left. Everyone still gets their share of the fees, out or not. With lives, the careful crew goes home once someone is down to their last; the others play on.
 - **Coming back after a catch:** after 5 seconds, in the middle of a room picked at random. It must be one that player has been in themselves (rooms only, not corridors; the elevator counts from the start) and not the one the monster is in at that moment. If there is none, they wait until the monster leaves. The game itself brings everyone back in the elevator, which can be picked instead. The night starts and ends in the elevator either way.
-- **Locked rooms:** Step 28's, as many as the slider says (0 is the game as it is). Shut doors stop everyone, the monster too. Whoever takes down the right painting has the key, finishes that painting, and opens the nearest door of that room, which opens them all. Someone who is caught drops it where they were, for anyone to pick up. In a kept museum, opened rooms stay open, and a key nobody used lies where it was found. Nobody looks for keys on purpose.
+- **Locked rooms:** Step 29's, as many as the slider says (0 is the game as it is). Shut doors stop everyone, the monster too. Whoever takes down the right painting has the key, finishes that painting, and opens the nearest door of that room, which opens them all. Someone who is caught drops it where they were, for anyone to pick up. In a kept museum, opened rooms stay open, and a key nobody used lies where it was found. Nobody looks for keys on purpose.
 - **Guesses about people:** how long wiping takes, lifting and looking for the next, how long they play. They are marked in the panel.
 
 **Odd things people do** (`ODD` in `night.mjs`, 20% of their time by default): look for the monster on purpose, follow it, run right at it, tease it, freeze and stare at it, hide just in case, stick to someone, wander about. They break the rules below meanwhile; that is what they test. The map writes what they are up to.
@@ -679,6 +723,7 @@ The flow diagram (Machinations) is hidden until "Flow diagram" is ticked; the br
 - Every pane of glass has one label, and no two labels share a name.
 - No rain falls through a roof.
 - No floodlight stands on a way or in a prop.
+- No egg stands on a way between doors or on a tile along a wall, none reaches out of its tile, and none cuts a doorway or a wall tile off from the rest.
 - Nothing that hangs in the Flight Hall is lower than 16 studs above its floor, or within 8 studs of a wall.
 - Every room has a PA speaker, and all of its floor can hear one.
 - No lamp, spotlight or speaker covers a door sign.

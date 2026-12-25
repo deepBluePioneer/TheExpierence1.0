@@ -7,7 +7,7 @@ return table.freeze({
 	--   "Grid"       the rooms of GridLayout on the 4-stud tile grid (GridLevel), no assets
 	--   "Museum"     the full hand-made museum (Level/LevelBuilder)
 	Builder = "Generated",
-	Rooms = 15, -- "Generated": how many rooms (8 to 30)
+	Rooms = 15, -- "Generated": how many rooms (8 to 31)
 	Seed = 0, -- "Generated": the same seed gives the same museum; 0 = a new one each server
 	-- Load the latest version of every package (InsertService:LoadAsset).
 	-- false: build from the copies saved in ReplicatedStorage.Assets.

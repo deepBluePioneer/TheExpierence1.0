@@ -48,6 +48,7 @@
   .prompt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 6px; background: #14141acc; color: #f0ece2; pointer-events: none; }
   .flame { position: absolute; right: 12px; top: 12px; width: 230px; max-height: calc(100% - 100px); overflow-y: auto; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; background: #14141ad0; color: #f0ece2; font-size: 12px; }
   .flame[hidden], .scene.locked .flame { display: none; }
+  .eggs { right: auto; left: 12px; max-height: calc(100% - 240px); }
   .flame summary { cursor: pointer; font-weight: 600; }
   .flame details { margin-top: 8px; }
   .flame p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
@@ -254,7 +255,7 @@
     <div id="error" role="alert"></div>
     <div id="selected"></div>
     <h2>Generate</h2>
-    <label>Rooms (8 to 30) <input id="rooms" type="number" min="8" max="30" step="1" value="15"></label>
+    <label>Rooms (8 to 31) <input id="rooms" type="number" min="8" max="31" step="1" value="15"></label>
     <label>Seed <input id="seed" type="number" min="0" step="1"></label>
     <button id="generate">New level</button>
     <button id="floors">New floor heights</button>
@@ -427,7 +428,9 @@ async function load3D() { // Three.js loads the first time it is needed -> wheth
   if (scene) return true
   $('mode').disabled = true
   try { scene = (await import('/scene.js')).createScene($('scene'), name => document.body.classList.contains('night') || select(name), G)
-    if (scene) scene.player = await (await import('/first_person.mjs')).createFirstPerson(scene) } catch (e) {
+    if (scene) scene.player = await (await import('/first_person.mjs')).createFirstPerson(scene)
+    if (scene) scene.eggs = await (await import('/eggs.mjs')).createEggs(scene)
+    if (scene) scene.hatchlings = await (await import('/hatchlings.mjs')).createHatchlings(scene, scene.eggs) } catch (e) {
     console.error(e)
     scene = undefined
     $('error').textContent = "Couldn't load the 3D view. If the viewer was just updated, restart its server and reload."

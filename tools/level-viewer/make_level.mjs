@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { createGenerator } from './generator.mjs'
 
 const HERE = new URL('.', import.meta.url), SRC = new URL('../../src/', HERE), FOLDER = 'ServerStorage/Museum/'
-const files = [...fs.readdirSync(new URL(FOLDER, SRC)).filter(f => f.endsWith('.lua')).map(f => FOLDER + f), 'ReplicatedStorage/Shared/GridConfig.lua']
+const files = [...fs.readdirSync(new URL(FOLDER, SRC)).filter(f => f.endsWith('.lua')).map(f => FOLDER + f), 'ReplicatedStorage/Shared/GridConfig.lua', 'ReplicatedStorage/Shared/EggConfig.lua', 'ReplicatedStorage/Shared/EggModel.lua', 'ReplicatedStorage/Shared/EggFeel.lua', 'ReplicatedStorage/Shared/HatchlingConfig.lua', 'ReplicatedStorage/Shared/HatchlingMind.lua']
 export const G = createGenerator(Object.fromEntries(files.map(f => [f, fs.readFileSync(new URL(f, SRC), 'utf8')])))
 
 export const museum = (from, rooms, art) => G.fitOut(G.layout(typeof from === 'number' ? G.plan(from, rooms) : G.read(fs.readFileSync(from, 'utf8'))), art)

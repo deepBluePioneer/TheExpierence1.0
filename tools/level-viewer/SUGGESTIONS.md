@@ -139,7 +139,24 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Players who warn each other.** Each one in the simulator only knows what the lights near them tell; with voice or a marker the whole crew would. (2026-12-22)
 - **See the night through a player's eyes.** The 3D view beside the simulator follows from above; the camera could sit in the watched player's head instead. (2026-12-22)
 
+- **Night checks that hold in any museum.** Four parts of `check_night.mjs` have limits that fit the six museums it plays (seeds 21 to 26). A new room in the list changes every seed's museum, and they fall outside: the Dart is seen 1 to 3 times in 4 nights, the monster stands about for 43 s with people who stay together, a scare from the next room, and solo play where never leaving pays most. The same four fail with no eggs laid, and pass on the old room list. Either measure over more museums, or tune the monster to the new ones with `sim.mjs`. (2026-12-24)
+
 ### In the game
+- **What a Hatchling does to you.** It shrieks and the ball monster comes; or it leaps at whoever stands too long by its egg, and slows them or costs a life; or fire and the flashlight drive it back. (2026-12-24)
+- **Hatchlings built from the limb library,** as the ball monster is: an avatar's head on six arms. (2026-12-24)
+- **Hatchling legs that go round the eggs.** Only its body and the feet it stands on keep clear; a leg in mid-step passes through an egg now and then. Lift a stepping foot over what is in its way, or bend the knee outwards past an egg. (2026-12-24)
+- **Hatchlings in the night simulator,** so that what they do to a night can be compared with `sim.mjs` once they do something to players. (2026-12-24)
+- **Hatchlings that leave the Hatchery** after a while, through its doors, and wander the rooms next to it. (2026-12-24)
+- **The minimap in the level viewer** while walking inside, from the same `MapPlan.lua`. (2026-12-24)
+- **Only the rooms you have been in** on the map, the rest greyed out or blank (`RoomService` already knows which). (2026-12-24)
+- **A large map** on a key, over the middle of the screen, with the rooms' names. (2026-12-24)
+- **More on the map:** locked doors in their key's colour, the lift, the easels; the monster only as a scare, for a moment. (2026-12-24)
+- **A map you have to find,** in the Lobby or the Offices, instead of one in every backpack. (2026-12-24)
+- **Paintings in the Hatchery.** It has none now, as easels would stand among the eggs; a reason to go in once easels have a rule. (2026-12-24)
+- **A real egg model** in place of the round stand-in parts, with a skin that looks wet. (2026-12-24)
+- **Eggs that light the viewer's floor as in the game,** in place of the pool of light drawn under each. (2026-12-24)
+- **Eggs and the rest of the night:** the monster keeps to the Hatchery when it is sent away, fire shrivels eggs shut, and an opened egg tells the others where someone has been. (2026-12-24)
+- **Sounds for the eggs:** a wet creak as one opens, a low hum in the room. Free, not AI-made files, picked by Aaron. (2026-12-24)
 - **Rumble for the flamethrower** on a gamepad or phone, with Roblox's `HapticEffect`. (2026-12-24)
 - **Fire that does something.** It burns webs off paintings, and the monster shies away from it for a while: a way to buy time, not to win. It would need a wall to stop it first. (2026-12-24)
 - **Fire that meets walls.** It spreads over what it hits and leaves a scorch that fades. (2026-12-24)
@@ -158,6 +175,9 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Others' torches point where they look.** Their arms and beams stay level on your screen; the server would have to share how far up or down each player looks. (2026-12-23)
 
 ## Done
+- **A Map tool** in the game: held in the hand it shows the whole museum in the lower right corner, with your arrow turned where you look and a dot for each other player. The plan is made from the layout and checked against it (`check_map.mjs`). (2026-12-24)
+- **The Hatchling:** a head on six jointed legs that climbs out of 1 egg in 10 when someone stands by it, walks by IK over the eggs, follows the nearest player at 8 studs and darts off when walked at. It only looks and moves. One copy for the game and the viewer, with sliders in both; its look is ours, plain stand-in parts for now. (2026-12-24)
+- **An egg room, the Hatchery:** a dark, round staff room whose open floor is filled with up to 150 eggs, clear of the ways, the walls and the props. Each shivers and opens its four flaps, glowing, when someone comes near, and closes again. One set of numbers and one model for the game and the viewer, with sliders in both, and `check_eggs.mjs`. They only open. (2026-12-24, branch `museum-egg-room`)
 - **A punchier flamethrower:** it catches with a bang, surges, its flames are drawn out over a white-hot root, sparks linger, the nozzle glows and cools with a wisp of smoke, the edges of your view glow and its light wanders. All with sliders. (2026-12-24)
 - **A flamethrower,** in the game and walking inside the viewer: seven layers of particles, light on the room and your arm, shake and kick, from one set of numbers, with sliders in both. It touches nothing yet. (2026-12-24)
 - **Walking inside as in the game.** First person with the mouse locked, a reticle, Roblox's walk and jump, an animated R15, and the game's own arm holding the flashlight or a key. (2026-12-24)

@@ -68,6 +68,7 @@ export function museumLevel(L, PROPS, CRAFTS = {}) {
     const [box] = made, out = [face[0], 0, face[1]], far = box.size[face[0] ? 0 : 2] / 2 + 2.5
     cabinets.push({ at: box.at, size: box.size, shape: 'Block', kind, wall: room, out, exit: [x + face[0] * far, y, z + face[1] * far], closes: [] })
   }
+  for (const { x, y, z, solid, high } of L.eggs || []) add('Egg', [x - solid, x + solid], [y, y + high], [z - solid, z + solid], { prop: true }) // their bodies, as the game's stand-ins are
   for (const { x, y, z, hang, roof } of L.lights) if (!roof) add('Lamp', [x - 0.8, x + 0.8], [y - hang, y + 0.8], [z - 0.8, z + 0.8], { prop: true })
 
   // Ceilings: the lowest point of the roof over each square of 2 studs, alike ones as one slab. Only the one in sight from below.
@@ -105,7 +106,9 @@ export function museumLevel(L, PROPS, CRAFTS = {}) {
   const stations = [], all = [...parts, ...cabinets]
   for (const s of L.spaces) {
     if (s.kind !== 'Room') continue
-    const tiles = (L.floors.get(s.name) || []).filter(t => !t.shape && t.y !== null).map(t => [(t.i + 0.5) * T, t.y, (t.j + 0.5) * T])
+    // In a room of eggs only the ways between its doors are sure to be reached: a gap among the eggs may be shut in.
+    const ways = (L.eggs || []).some(e => e.room === s.name) && new Set(L.way.filter(t => t.room === s.name).map(t => `${t.i},${t.j}`))
+    const tiles = (L.floors.get(s.name) || []).filter(t => !t.shape && t.y !== null && (!ways || ways.has(`${t.i},${t.j}`))).map(t => [(t.i + 0.5) * T, t.y, (t.j + 0.5) * T])
     if (!tiles.length) continue
     const mid = [0, 2].map(k => tiles.reduce((sum, p) => sum + p[k], 0) / tiles.length), far = ([x, , z]) => Math.hypot(x - mid[0], z - mid[1])
     const [x0, x1, z0, z1] = s.box.map(v => v * T), near = all.filter(p => { const r = Math.hypot(p.size[0], p.size[2]) / 2 + ROOM; return p.at[0] + r > x0 && p.at[0] - r < x1 && p.at[2] + r > z0 && p.at[2] - r < z1 })

@@ -134,6 +134,7 @@ local ROOMS: { [string]: Recipe } = {
 	Restrooms = with(WORK, { lay = "line" }),
 	SecurityRoom = with(WORK, { lay = "line" }),
 	Elevator = with(GALLERY, { lay = "line" }),
+	Hatchery = { lay = "ring", kind = "caged", color = { 0.5, 0.9, 0.55 }, brightness = 0.35, range = 20 },
 }
 -- stylua: ignore end
 

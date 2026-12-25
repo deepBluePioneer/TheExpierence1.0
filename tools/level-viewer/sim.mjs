@@ -88,7 +88,7 @@ if (process.send) {
 // ---------------------------------------------------------------- Museums, kept in files until the code that makes them changes
 async function museums(list, build) { // build(jobs): has them made
   const dir = new URL('../../src/ServerStorage/Museum/', HERE), hash = createHash('sha1')
-  for (const f of [...fs.readdirSync(dir).filter(f => f.endsWith('.lua')).sort().map(f => new URL(f, dir)), ...['generator', 'luau', 'roblox', 'museum', 'hunter', 'night', 'looks'].map(n => new URL(`${n}.mjs`, HERE)), new URL('../../src/ReplicatedStorage/Shared/GridConfig.lua', HERE)]) hash.update(fs.readFileSync(f))
+  for (const f of [...fs.readdirSync(dir).filter(f => f.endsWith('.lua')).sort().map(f => new URL(f, dir)), ...['generator', 'luau', 'roblox', 'museum', 'hunter', 'night', 'looks'].map(n => new URL(`${n}.mjs`, HERE)), ...['GridConfig', 'EggConfig', 'EggModel', 'EggFeel', 'HatchlingConfig', 'HatchlingMind'].map(n => new URL(`../../src/ReplicatedStorage/Shared/${n}.lua`, HERE))]) hash.update(fs.readFileSync(f))
   const { artList } = await import('./make_level.mjs'), art = await artList(), stamp = hash.update(JSON.stringify(art)).digest('hex').slice(0, 12)
   fs.mkdirSync(KEEP, { recursive: true })
   for (const f of fs.readdirSync(KEEP)) if (/^[\da-f]{12}-\d+-\d+\.bin$/.test(f) && !f.startsWith(stamp)) fs.rmSync(new URL(f, KEEP)) // of an older generator

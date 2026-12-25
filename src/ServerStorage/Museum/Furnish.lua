@@ -89,6 +89,7 @@ local ROOMS: { [string]: Furnishing } = {
 	RestorationLab = rows("tool shelf", { "workbench", "easel" }, { "workbench", "tool shelf" }, { most = 0.3, must = { "workbench", "easel" } }),
 	SpecimenRoom = rows("specimen shelf", { "exam table", "specimen tank" }, { "specimen shelf", "specimen tank" }, { must = { "exam table", "specimen tank" } }),
 	Archives = rows("archive shelf", { "reading table" }, { "archive shelf", "filing cabinet" }, { most = 0.7, must = { "reading table" } }),
+	Hatchery = { wall = {} }, -- nothing but its eggs (Eggs), and nowhere to hide
 	SecurityRoom = rows("partition", { "console" }, { "monitor wall", "filing cabinet" }, { hide = "locker", most = 0.2, must = { "monitor wall", "console" } }),
 	Warehouse = rows("pallet rack", { "crate stack", "forklift", "pallet" }, { "pallet rack", "crate" }, { most = 0.6, must = { "forklift" } }),
 	LoadingDock = rows("crate stack", { "forklift", "pallet", "crate" }, { "crate", "pallet" }, { must = { "forklift", "pallet" } }),

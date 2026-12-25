@@ -90,6 +90,7 @@ local ROOMS: { [string]: any } = {
 	RestorationLab = with(HOUSE, { bands = { { 3.3, 3.6, "#5d8a88" } }, skirt = { 0.7, 0.15, "#7d8a88" } }),
 	SpecimenRoom = with(WOODEN, { panel = false, rail = WALNUT, door = { "cased", WALNUT }, beams = WALNUT }),
 	Archives = with(WOODEN, { door = { "cased", WALNUT }, beams = WALNUT }),
+	Hatchery = { skirt = { 1.6, 0.35, { "Granite", "#2b2e2a" } }, cornice = { 1.4, 0.8, { "Granite", "#2b2e2a" } }, door = { "pylon", { "Granite", "#353934" } }, pilasters = { "Granite", "#353934" } },
 }
 local CORRIDOR = with(HOUSE, { paint = { 3.6, "#7f8d86", "#5c5348" }, rail = "#8d8676" })
 local OUTSIDE = { skirt = { 2, 0.35, { "Granite", "#9a9282" } }, cornice = { 1.1, 0.6, { "Granite", "#cfc4aa" } }, frame = { "Granite", "#cfc4aa" } }

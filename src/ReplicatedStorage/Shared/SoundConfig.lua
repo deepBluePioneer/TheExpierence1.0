@@ -117,7 +117,19 @@ local SOUNDS: { [string]: { [string]: any } } = {
 	["Flame.Loop"] = { Asset = "", Volume = 0.8, Loop = true, Min = 8, Max = 90 }, -- the roar while it fires
 	["Flame.Stop"] = { Asset = "", Volume = 0.6, PitchJitter = 0.06, Min = 5, Max = 50 }, -- the last puff as you let go
 	["Flame.Pilot"] = { Asset = "", Volume = 0.25, Loop = true, Min = 1, Max = 10 }, -- the pilot flame's hiss while it is in the hand
+	-- Hatchery eggs (EggController; silent until sounds are picked), each from its own egg
+	["Egg.Stir"] = { Asset = "", Volume = 0.5, PitchJitter = 0.15, Min = 3, Max = 30, Cooldown = 0.12, MaxVoices = 4 }, -- it shivers before it opens: a wet creak
+	["Egg.Open"] = { Asset = "", Volume = 0.7, PitchJitter = 0.12, Min = 4, Max = 40, Cooldown = 0.12, MaxVoices = 4 }, -- its flaps peel apart
+	["Egg.Close"] = { Asset = "", Volume = 0.4, PitchJitter = 0.12, Min = 3, Max = 30, Cooldown = 0.12, MaxVoices = 4 }, -- they fold back
 
+	-- Hatchlings (HatchlingController; silent until sounds are picked), each from its own body
+	["Hatchling.Hatch"] = { Asset = "", Volume = 0.8, PitchJitter = 0.1, Min = 4, Max = 45 }, -- its legs come over the rim of its egg
+	["Hatchling.Dart"] = { Asset = "", Volume = 0.7, PitchJitter = 0.15, Min = 4, Max = 40, Cooldown = 0.3 }, -- it darts off: a hiss, a scuttle
+	["Hatchling.Step"] = { Asset = "", Volume = 0.25, PitchJitter = 0.25, Min = 2, Max = 22, Cooldown = 0.06, MaxVoices = 4 }, -- a foot comes down
+
+	-- The Map tool (MapController), from the map in the hand; silent until sounds are picked
+	["Map.Open"] = { Asset = "", Volume = 0.5, PitchJitter = 0.1, Min = 2, Max = 18, Cooldown = 0.15 }, -- the map is taken out: paper unfolds
+	["Map.Close"] = { Asset = "", Volume = 0.4, PitchJitter = 0.1, Min = 2, Max = 18, Cooldown = 0.15 }, -- and put away
 
 	-- Hiding
 	["Hide.Enter"] = { Asset = "", Volume = 0.8, PitchJitter = 0.06, Min = 4, Max = 40 },

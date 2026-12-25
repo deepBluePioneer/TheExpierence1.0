@@ -24,7 +24,7 @@ PORT = 8766
 PAGES = {"/": ("index.html", "text/html"), "/scene.js": ("scene.js", "text/javascript"),
          "/proving.mjs": ("proving.mjs", "text/javascript"),
          "/proving_rules.mjs": ("proving_rules.mjs", "text/javascript"), "/proving_grounds.json": ("proving_grounds.json", "application/json"),
-         **{f"/{name}.mjs": (f"{name}.mjs", "text/javascript") for name in ("monster", "monster_view", "nav", "roblox", "luau", "hunt_view", "generator", "looks", "museum", "museum_view", "night", "night_view", "hunter", "hunt_words", "monster_page", "avatar", "walker", "first_person", "flame", "flame_view")}}
+         **{f"/{name}.mjs": (f"{name}.mjs", "text/javascript") for name in ("monster", "monster_view", "nav", "roblox", "luau", "hunt_view", "generator", "looks", "museum", "museum_view", "night", "night_view", "hunter", "hunt_words", "monster_page", "avatar", "walker", "first_person", "flame", "eggs", "hatchlings", "flame_view")}}
 FILES = re.compile(r"/((?:vendor/three|textures)/\w[\w.]*\.(js|jpg))")  # Three.js 0.188.0, from npm; the game's materials
 
 # The game's own Luau, which the page runs.
@@ -70,7 +70,7 @@ def generator():
     folder = os.path.join(SRC, "ServerStorage/Museum")
     paths = [f"ServerStorage/Museum/{name}" for name in sorted(os.listdir(folder)) if name.endswith(".lua")]
     found = {}
-    for path in paths + ["ReplicatedStorage/Shared/GridConfig.lua"]:
+    for path in paths + [f"ReplicatedStorage/Shared/{name}.lua" for name in ("GridConfig", "EggConfig", "EggModel", "EggFeel", "HatchlingConfig", "HatchlingMind")]:
         with open(os.path.join(SRC, path)) as f:
             found[path] = f.read()
     return found

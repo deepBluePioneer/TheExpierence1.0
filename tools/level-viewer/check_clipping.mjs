@@ -18,6 +18,8 @@ const deep=(a,b)=>{let m=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0);if(m<=EPS)retur
  for(const ax of [a.u,[-a.u[1],a.u[0]],b.u,[-b.u[1],b.u[0]]]){const h=o=>o.hu*Math.abs(o.u[0]*ax[0]+o.u[1]*ax[1])+o.hv*Math.abs(-o.u[1]*ax[0]+o.u[0]*ax[1]);const p=h(a)+h(b)-Math.abs(dx*ax[0]+dz*ax[1]);if(p<=EPS)return 0;m=Math.min(m,p)}return m}
 const things=L=>{const o=[],X=[1,0]
  for(const p of L.examples)for(const [w,d,lo,hi] of W.PROPS[p.kind].parts)o.push(box('prop',p.room,p.x,p.z,X,(p.turned?d:w)/2,(p.turned?w:d)/2,p.y+lo,p.y+hi,p.kind))
+ // the Hatchery's eggs: as far as each reaches fully open, leaning and shivering (Eggs.lua)
+ for(const e of L.eggs||[])o.push(box('egg',e.room,e.x,e.z,X,e.reach,e.reach,e.y,e.y+e.high,'egg '+e.tile))
  for(const l of L.lights){const F=W.FIXTURES[l.kind],k=l.roof?'lamp':'standing lamp',id=l.kind+Math.round(l.x)+','+Math.round(l.z);for(const [s,y0,y1,,own=F.ring] of F.parts){const e=own?own[1]:0,h=s.length?[s[l.turned?1:0]/2,s[l.turned?0:1]/2]:[(s+e)*.92,(s+e)*.92];o.push(box(k,l.room,l.x,l.z,X,h[0],h[1],l.y+y0,l.y+y1,id))}
   if(l.roof)o.push(box('lamp',l.room,l.x,l.z,X,.1,.1,l.y,l.roof,id))}
  for(const s of L.spots){const id='spot '+s.on;if(s.up||s.flood)o.push(box('floor spot',s.room,s.x,s.z,X,.5,.5,s.y-.6,s.y+.4,id));else{o.push(box('spotlight',s.room,s.x,s.z,X,.5,.5,s.y-.9,s.y+.4,id));if(s.roof)o.push(box('spotlight',s.room,s.x,s.z,X,.1,.1,s.y,s.roof,id))}}

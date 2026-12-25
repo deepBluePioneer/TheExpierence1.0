@@ -29,6 +29,7 @@ local NONE = {
 	SecurityRoom = true,
 	Restrooms = true,
 	Archives = true,
+	Hatchery = true,
 }
 
 -- The first tile of each window along a wall of this many: evenly, the same from both ends.

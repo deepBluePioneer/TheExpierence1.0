@@ -18,6 +18,7 @@ return table.freeze({
 		Default = { X = 0.95, Y = -1.05, Z = -1.6, Pitch = 0, Yaw = 3, Roll = 0 },
 		Torch = { X = 0.95, Y = -1.05, Z = -1.6, Pitch = 3, Yaw = 4, Roll = 0 }, -- level, a touch towards the middle
 		Flamethrower = { X = 0.9, Y = -1, Z = -1.45, Pitch = 4, Yaw = 3, Roll = 0 }, -- a little nearer: it is long
+		Map = { X = 0.55, Y = -0.75, Z = -1.5, Pitch = 70, Yaw = 0, Roll = 0 }, -- before you, its far edge up so that you look onto it
 		Key = { X = 0.85, Y = -1, Z = -1.6, Pitch = -40, Yaw = 10, Roll = 8 }, -- bit up and ahead, its flat side to you
 	}) :: { [string]: Pose },
 	FistTop = 0.42, -- how far from the middle of the fist the item lies, towards its thumb side (share of the hand's size)

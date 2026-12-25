@@ -104,6 +104,7 @@ export async function createGuests(scene, panel, PROPS, CRAFTS) {
       const chest = here && monster && !walking() && !monster.held() && !monster.hidden() && monster.health() > 0 && monster.body().find(p => p.props.Name === 'UpperTorso')?.props.CFrame, at = chest && monster.at()
       return at ? { at, yaw: Math.atan2(-chest.z.X, chest.z.Z) } : undefined
     },
+    players() { const who = this.person(); return who ? [who.at] : [] }, // whose feet the Hatchery's eggs feel
     tucked: () => here && !!monster?.hidden(),
     holds: () => here && !!monster && !!(monster.held() || monster.hidden() || monster.stunned()), // the monster has whoever walks, or they are in a cabinet
   }
@@ -263,6 +264,7 @@ export function createMirror(scene) {
     },
     lights: () => here && night && awake() && { factor: ({ x, y, z }) => beast().lampAt([x, y, z]), off: LAMP_OFF, deep: beast().lampDark },
     show(place) { [...over.children].forEach((tag, k) => { const at = here && people[k]; tag.hidden = !at || !place(tag, [at[0], at[1] + (k ? 7 : 6), at[2]]) }) },
+    players: () => here ? people.slice(1).filter(Boolean) : [],
     holds: () => false,
   }
   return {

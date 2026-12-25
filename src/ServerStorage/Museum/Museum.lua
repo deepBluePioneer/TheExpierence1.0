@@ -17,8 +17,8 @@
 	    problems, warnings   what doesn't fit; none in a generated one
 	  Museum.FitOut(layout, art) -> layout  and all that is in it, step by step:
 	    walls, windows, floors, roofs, glass, props (the prop grid), way, signs,
-	    lights, examples (the props), sight, art, hung, spots, crafts, speakers,
-	    trim, locks. art: { { id, set, title, artist, aspect } }
+	    lights, examples (the props), sight, art, hung, spots, crafts, eggs,
+	    speakers, trim, locks. art: { { id, set, title, artist, aspect } }
 	  Museum.Generate(seed, rooms, art) -> layout   all of it
 ]]
 
@@ -27,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GridConfig = require(ReplicatedStorage.Source.Shared.GridConfig)
 local Art = require(script.Parent.Art)
 local Crafts = require(script.Parent.Crafts)
+local Eggs = require(script.Parent.Eggs)
 local Glass = require(script.Parent.Glass)
 local Heights = require(script.Parent.Heights)
 local Lights = require(script.Parent.Lights)
@@ -119,6 +120,7 @@ function Museum.FitOut(L: any, art: { any }): any
 	L.spots = Spotlights.Of(L)
 	L.crafts = Crafts.Of(L)
 	Lists.Add(L.spots, Spotlights.Floods(L))
+	L.eggs = Eggs.Of(L) -- last of what stands on the floor, round all the rest
 	Pace.Rest()
 	L.speakers = Speakers.Of(L)
 	L.trim = Trim.Of(L)

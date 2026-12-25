@@ -131,7 +131,7 @@ export function compile(source, file) {
       if (take('.')) {
         const name = word(), at = one(e)
         e = AXES.has(name) ? { js: `${at}.${name}`, num: name !== 'Unit', at: [at, `"${name}"`] }
-          : e.lib ? { js: `${at}.${name}`, num: e.lib === 'math' && ['pi', 'huge'].includes(name), gives: (e.lib === 'math' || e.lib === 'bit32' || e.lib === 'buffer' && ['readf32', 'len'].includes(name)) && 'num' }
+          : e.lib ? { js: `${at}.${name}`, num: e.lib === 'math' && ['pi', 'huge'].includes(name), gives: (e.lib === 'math' || e.lib === 'bit32' || e.lib === 'buffer' && ['readf32', 'readi16', 'readu16', 'readu8', 'len'].includes(name)) && 'num' }
           : { js: field(at, name), at: [at, `"${name}"`] }
       } else if (take('[')) { const by = expression(), key = one(by); need(']'); e = { js: by.num ? numbered(one(e), key) : `R.get(${one(e)}, ${key})`, at: [one(e), key] } }
       else if (is(':') && tokens[k + 1].kind === 'name' && ['(', '{'].includes(tokens[k + 2].text)) {
@@ -441,7 +441,7 @@ export const LIBRARIES = {
     band: (...all) => all.reduce((a, b) => a & b) >>> 0, bor: (...all) => all.reduce((a, b) => a | b) >>> 0, bxor: (...all) => all.reduce((a, b) => a ^ b) >>> 0,
     bnot: v => ~v >>> 0, lshift: (v, n) => n > 31 ? 0 : v << n >>> 0, rshift: (v, n) => n > 31 ? 0 : v >>> n,
   },
-  buffer: { create: n => new DataView(new ArrayBuffer(n)), writef32: (b, at, v) => b.setFloat32(at, v, true), readf32: (b, at) => b.getFloat32(at, true), len: b => b.byteLength },
+  buffer: { create: n => new DataView(new ArrayBuffer(n)), writef32: (b, at, v) => b.setFloat32(at, v, true), readf32: (b, at) => b.getFloat32(at, true), writei16: (b, at, v) => b.setInt16(at, v, true), readi16: (b, at) => b.getInt16(at, true), writeu16: (b, at, v) => b.setUint16(at, v, true), readu16: (b, at) => b.getUint16(at, true), writeu8: (b, at, v) => b.setUint8(at, v), readu8: (b, at) => b.getUint8(at), len: b => b.byteLength },
   tostring: text, tonumber: v => v === undefined || v === '' || typeof v === 'boolean' || isNaN(v) ? undefined : Number(v),
   pairs: t => t, ipairs: t => t, next: nextOf, type: v => v instanceof Table ? 'table' : v === undefined ? 'nil' : typeof v === 'object' ? 'userdata' : typeof v,
   typeof: v => v === undefined ? 'nil' : v instanceof Table ? 'table' : typeof v === 'object' ? v.kind || 'userdata' : typeof v,
