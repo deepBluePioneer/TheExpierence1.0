@@ -1,8 +1,8 @@
 // Walking inside as the game plays: out of your own head, the mouse locked to the middle, a reticle, and your arm holding
-// the flashlight, a key or the flamethrower. The body is an R15 (avatar.mjs), it walks as a Humanoid does (walker.mjs), and the arm goes where
+// the flashlight, a key, the map or the flamethrower. The body is an R15 (avatar.mjs), it walks as a Humanoid does (walker.mjs), and the arm goes where
 // the game's own HoldPose.lua puts it.
 //
-//   scene.player = await createFirstPerson(scene)     scene: from createScene (scene.js), which then calls
+//   scene.player = await createFirstPerson(scene, luaOf)     scene: from createScene (scene.js), which then calls these; luaOf: G.luaOf
 //     .step(dt, wish) -> whether it still moves     .draw(renderer, eye, night)     .level(L)
 //   player.enter()        whoever walks in: takes the mouse (from a click)
 //   player.lit()          whether their flashlight is on, and in their hand     player.light(on)
@@ -18,6 +18,7 @@ import { createHold, EYE, HOLD_FILES, PARTS, pose } from '/avatar.mjs'
 import { createFlame, tintAt } from '/flame.mjs'
 import { createFlamePanel, createFlameView } from '/flame_view.mjs'
 import { LIBRARIES } from '/luau.mjs'
+import { createMap, MAP_FILES } from '/map_view.mjs'
 import { CF, V } from '/roblox.mjs'
 import { createWalker } from '/walker.mjs'
 import { toneOf } from '/monster.mjs'
@@ -84,12 +85,13 @@ function partShape(parts) {
   return { group, named, glow() { } }
 }
 
-export async function createFirstPerson(scene) {
-  const hold = createHold(Object.fromEntries(await Promise.all(HOLD_FILES.map(async file => {
+export async function createFirstPerson(scene, luaOf) {
+  const read = async files => Object.fromEntries(await Promise.all(files.map(async file => {
     const res = await fetch(`/game/${file}`)
     if (!res.ok) throw Error(`${file}: ${res.status}`)
     return [file, await res.text()]
-  }))))
+  })))
+  const [hold, plans] = await Promise.all([read(HOLD_FILES).then(createHold), read(MAP_FILES)])
   const num = name => hold.config.get(name), flash = name => hold.flash.get(name)
   const { cam, walking, root } = scene, canvas = root.querySelector('canvas'), walker = createWalker(scene.ground)
   scene.torch.set({ glow: flash('Color').map(v => v / 255), beam: [flash('Brightness'), flash('Angle'), flash('Reach')], halo: [flash('HaloBrightness'), flash('HaloAngle'), flash('HaloRange')], dim: [flash('DimClose'), flash('DimNear'), flash('DimFull'), flash('ArtDim')] })
@@ -108,7 +110,8 @@ export async function createFirstPerson(scene) {
   // ---------------------------------------------------------------- What they carry
   const TORCH = { name: 'Flashlight', grip: hold.fit(flash('Grip')), hold: undefined, ...flashlight() }
   const gun = hold.gun(), FLAME = { name: 'Flamethrower', color: '#ff8a30', ...gun, ...partShape(gun.parts) }
-  let tools = [TORCH, FLAME], held = TORCH, on = flash('StartOn'), raised = 0
+  const sheet = hold.sheet(), MAP = { name: 'Map', color: '#e2d6b8', ...sheet, ...partShape(sheet.parts) }, map = createMap(root, plans)
+  let tools = [TORCH, FLAME, MAP], held = TORCH, on = flash('StartOn'), raised = 0
   const bar = document.createElement('div'), reticle = document.createElement('div'), prompt = document.createElement('div')
   bar.className = 'hotbar'; reticle.className = 'reticle'; prompt.className = 'prompt'
   prompt.textContent = 'Click to look around. Esc frees the mouse.'
@@ -128,8 +131,9 @@ export async function createFirstPerson(scene) {
   }
   function level(L) {
     const was = held?.name
-    tools = [TORCH, FLAME, ...(L?.locks || []).map(({ name, color }) => { const id = name[0].toUpperCase() + name.slice(1), key = hold.key(id); return { name: `${id} key`, color, ...key, ...partShape(key.parts) } })]
+    tools = [TORCH, FLAME, MAP, ...(L?.locks || []).map(({ name, color }) => { const id = name[0].toUpperCase() + name.slice(1), key = hold.key(id); return { name: `${id} key`, color, ...key, ...partShape(key.parts) } })]
     held = was && (tools.find(t => t.name === was) || TORCH)
+    map.level(L && luaOf?.(L))
     list()
   }
   const lit = () => on && held === TORCH
@@ -268,6 +272,7 @@ export async function createFirstPerson(scene) {
         beam.on = scene.torch.on.value = false
         if (fire.alive || fire.power || fire.heat) { pressed = false; fire.clear(); burn(0, [0, 0, 0], [0, 0, -1], true) }
         panel.el.hidden = true
+        map.draw({})
         const now = scene.guests?.person?.()
         if (now) animate(dt, person ? Math.min(2, Math.hypot(now.at[0] - person.at[0], now.at[2] - person.at[2])) : 0, true, 0)
         person = now
@@ -288,7 +293,8 @@ export async function createFirstPerson(scene) {
       }
       Object.assign(was, { x: cam.x, y: cam.y, z: cam.z })
       raised = Math.min(1, raised + dt / num('BlendTime'))
-      const eye = [cam.x, cam.y, cam.z], way = ahead()
+      const eye = [cam.x, cam.y, cam.z], way = ahead(), others = scene.guests?.players?.() || []
+      map.draw({ held: held === MAP && !tucked(), at: eye, yaw: cam.yaw, others: others.map(p => p.at || p), dt })
       cam.back = tucked() ? 0 : away ? Math.max(BEHIND, walker.clear(eye, way.map(v => -v), BACK) - 0.6) : BEHIND
       // The beam goes from the lens to what is under the reticle.
       const far = Math.max(flash('AimMinDistance'), Math.min(flash('Range'), walker.clear(eye, way, flash('Range'))))

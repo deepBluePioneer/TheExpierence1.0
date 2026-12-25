@@ -1,9 +1,10 @@
 // The owl usher's machine (machine.js makes it run): its cylinders, its joints, its short legs and its tapes. It is
 // the one that watches: its head goes 49 degrees either way on a back-to-back pair, and a second cylinder under
 // that takes it 140 degrees further, right round behind. It carries an usher's torch in its left wing.
-import {IN, beats, gait, makeMachine, mix, on, rep, strides} from './machine.js';
+import {CAST_STUD, IN, beats, gait, makeMachine, mix, on, rep, strides} from './machine.js';
 
 export const OWL = makeMachine({
+  stud: CAST_STUD,
   height: 5.5 * 0.28, // 5.5 studs, 1.54 m, to the top of its cap
   leg: {thigh: 0.15, shank: 0.17, ankle: 0.05},
   channels: [

@@ -11,6 +11,8 @@
 	  other players   a dot each in their own colour: where their character is
 	                  when it is streamed in, else where the server says (Player
 	                  attribute MapAt). Only players who are in (LivesState "In").
+	  rooms           each one's name on its floor (MapPlan.Labels), as large as
+	                  fits; the one you are in (Player attribute Room) in red
 
 	On a touch screen it sits higher, over the jump button (PreferredInput).
 	Sounds come from the map in the hand: Map.Open, Map.Close (SoundConfig).
@@ -84,6 +86,8 @@ function MapController:KnitInit()
 	self._facing = Value(0) -- degrees clockwise from north
 	self._you = Value(Vector2.new(0.5, 0.5))
 	self._others = Value({} :: { Instance })
+	self._names = Value({} :: { Instance })
+	self._room = Value("") -- the room you are in
 	self._tick = Value(0) -- bumped when a number changes, so that the screen follows
 end
 
@@ -237,6 +241,45 @@ function MapController:_dot(other: Player): Dot
 	return dot
 end
 
+-- The rooms' names, written again when the plan, its size on screen or their numbers change.
+function MapController:_name()
+	local plan, size, own = self._plan, self._size:get(false), self._own
+	local key = if plan then `{size.X} {own.NameLeast} {own.NameMost}` else ""
+	if plan == self._named and key == self._nameKey then
+		return
+	end
+	self._named, self._nameKey = plan, key
+	for _, gui in self._names:get(false) do
+		gui:Destroy()
+	end
+	local list = {}
+	if plan then
+		local room = self._room
+		for _, label in MapPlan.Labels(plan, size.X / plan.Wide, own.NameLeast, own.NameMost) do
+			table.insert(
+				list,
+				New("TextLabel")({
+					Name = label.Name,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(label.X / plan.Wide, label.Z / plan.High),
+					Size = UDim2.fromOffset(label.Wide, label.High),
+					BackgroundTransparency = 1,
+					Text = table.concat(label.Lines, "\n"),
+					TextSize = label.Size,
+					LineHeight = MapPlan.Line,
+					Font = Enum.Font.GothamBold,
+					TextColor3 = Computed(function()
+						return rgb(if room:get() == label.Name then MapConfig.YouColor else MapConfig.Wall)
+					end),
+					TextStrokeColor3 = rgb(MapConfig.PaperColor),
+					TextStrokeTransparency = 0.3,
+				})
+			)
+		end
+	end
+	self._names:set(list)
+end
+
 function MapController:_dropDot(other: Player)
 	local dot = self._dots[other]
 	if not dot then
@@ -271,6 +314,8 @@ function MapController:_step(dt: number)
 	if not (self._mine and plan) then
 		return
 	end
+	self:_name()
+	self._room:set(tostring(player:GetAttribute("Room")))
 	local camera = Workspace.CurrentCamera
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -396,6 +441,7 @@ function MapController:_build(playerGui: Instance)
 		local wide = math.min(own.Width * view.X, own.High * view.Y * tiles.X / tiles.Y)
 		return Vector2.new(math.max(math.floor(wide), 8), math.max(math.floor(wide * tiles.Y / tiles.X), 8))
 	end)
+	self._size = size
 	local look, you = self._facing, self._you
 	self._trove:Add(New("ScreenGui")({
 		Name = "MapHud",
@@ -436,6 +482,12 @@ function MapController:_build(playerGui: Instance)
 						ImageContent = self._picture,
 						ResampleMode = Enum.ResamplerMode.Pixelated,
 						[Children] = {
+							New("Frame")({
+								Name = "Names",
+								Size = UDim2.fromScale(1, 1),
+								BackgroundTransparency = 1,
+								[Children] = self._names,
+							}),
 							New("Frame")({
 								Name = "Others",
 								Size = UDim2.fromScale(1, 1),

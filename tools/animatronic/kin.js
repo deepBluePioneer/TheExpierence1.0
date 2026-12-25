@@ -1,8 +1,9 @@
 // The dodo's machine (machine.js makes it run): its cylinders, its joints, its legs and its tapes. Nothing is drawn
 // here. The other figures of the cast are owl-kin.js and maestro-kin.js.
-import {BEAT, IN, PUMP, X, _, bars, gait, makeMachine, strides} from './machine.js';
+import {BEAT, CAST_STUD, IN, PUMP, X, _, bars, gait, makeMachine, strides} from './machine.js';
 
 export const DODO = makeMachine({
+  stud: CAST_STUD,
   height: 7 * 0.28, // 7 studs, 1.96 m: the figure from the floor to its crest
   // The legs: thigh and shank (m), the ankle's height over the sole. Together they are the hip's height standing.
   leg: {thigh: 0.26, shank: 0.3, ankle: 0.06},
@@ -52,8 +53,7 @@ export const DODO = makeMachine({
   ],
   clips: tapes(),
 });
-export {STUD, IN, SUPPLY, ATM} from './machine.js';
-export const {HEIGHT, LEG, HIP, CH, JOINTS, J, legsOf, CLIPS, CLIP_IDS, BEHAVIOURS, ATTACK_OF, STAGE_CLIPS, poseAt, REST, createPlayer, setBit, rowsOf, setRows, isEdited, toLuau} = DODO;
+export const {STUD, SUPPLY, ATM, HEIGHT, LEG, HIP, CH, JOINTS, J, legsOf, CLIPS, CLIP_IDS, BEHAVIOURS, ATTACK_OF, STAGE_CLIPS, poseAt, REST, createPlayer, setBit, rowsOf, setRows, isEdited, toLuau} = DODO;
 
 // ------------------------------------------------------------ the tapes
 // A row is a valve, a character a step (a sixteenth note), x the valve open. A row left out stays shut.

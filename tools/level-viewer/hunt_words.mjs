@@ -1,6 +1,6 @@
 // What the hunting monster is doing and why, in words: for the 3D views and the night simulator.
 //   doing(monster.hunt())   it speaks to "you", the one who plays
-export const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2')
+export const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(' Of ', ' of ').replace(/^Arms Armour$/, 'Arms & Armour') // as RoomName.lua
 const CHASES = { Circle: ', going round to in front of you', Pass: ', running past you to get in front', Around: ', taking another way to get ahead of you', Wait: ', waiting ahead of you', Pause: ', stopped, letting you run', Rush: ', rushing', Ease: ', easing off', Freeze: ', stopped dead', Dart: ', darting aside', Climb: ', over the walls', Fake: ', faking a grab', Warn: ', rearing to grab', Coil: ', grabbing', Reach: ', grabbing', Volley: ', grabbing', Miss: ', missed' }
 const KINDS = { Walk: 'goes there', Look: 'looks', Feel: 'feels with an arm' }
 

@@ -36,8 +36,8 @@ local MascotConfig = require(ReplicatedStorage.Source.Shared.MascotConfig)
 local Mascot = require(script.Parent.Parent.Parent.Components.Mascot)
 local ViewCull = require(script.Parent.Parent.Parent.Components.ViewCull)
 
-local MIDDLE = Vector3.new(0, 3.5, 0) -- from a figure's feet to its middle
-local RADIUS = 5 -- studs round that which hold all of it, wings out (for ViewCull)
+local MIDDLE = Vector3.new(0, 5.5, 0) -- from a figure's feet to its middle
+local RADIUS = 7.5 -- studs round that which hold all of it, wings out (for ViewCull)
 
 local Tuning = TableUtil.Copy(MascotConfig, true) :: any
 

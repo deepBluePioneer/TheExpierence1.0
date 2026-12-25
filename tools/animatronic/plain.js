@@ -17,7 +17,6 @@
 // A figure keeps its biggest parts, as many as its budget (GAME) lets: all of a size go in or out together.
 import {CAST} from './cast.js';
 import {BROOD} from './hatchery/brood.js';
-import {STUD} from './machine.js';
 
 /** the game's copy of each: its file, how many parts it may have, and what its model is built with */
 export const GAME = {
@@ -406,7 +405,7 @@ function dataOf(S) {
   const need = new Set();
   for (const [b] of S.contacts ?? []) for (let k = b; k; k = S.bones[k].parent) need.add(k);
   Object.assign(data, {
-    Id: F.id, Name: F.name, Stud: STUD, Height: n(K.HEIGHT ?? 0), Dead: K.DEAD,
+    Id: F.id, Name: F.name, Stud: n(K.STUD), Height: n(K.HEIGHT ?? 0), Dead: K.DEAD,
     ...(F.game ?? {}), // numbers of its own that the game wants (metres)
     Leg: K.LEG && {Thigh: K.LEG.thigh, Shank: K.LEG.shank, Ankle: K.LEG.ankle},
     Stage: K.STAGE_CLIPS.filter((id) => !K.CLIPS[id]?.from && K.CLIP_IDS.includes(id)),

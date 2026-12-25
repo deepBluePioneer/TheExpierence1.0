@@ -393,11 +393,12 @@ export const R = {
 
 // ---------------------------------------------------------------- Libraries
 export const text = v => v === undefined ? 'nil' : v instanceof Table ? 'table' : v?.said ? v.said() : String(v)
-const pattern = p => new RegExp(p.replace(/%a/g, '[A-Za-z]').replace(/%d/g, '\\d').replace(/%w/g, '\\w').replace(/%s/g, '\\s').replace(/%(\W)/g, '\\$1'))
+const pattern = p => new RegExp(p.replace(/%a/g, '[A-Za-z]').replace(/%l/g, '[a-z]').replace(/%u/g, '[A-Z]').replace(/%d/g, '\\d').replace(/%w/g, '\\w').replace(/%s/g, '\\s').replace(/%(\W)/g, '\\$1'))
 const strings = {
   match: (s, p) => { const m = s.match(pattern(p)); return m ? m.length > 1 ? many(m.slice(1)) : m[0] : undefined },
   gsub: (s, p, to) => s.replace(new RegExp(pattern(p), 'g'), typeof to === 'string' ? to.replace(/%(\d)/g, '$$$1') : to),
   format: (s, ...all) => s.replace(/%(0?\d*)(?:\.(\d))?([sdf])/g, (_, wide, digits, kind) => { const v = all.shift(); return (kind === 's' ? text(v) : kind === 'f' ? v.toFixed(digits) : String(v)).padStart(+wide || 0, '0') }),
+  char: (...codes) => String.fromCharCode(...codes),
   byte: (s, at = 1, to = at) => at === to ? s.charCodeAt(at - 1) : many([...s.slice(at - 1, to)].map(c => c.charCodeAt(0))), split: (s, by = ',') => table(s.split(by)),
   find: (s, p, from = 1, plain) => { const at = plain ? s.indexOf(p, from - 1) : s.slice(from - 1).search(pattern(p)); return at < 0 ? undefined : at + (plain ? 1 : from) }, sub: (s, from, to = s.length) => s.slice(from < 0 ? from : from - 1, to < 0 ? s.length + to + 1 : to),
   lower: s => s.toLowerCase(), upper: s => s.toUpperCase(), rep: (s, n) => s.repeat(n),
@@ -430,7 +431,7 @@ export const LIBRARIES = {
   table: {
     insert(t, at, v) { if (v === undefined) t.set(t.length + 1, at); else { t.arr.splice(at - 1, 0, v); t.version++ } },
     remove(t, at = t.length) { t.version++; return at < 1 || at > t.length ? undefined : t.arr.splice(at - 1, 1)[0] },
-    concat: (t, by = '') => t.arr.map(text).join(by), clear: t => t.clear(), freeze: t => t, unpack: t => many(t.arr), find: (t, v) => { const at = t.arr.indexOf(v); return at < 0 ? undefined : at + 1 },
+    concat: (t, by = '', from = 1, to = t.arr.length) => t.arr.slice(from - 1, to).map(text).join(by), clear: t => t.clear(), freeze: t => t, unpack: t => many(t.arr), find: (t, v) => { const at = t.arr.indexOf(v); return at < 0 ? undefined : at + 1 },
     clone: t => { const made = new Table(); made.arr = [...t.arr]; if (t.map) made.map = new Map(t.map); for (const [k, v] of t.numbers ? t.entries() : []) if (typeof k === 'number' && (k > t.length || k < 1 || k % 1)) made.set(k, v); for (const k of t.names()) made[k] = t[k]; made.meta = t.meta; return made },
     move(from, a, b, to, into = from) { const all = from.arr.slice(a - 1, b); all.forEach((v, n) => into.set(to + n, v)); return into },
     create: (n, v) => table(v === undefined ? [] : Array(n).fill(v)),
@@ -441,7 +442,7 @@ export const LIBRARIES = {
     band: (...all) => all.reduce((a, b) => a & b) >>> 0, bor: (...all) => all.reduce((a, b) => a | b) >>> 0, bxor: (...all) => all.reduce((a, b) => a ^ b) >>> 0,
     bnot: v => ~v >>> 0, lshift: (v, n) => n > 31 ? 0 : v << n >>> 0, rshift: (v, n) => n > 31 ? 0 : v >>> n,
   },
-  buffer: { create: n => new DataView(new ArrayBuffer(n)), writef32: (b, at, v) => b.setFloat32(at, v, true), readf32: (b, at) => b.getFloat32(at, true), writei16: (b, at, v) => b.setInt16(at, v, true), readi16: (b, at) => b.getInt16(at, true), writeu16: (b, at, v) => b.setUint16(at, v, true), readu16: (b, at) => b.getUint16(at, true), writeu8: (b, at, v) => b.setUint8(at, v), readu8: (b, at) => b.getUint8(at), len: b => b.byteLength },
+  buffer: { create: n => new DataView(new ArrayBuffer(n)), writef32: (b, at, v) => b.setFloat32(at, v, true), writeu32: (b, at, v) => b.setUint32(at, v, true), readf32: (b, at) => b.getFloat32(at, true), writei16: (b, at, v) => b.setInt16(at, v, true), readi16: (b, at) => b.getInt16(at, true), writeu16: (b, at, v) => b.setUint16(at, v, true), readu16: (b, at) => b.getUint16(at, true), writeu8: (b, at, v) => b.setUint8(at, v), readu8: (b, at) => b.getUint8(at), len: b => b.byteLength },
   tostring: text, tonumber: v => v === undefined || v === '' || typeof v === 'boolean' || isNaN(v) ? undefined : Number(v),
   pairs: t => t, ipairs: t => t, next: nextOf, type: v => v instanceof Table ? 'table' : v === undefined ? 'nil' : typeof v === 'object' ? 'userdata' : typeof v,
   typeof: v => v === undefined ? 'nil' : v instanceof Table ? 'table' : typeof v === 'object' ? v.kind || 'userdata' : typeof v,

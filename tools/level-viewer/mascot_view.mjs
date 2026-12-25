@@ -12,7 +12,7 @@
 //   mascots.draw(renderer, eye)
 import * as THREE from '/vendor/three/three.module.js'
 import { CAST } from '/animatronic/cast.js'
-import { STUD } from '/animatronic/machine.js'
+import { CAST_STUD as STUD } from '/animatronic/machine.js'
 
 const NEAR = 140 // studs: they perform for a camera this near; further off they stand at rest
 const WHOLE = { shell: { head: 1, body: 1, legs: 1 }, explode: 0 }
@@ -27,7 +27,7 @@ export function createMascots(scene) {
   let shown, members = [], time = 0
   function place(stages) {
     while (stagings.length < stages.length) {
-      const spot = new THREE.SpotLight('#ffe2b0', 0, 60, 0.42, 0.6, 0), cast = CAST.map(F => ({ F, figure: F.build(THREE, { flat: true }) }))
+      const spot = new THREE.SpotLight('#ffe2b0', 0, 70, 0.52, 0.6, 0), cast = CAST.map(F => ({ F, figure: F.build(THREE, { flat: true }) }))
       for (const { figure } of cast) { figure.root.scale.setScalar(1 / STUD); world.add(figure.root) } // they are built in metres
       world.add(spot, spot.target)
       stagings.push({ cast, spot })
@@ -48,8 +48,8 @@ export function createMascots(scene) {
       }
       if (!s) return
       g.at = [s.x, s.y, s.z]
-      g.spot.position.set(s.x + s.face[0] * 9, s.y + 22, s.z + s.face[1] * 9)
-      g.spot.target.position.set(s.x, s.y + 4, s.z)
+      g.spot.position.set(s.x + s.face[0] * 9, s.y + 28, s.z + s.face[1] * 9)
+      g.spot.target.position.set(s.x, s.y + 6, s.z)
       g.spot.target.updateMatrixWorld()
       g.still = true
     })

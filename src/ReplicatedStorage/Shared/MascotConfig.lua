@@ -16,8 +16,8 @@
 return table.freeze({
 	Cast = table.freeze({
 		table.freeze({ Figure = "Dodo", Left = 0, Ahead = 0 }),
-		table.freeze({ Figure = "Owl", Left = 6, Ahead = 0 }),
-		table.freeze({ Figure = "Maestro", Left = -6, Ahead = -1.2 }),
+		table.freeze({ Figure = "Owl", Left = 7.6, Ahead = 0 }),
+		table.freeze({ Figure = "Maestro", Left = -8.6, Ahead = -1.8 }),
 	}),
 	Tape = "show", -- what they play
 	Far = 140, -- studs from the camera past which they stand still, valves shut

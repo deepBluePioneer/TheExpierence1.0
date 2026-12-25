@@ -16,6 +16,10 @@
 // frame; the feet that reach lowest are the planted ones, and the body goes where they put it: forward, sideways and
 // round. One with none (hatchery/egg-kin.js) gives neither and stays where it is.
 export const STUD = 0.28; // metres in a Roblox stud
+// The stage's cast stands this much larger in the museum than it is modelled: a machine of its own `stud` (metres of the
+// model in a stud). Well over a 5-stud player; walking, still through a doorway, 16 studs wide and 14 up to its sign.
+export const CAST_SIZE = 1.5;
+export const CAST_STUD = STUD / CAST_SIZE;
 export const IN = 0.0254;
 export const SUPPLY = 6.2e5; // Pa above the air outside: 6.2 bar, 90 psi shop air
 export const ATM = 1.013e5;
@@ -63,7 +67,7 @@ export const strides = (n, a, b, per = 6) => Array.from({length: n}, (_v, k) => 
  * figure's own frame (m; y over the floor it stands on with every foot down, z forward, x to its left).
  * dead: a cylinder's length closed, less its stroke (m): 60 mm for these sizes, less for miniature ones.
  */
-export function makeMachine({height: HEIGHT, leg: LEG, feet: FEET, fly, channels, joints, clips: DEFS, stage = ['show', 'after'], dead: DEAD = 0.06}) {
+export function makeMachine({height: HEIGHT, leg: LEG, feet: FEET, fly, channels, joints, clips: DEFS, stage = ['show', 'after'], dead: DEAD = 0.06, stud = STUD}) {
   const HIP = LEG ? LEG.thigh + LEG.shank + LEG.ankle : 0; // the hip's height standing
   const CH = channels.map((c) => ch(...c));
   const ROW = Object.fromEntries(CH.map((c, i) => [c.id, i]));
@@ -543,7 +547,7 @@ export function makeMachine({height: HEIGHT, leg: LEG, feet: FEET, fly, channels
     const q = (t) => `"${t}"`;
     return [
       `-- ${C.name}: ${C.steps} steps at ${C.bpm} beats a minute, ${C.len.toFixed(2)} s${C.loop ? ', and round again' : `, once, then ${C.next}`}.`,
-      `-- ${C.strokes} strokes, ${C.air.toFixed(1)} litres of free air${C.moves ? `, ${C.stride.toFixed(2)} m forward (${(C.pace / STUD).toFixed(2)} studs a second)` : ''}. One string a valve, a character a step, x: open.`,
+      `-- ${C.strokes} strokes, ${C.air.toFixed(1)} litres of free air${C.moves ? `, ${C.stride.toFixed(2)} m forward (${(C.pace / stud).toFixed(2)} studs a second)` : ''}. One string a valve, a character a step, x: open.`,
       `${id} = {`,
       `\tname = ${q(C.name)}, bpm = ${C.bpm}, loop = ${C.loop}${C.next ? `, next = ${q(C.next)}` : ''}${C.from ? `, from = ${q(C.from)}` : ''},`,
       `\tphases = { ${C.phases.map(([from, n]) => `{ ${from}, ${q(n)} }`).join(', ')} },`,
@@ -553,5 +557,5 @@ export function makeMachine({height: HEIGHT, leg: LEG, feet: FEET, fly, channels
       `},`,
     ].join('\n');
   }
-  return {STUD, IN, SUPPLY, ATM, HEIGHT, LEG, HIP, DEAD, FLY, CH, JOINTS, J, legsOf, feetOf, CLIPS, CLIP_IDS, BEHAVIOURS, ATTACK_OF, STAGE_CLIPS, poseAt, REST, createPlayer, setBit, rowsOf, setRows, isEdited, toLuau};
+  return {STUD: stud, IN, SUPPLY, ATM, HEIGHT, LEG, HIP, DEAD, FLY, CH, JOINTS, J, legsOf, feetOf, CLIPS, CLIP_IDS, BEHAVIOURS, ATTACK_OF, STAGE_CLIPS, poseAt, REST, createPlayer, setBit, rowsOf, setRows, isEdited, toLuau};
 }

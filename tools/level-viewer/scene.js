@@ -199,7 +199,7 @@ export function createScene(root, onPick, G) {
   // Sightlines: from seen by nearly nothing to seen from 400 studs of way and more.
   const HEAT = [[0.3, 0.66, 0.36], [0.96, 0.84, 0.32], [0.86, 0.26, 0.2]], HIDDEN = [0.27, 0.45, 0.85]
   const PIXELS = 384 // each painting's image is kept this many each way
-  const PROP = { wall: [0.25, 0.68, 0.38], open: [0.24, 0.5, 0.86], clear: [0.93, 0.66, 0.27] }
+  const PROP = { wall: [0.25, 0.68, 0.38], open: [0.24, 0.5, 0.86], clear: [0.93, 0.66, 0.27], kept: [0.55, 0.4, 0.75] }
 
   const CORNERS = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1] // a face's two triangles
 

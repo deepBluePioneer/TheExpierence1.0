@@ -207,7 +207,7 @@ export const FIGURE = {
   DAMAGE,
   PARTS,
   wide: 3, // studs across, standing
-  place: [6, 0], // where it stands on the stage: studs to its left of the middle, and forward of it
+  place: [7.6, 0], // where it stands on the stage: studs to its left of the middle, and forward of it
   cam: {hero: [0.76, 7], head: [1.26, 0.08, 2.9], torso: [0.78, 4.2], valves: [0.82, 3.4], legs: [0.25, 3.4]},
   // the joint the state panel draws and the sum checks by hand
   star: {joint: 'back', name: 'NECK'},

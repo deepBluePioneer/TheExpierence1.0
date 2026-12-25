@@ -8,6 +8,8 @@
 //     G.read(text)                         the plan in a draft
 //     G.layout(plan) -> L                  on the grid: .spaces, .stairs, .edges, .openings, .links, .problems, .warnings
 //     G.fitOut(L, art) -> L                and everything in it. art: [{ id, set, title, artist, aspect }]
+//     G.luaOf(L)                           the same museum as Luau has it, for the game's own files (map_view.mjs)
+//     G.names(L, least, most) -> [{ name, lines, x, z, size }]     the rooms' names as the game's map writes them (MapPlan.lua), in tiles
 //     G.crawlMap(L) -> map                 everywhere the swarm can crawl (CrawlMap.lua), as plain lists; G.luaMap(L): Luau's own,
 //     for G.ways, the module itself; coarse: from the plainer roofs the game builds; G.shared(name): a file of Shared, as Luau
 //     G.paintingGrid(L), G.frameFaces(hung), G.studs(L, props), G.coverDistance(L, view, name), G.wallRuns(L)   for drawing and checks
@@ -100,6 +102,11 @@ export function createGenerator(sources) {
       return { ...rest, block: floats(block), floor: floats(floor), roof: floats(roof) }
     },
     coverDistance: (L, view, name) => call(Sight, 'Cover', twins.get(L), twins.get(view), name),
+    luaOf: L => twins.get(L),
+    names(L, least, most) {
+      const Plan = world.load('ReplicatedStorage/Shared/MapPlan.lua'), plan = Plan.get('Of')(twins.get(L))
+      return Plan.get('Labels')(plan, 1, least, most).arr.map(l => ({ name: l.get('Name'), lines: l.get('Lines').arr, x: l.get('X') + plan.get('I'), z: l.get('Z') + plan.get('J'), size: l.get('Size') }))
+    },
     ways: load('CrawlMap'), shared: name => world.load(`ReplicatedStorage/Shared/${name}.lua`),
     roofs: (L, grain) => plain(call(load('Roofs'), 'Of', twins.get(L), grain), new Map()),
     luaMap: (L, coarse) => coarse ? call(load('CrawlMap'), 'Of', twins.get(L), call(load('Roofs'), 'Of', twins.get(L), 1)) : call(load('CrawlMap'), 'Of', twins.get(L)),

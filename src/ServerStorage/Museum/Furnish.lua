@@ -10,7 +10,7 @@
 
 export type Furnishing = {
 	centre: string?, -- the one thing it is about
-	front: string?, -- the same against a wall, that the rest faces
+	middle: string?, -- the same right in the middle, its place kept free from the start: the ways go round it (PropGrid)
 	around: string?, -- on two sides of the centre, facing it
 	flank: string?, -- a pair beside up to two doorways
 	cover: string?, -- tall, on the open floor
@@ -81,7 +81,7 @@ local ROOMS: { [string]: Furnishing } = {
 	GiftShop = rows("gift shelf", { "display table", "till" }, { "gift shelf", "counter" }, { must = { "till", "display table" } }),
 	Cafeteria = { cover = "planter", floor = { "dining table" }, most = 0.2, wall = { "serving counter", "vending machine", "bench" }, hide = "cabinet", lay = "mirror", must = { "serving counter", "serving counter", "dining table", "dining table" } },
 	Restrooms = { cover = "partition", floor = {}, wall = { "sinks" }, hide = "toilet stall", lay = "rows", must = { "row of stalls", "sinks" } },
-	Theater = { front = "stage", cover = "screen", most = 0, floor = { "seat row" }, wall = { "bench" }, hide = "cabinet", lay = "rows" },
+	Theater = { middle = "stage", facing = "centre", cover = "screen", most = 0, floor = { "seat row" }, wall = { "bench" }, hide = "cabinet", lay = "rows" },
 	Planetarium = { centre = "projector", cover = "screen", most = 0.2, floor = { "seat row" }, wall = { "bench" }, hide = "cabinet", lay = "mirror", facing = "centre" },
 	Library = rows("bookcase", { "reading table" }, { "bookcase", "bench" }, { most = 0.6, must = { "reading table" } }),
 	Kitchen = rows("kitchen rack", { "prep table" }, { "stove", "fridge", "sinks" }, { most = 0.3, must = { "stove", "fridge", "sinks", "prep table" } }),

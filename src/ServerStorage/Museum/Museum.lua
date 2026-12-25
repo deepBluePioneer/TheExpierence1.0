@@ -109,7 +109,7 @@ function Museum.FitOut(L: any, art: { any }): any
 	Rain.Of(L)
 	Pace.Rest()
 	local grid = PropGrid.Of(L)
-	L.props, L.way = grid.spots, grid.way
+	L.props, L.way, L.middles = grid.spots, grid.way, grid.middles
 	L.signs = Signs.Of(L)
 	L.lights = Lights.Standing(L) -- first those that stand, which the props keep clear of
 	local filled = Props.Of(L)

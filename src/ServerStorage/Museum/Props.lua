@@ -41,7 +41,6 @@ local HIDE_REACH = 10 -- tiles: a place to hide is this near a way
 local COVER_REACH = 8 -- tiles: what covers it is nearer than this
 local HIDE_TRIED = 24 -- places to hide looked at in a room, about
 local BESIDE = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
-local FRONTS = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } } -- the first two not turned, the others turned
 
 type Point = { number }
 export type Prop = {
@@ -80,8 +79,8 @@ local function sizeOf(kind: string, turned: boolean): (number, number)
 	return tiles[1], tiles[2]
 end
 
--- Can it stand on the tiles from i, j on: are they all of this kind ("any": all but
--- those to keep clear), and is no prop within GAP? On open floor, no wall within the
+-- Can it stand on the tiles from i, j on: are they all of this kind ("kept": where the
+-- room's middle piece goes), and is no prop within GAP? On open floor, no wall within the
 -- room's margin either.
 local function fits(room: Room, kind: string, i: number, j: number, turned: boolean, where: string): boolean
 	local w, d = sizeOf(kind, turned)
@@ -90,7 +89,7 @@ local function fits(room: Room, kind: string, i: number, j: number, turned: bool
 		local row = keyOf(x, 0)
 		for z = j, j + d - 1 do
 			local spot = kinds[row + z]
-			if not spot or spot == "clear" or where ~= "any" and spot ~= where then
+			if spot ~= where then
 				return false
 			end
 		end
@@ -163,6 +162,7 @@ function Props.Of(L: any): { props: { Prop }, bare: Sight.View, full: Sight.View
 		for n = 1, #s.name do
 			seed = Rng.Times(bit32.bxor(seed, string.byte(s.name, n)), 16777619)
 		end
+		local gets: any = if s.kind == "Corridor" then Furnish.Corridor else Furnish.Rooms[s.name] or Furnish.Any
 		local room: Room = {
 			s = s,
 			spots = {},
@@ -172,9 +172,9 @@ function Props.Of(L: any): { props: { Prop }, bare: Sight.View, full: Sight.View
 			way = {},
 			doors = {},
 			wayOff = {},
-			margin = if math.min(x1 - x0, z1 - z0) < FEW_TILES then GAP else GAP + 1, -- leaves room for things along the walls, too
+			margin = if gets.middle or math.min(x1 - x0, z1 - z0) < FEW_TILES then GAP else GAP + 1, -- leaves room for things along the walls, too
 			random = Rng.Small(seed),
-			gets = if s.kind == "Corridor" then Furnish.Corridor else Furnish.Rooms[s.name] or Furnish.Any,
+			gets = gets,
 		}
 		table.insert(rooms, room)
 		named[s.name] = room
@@ -528,47 +528,15 @@ function Props.Of(L: any): { props: { Prop }, bare: Sight.View, full: Sight.View
 		return nil
 	end
 
-	-- The same against the wall it fits best: near its middle, away from the doors
-	--   -> its middle and the way the audience looks, if it fits.
-	local function placeFront(room: Room, front: string): (Point?, Point?)
-		local box = room.s.box
-		local midX, midZ = (box[1] + box[2]) / 2, (box[3] + box[4]) / 2
-		local options = {}
-		for _, t in room.spots do
-			local i, j = t.i, t.j
-			for n, face in FRONTS do
-				local turned = n > 2
-				local w, d = sizeOf(front, turned)
-				local behind = true
-				for k = 0, (if turned then d else w) - 1 do
-					local e = if turned
-						then walled("z", if face[1] > 0 then i else i + w, j + k)
-						else walled("x", i + k, if face[2] > 0 then j else j + d)
-					if not e then
-						behind = false
-						break
-					end
-				end
-				if not behind then
-					continue
-				end
-				local x, z = i + w / 2, j + d / 2
-				local off = if turned then math.abs(z - midZ) else math.abs(x - midX)
-				local score = math.min(12, offFrom(x, z, room.doors)) - off
-				table.insert(options, { i = i, j = j, turned = turned, face = face, mid = { x, z }, score = score })
-			end
+	-- The same right in its middle, where PropGrid has kept its place
+	--   -> its middle and the way an audience before it looks.
+	local function placeMiddle(room: Room, kind: string): (Point?, Point?)
+		local at = (L.middles or {})[room.s.name]
+		if not at or not place(room, kind, at.i, at.j, at.turned, "kept", 0, 0, at.face) then
+			return nil, nil
 		end
-		Lists.SortBy(options, function(a)
-			return -a.score
-		end)
-		local out = WALL_ROOM - (NAMED[front].tiles[2] * T - NAMED[front].parts[1][2]) / 2 -- off the wall
-		for _, o in options do
-			local face = o.face
-			if place(room, front, o.i, o.j, o.turned, "any", face[1] * out, face[2] * out, face) then
-				return o.mid, { -face[1], -face[2] }
-			end
-		end
-		return nil, nil
+		local w, d = sizeOf(kind, at.turned)
+		return { at.i + w / 2, at.j + d / 2 }, { -at.face[1], -at.face[2] }
 	end
 
 	-- A pair beside each of two doorways, as near to it as the way in leaves free.
@@ -684,6 +652,19 @@ function Props.Of(L: any): { props: { Prop }, bare: Sight.View, full: Sight.View
 				end
 			end
 		end
+		if ahead and focus and gets.middle then
+			-- Round a stage, wherever there is floor: in lines from it outward, each from its middle to its ends.
+			sites = {}
+			local rowLong, rowDeep = NAMED[floor[1]].tiles[1], NAMED[floor[1]].tiles[2]
+			local kw, kd = if turnedRows then rowDeep else rowLong, if turnedRows then rowLong else rowDeep
+			for _, t in room.spots do
+				if t.kind == "open" then
+					local x, z = math.abs(t.i + kw / 2 - focus[1]), math.abs(t.j + kd / 2 - focus[2])
+					local out, along = if turnedRows then x else z, if turnedRows then z else x
+					table.insert(sites, { i = t.i, j = t.j, seen = -(out * 1000 + along) })
+				end
+			end
+		end
 		Lists.SortBy(sites, function(a)
 			return -a.seen
 		end)
@@ -693,10 +674,8 @@ function Props.Of(L: any): { props: { Prop }, bare: Sight.View, full: Sight.View
 			z: number,
 			turned: boolean
 		): Point? -- towards the stage or the centre, for seats
-			if ahead then
+			if not gets.facing or not focus then
 				return ahead
-			elseif not gets.facing or not focus then
-				return nil
 			elseif turned then
 				return { if focus[1] < x then -1 else 1, 0 }
 			end
@@ -725,7 +704,7 @@ function Props.Of(L: any): { props: { Prop }, bare: Sight.View, full: Sight.View
 			end
 			return count > 0
 		end
-		for n = 1, math.ceil(#sites * 0.85) do
+		for n = 1, if gets.middle then #sites else math.ceil(#sites * 0.85) do
 			local i, j = sites[n].i, sites[n].j
 			local other = if #floor > 0 then floor[math.floor(room.random() * #floor) + 1] else cover
 			local coverFirst = tall < most * (all + 1)
@@ -753,8 +732,8 @@ function Props.Of(L: any): { props: { Prop }, bare: Sight.View, full: Sight.View
 		if gets.centre then
 			focus = placeCentre(room, gets.centre)
 		end
-		if gets.front then
-			local mid, way = placeFront(room, gets.front)
+		if gets.middle then
+			local mid, way = placeMiddle(room, gets.middle)
 			focus, ahead = mid or focus, way
 		end
 		if gets.flank then

@@ -98,7 +98,7 @@ export function createConsole(app) {
       ['FIGURE', `${+(HEIGHT / STUD).toFixed(1)} STUDS · ${HEIGHT.toFixed(2)} M`],
       ['WIDTH', `${FIG.wide} STUDS · ${(FIG.wide * STUD).toFixed(2)} M`],
       ['PLAYER', `5 STUDS · ${(5 * STUD).toFixed(2)} M`],
-      ['STAGE', '19 × 7.5 × 2.4 STUDS'],
+      ['STAGE', '28 × 12 × 2.4 STUDS'],
     ]),
     ['1 STUD', `${STUD} M`],
     ['THIS TAPE', ''],

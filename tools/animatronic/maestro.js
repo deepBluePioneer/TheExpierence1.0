@@ -204,7 +204,7 @@ export const FIGURE = {
   DAMAGE,
   PARTS,
   wide: 3, // studs across, standing
-  place: [-6, -1.2], // where he stands on the stage: studs to his left of the middle, and forward of it
+  place: [-8.6, -1.8], // where he stands on the stage: studs to his left of the middle, and forward of it
   cam: {hero: [1.12, 10.2], head: [1.98, 0.04, 2.5], torso: [1.44, 4.6], valves: [1.46, 3.8], legs: [0.56, 5.4]},
   // the joint the state panel draws and the sum checks by hand, with the outline of what it moves (x, y: its pivot)
   star: {joint: 'armR', name: 'BATON ARM', moving: (x, y) => `M${x} ${y - 8}h84q9 0 9 8t-9 8H${x}z`},

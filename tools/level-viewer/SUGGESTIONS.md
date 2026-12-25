@@ -139,7 +139,6 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Players who warn each other.** Each one in the simulator only knows what the lights near them tell; with voice or a marker the whole crew would. (2026-12-22)
 - **See the night through a player's eyes.** The 3D view beside the simulator follows from above; the camera could sit in the watched player's head instead. (2026-12-22)
 
-- **Night checks that hold in any museum.** Four parts of `check_night.mjs` have limits that fit the six museums it plays (seeds 21 to 26). A new room in the list changes every seed's museum, and they fall outside: the Dart is seen 1 to 3 times in 4 nights, the monster stands about for 43 s with people who stay together, a scare from the next room, and solo play where never leaving pays most. The same four fail with no eggs laid, and pass on the old room list. Either measure over more museums, or tune the monster to the new ones with `sim.mjs`. (2026-12-24)
 
 ### The Hatchery's spider and egg
 - **Doors on more rooms.** Only locked rooms and the lift have doors that shut, so most of the museum has nowhere to keep the swarm out: a door on 1 in 3 staff rooms, say, or shutters on the Hatchery's own doorways. (2026-12-25)
@@ -194,7 +193,9 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **What a Hatchling does to you.** It shrieks and the ball monster comes; or it leaps at whoever stands too long by its egg, and slows them or costs a life; or fire and the flashlight drive it back. (2026-12-24)
 - **Hatchlings built from the limb library,** as the ball monster is: an avatar's head on six arms. (2026-12-24)
 - **Hatchlings in the night simulator,** so that what they do to a night can be compared with `sim.mjs` once they do something to players. (2026-12-24)
-- **The minimap in the level viewer** while walking inside, from the same `MapPlan.lua`. (2026-12-24)
+- **Eggs, spiders and the stage on the held map.** The simulator's own map shows them; the Map tool shows only rooms, you and the other players, here and in the game. (2026-12-25)
+- **A simulated crew that minds the spiders.** They walk past eggs and the swarm as if neither were there. (2026-12-25)
+- **More seats in small Theaters.** With the stage in the middle and four doors, the ways take most of the floor: one to four seat rows. Chairs, or a larger least size for the Theater. (2026-12-25)
 - **Frustum Streaming with a smaller radius** (`Player.FrustumStreaming`, set on the server). The museum streams in whole now (target radius 1024 studs, the museum is about 700 across). To use it as culling: bring the radius down to about 150 and let the view cone load what is ahead. It doesn't know walls, so rooms behind the wall in front load too, and a fast turn has to load what is behind you again. Try it on a 30-room museum and count instances and memory before keeping it. (2026-12-24)
 - **Upright roof glass less clear than the roof's own,** so the lantern reads as glass by day too; it is 75% clear like the rest. (2026-12-24)
 - **Faster checks, what is left** (2026-12-25):
@@ -249,6 +250,10 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **The monster's grab in Roblox:** what each shot caught could not be written (the ball held too many attributes) and its step stopped; its limbs' state is on children of the ball now (`BallState.lua`). (2026-12-24)
 - **Camera culling:** eggs, Hatchlings, lamps, lamp shadows, the ball monster's limbs and other players' arms are no longer moved while the camera can't see them (`ViewCull`, F4 "Culling"). (2026-12-24)
 - **Code audit against the house rules:** long arm and feeler routes no longer error; one developer check for all tuning remotes; leaks with every respawn and streamed-in painting closed; hide sounds come from the hiding spot. (2026-12-24)
+- **Night checks that hold in any museum:** following overhead no longer stops when the player stands still, the Dart waits 16 seconds instead of 8, pay is compared by its mean, and the limits on scares and Darts fit what many museums give. (2026-12-25)
+- **Room names on the maps:** on the Map tool, in the game and the 3D view, and larger on the flat map. (2026-12-25)
+- **The Map tool in the 3D view:** number 3 while walking inside, the game's own sheet, plan, picture and numbers. (2026-12-25)
+- **The Theater's cast half as large again, on a stage in the middle of the room,** with the ways and the seats round it. (2026-12-25)
 - **A Map tool** in the game: held in the hand it shows the whole museum in the lower right corner, with your arrow turned where you look and a dot for each other player. The plan is made from the layout and checked against it (`check_map.mjs`). (2026-12-24)
 - **The Hatchling:** a head on six jointed legs that climbs out of 1 egg in 10 when someone stands by it, walks by IK over the eggs, follows the nearest player at 8 studs and darts off when walked at. It only looks and moves. One copy for the game and the viewer, with sliders in both; its look is ours, plain stand-in parts for now. (2026-12-24)
 - **An egg room, the Hatchery:** a dark, round staff room whose open floor is filled with up to 150 eggs, clear of the ways, the walls and the props. Each shivers and opens its four flaps, glowing, when someone comes near, and closes again. One set of numbers and one model for the game and the viewer, with sliders in both, and `check_eggs.mjs`. They only open. (2026-12-24, branch `museum-egg-room`)

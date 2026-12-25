@@ -3,7 +3,7 @@
 //   things(L) -> [{ kind, room, x, z, u: [x, z] (along its hu), hu, hv (half its sides), y0, y1, id, r }]
 import { G as W } from './make_level.mjs'
 import { CAST } from '../animatronic/cast.js'
-import { STUD } from '../animatronic/machine.js'
+import { CAST_STUD as STUD } from '../animatronic/machine.js' // the cast's own: it stands larger than it is modelled
 const box=(kind,room,x,z,u,hu,hv,y0,y1,id)=>({kind,room,x,z,u,hu,hv,y0,y1,id,r:Math.hypot(hu,hv)})
 export const things=L=>{const o=[],X=[1,0]
  for(const p of L.examples)for(const [w,d,lo,hi] of W.PROPS[p.kind].parts)o.push(box('prop',p.room,p.x,p.z,X,(p.turned?d:w)/2,(p.turned?w:d)/2,p.y+lo,p.y+hi,p.kind))

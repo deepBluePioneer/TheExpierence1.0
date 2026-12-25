@@ -9,7 +9,8 @@
 	  Still   they turned and could see it: it stops dead. Once. If they look away it
 	          goes on; if they keep looking, or come nearer, it scurries off
 
-	Rule: only where a ceiling holds it. Where it ends, or they hide, it is over.
+	Rule: only where a ceiling holds it. Where it ends, or they hide, it is over; ends it
+	only short of where they stand about, it waits there FollowWait seconds.
 ]]
 
 local UP = Vector3.yAxis
@@ -99,21 +100,34 @@ function Follow.Think(t: any, feet: Vector3, center: Vector3, dt: number)
 		return
 	end
 	-- As near as it dares: the last spot of theirs that is FollowNear from where they are now.
-	local goal = nil
+	local goal, creeps = nil, false
 	while #trail > 1 and flat(trail[2] - root.Position).Magnitude >= config.FollowNear do
 		table.remove(trail, 1)
 	end
 	if flat(trail[1] - root.Position).Magnitude >= config.FollowNear then
 		goal = trail[1]
+	elseif flat(root.Position - feet).Magnitude > config.FollowNear then
+		if about.Short == trail[1] then
+			if now > about.Waited + config.FollowWait then
+				t:Over()
+				return
+			end
+		else
+			goal, creeps = trail[1], true -- they have stood about since: it creeps up on them, instead of waiting rooms away
+		end
+	else
+		t.Goal = nil -- near enough
 	end
 	if goal and flat(goal - feet).Magnitude > CRUMB and (t.Goal == nil or (goal - t.Goal).Magnitude > CRUMB * 2) then
-		t.Goal = goal
+		t.Goal, about.Creeps = goal, creeps
 	end
 end
 
 function Follow.Arrived(t: any, ok: boolean, _feet: Vector3)
 	t.Goal = nil
-	if not ok then
+	if not ok and t.About.Creeps then
+		t.About.Short, t.About.Waited = t.About.Trail[1], t.Now() -- the ceiling ends short of them: it waits here until they go on
+	elseif not ok then
 		t:Over() -- the ceiling ends here
 	end
 end

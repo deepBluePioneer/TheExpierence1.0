@@ -120,7 +120,7 @@ export const WHAT = {
       ['Waits on the ceiling', '*Lurk LurkAttack LurkFar LurkWalk LurkFrom LurkAhead LurkNew LurkSize LurkCrawl LurkCrawlMost LurkRiseMost LurkPace LurkMin LurkMax LurkReach LurkSteep LurkCling LurkLeave LurkTell'],
       ['Darts across a doorway', '*Dart DartPace DartAccel DartSeenMin DartSeenMax DartWait'],
       ['A limb round the door frame', '*Feel LimbIn LimbHold LimbMost LimbGlimpse LimbNear'],
-      ['Follows them along the ceiling', '*Follow FollowNear FollowPace FollowFast FollowMost FollowSeen FollowStill FollowScare'],
+      ['Follows them along the ceiling', '*Follow FollowNear FollowPace FollowFast FollowMost FollowWait FollowSeen FollowStill FollowScare'],
       ['Scurrying away', 'ScurryPace TerrorScurryMost ScurryFar ScurryOff ScurryOn ScurryAgain ChasedSpeed ScurryHidden ScurryCalm'],
     ],
   },

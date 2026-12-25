@@ -2,14 +2,16 @@
 // the room the clip check gives it, does it fit on the stage beside the others, and does every one of its tapes (a
 // tape to a behavior, and an attack to each) hold together? And does the game stand each where this page does?
 //   node check_mascot.mjs
+// Its stage stands in the middle of the Theater, and each figure is larger than a player and fits through a doorway.
 // Each is built here as the viewer builds it and played through every tape, a frame at a time.
 import * as THREE from './vendor/three/three.module.js'
 import fs from 'node:fs'
 import { G, museum } from './make_level.mjs'
 import { createRoblox } from './roblox.mjs'
 import { CAST } from '../animatronic/cast.js'
-import { STUD } from '../animatronic/machine.js'
+import { CAST_STUD as STUD } from '../animatronic/machine.js' // the cast's own: it stands larger than it is modelled
 
+const PLAYER = 5 // studs tall
 const wrong = [], said = [], WHOLE = { shell: { head: 1, body: 1, legs: 1 }, explode: 0 }
 const [across, deep, , top] = G.PROPS.stage.parts[0]
 let frames = 0
@@ -103,14 +105,50 @@ for (const member of members) {
   if (member.get('Left') !== F.place[0] || member.get('Ahead') !== F.place[1]) wrong.push(`the game stands the ${F.id} at ${member.get('Left')}, ${member.get('Ahead')} on its stage, the page at ${F.place}`)
   if (!fs.existsSync(new URL(`../../src/ReplicatedStorage/Shared/Machines/${name}Figure.lua`, import.meta.url))) wrong.push(`the game has no ${name}Figure.lua`)
 }
-const L = museum(1, 31, []), stages = L.examples.filter(e => e.kind === 'stage')
-if (!stages.length) wrong.push('the museum of seed 1 has no stage')
-if (L.cast.length !== stages.length * CAST.length) wrong.push(`${L.cast.length} figures stand on ${stages.length} stages`)
-for (const s of stages) for (const F of CAST) {
-  const [left, ahead] = F.place, want = [s.x + s.face[1] * left + s.face[0] * ahead, s.y + top, s.z - s.face[0] * left + s.face[1] * ahead]
-  const at = L.cast.find(c => c.figure.toLowerCase() === F.id && c.room === s.room && Math.hypot(c.x - want[0], c.y - want[1], c.z - want[2]) < 1e-6)
-  if (!at) wrong.push(`the ${F.id} does not stand at its place on the stage in the ${s.room}`)
-  else if (Math.abs(at.fx - s.face[0]) + Math.abs(at.fz - s.face[1]) > 1e-9 || Math.abs(at.face - Math.atan2(s.face[1], s.face[0])) > 1e-9) wrong.push(`the ${F.id} does not face the way its stage does`)
+// The stage: in the middle of its Theater, with all the ways between the doors joined up round it and a tile clear of it. A
+// plain one, one with a doorway in every wall, and a keyhole, whose middle is its neck: there it is in the round part.
+const T = 4
+let lowest = Infinity // studs from a doorway's floor to its sign, or to its top
+for (const [seed, rooms, keyhole] of [[1, 31], [6, 30], [25, 15, true]]) {
+  const L = museum(seed, rooms, []), stages = L.examples.filter(e => e.kind === 'stage'), bare = L.spaces.filter(s => s.name === 'Theater' && !stages.some(e => e.room === s.name)), here = `museum ${seed}:`
+  if (!stages.length || bare.length) wrong.push(`${here} the Theater has no stage`)
+  if (L.cast.length !== stages.length * CAST.length) wrong.push(`${here} ${L.cast.length} figures stand on ${stages.length} stages`)
+  for (const s of stages) {
+    const room = L.spaces.find(r => r.name === s.room), [x0, x1, z0, z1] = room.box, off = Math.hypot(s.x - (x0 + x1) / 2 * T, s.z - (z0 + z1) / 2 * T), half = s.turned ? [deep / 2, across / 2] : [across / 2, deep / 2]
+    if (!keyhole && off > 1.5 * T) wrong.push(`${here} the stage stands ${off.toFixed(1)} studs off the Theater's middle`)
+    if (keyhole) {
+      const own = new Set(L.floors.get(s.room).filter(t => !t.shape).map(t => `${t.i},${t.j}`)), free = (di, dj) => { let n = 0; while (own.has(`${Math.floor(s.x / T + di * (n + 0.5))},${Math.floor(s.z / T + dj * (n + 0.5))}`)) n++; return n }
+      if (off < 2 * T) wrong.push(`${here} this Theater is no longer a keyhole: pick another museum for it`)
+      if (Math.min(free(1, 0), free(-1, 0)) * T < half[0] + 2 * T || Math.min(free(0, 1), free(0, -1)) * T < half[1] + 2 * T) wrong.push(`${here} the stage stands too near a wall`)
+    }
+    const seats = L.examples.filter(e => e.room === s.room && e.kind === 'seat row')
+    if (!seats.length) wrong.push(`${here} nobody can sit down before the stage`)
+    if (seats.some(e => (s.x - e.x) * e.face[0] + (s.z - e.z) * e.face[1] <= 0)) wrong.push(`${here} a seat row looks away from the stage`)
+    const way = L.way.filter(w => w.room === s.room), tiles = new Set(way.map(w => `${w.i},${w.j}`)), doors = way.filter(w => w.door), reached = new Set([`${doors[0].i},${doors[0].j}`])
+    for (const k of reached) { const [i, j] = k.split(',').map(Number); for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const next = `${i + di},${j + dj}`; if (tiles.has(next)) reached.add(next) } }
+    if (doors.some(d => !reached.has(`${d.i},${d.j}`))) wrong.push(`${here} the ways round the stage do not join the Theater's doors`)
+    const near = Math.min(...way.map(w => Math.max(Math.abs((w.i + 0.5) * T - s.x) - half[0], Math.abs((w.j + 0.5) * T - s.z) - half[1])))
+    if (near < 1.5 * T) wrong.push(`${here} a way passes ${near} studs from the stage`)
+  }
+  for (const s of L.signs) if (!s.sides.some(({ room }) => room === 'Elevator')) for (const { n, room } of s.sides) {
+    const i = Math.floor((s.x + n[0] * 2) / T), j = Math.floor((s.z + n[1] * 2) / T), floor = L.floors.get(room)?.find(t => t.i === i && t.j === j)?.y
+    if (typeof floor === 'number') lowest = Math.min(lowest, s.y0 - floor)
+  }
+  for (const s of stages) for (const F of CAST) {
+    const [left, ahead] = F.place, want = [s.x + s.face[1] * left + s.face[0] * ahead, s.y + top, s.z - s.face[0] * left + s.face[1] * ahead]
+    const at = L.cast.find(c => c.figure.toLowerCase() === F.id && c.room === s.room && Math.hypot(c.x - want[0], c.y - want[1], c.z - want[2]) < 1e-6)
+    if (!at) wrong.push(`${here} the ${F.id} does not stand at its place on the stage in the ${s.room}`)
+    else if (Math.abs(at.fx - s.face[0]) + Math.abs(at.fz - s.face[1]) > 1e-9 || Math.abs(at.face - Math.atan2(s.face[1], s.face[0])) > 1e-9) wrong.push(`${here} the ${F.id} does not face the way its stage does`)
+  }
+}
+
+// Larger than a player, and yet walking or running they fit through every doorway but the elevator's: 16 studs wide, under the lowest sign.
+for (const F of CAST) {
+  const figure = F.build(THREE, { flat: true }), all = new THREE.Box3()
+  for (const id of ['roam', 'run']) for (let t = 0; t < F.kin.CLIPS[id].len; t += 1 / 15) { figure.update(F.kin.poseAt(id, t), WHOLE); figure.root.updateMatrixWorld(true); all.union(new THREE.Box3().setFromObject(figure.root, true)); frames++ }
+  const wide = (all.max.x - all.min.x) / STUD, high = all.max.y / STUD
+  if (F.kin.HEIGHT / STUD < 1.5 * PLAYER) wrong.push(`the ${F.id} is ${(F.kin.HEIGHT / STUD).toFixed(1)} studs tall, less than one and a half players`)
+  if (wide > 16 - 2 || high > lowest) wrong.push(`the ${F.id} is ${wide.toFixed(1)} wide and ${high.toFixed(1)} high on the move: a doorway is 16 wide and ${lowest.toFixed(1)} high under its sign`)
 }
 
 for (const line of wrong) console.log(`WRONG ${line}`)

@@ -7,14 +7,21 @@
 //   - every wall edge and angled wall is covered by a wall of the plan, and no doorway is;
 //   - all of it lies inside the plan, a tile of margin all round;
 //   - a place in the world lands on its own tile of the map, and comes back to where it was;
+//   - the picture made of it (MapPicture.lua) has the middle of every whole floor tile in that tile's colour, and is
+//     clear outside the museum; the sheet the level viewer holds is the game's (MapModel.lua);
+//   - every room has its name on it once, as RoomName spells it, at each size the map is shown at; no two names lie
+//     over each other, and one larger than the smallest lettering lies on its own room's floor, wholly;
 //   - packed for the way to the client and unpacked, nothing has moved by more than 1/32 of a tile.
 import fs from 'node:fs'
 import { Many, table } from './luau.mjs'
 import { createRoblox } from './roblox.mjs'
 import { museum } from './make_level.mjs'
+import { createHold, HOLD_FILES } from './avatar.mjs'
+import { mapMaths, MAP_FILES } from './map_view.mjs'
 
 const here = new URL('.', import.meta.url), FILE = 'ReplicatedStorage/Shared/MapPlan.lua'
-const { load } = createRoblox({ sources: { [FILE]: fs.readFileSync(new URL(`../../src/${FILE}`, here), 'utf8') } }), Plan = load(FILE)
+const read = files => Object.fromEntries(files.map(f => [f, fs.readFileSync(new URL(`../../src/${f}`, here), 'utf8')])), maths = mapMaths(read(MAP_FILES)), colour = name => maths.config.get(name).arr.join()
+const { load } = createRoblox({ sources: read(MAP_FILES) }), Plan = load(FILE), RoomName = load('ReplicatedStorage/Shared/RoomName.lua')
 const args = process.argv.slice(2).map(Number)
 const jobs = args.length ? Array.from({ length: args[1] - args[0] + 1 }, (_, k) => [args[0] + k, args[2] || 15]) : [[1, 8], [2, 8], [3, 15], [4, 15], [5, 31], [7, 31]]
 
@@ -30,6 +37,8 @@ const lua = L => table([], [
 const numbers = (plan, name) => plan.get(name).arr, many = v => v instanceof Many ? v.all : [v]
 
 let failed = 0
+const sheet = createHold(read(HOLD_FILES)).sheet(), [w, , long] = maths.config.get('Sheet').arr
+if (sheet.hold !== 'Map' || !sheet.parts.some(p => p.name === 'Handle' && p.size[0] === w && p.size[2] === long)) { failed++; console.log('WRONG the sheet in the hand is not the one MapConfig says') }
 for (const [seed, rooms] of jobs) {
   const L = museum(seed, rooms, []), wrong = [], say = (bad, text) => { if (bad && wrong.length < 8) wrong.push(text) }
   const plan = Plan.get('Of')(lua(L)), T = plan.get('Tile'), I = plan.get('I'), J = plan.get('J'), wide = plan.get('Wide'), high = plan.get('High')
@@ -113,6 +122,30 @@ for (const [seed, rooms] of jobs) {
     say(Math.hypot(back[0] - x, back[1] - z) > 1e-6, `${x}, ${z} comes back from the map as ${back}`)
   }
 
+  // Its picture, as the game and the level viewer draw it.
+  const pic = maths.picture(plan), at = (x, y) => [...pic.bytes.slice((y * pic.wide + x) * 4, (y * pic.wide + x) * 4 + 4)], P = pic.pixels
+  say(pic.wide !== wide * P || pic.high !== high * P, `the picture is ${pic.wide} by ${pic.high} pixels for ${wide} by ${high} tiles of ${P}`)
+  for (const [key, kind] of whole) {
+    const [i, j] = key.split(',').map(Number), got = at((i - I) * P + (P >> 1), (j - J) * P + (P >> 1)), ink = kind === 1 ? ['Room'] : kind === 2 ? ['Corridor'] : ['Stairs', 'Corridor']
+    say(got[3] !== 255 || !ink.some(name => colour(name) === got.slice(0, 3).join()), `tile ${key} is ${got} in the picture, not ${ink.join(' or ')}`)
+  }
+  for (let i = 0; i < wide; i++) for (const j of [0, high - 1]) say(at(i * P + 1, j ? pic.high - 1 : 0)[3] !== 0, `the picture's margin is not clear at tile ${i}`)
+
+  // The rooms' names: on the flat map (tiles), and on screens from a phone's to a large one's (pixels a tile).
+  const LEAST = maths.config.get('NameLeast'), MOST = maths.config.get('NameMost'), named = L.spaces.filter(s => s.kind !== 'Corridor'), shown = []
+  for (const [scale, least, most] of [[1, 1.7, 3], [2.7, LEAST, MOST], [5.5, LEAST, MOST], [9, LEAST, MOST]]) {
+    const labels = maths.labels(plan, scale, least, most), here = `at ${scale} a tile`
+    shown.push(labels.length)
+    for (const s of named) say(labels.filter(l => l.name === s.name).length !== 1, `${here} ${s.name} is named ${labels.filter(l => l.name === s.name).length} times`)
+    labels.forEach((l, k) => {
+      say(l.lines.join(' ') !== many(RoomName(l.name))[0] || /[a-z][A-Z]/.test(l.lines.join(' ')), `${here} ${l.name} is written "${l.lines.join(' / ')}"`)
+      say(l.size < least || l.size > most, `${here} ${l.name} is ${l.size} large`)
+      const [x0, x1, z0, z1] = [l.x - l.wide / scale / 2, l.x + l.wide / scale / 2, l.z - l.high / scale / 2, l.z + l.high / scale / 2]
+      for (const o of labels.slice(k + 1)) say(Math.abs(l.x - o.x) * scale < (l.wide + o.wide) / 2 - 1e-6 && Math.abs(l.z - o.z) * scale < (l.high + o.high) / 2 - 1e-6, `${here} ${l.name} and ${o.name} lie over each other`)
+      if (l.size > least) for (let i = Math.floor(x0 + 1e-6); i < x1 - 1e-6; i++) for (let j = Math.floor(z0 + 1e-6); j < z1 - 1e-6; j++) say(!want.has(`${i + I},${j + J},${l.name}`), `${here} ${l.name} reaches off its floor at ${i + I},${j + J}`)
+    })
+  }
+
   // Packed and unpacked.
   const packed = Plan.get('Pack')(plan), again = Plan.get('Unpack')(packed)
   say(!again, 'the packed plan does not unpack')
@@ -124,10 +157,15 @@ for (const [seed, rooms] of jobs) {
       say(a.some((v, k) => Math.abs(v - b[k]) > 1 / 64 + 1e-9), `${name} moved by more than 1/64 of a tile in packing`)
     }
   }
+  if (again) {
+    const list = p => p.get('Names').arr.map(n => [n.get('Name'), n.get('Fits').arr.map(f => f.arr)])
+    const a = list(plan), b = list(again)
+    say(a.length !== b.length || a.some(([name, fits], k) => name !== b[k][0] || fits.length !== b[k][1].length || fits.some((f, n) => f.some((v, c) => Math.abs(v - b[k][1][n][c]) > 1 / 64 + 1e-9))), 'the names are not the same after packing')
+  }
   say(Plan.get('Unpack')(new DataView(new ArrayBuffer(7))) != null, 'a broken packed plan is taken as one')
 
   failed += wrong.length ? 1 : 0
-  console.log(`${wrong.length ? 'WRONG' : 'ok   '} seed ${seed}, ${rooms} rooms: ${wide} by ${high} tiles, ${whole.size} whole and ${cut.length} cut floor tiles in ${runs.length / 4} runs, ${solid} wall edges in ${walls.length / 4} walls, ${doors} doorway edges open; ${packed.byteLength} bytes packed`)
+  console.log(`${wrong.length ? 'WRONG' : 'ok   '} seed ${seed}, ${rooms} rooms: ${wide} by ${high} tiles, ${whole.size} whole and ${cut.length} cut floor tiles in ${runs.length / 4} runs, ${solid} wall edges in ${walls.length / 4} walls, ${doors} doorway edges open; ${packed.byteLength} bytes packed; ${named.length} rooms, names at four sizes: ${shown.join(' ')}`)
   for (const text of wrong) console.log('      ' + text)
 }
 console.log(failed ? `${failed} museums have a wrong map` : 'the map shows every museum as it is')

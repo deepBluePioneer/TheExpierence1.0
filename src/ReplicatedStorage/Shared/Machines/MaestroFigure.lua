@@ -17,7 +17,7 @@
 return table.freeze({
 	Id = "maestro",
 	Name = "The Maestro",
-	Stud = 0.28,
+	Stud = 0.18667,
 	Height = 2.24,
 	Dead = 0.06,
 	Leg = {

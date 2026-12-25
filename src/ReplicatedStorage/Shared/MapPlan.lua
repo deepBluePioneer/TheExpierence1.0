@@ -9,6 +9,10 @@
 	      for the way to the client: two bytes a number, points to 1/32 of a tile
 	  MapPlan.Point(plan, x, z) -> u, v     a place in the world, on the map (0 to 1 each way)
 	  MapPlan.World(plan, u, v) -> x, z     and back
+	  MapPlan.Labels(plan, scale, least, most) -> { label }     the rooms' names as written on it
+	      scale: how many of your units (pixels) a tile is; least, most: the lettering's
+	      size, in them. label: Name (the space's), Lines, X, Z (its middle, in tiles from
+	      the plan's corner), Size, Wide, High (your units)
 
 	The map looks down, north (-Z) up: u grows with X, v with Z. A plan:
 	  Tile          studs a floor tile
@@ -19,13 +23,22 @@
 	                wall; the part that is floor, as points in tiles
 	  Walls         { x0, z0, x1, z1, ... }: walls from grid point to grid point,
 	                doorways left out
+	  Names         { Name, Fits = { { x, z, size }, ... } } for each room: where its name
+	                fits best in one line, in two, in three (its middle), and how large
+	                the lettering can be there, all in tiles
 	Kinds: 1 room, 2 corridor, 3 stairs that climb along X, 4 stairs that climb along Z.
 
 	Rules (check_map.mjs): every floor tile of the layout is on the plan once and
 	as its own kind, nothing else is; every wall edge is covered and no doorway
 	is; all of it lies inside the margin; packing changes nothing by more than
-	1/32 of a tile.
+	1/32 of a tile. No name lies over another, and one larger than the least size
+	lies wholly on its own room's floor. On a very small map a room with no space left
+	for its name goes without.
 ]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RoomName = require(ReplicatedStorage.Source.Shared.RoomName)
 
 local MapPlan = {}
 
@@ -38,12 +51,18 @@ export type Plan = {
 	Runs: { number },
 	Cuts: { number },
 	Walls: { number },
+	Names: { RoomLabel },
 }
+export type RoomLabel = { Name: string, Fits: { { number } } }
+export type Label = { Name: string, Lines: { string }, X: number, Z: number, Size: number, Wide: number, High: number }
 
 MapPlan.Room, MapPlan.Corridor, MapPlan.StairsX, MapPlan.StairsZ = 1, 2, 3, 4
 
 local SCALE = 32 -- parts of a tile a packed point is kept to
 local MARGIN = 1 -- tiles round the plan
+local LETTER = 0.62 -- how wide a letter is, on average, for its size
+MapPlan.Line = 1.1 -- and how far apart lines are
+local LARGEST, SMALLEST, FINER = 6, 0.5, 0.25 -- tiles: the lettering tried in a room, and by how much less each time
 
 -- Which way the stairs on a tile of this space climb, as a kind.
 local function stairsAt(stairs: { any }, name: string, i: number, j: number): number
@@ -97,6 +116,114 @@ local function joined(into: { number }, edges: { any }, along: boolean)
 			end
 		end
 	end
+end
+
+-- A name in so many lines, as even as they get; nil if it has fewer words than that.
+local function wrapped(text: string, count: number): { string }?
+	local words = string.split(text, " ")
+	if #words < count then
+		return nil
+	end
+	local best: { string }?, least = nil, math.huge
+	local function split(from: number, left: number, lines: { string }, longest: number)
+		if left == 1 then
+			local last = table.concat(words, " ", from)
+			longest = math.max(longest, #last)
+			if longest < least then
+				best, least = table.clone(lines), longest;
+				(best :: { string })[count] = last
+			end
+			return
+		end
+		for to = from, #words - left + 1 do
+			local line = table.concat(words, " ", from, to)
+			lines[count - left + 1] = line
+			split(to + 1, left - 1, lines, math.max(longest, #line))
+		end
+	end
+	split(1, count, {}, 0)
+	return best
+end
+
+local function measure(lines: { string }): (number, number)
+	local longest = 0
+	for _, line in lines do
+		longest = math.max(longest, #line)
+	end
+	return longest * LETTER, #lines * MapPlan.Line
+end
+
+-- Where a room's name fits on its whole tiles in one, two and three lines: as large as it can be, nearest the
+-- middle of the floor.
+local function fitsOf(text: string, tiles: { any }): { { number } }
+	local lowI, lowJ, highI, highJ = math.huge, math.huge, -math.huge, -math.huge
+	local midI, midJ = 0, 0
+	for _, t in tiles do
+		lowI, lowJ, highI, highJ = math.min(lowI, t.i), math.min(lowJ, t.j), math.max(highI, t.i), math.max(highJ, t.j)
+		midI += (t.i + 0.5) / #tiles
+		midJ += (t.j + 0.5) / #tiles
+	end
+	local across, along = highI - lowI + 1, highJ - lowJ + 1
+	-- How many tiles there are up to each corner, so that a whole rectangle is asked about at once.
+	local row = across + 1
+	local sum = table.create(row * (along + 1), 0)
+	for _, t in tiles do
+		sum[(t.j - lowJ + 1) * row + t.i - lowI + 2] = 1
+	end
+	for j = 1, along do
+		for i = 1, across do
+			local at = j * row + i + 1
+			sum[at] += sum[at - 1] + sum[at - row] - sum[at - row - 1]
+		end
+	end
+	local fits = {}
+	for count = 1, 3 do
+		local lines = wrapped(text, count)
+		if not lines then
+			break
+		end
+		local wide, high = measure(lines)
+		local found = { midI, midJ, 0 } -- it fits nowhere
+		for size = LARGEST, SMALLEST, -FINER do
+			local w, h = math.ceil(wide * size), math.ceil(high * size)
+			local least = math.huge
+			for j = 0, along - h do
+				for i = 0, across - w do
+					local a, b = j * row + i + 1, (j + h) * row + i + 1
+					if sum[b + w] - sum[b] - sum[a + w] + sum[a] == w * h then
+						local x, z = lowI + i + w / 2, lowJ + j + h / 2
+						local off = (x - midI) ^ 2 + (z - midJ) ^ 2
+						if off < least then
+							least = off
+							found = { x, z, size }
+						end
+					end
+				end
+			end
+			if least < math.huge then
+				break
+			end
+		end
+		table.insert(fits, found)
+	end
+	return fits
+end
+
+-- Every room's name (corridors have none).
+local function namesOf(L: any): { RoomLabel }
+	local names: { RoomLabel } = {}
+	for _, space in L.spaces do
+		local whole = {}
+		for _, t in L.floors[space.name] or {} do
+			if t.y ~= nil and t.y ~= false and not t.shape then
+				table.insert(whole, t)
+			end
+		end
+		if space.kind ~= "Corridor" and #whole > 0 then
+			table.insert(names, { Name = space.name, Fits = fitsOf(RoomName(space.name), whole) })
+		end
+	end
+	return names
 end
 
 function MapPlan.Of(L: any): Plan
@@ -182,6 +309,7 @@ function MapPlan.Of(L: any): Plan
 		Runs = runs,
 		Cuts = cuts,
 		Walls = walls,
+		Names = namesOf(L),
 	}
 end
 
@@ -193,17 +321,91 @@ function MapPlan.World(plan: Plan, u: number, v: number): (number, number)
 	return (u * plan.Wide + plan.I) * plan.Tile, (v * plan.High + plan.J) * plan.Tile
 end
 
+-- The names as they are written at this scale: each in as few lines as let it be `most` large, else in as many as let
+-- it be largest; never under `least`, though it may then reach past its room. The largest are written first, and one
+-- that would lie over another is tried in other lines, or left out.
+function MapPlan.Labels(plan: Plan, scale: number, least: number, most: number): { Label }
+	local tries: { { Label } } = {}
+	for _, room in plan.Names do
+		local own: { Label } = {}
+		for count, fit in room.Fits do
+			local lines = wrapped(RoomName(room.Name), count) :: { string }
+			local size = math.clamp(fit[3] * scale, least, math.max(least, most))
+			local wide, high = measure(lines)
+			table.insert(own, {
+				Name = room.Name,
+				Lines = lines,
+				X = fit[1] - plan.I,
+				Z = fit[2] - plan.J,
+				Size = size,
+				Wide = wide * size,
+				High = high * size,
+				Fit = fit[3] * scale,
+			} :: any)
+		end
+		table.sort(own, function(a: any, b: any)
+			if a.Size ~= b.Size then
+				return a.Size > b.Size
+			elseif a.Size == least and a.Fit ~= b.Fit then
+				return a.Fit > b.Fit -- both too large for the room: the one that is so least
+			end
+			return #a.Lines < #b.Lines
+		end)
+		table.insert(tries, own)
+	end
+	table.sort(tries, function(a, b)
+		if a[1].Size ~= b[1].Size then
+			return a[1].Size > b[1].Size
+		end
+		return a[1].Name < b[1].Name
+	end)
+	local written: { Label } = {}
+	for _, own in tries do
+		for _, label in own do
+			local free = true
+			for _, other in written do
+				if
+					math.abs(label.X - other.X) * scale < (label.Wide + other.Wide) / 2
+					and math.abs(label.Z - other.Z) * scale < (label.High + other.High) / 2
+				then
+					free = false
+					break
+				end
+			end
+			if free then
+				table.insert(written, label)
+				break
+			end
+		end
+	end
+	return written
+end
+
 --[[
 	Packed, every number is two bytes. First Tile, I, J, Wide, High and how many
-	numbers Runs, Cuts and Walls have (those three unsigned). Then Runs with rows
+	numbers Runs, Cuts, Walls and Names have (those four unsigned). Then Runs with rows
 	and tiles counted from J and I; Cuts the same, their points in 1/32 of a
-	tile from the plan's corner; Walls in 1/32 too.
+	tile from the plan's corner; Walls in 1/32 too. Then each of Names: how many
+	letters, the letters, how many fits, and each fit's three numbers in 1/32.
 ]]
-local HEAD = 8
+local HEAD = 9
 
 function MapPlan.Pack(plan: Plan): buffer
 	local runs, cuts, walls = plan.Runs, plan.Cuts, plan.Walls
-	local packed = buffer.create(2 * (HEAD + #runs + #cuts + #walls))
+	local names: { number } = {}
+	for _, room in plan.Names do
+		table.insert(names, #room.Name)
+		for n = 1, #room.Name do
+			table.insert(names, (string.byte(room.Name, n)))
+		end
+		table.insert(names, #room.Fits)
+		for _, fit in room.Fits do
+			table.insert(names, (fit[1] - plan.I) * SCALE)
+			table.insert(names, (fit[2] - plan.J) * SCALE)
+			table.insert(names, fit[3] * SCALE)
+		end
+	end
+	local packed = buffer.create(2 * (HEAD + #runs + #cuts + #walls + #names))
 	local at = 0
 	local function put(value: number)
 		buffer.writei16(packed, at, math.floor(value + 0.5))
@@ -221,6 +423,7 @@ function MapPlan.Pack(plan: Plan): buffer
 	count(#runs)
 	count(#cuts)
 	count(#walls)
+	count(#names)
 	for k = 1, #runs, 4 do
 		put(runs[k] - plan.J)
 		put(runs[k + 1] - plan.I)
@@ -244,6 +447,9 @@ function MapPlan.Pack(plan: Plan): buffer
 		put((walls[w] - plan.I) * SCALE)
 		put((walls[w + 1] - plan.J) * SCALE)
 	end
+	for _, value in names do
+		put(value)
+	end
 	return packed
 end
 
@@ -265,8 +471,8 @@ function MapPlan.Unpack(packed: buffer): Plan?
 		return value
 	end
 	local tile, i, j, wide, high = take() / SCALE, take(), take(), take(), take()
-	local nRuns, nCuts, nWalls = count(), count(), count()
-	if size ~= 2 * (HEAD + nRuns + nCuts + nWalls) or tile <= 0 or wide <= 0 or high <= 0 or nRuns % 4 ~= 0 or nWalls % 4 ~= 0 then
+	local nRuns, nCuts, nWalls, nNames = count(), count(), count(), count()
+	if size ~= 2 * (HEAD + nRuns + nCuts + nWalls + nNames) or tile <= 0 or wide <= 0 or high <= 0 or nRuns % 4 ~= 0 or nWalls % 4 ~= 0 then
 		return nil
 	end
 	local runs: { number }, cuts: { number }, walls: { number } = table.create(nRuns), table.create(nCuts), table.create(nWalls)
@@ -299,7 +505,27 @@ function MapPlan.Unpack(packed: buffer): Plan?
 		table.insert(walls, take() / SCALE + i)
 		table.insert(walls, take() / SCALE + j)
 	end
-	return { Tile = tile, I = i, J = j, Wide = wide, High = high, Runs = runs, Cuts = cuts, Walls = walls }
+	local names: { RoomLabel } = {}
+	while at < size do
+		local letters = take()
+		if letters < 1 or at + 2 * (letters + 1) > size then
+			return nil
+		end
+		local name = table.create(letters)
+		for _ = 1, letters do
+			table.insert(name, string.char(math.clamp(take(), 0, 255)))
+		end
+		local fits = {}
+		local many = take()
+		if many < 1 or many > 3 or at + 6 * many > size then
+			return nil
+		end
+		for _ = 1, many do
+			table.insert(fits, { take() / SCALE + i, take() / SCALE + j, take() / SCALE })
+		end
+		table.insert(names, { Name = table.concat(name), Fits = fits })
+	end
+	return { Tile = tile, I = i, J = j, Wide = wide, High = high, Runs = runs, Cuts = cuts, Walls = walls, Names = names }
 end
 
 return MapPlan

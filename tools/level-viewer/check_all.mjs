@@ -27,7 +27,7 @@ const CHECKS = [
   { name: 'port', reads: MUSEUM, quick: one(1, 1, 15), full: [...each([1, 2, 3], 15, (s, r) => [s, s, r]), ...one(7, 7, 30)] },
   { name: 'clipping', reads: [...MUSEUM, ...MASCOT], quick: [...one(1, 15), ...one(7, 30)], full: [[], ...each([1, 2, 3, 4, 5, 6], 31, (s, r) => [s, r])] },
   { name: 'walk', reads: [...MUSEUM, 'walker.mjs', 'first_person.mjs'], quick: one(3, 8), full: [...one('draft'), ...one(3, 8), ...one(5, 15), ...one(7, 30)] },
-  { name: 'map', reads: MUSEUM, quick: one(3, 3, 15), full: [...each([1, 2], 8, (s, r) => [s, s, r]), ...each([3, 4], 15, (s, r) => [s, s, r]), ...each([5, 7], 31, (s, r) => [s, s, r])] },
+  { name: 'map', reads: [...MUSEUM, 'map_view.mjs', 'avatar.mjs', 'MapModel.lua', 'MapPicture.lua'], quick: one(3, 3, 15), full: [...each([1, 2], 8, (s, r) => [s, s, r]), ...each([3, 4], 15, (s, r) => [s, s, r]), ...each([5, 7], 31, (s, r) => [s, s, r])] },
   { name: 'eggs', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(1, 2, 31), full: one() },
   { name: 'hatchlings', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(1, 2, 31), full: one() },
   { name: 'swarm', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(12, 15), full: one() },

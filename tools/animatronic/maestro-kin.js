@@ -1,9 +1,10 @@
 // The maestro's machine (machine.js makes it run): its cylinders, its joints, its long legs and its tapes. A tall thin
 // bandleader in tails: a shoulder and an elbow to each arm, a wrist that flicks the baton, brows that go up, and a
 // bow twice as deep as the others'. It is the one that covers ground.
-import {IN, beats, gait, makeMachine, mix, on, rep, strides} from './machine.js';
+import {CAST_STUD, IN, beats, gait, makeMachine, mix, on, rep, strides} from './machine.js';
 
 export const MAESTRO = makeMachine({
+  stud: CAST_STUD,
   height: 8 * 0.28, // 8 studs, 2.24 m, to the top of his hair
   leg: {thigh: 0.45, shank: 0.49, ankle: 0.07},
   channels: [

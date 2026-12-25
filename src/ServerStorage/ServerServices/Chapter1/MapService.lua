@@ -3,7 +3,7 @@
 	MapService (server): the Map tool, the museum's plan and where everyone is.
 
 	Every character gets a Map Tool when it spawns (HandTool: put away while
-	carrying or wiping), a plain sheet as a stand-in, tagged MapTool and
+	carrying or wiping), a plain sheet as a stand-in (MapModel), tagged MapTool and
 	HeldItem (the arm holds it, HoldConfig pose "Map"). While it is in your hand
 	MapController shows the minimap.
 
@@ -38,10 +38,8 @@ local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
 local MapConfig = require(ReplicatedStorage.Source.Shared.MapConfig)
 local MapPlan = require(ReplicatedStorage.Source.Shared.MapPlan)
 local HandTool = require(ServerStorage.Source.Components.HandTool)
+local MapModel = require(ServerStorage.Source.Components.MapModel)
 local MuseumLevel = require(ServerStorage.Source.Museum.Level)
-
-local PAPER = Color3.fromRGB(226, 214, 184)
-local FOLD = Color3.fromRGB(150, 136, 104)
 
 -- What the debug window may change, and between what (MapConfig.Sliders).
 local TUNABLE: { [string]: { number } } = {}
@@ -66,45 +64,6 @@ function MapService:KnitInit()
 end
 
 local canTune = DevAccess.Allowed
-
--- The sheet: a Tool with a paper Handle (held by its near edge, +Z) and a fold across it.
-local function makeTool(): Tool
-	local size = MapConfig.Sheet
-	local tool = Instance.new("Tool")
-	tool.Name = MapConfig.ToolName
-	tool.ToolTip = "Hold it to see the museum's plan"
-	tool.CanBeDropped = false
-	tool.RequiresHandle = true
-	tool.ManualActivationOnly = true -- a click does nothing with it
-	tool.Grip = MapConfig.Grip
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(size[1], size[2], size[3])
-	handle.Material = Enum.Material.SmoothPlastic
-	handle.Color = PAPER
-	local fold = Instance.new("Part")
-	fold.Name = "Fold"
-	fold.Size = Vector3.new(0.03, size[2] + 0.01, size[3])
-	fold.Material = Enum.Material.SmoothPlastic
-	fold.Color = FOLD
-	fold.CFrame = handle.CFrame
-	for _, part in { handle, fold } do
-		part.Anchored = false
-		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-		part.CastShadow = false
-		part.Massless = true
-		part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-		part.Parent = tool
-	end
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = handle
-	weld.Part1 = fold
-	weld.Parent = handle
-	tool:SetAttribute("Hold", "Map")
-	tool:AddTag(Tags.HeldItem)
-	tool:AddTag(Tags.MapTool)
-	return tool
-end
 
 -- The plan of the museum that stands, packed; nil without one.
 function MapService:_plan(): buffer?
@@ -161,7 +120,7 @@ function MapService:KnitStart()
 	-- Characters only spawn once the level is ready.
 	Knit.GetService("LevelService"):OnReady():andThen(function()
 		local function give(player: Player)
-			HandTool.Give(trove, player, makeTool, false)
+			HandTool.Give(trove, player, MapModel.Tool, false)
 		end
 		trove:Connect(Players.PlayerAdded, give)
 		for _, player in Players:GetPlayers() do

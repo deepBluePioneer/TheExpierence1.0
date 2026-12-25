@@ -17,7 +17,7 @@
 return table.freeze({
 	Id = "owl",
 	Name = "The Owl Usher",
-	Stud = 0.28,
+	Stud = 0.18667,
 	Height = 1.54,
 	Dead = 0.06,
 	Leg = {

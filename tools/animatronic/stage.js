@@ -1,4 +1,4 @@
-// The studio of the figure that is showing: the museum Theater's stage at its real size (19 by 7.5 studs, 2.4 high) in a pale room, with a
+// The studio of the figure that is showing: the museum Theater's stage at its real size (28 by 12 studs, 2.4 high) in a pale room, with a
 // 5-stud player beside it for scale, soft shadows and GTAO. frame(state, cam) poses the figure and draws one frame.
 // The stage's boards are a stud wide and run as a treadmill: when the figure walks it stays in the middle and the
 // boards go back under it by as much as its planted foot has carried it.
@@ -16,7 +16,7 @@ const V3 = THREE.Vector3;
 // that stand on it too.
 const F = FIG.floor ?? {};
 export const COL = {bg: '#efe6d6', ground: '#e9dcc6', shadow: '#7a5a3a', wood: F.wood ?? '#c8a678', skirt: F.skirt ?? '#8a4650', player: '#b9b2a6'};
-export const STAGE = {w: (F.w ?? 19) * STUD, d: (F.d ?? 7.5) * STUD, h: (F.h ?? 2.4) * STUD};
+export const STAGE = {w: (F.w ?? 28) * STUD, d: (F.d ?? 12) * STUD, h: (F.h ?? 2.4) * STUD};
 const BOARD = (F.board ?? 1) * STUD;
 
 const GROUND_VERT = /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;

@@ -26,7 +26,8 @@
   aside input, aside select { width: 100%; box-sizing: border-box; padding: 4px; margin-bottom: 6px; }
   #error, #issues, #levelError { color: #a33a22; white-space: pre-wrap; overflow-wrap: anywhere; }
   svg { flex: 1; min-height: 0; width: 100%; touch-action: none; }
-  #map text { pointer-events: none; text-anchor: middle; font-size: 1.5px; fill: #2b2a28; }
+  #map text { pointer-events: none; text-anchor: middle; font-weight: 700; fill: #2b2a28; stroke: #f7f4eee0; stroke-width: .5; paint-order: stroke; stroke-linejoin: round; }
+  #map .floor { font-size: 1.8px; font-weight: 400; stroke-width: .3; }
   .space { cursor: move; }
   .space:hover { filter: brightness(.94); }
   .drawing, .drawing * { cursor: crosshair; }
@@ -45,6 +46,13 @@
   .reticle { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgb(240 236 226 / .75); box-shadow: 0 0 2px #0008; pointer-events: none; }
   .edge { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--tone), transparent 30%, transparent 70%, var(--tone)), linear-gradient(var(--tone), transparent 30%, transparent 70%, var(--tone)); }
   .edge[hidden] { display: none; }
+  .minimap { position: absolute; border-radius: 4px; outline: 1px solid; pointer-events: none; }
+  .minimap[hidden], .minimap [hidden] { display: none; }
+  .scene .minimap canvas { position: static; display: block; image-rendering: pixelated; }
+  .scene:not(.locked) .minimap { margin-bottom: 104px; } /* over the switches, while they show */
+  .minimap b { position: absolute; line-height: 1; text-shadow: 0 0 2px #fff, 0 0 2px #fff; z-index: 1; }
+  .minimap span { position: absolute; font-weight: 700; text-align: center; white-space: pre; text-shadow: 0 0 2px #e2d6b8, 0 0 2px #e2d6b8; }
+  .minimap i { position: absolute; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / .7); }
   .prompt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 6px; background: #14141acc; color: #f0ece2; pointer-events: none; }
   .flame { position: absolute; right: 12px; top: 12px; width: 230px; max-height: calc(100% - 100px); overflow-y: auto; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; background: #14141ad0; color: #f0ece2; font-size: 12px; }
   .flame[hidden], .scene.locked .flame { display: none; }
@@ -226,7 +234,7 @@
         <label class="edit"><input id="examples" type="checkbox" checked> Example props</label>
         <span id="roles" class="edit"></span>
         <span id="heat" hidden><i style="background:#4573d9"></i>no door sees it <i style="background:#4da85c"></i>little seen <i style="background:#f5d652"></i><i style="background:#db4233"></i>exposed</span>
-        <span id="key" hidden><i style="background:#40ad61"></i>by a wall <i style="background:#3d80db"></i>open floor <i style="background:#eda845"></i>keep clear</span>
+        <span id="key" hidden><i style="background:#40ad61"></i>by a wall <i style="background:#3d80db"></i>open floor <i style="background:#eda845"></i>keep clear <i style="background:#8c66bf"></i>the stage's place</span>
         <span id="panes" hidden></span>
         <span id="keys"></span>
       </div>
@@ -311,6 +319,7 @@ function build() {
   const doorways = add(svg, 'g', { fill: 'none', 'pointer-events': 'none' }), labels = add(svg, 'g', {})
   overlay = add(svg, 'g', { fill: 'none', stroke: '#1d5fbf', 'stroke-width': .35 })
 
+  const names = new Map(G.names(L, 1.7, 3).map(l => [l.name, l])) // where each fits on its floor, as on the game's own map
   steps = [{ text: `Empty grid: one square is a ${T} x ${T} stud tile`, els: [] }]
   for (const s of L.spaces) {
     const [x0, x1, z0, z1] = s.box
@@ -320,12 +329,12 @@ function build() {
     floor.setAttribute('fill', s.color)
     floor.dataset.name = s.name
     const els = [floor]
-    // A round room fills the middle of the space it stands in: that label goes near the top.
-    const holdsRoom = L.spaces.some(o => o.inside === s.name)
-    // A shaped room's label sits on the middle of its tiles, which its box's middle may not be.
-    const mean = k => s.tiles.reduce((sum, t) => sum + t[k] + .5, 0) / s.tiles.length
-    const [cx, cz] = s.tiles?.length ? [mean(0), mean(1)] : [(x0 + x1) / 2, (z0 + z1) / 2]
-    if (s.kind === 'Room') els.push(add(labels, 'text', { x: cx, y: holdsRoom ? z0 + 4 : cz }, spaced(s.name) + (s.floor ? ` ${signed(s.floor)}` : '')))
+    const label = names.get(s.name)
+    if (label) {
+      const text = add(labels, 'text', { style: `font-size: ${label.size}px` }), lines = [...label.lines, ...s.floor ? [signed(s.floor)] : []], top = label.z - (label.lines.length - 1) * .55 * label.size
+      lines.forEach((line, n) => add(text, 'tspan', { x: label.x, y: top + n * 1.1 * label.size + (n < label.lines.length ? .35 : .5) * label.size, class: n < label.lines.length ? 'name' : 'floor' }, line))
+      els.push(text)
+    }
     // Stairs: a line for every step, and an arrow pointing up.
     for (const { axis, a0, a1, b0, b1, y0, y1 } of L.stairs.filter(f => f.name === s.name)) {
       const steps = Math.abs(y1 - y0), mid = (b0 + b1) / 2, [low, high] = y1 > y0 ? [a0, a1] : [a1, a0], back = Math.sign(low - high) * .8
@@ -430,7 +439,7 @@ async function load3D() { // Three.js loads the first time it is needed -> wheth
   if (scene) return true
   $('mode').disabled = true
   try { scene = (await import('/scene.js')).createScene($('scene'), name => document.body.classList.contains('night') || select(name), G)
-    if (scene) scene.player = await (await import('/first_person.mjs')).createFirstPerson(scene)
+    if (scene) scene.player = await (await import('/first_person.mjs')).createFirstPerson(scene, G.luaOf)
     if (scene) scene.eggs = await (await import('/eggs.mjs')).createEggs(scene)
     if (scene) scene.hatchlings = await (await import('/hatchlings.mjs')).createHatchlings(scene, scene.eggs, mapOf)
     // The Theater's cast is new: a server started before it was added can't hand it out, and the rest still shows.
