@@ -31,7 +31,8 @@
 	to its high back one, its back being +Z), Size, At, Right and Up (its X and Y axes; Z is
 	Right x Up), Color, Mat ("Plastic", "Metal" or "Neon"), Stage (the damage
 	that knocks it off, 0: never), Gone (knocked off now), Glow (0 to 1, for a
-	part that lights; nil for the others).
+	part that lights; nil for the others), Shade (Shell's: another number each time
+	its Color and Mat change).
 ]]
 
 export type Part = {
@@ -45,7 +46,9 @@ export type Part = {
 	Mat: string,
 	Stage: number,
 	Gone: boolean,
+	Scale: number, -- the one its Size was worked out for
 	Glow: number?,
+	Shade: number?, -- another number each time its Color or Mat has changed (Shell)
 }
 
 local SHAPES = { "Ball", "Block", "Rod", "Wedge" }
@@ -162,6 +165,7 @@ local function fresh(def: any, scale: number): { Part }
 			Mat = MATS[p[18]],
 			Stage = p[19],
 			Gone = false,
+			Scale = scale,
 			Glow = if p[20] ~= 0 then 0 else nil,
 		}
 	end
@@ -178,9 +182,24 @@ local function fresh(def: any, scale: number): { Part }
 			Mat = MATS[s[15]],
 			Stage = s[16],
 			Gone = false,
+			Scale = scale,
 		}
 	end
 	return out
+end
+
+-- A list drawn at another scale before (a spider on your face is drawn larger).
+local function resize(def: any, scale: number, list: { Part })
+	for k, part in list do
+		local p, s = def.Parts[k], def.Spans[k - #def.Parts]
+		local size = part.Size
+		if p then
+			size[1], size[2], size[3] = p[3] * scale, p[4] * scale, p[5] * scale
+		else
+			size[1], size[2], size[3] = 2 * s[9] * scale, s[11] * scale, 2 * s[9] * scale
+		end
+		part.Scale = scale
+	end
 end
 
 function Figure.Parts(def: any, input: { number }, place: { number }, scale: number, damage: number?, out: { Part }?): { Part }
@@ -189,6 +208,9 @@ function Figure.Parts(def: any, input: { number }, place: { number }, scale: num
 		bone(def, b, input, bones)
 	end
 	local list = out or fresh(def, scale)
+	if list[1].Scale ~= scale then
+		resize(def, scale, list)
+	end
 	local hurt = damage or 0
 	local px, py, pz = place[1], place[2], place[3]
 	local ax, ay, az = place[4], place[5], place[6]

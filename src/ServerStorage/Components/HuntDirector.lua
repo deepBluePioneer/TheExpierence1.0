@@ -311,6 +311,17 @@ function HuntDirector.Startle(self: HuntDirector, player: Player, feet: Vector3)
 	self.Terror:Startle(feet, player, living())
 end
 
+-- Set alight: it is off, and out only to get away from them, for at least `rest` seconds.
+function HuntDirector.Scorch(self: HuntDirector, player: Player, feet: Vector3, center: Vector3, rest: number)
+	local terror = self.Terror
+	if self.Stage == "Away" and terror.Phase == "Scurry" then
+		return -- on its way already
+	end
+	self:Leave(center, true)
+	self._until = math.max(self._until, Workspace:GetServerTimeNow() + rest)
+	terror:Bolt(feet, player, living())
+end
+
 -- Back to hunting: its time away is over, a loud noise called it, or it was provoked.
 function HuntDirector.Return(self: HuntDirector, called: boolean)
 	local now = Workspace:GetServerTimeNow()

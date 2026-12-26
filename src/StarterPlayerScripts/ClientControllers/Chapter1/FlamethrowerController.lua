@@ -198,7 +198,7 @@ function FlamethrowerController:_step(dt: number)
 		local held = root ~= nil and handle ~= nil and character ~= nil and character:IsDescendantOf(Workspace)
 		if not (held and root and handle and handle:IsA("BasePart") and character) then
 			self:_sound(flame, nil, false, false)
-			flame.Fire:Update(dt, now, false, false, CFrame.identity, CFrame.identity, {})
+			flame.Fire:Update(dt, now, false, false, CFrame.identity, CFrame.identity, {}, Vector3.zero)
 			self:_heat(tool, flame)
 			continue
 		end
@@ -216,7 +216,7 @@ function FlamethrowerController:_step(dt: number)
 			nozzle = CFrame.lookAt(nozzle.Position, eye.Position + eye.LookVector * Tuning.AimAt)
 		end
 		self:_sound(flame, handle, true, firing)
-		flame.Fire:Update(dt, now, true, firing, nozzle, at * CFrame.new(Tuning.PilotAt), { character })
+		flame.Fire:Update(dt, now, true, firing, nozzle, at * CFrame.new(Tuning.PilotAt), { character }, root.AssemblyLinearVelocity)
 		self:_heat(tool, flame)
 		if DebugDraw.Aim then
 			Ceive.PushProperty("Color3", Color3.fromRGB(255, 150, 60))
@@ -407,6 +407,7 @@ function FlamethrowerController:KnitStart()
 			self:_remove(tool)
 		end
 	end)
+	Knit.GetController("DemoController"):On("Fire", press) -- what a demo can ask for (DemoConfig)
 	trove:Add(Knit.GetController("DebugPanelController"):Register("Flamethrower", function()
 		self:_drawPanel()
 	end))

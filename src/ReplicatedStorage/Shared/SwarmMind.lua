@@ -38,7 +38,7 @@
 
 	  Swarm.New(ways, map, eggs, seed) -> Swarm        ways: the CrawlMap module; eggs: L.eggs
 	  Swarm.Step(swarm, settings, eggSettings, people, dt)
-	      people { id, x, y, z (their feet), hx, hy, hz (the middle of their head), hidden, fire { x, y, z (nozzle),
+	      people { id, x, y, z (their feet), hx, hy, hz (the middle of their head), lx, ly, lz? (which way they look), hidden, fire { x, y, z (nozzle),
 	      dx, dy, dz (its way), reach } }: only those alive. swarm.Closed[k]: opening k is shut (whoever runs it
 	      sets that). swarm.Events: what happened since the last Step, { what ("Burst", "Out", "Leap", "Hold",
 	      "Burn"), x, y, z, id }
@@ -59,6 +59,7 @@ local ROLL = 0.7 -- studs before and after a corner over which it turns on to th
 local LIFT = 0.35 -- studs from a surface at which it is in the open air
 local SPARE = 0.3 -- studs its way through the air keeps from everything
 local TURNS = 7 -- steps in which everyone's route maps are made anew, if they have moved
+local OVER = 1.2 -- studs higher it leaps from right behind somebody, to come down over their head
 local HEAD = 5 -- studs: about how high a player's head is, to tell a drop from a step
 
 -- What a stud of floor, wall and ceiling counts for one that likes each best.
@@ -592,6 +593,14 @@ local function decide(swarm: Swarm, settings: any, spider: Spider)
 end
 
 -- Through the air at somebody's face, or off the ceiling beside them. true: it is on its way.
+-- Which way somebody's face is turned (lx, ly, lz: a unit way), or towards x, y, z if nobody says.
+local function facing(person: any, x: number, y: number, z: number): (number, number, number)
+	if person.lx then
+		return person.lx, person.ly, person.lz
+	end
+	return unit(x - person.hx, y - person.hy, z - person.hz)
+end
+
 local function strike(swarm: Swarm, settings: any, spider: Spider): boolean
 	local track = trackOf(swarm, spider.Who)
 	if not track or track.hiddenFor > 0 or (spider.NY > -0.8 and spider.NY < 0.9 and math.abs(spider.NY) > 0.1) then -- or it is going round a corner
@@ -603,13 +612,15 @@ local function strike(swarm: Swarm, settings: any, spider: Spider): boolean
 	if swarm.Clock >= spider.LeapAt and swarm.Clock >= track.leapAt and track.grips < settings.Grips and random:NextNumber() < 0.25 then
 		local far = math.sqrt((person.hx - x) ^ 2 + (person.hy - y) ^ 2 + (person.hz - z) ^ 2)
 		if far >= settings.LeapLeast and far <= settings.LeapMost then
-			-- At where the face will be, and no further than the side it comes from.
+			-- At where the face will be, onto the front of it; from behind, over their head.
 			local long = far / settings.LeapPace
 			local hx, hz = person.hx + track.vx * long, person.hz + track.vz * long
-			local dx, dy, dz = unit(x - hx, y - person.hy, z - hz)
+			local dx, dy, dz = facing(person, x, y, z)
+			local ux, uy, uz = unit(x - hx, y - person.hy, z - hz)
+			local behind = math.max(0, -(dx * ux + dy * uy + dz * uz))
 			local cling = settings.Cling
 			local ex, ey, ez = hx + dx * cling, person.hy + dy * cling, hz + dz * cling
-			local hop = if y > person.hy then 0.2 else 0.3 + far * 0.1
+			local hop = (if y > person.hy then 0.2 else 0.3 + far * 0.1) + behind * OVER
 			local mx, my, mz = (x + ex) / 2, (y + ey) / 2 + hop, (z + ez) / 2
 			local ways, map, closed = swarm.Ways, swarm.Map, swarm.Closed
 			if ways.Clear(map, closed, x, y, z, mx, my, mz, SPARE) and ways.Clear(map, closed, mx, my, mz, ex, ey, ez, SPARE) then
@@ -706,6 +717,10 @@ local function step(swarm: Swarm, settings: any, spider: Spider)
 			return
 		end
 		local person, cling = track.person, settings.Cling
+		-- Flat on the front of the face, whichever way that turns, its head up.
+		local lx, ly, lz = facing(person, spider.X, spider.Y, spider.Z)
+		spider.NX, spider.NY, spider.NZ = lx, ly, lz
+		face(spider, 0, 1, 0, 1)
 		spider.X = person.hx + spider.NX * cling
 		spider.Y = person.hy + spider.NY * cling
 		spider.Z = person.hz + spider.NZ * cling

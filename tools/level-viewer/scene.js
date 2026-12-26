@@ -64,6 +64,7 @@ const FRAMING = `
     }
     vec3 framed(vec3 tone, vec3 s, float blur) {
       int row = int(-s.z - 1.5);
+      float charred = clamp((fract(-s.z - 1.5) - .5) / .4, 0., 1.); // by fire (blacken)
       vec4 a = texelFetch(recipes, ivec2(0, row), 0), b = texelFetch(recipes, ivec2(1, row), 0), c = texelFetch(recipes, ivec2(2, row), 0);
       int finish = int(a.x + .5), carving = int(a.w + .5);
       vec2 p = s.xy / a.y + vec2(mod(c.w, 100.), floor(c.w / 100.));
@@ -81,7 +82,7 @@ const FRAMING = `
       else if (finish == 7) light = (cloud(p * vec2(1.6, 38.)) - .5) * .5 + (clouds(p * 1.7) - .5) * .35;
       else { float g = dice(floor(p * 26.)); worn = step(.9 - .06 * much, g) * .9; light = (clouds(p * 2.) - .5) * .25; }
       tone *= 1. + light * much * mix(.35, 1., sharp);
-      tone = mix(tone, c.rgb * .9, clamp(worn * (.35 + .55 * much) * mix(.4, 1., sharp), 0., 1.));
+      tone = mix(tone, c.rgb * .9 * (1. - .93 * charred), clamp(worn * (.35 + .55 * much) * mix(.4, 1., sharp), 0., 1.));
       float t = (s.y - b.y) / (b.z - b.y);
       if (carving > 0 && t > 0. && t < 1.) {
         float seen = 1. - smoothstep(.2, .5, blur / b.x);
@@ -123,6 +124,8 @@ export function steer(root, canvas, cam, stride, draw) {
     last = keys.size || more ? now : 0
     if (last) redraw()
   }
+  // Where whoever walks inside sees from, which way, and what is up on their screen.
+  const seeing = () => { const [a, b] = [cam.yaw, cam.pitch], [s, c] = [Math.sin(b), Math.cos(b)]; return { at: [cam.x, cam.y, cam.z], look: [Math.sin(a) * c, -s, -Math.cos(a) * c], up: [Math.sin(a) * s, c, -Math.cos(a) * s] } }
   // Puts the eye away from the pivot, looking at it.
   function look(eye, aspect) {
     const [up, side, roll] = cam.shake || [0, 0, 0] // radians (first_person.mjs); cam.widen: degrees wider than usual
@@ -176,7 +179,7 @@ export function steer(root, canvas, cam, stride, draw) {
   addEventListener('keyup', e => keys.delete(e.key.toLowerCase()))
   addEventListener('blur', () => keys.clear())
   new ResizeObserver(redraw).observe(canvas)
-  return { walking, redraw, look, wish }
+  return { walking, redraw, look, wish, seeing }
 }
 
 export function createScene(root, onPick, G) {
@@ -204,18 +207,27 @@ export function createScene(root, onPick, G) {
   const CORNERS = [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1] // a face's two triangles
 
   // ---------------------------------------------------------------- Materials
+  const CHAR = [0.05, 0.045, 0.04] // BurnConfig's: what a painting's colours turn to
   // Surfaces all place a corner alike, so the lights can draw over them.
   const VERTEX = `
     attribute vec3 color, skin;
     varying vec3 v, w, s;
     invariant gl_Position;
     void main() { v = color; w = position; s = skin; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`
-  // A painting: v is where on which image. Bare canvas until that one has loaded.
+  // A painting: v is where on which image. Bare canvas until that one has loaded. s: how charred it is, and how much of it has burnt through.
   const PICTURE = `
     uniform sampler2DArray art;
+    varying vec3 s;
+    float speck(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float patches(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f *= f * (3. - 2. * f);
+      return mix(mix(speck(i), speck(i + vec2(1., 0.)), f.x), mix(speck(i + vec2(0., 1.)), speck(i + 1.), f.x), f.y);
+    }
     vec3 base() {
+      if (s.y > 0. && (s.y >= 1. || patches(v.xy * 9. + v.z) * .7 + patches(v.xy * 31.) * .3 < s.y)) discard;
       vec4 image = texture(art, vec3(v.xy, floor(v.z + .5)));
-      return mix(vec3(.8, .77, .7), image.rgb, image.a);
+      return mix(mix(vec3(.8, .77, .7), image.rgb, image.a), vec3(${CHAR.join()}), s.x);
     }`
   // The rest: its colour, with a texture over it if it has one: s is where on which of them, or -1.
   // Below -1.5 it is a painting's frame: s is then studs along it, studs in from its edge, and which row of the frames' recipes, from -2 down.
@@ -237,14 +249,15 @@ export function createScene(root, onPick, G) {
   // Its numbers are FlashlightConfig's: how strong, how wide and how far its beam and its halo are; it is dimmer on what is close, more so on paintings.
   const torch = { on: { value: false }, at: { value: new THREE.Vector3() }, to: { value: new THREE.Vector3(0, 0, -1) }, glow: { value: new THREE.Color() }, beam: { value: new THREE.Vector3() }, halo: { value: new THREE.Vector3() }, dim: { value: new THREE.Vector4() },
     set({ glow, beam, halo, dim }) { const wide = ([much, angle, far]) => [much, Math.cos(angle * Math.PI / 360), far]; torch.glow.value.setRGB(...glow); torch.beam.value.set(...wide(beam)); torch.halo.value.set(...wide(halo)); torch.dim.value.set(...dim) } }
-  // The light of their flamethrower: one at its nozzle and one in the stream, as PointLights without shadows. at: where, and how far it shines; glow: its colour, as strong as it is.
-  const fire = { at: { value: [new THREE.Vector4(), new THREE.Vector4()] }, glow: { value: [new THREE.Vector3(), new THREE.Vector3()] } }
+  // The light of their flamethrower: one at its nozzle and one in the stream, as PointLights without shadows; then of the two nearest things that burn (burn_view.mjs). at: where, and how far it shines; glow: its colour, as strong as it is.
+  const FIRES = 4, fire = { at: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) }, glow: { value: Array.from({ length: FIRES }, () => new THREE.Vector3()) } }
   const TORCH = `
-    uniform vec4 fireAt[2];
-    uniform vec3 fireGlow[2];
+    uniform vec4 fireAt[${FIRES}];
+    uniform vec3 fireGlow[${FIRES}];
     vec3 firelight() {
       vec3 much = vec3(0.), n = normalize(cross(dFdx(w), dFdy(w)));
-      for (int k = 0; k < 2; k++) {
+      for (int k = 0; k < ${FIRES}; k++) {
+        if (fireAt[k].w <= 0.) continue;
         vec3 to = fireAt[k].xyz - w;
         float far = length(to), fade = max(0., 1. - far / max(fireAt[k].w, .01));
         much += fireGlow[k] * fade * fade * (.2 + .8 * max(0., dot(n, to) / max(far, .01)));
@@ -337,7 +350,7 @@ export function createScene(root, onPick, G) {
   let L, T, walls, hatched, staged = [], solids = [], blocks = [], ground = new Map(), art = true, paintings = false, props = false, sightlines = false, examples = true, roofs = true, lighting = false, gizmos = false, glazing = false, textures = true, trim = true, signs = true, locks = true, keys = false, audio = false, shone = [], overhead = [], stale = false, // shone: the lights when lit; overhead: the roofs
      tags = [], shown = null
   const cam = { x: 0, y: 0, z: 0, yaw: 0, pitch: 1, dist: 600 }
-  const { walking, redraw, look, wish } = steer(root, canvas, cam, null, draw)
+  const { walking, redraw, look, wish, seeing } = steer(root, canvas, cam, null, draw)
 
   // ---------------------------------------------------------------- Geometry
   const rgb = hex => [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16) / 255)
@@ -655,7 +668,11 @@ export function createScene(root, onPick, G) {
       recipes.value = new THREE.DataTexture(rows, 3, hung.length, THREE.RGBAFormat, THREE.FloatType)
       recipes.value.needsUpdate = true
     }
+    const places = new Map(L.hung.map((p, k) => [p, k]))
+    burnable = new Map() // a painting's place in L.hung -> { frame, picture }: its corners in the buffer, [from, to]
+    const framed = size / STRIDE
     for (const [row, p] of hung.entries()) {
+      const from = size / STRIDE
       const right = p.u[0] * p.n[1] > p.u[1] * p.n[0] // which way is right, seen from the room
       const W = p.a1 - p.a0, H = p.y1 - p.y0
       for (const { points, color, plain } of frameFaces(p)) {
@@ -668,7 +685,9 @@ export function createScene(root, onPick, G) {
         const skin = textures && !plain ? points.map(q => [level ? q[0] - W / 2 : q[1] - H / 2, outer ? q[2] - p.frame.deep : edge(q), -2 - row]) : null
         for (let k = 2; k < at.length; k++) for (const n of [0, k - 1, k]) vertex(at[n], lit, 1, skin ? () => skin[n] : undefined)
       }
+      burnable.set(places.get(p), { frame: [from, size / STRIDE] })
     }
+    const unframed = size / STRIDE
 
     const casts = size / STRIDE // fixtures don't shade the light they hold
     // Room lights, each on a cord from the roof; their glowing parts come after, with all that isn't lit.
@@ -815,11 +834,12 @@ export function createScene(root, onPick, G) {
     parts.push(size / STRIDE)
     for (const p of hung) {
       const right = p.u[0] * p.n[1] > p.u[1] * p.n[0], from = p.a0 + p.bar, to = p.a1 - p.bar // which end is on the right, seen from the room
-      const [a, b] = [from, to].sort((x, y) => right ? x - y : y - x).map(at => along(p, at, HANG.deep)), layer = layerOf(p.art.id)
+      const [a, b] = [from, to].sort((x, y) => right ? x - y : y - x).map(at => along(p, at, HANG.deep)), layer = layerOf(p.art.id), first = size / STRIDE
       for (let k = 0; k < 6; k++) {
         const [s, t] = [CORNERS[k * 2], CORNERS[k * 2 + 1]]
         vertex([a[0] + (b[0] - a[0]) * s, t ? p.y1 - p.bar : p.y0 + p.bar, a[1] + (b[1] - a[1]) * s], [s, 1 - t, layer])
       }
+      burnable.get(places.get(p)).picture = [first, first + 6]
     }
     parts.push(size / STRIDE)
     for (const thing of world.children) thing.geometry.dispose()
@@ -843,6 +863,10 @@ export function createScene(root, onPick, G) {
     usual = buffer.array.slice(matte * STRIDE, solid * STRIDE)
     usual.from = matte
     dimmed.clear()
+    // What stops fire: all that is lit, the roofs and the glass. Frames and glass keep no mark.
+    stops = { all: buffer.array, parts: done ? [[0, framed, true], [framed, unframed, false], [unframed, casts, true], [lines, roof, true], [roof, glass, false], [bars, panes, false]] : [], cells: undefined }
+    if (charredOf !== L) { charredOf = L; charred.clear() } // another museum
+    for (const [k, [dark, through]] of charred) blacken(k, dark, through)
 
     labels.replaceChildren()
     tags = L.spaces.filter(s => s.kind === 'Room' && painted.has(s.name)).map(s => {
@@ -1085,6 +1109,55 @@ export function createScene(root, onPick, G) {
     return found
   }
   // How bright each light is, 1 as usual: factor(light) is asked for every one. Its bulbs go toward `off`, by `deep` at most.
+  // Fire (burn_view.mjs). How charred a painting is, and how much of its canvas has burnt through; kept until another museum comes.
+  let burnable = new Map(), charredOf, stops
+  const charred = new Map()
+  function blacken(k, dark, through) {
+    const at = burnable.get(k)
+    if (!at?.picture || !color) return
+    const { array } = color.data, [from, to] = at.frame
+    at.whole ??= array.slice(from * STRIDE, to * STRIDE)
+    for (let v = from; v < to; v++) for (let c = 0; c < 3; c++) { const own = at.whole[(v - from) * STRIDE + 3 + c]; array[v * STRIDE + 3 + c] = own + (CHAR[c] - own) * dark }
+    for (let v = from; v < to; v++) { const own = at.whole[(v - from) * STRIDE + 8]; if (own <= -2) array[v * STRIDE + 8] = own - dark * 0.4 } // what is under the leaf too (framed)
+    for (let v = at.picture[0]; v < at.picture[1]; v++) { array[v * STRIDE + 6] = dark; array[v * STRIDE + 7] = through }
+    color.data.addUpdateRange(from * STRIDE, (to - from) * STRIDE)
+    color.data.addUpdateRange(at.picture[0] * STRIDE, 6 * STRIDE)
+    color.data.needsUpdate = true
+  }
+  // What is solid in a direction, by the very triangles that are drawn: looked up by squares of floor, sorted the first time they are asked for.
+  const CUBE = 8
+  function hit(from, way, far) {
+    if (!stops) return
+    const { all, parts } = stops, key = (i, j) => (i + 4096) * 8192 + j + 4096
+    if (!stops.cells) {
+      const cells = stops.cells = new Map()
+      for (const [a, b, keeps] of parts) for (let v = a; v + 2 < b; v += 3) {
+        const [p, q, r] = [0, 1, 2].map(k => (v + k) * STRIDE), xs = [all[p], all[q], all[r]], zs = [all[p + 2], all[q + 2], all[r + 2]]
+        for (let i = Math.floor(Math.min(...xs) / CUBE); i <= Math.floor(Math.max(...xs) / CUBE); i++) for (let j = Math.floor(Math.min(...zs) / CUBE); j <= Math.floor(Math.max(...zs) / CUBE); j++) {
+          const at = key(i, j)
+          if (!cells.has(at)) cells.set(at, [])
+          cells.get(at).push(keeps ? v : ~v)
+        }
+      }
+    }
+    let best = far, found
+    const [ox, oy, oz] = from, [dx, dy, dz] = way, to = [ox + dx * far, oz + dz * far]
+    for (let i = Math.floor(Math.min(ox, to[0]) / CUBE); i <= Math.floor(Math.max(ox, to[0]) / CUBE); i++) for (let j = Math.floor(Math.min(oz, to[1]) / CUBE); j <= Math.floor(Math.max(oz, to[1]) / CUBE); j++) for (const e of stops.cells.get(key(i, j)) || []) {
+      const p = (e < 0 ? ~e : e) * STRIDE, q = p + STRIDE, r = q + STRIDE, ax = all[p], ay = all[p + 1], az = all[p + 2]
+      const ux = all[q] - ax, uy = all[q + 1] - ay, uz = all[q + 2] - az, vx = all[r] - ax, vy = all[r + 1] - ay, vz = all[r + 2] - az
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, slope = nx * dx + ny * dy + nz * dz
+      if (Math.abs(slope) < 1e-9) continue
+      const t = (nx * (ax - ox) + ny * (ay - oy) + nz * (az - oz)) / slope
+      if (t <= 1e-4 || t >= best) continue
+      const wx = ox + dx * t - ax, wy = oy + dy * t - ay, wz = oz + dz * t - az, area = nx * nx + ny * ny + nz * nz
+      const a = ((wy * vz - wz * vy) * nx + (wz * vx - wx * vz) * ny + (wx * vy - wy * vx) * nz) / area, b = ((uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz) / area
+      if (a < -1e-6 || b < -1e-6 || a + b > 1 + 1e-6) continue
+      best = t
+      const long = Math.sqrt(area) * (slope > 0 ? -1 : 1)
+      found = { far: t, n: [nx / long, ny / long, nz / long], keeps: e >= 0 }
+    }
+    return found && { ...found, at: from.map((v, k) => v + way[k] * found.far) }
+  }
   let glowing = new Map(), usual
   const dimmed = new Map() // light -> its factor, while that isn't 1
   function flicker(factor, off, deep) {
@@ -1175,10 +1248,10 @@ export function createScene(root, onPick, G) {
     pane.uniforms.opacity.value = night ? 0.25 : 0.35
     for (const thing of overhead) thing.visible = roofed
     for (const { lit: [thing], ends } of shone) thing.geometry.setDrawRange(ends[0], ends[roofed ? 3 : 2] - ends[0])
-    const walked = made.player?.step(dt, wish()), people = [walking() ? { at: [cam.x, cam.y - EYE, cam.z], hidden: !!made.guests?.tucked?.(), fire: made.player?.flame() } : undefined, ...made.guests?.players?.() || []]
-    const crawled = made.hatchlings?.frame(dt, hatched && L, people, locks ? L.locks.flatMap(l => l.doors.map(d => d.opening)) : [], eye.position.toArray()), stirred = made.eggs?.frame(night, hatched) // the Hatchlings first: their swarm steps the eggs, and is drawn with them
-    const performed = made.mascots?.frame(dt, night, staged, L.cast)
-    const moving = made.guests?.frame(dt, night) || walked || stirred || crawled || performed, lights = made.guests?.lights()
+    const walked = made.player?.step(dt, wish()), own = walking() ? seeing() : undefined, people = [own ? { at: [cam.x, cam.y - EYE, cam.z], look: own.look, hidden: !!made.guests?.tucked?.(), fire: made.player?.flame() } : undefined, ...made.guests?.players?.() || []]
+    const crawled = made.hatchlings?.frame(dt, hatched && L, people, locks ? L.locks.flatMap(l => l.doors.map(d => d.opening)) : [], eye.position.toArray(), own && Math.hypot(eye.position.x - cam.x, eye.position.y - cam.y, eye.position.z - cam.z) < 2.5 ? own : undefined), stirred = made.eggs?.frame(night, hatched) // the Hatchlings first: their swarm steps the eggs, and is drawn with them
+    const performed = made.mascots?.frame(dt, night, staged, L, people, locks ? L.locks.flatMap(l => l.doors.map(d => d.opening)) : [])
+    const moved = made.guests?.frame(dt, night), burnt = made.burns?.frame(dt, L, people), moving = moved || walked || stirred || crawled || performed || burnt, lights = made.guests?.lights()
     if (lights || dimmed.size) flicker(lights?.factor, lights?.off || [0, 0, 0], lights?.deep || 0)
     look(eye, w / h)
     eye.updateMatrixWorld()
@@ -1186,9 +1259,11 @@ export function createScene(root, onPick, G) {
     renderer.autoClear = true
     renderer.render(world, eye)
     renderer.autoClear = false // over the museum, behind its walls
+    made.burns?.stain(renderer, eye)
     made.eggs?.draw(renderer, eye)
     made.mascots?.draw(renderer, eye)
     if (made.guests?.world.visible) renderer.render(made.guests.world, eye)
+    made.burns?.draw(renderer, eye, night)
     made.player?.draw(renderer, eye, night)
     const inside = walking() && walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`)
     for (const { el, room, home, far = 60, n, x, y, z } of tags) {
@@ -1212,6 +1287,7 @@ export function createScene(root, onPick, G) {
     // .player: whoever walks inside (first_person.mjs), if that is loaded. ground: what they walk on and into; lamps(): the lights as they burn now; torch, fire: their flashlight's light, and their flamethrower's.
     ground: { walls: () => solids, blocks: () => blocks, floor: (x, z) => heightAt(x, z) }, torch, fire, night: () => lighting && shone.length > 0,
     lamps: () => [...L.lights, ...L.spots].map((light, n) => dimmed.has(n) ? { ...light, brightness: light.brightness * dimmed.get(n) } : light),
+    hit, char(k, dark, through) { charred.set(k, [dark, through]); blacken(k, dark, through) }, // for fire: what is solid that way (burning.mjs), and how burnt a painting is
     root, walking, redraw, ray(e) { caster.setFromCamera(new THREE.Vector2(e.offsetX / canvas.clientWidth * 2 - 1, 1 - e.offsetY / canvas.clientHeight * 2), eye); return caster.ray },
     update, fit, walk, heightAt, cam, art: on => { art = on }, paintings: on => { paintings = on }, props: on => { props = on }, sightlines: on => { sightlines = on }, examples: on => { examples = on }, roofs: on => { roofs = on }, lighting: on => { lighting = on }, gizmos: on => { gizmos = on }, glazing: on => { glazing = on }, textures: on => { textures = on }, trim: on => { trim = on }, signs: on => { signs = on }, locks: on => { locks = on }, keys: on => { keys = on }, audio: on => { audio = on } }
   return made

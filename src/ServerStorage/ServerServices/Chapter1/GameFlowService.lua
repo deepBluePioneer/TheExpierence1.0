@@ -107,6 +107,7 @@ function GameFlowService:KnitInit()
 	self._levers = {} :: { [BasePart]: Lever }
 	self._exitedAt = nil :: number?
 	self._awake = false
+	self._asleep = false -- a demo keeps the ball asleep
 	self._lost = false -- everyone ran out of lives
 	self._sendHomeAt = nil :: number? -- Results: when to send the crew home (nil = done)
 end
@@ -150,6 +151,14 @@ function GameFlowService:_setMonster(awake: boolean)
 	self._awake = awake
 	self._ball:SetEnabled(awake)
 	Workspace:SetAttribute("FlowMonsterAwake", awake)
+end
+
+-- Dev (DemoService): no ball from now on, unless WakeMonster is asked for.
+function GameFlowService:KeepAsleep()
+	self._asleep = true
+	if self._awake then
+		self:_setMonster(false)
+	end
 end
 
 function GameFlowService:_enter(state: string, duration: number?)
@@ -341,7 +350,7 @@ function GameFlowService:_step()
 		if not self:_doorsOpen() then
 			self:_setDoors(true) -- a museum built during the round has a new elevator, shut
 		end
-		if self._awake then
+		if self._awake or self._asleep then
 			return
 		end
 		if self._exitedAt == nil and self:_someoneOut() then

@@ -1,9 +1,9 @@
 // The Hatchery's egg, built in metres from code (../rig.js is the kit; egg-kin.js the machine, whose numbers place
 // every joint here), with its brood of three spiders (spider.js) inside. Its front is +z and it stands on y = 0.
 //
-// A look of its own: a riveted pod of eight dark staves held by brass hoops, a green lamp showing through the seams
+// A look of its own: a pod of eight flesh-coloured staves held by dark red hoops, a green lamp showing through the seams
 // between them, and a cap of four plates on hinges. Under the shell: a cast foot with the air receiver and a valve to
-// every tape row, four ribs up to a brass rim, a petal cylinder on each, and the lift in the middle with the brood
+// every tape row, four ribs up to a dark red rim, a petal cylinder on each, and the lift in the middle with the brood
 // curled on its deck.
 //
 //   const egg = buildEgg(THREE, {flat})
@@ -16,11 +16,12 @@ import {buildSpider} from './spider.js';
 
 const RAD = Math.PI / 180;
 export const COL = {
-  frame: '#34373c', steel: '#aab0b6', accent: '#e3562a',
-  stave: '#2f3b36', // its staves: dark green steel
-  petal: '#35423c',
-  skirt: '#26292d',
-  band: '#b28a3e',
+  frame: '#5a312e', steel: '#aab0b6', accent: '#e3562a',
+  // flesh over the machine
+  stave: '#bf6f64',
+  petal: '#cf8577',
+  skirt: '#7c3f3c',
+  band: '#84393a', // sinew: its hoops, its rim, the ribs of its petals
   glow: '#9eff6b',
 };
 export const DAMAGE = ['WHOLE', 'ITS PETAL PLATES', 'ITS STAVES', 'ITS FOOT SKIRT'];
@@ -43,7 +44,13 @@ export function buildEgg(THREE, {flat = false, brood: withBrood = true} = {}) {
     return g;
   };
   const left = (m) => ((m.userData.plain = []), m); // not in the game's copy
-  const hoop = (r, y, tube = 0.006) => new THREE.TorusGeometry(r, tube, 8, 48).rotateX(Math.PI / 2).translate(0, y, 0);
+  const SINEW = M(COL.band, 0.7, 0);
+  const hoop = (r, y, tube = 0.006) => {
+    const g = new THREE.TorusGeometry(r, tube, 8, 48).rotateX(Math.PI / 2).translate(0, y, 0);
+    g.userData.hoop = {r, tube, y};
+    return g;
+  };
+  const skinned = (m) => ((m.userData.region = 'body'), m); // drawn with its shell where that is smooth (plain.js)
   const glow = flat ? new THREE.MeshBasicMaterial({color: COL.glow}) : new THREE.MeshStandardMaterial({color: '#1d2a18', emissive: COL.glow, emissiveIntensity: 0.1, roughness: 0.35});
   const dim = new THREE.Color('#2a3a22');
   const lit = new THREE.Color(COL.glow);
@@ -81,9 +88,9 @@ export function buildEgg(THREE, {flat = false, brood: withBrood = true} = {}) {
   for (let k = 0; k < 4; k++) {
     const a = 45 + k * 90;
     const ys = [EGG.base + 0.004, 0.26, 0.34, 0.44, 0.52, EGG.rim];
-    left(put(B, loft(ys.map((y) => P(a, Math.max(0.1, radiusAt(y) - 0.022), y).toArray()), ys.map(() => [0.009, 0.006]), out(a + 90).toArray(), 6), FRAME));
+    skinned(left(put(B, loft(ys.map((y) => P(a, Math.max(0.1, radiusAt(y) - 0.022), y).toArray()), ys.map(() => [0.009, 0.006]), out(a + 90).toArray(), 6), FRAME)));
   }
-  left(put(B, hoop(RIM_R - 0.004, up(EGG.rim), 0.009), BRASS)); // a ring would be a lid there
+  skinned(left(put(B, hoop(RIM_R - 0.004, up(EGG.rim), 0.009), SINEW))); // a ring of parts would be a lid there
   put(B, hoop(radiusAt(0.452) - 0.03, up(0.452), 0.006), FRAME);
 
   // ------------------------------------------------------------ the lamp, and the seams it shows through
@@ -121,7 +128,7 @@ export function buildEgg(THREE, {flat = false, brood: withBrood = true} = {}) {
   const gDeck = new THREE.Group();
   B.add(gDeck);
   put(gDeck, rod(EGG.deckR, 0.008, 40), FRAME, v(0, -0.004, 0));
-  put(gDeck, hoop(EGG.deckR, -0.004, 0.005), BRASS);
+  put(gDeck, hoop(EGG.deckR, -0.004, 0.005), SINEW);
   for (const s of [-1, 1]) put(gDeck, rod(0.0035, EGG.stroke + 0.03, 8), STEEL, v(s * 0.05, -(EGG.stroke + 0.03) / 2, 0));
   // an air coupler under each spider: a brass cup, its hose, a lamp that shows its valve
   const cups = EGG.cups.map((deg, k) => {
@@ -155,7 +162,7 @@ export function buildEgg(THREE, {flat = false, brood: withBrood = true} = {}) {
     axle(g, v(0, 0, 0), n, 0.006, 0.12, BRASS);
     // its rib: up the middle of the plate, inside
     const ys = [EGG.rim, 0.66, 0.74, 0.8, 0.832];
-    left(put(g, loft(ys.map((y) => P(deg, Math.max(0.012, radiusAt(y) - 0.012), y).sub(hinge).toArray()), ys.map((_y, i) => [0.012 - i * 0.0015, 0.005]), n.toArray(), 6), BRASS));
+    skinned(left(put(g, loft(ys.map((y) => P(deg, Math.max(0.03, radiusAt(y) - 0.016), y - 0.014).sub(hinge).toArray()), ys.map((_y, i) => [0.012 - i * 0.0015, 0.005]), n.toArray(), 6), SINEW)));
     rig.tear(1);
     const plate = turned(capY.map((y) => [Math.max(0.004, radiusAt(y)), up(y)]), capT, deg - 45, 90, 10).translate(-hinge.x, -hinge.y, -hinge.z);
     Object.assign(plate.userData.turned, {shift: [-hinge.x, -hinge.y, -hinge.z], facets: 2, facetted: [[RIM_R * 1.08, up(EGG.rim - 0.012)], [0.21, up(0.772)], [0, up(EGG.top)]]});
@@ -228,12 +235,12 @@ export function buildEgg(THREE, {flat = false, brood: withBrood = true} = {}) {
 export const PARTS = [
   {at: 'petal', name: 'PETAL', sub: 'FOUR · EACH OPENS 90°'},
   {at: 'cyl', name: 'PETAL CYLINDER', sub: '3/4 IN BORE · 2 IN STROKE'},
-  {at: 'rim', name: 'BRASS RIM', sub: 'THE PETALS HINGE ON IT'},
+  {at: 'rim', name: 'RIM', sub: 'THE PETALS HINGE ON IT'},
   {at: 'deck', name: 'DECK', sub: 'THE BROOD LIES ON IT, CURLED'},
   {at: 'air', name: 'AIR COUPLER', sub: 'ONE A SPIDER: IT WAKES IT'},
   {at: 'lift', name: 'LIFT', sub: `${(EGG.stroke * 1000).toFixed(0)} MM · UP TO THE RIM`},
   {at: 'lamp', name: 'LAMP', sub: 'SHOWS THROUGH THE SEAMS'},
-  {at: 'stave', name: 'STAVE', sub: 'EIGHT · TWO BRASS HOOPS'},
+  {at: 'stave', name: 'STAVE', sub: 'EIGHT · TWO HOOPS'},
   {at: 'rock', name: 'SHIVER CYLINDER', sub: 'TIPS THE BODY 4°'},
   {at: 'valves', name: 'VALVES', sub: `${EGGK.CH.length} · ONE A TAPE ROW`},
   {at: 'tank', name: 'AIR RECEIVER', sub: 'FILLS THE BROOD TOO'},

@@ -47,7 +47,7 @@ local ROOMS: { [string]: Pair } = {
 	BoilerRoom = { floor = { "TreadPlate", "#77736e" }, wall = { "RedBrick", "#8f5444" } },
 	LoadingDock = { floor = { "Concrete", "#8c8a84" }, wall = { "ConcreteWall", "#a8a298" } },
 	Archives = { floor = { "WoodFloor", "#86684a" }, wall = { "Plaster", "#cbbf9f" } },
-	Hatchery = { floor = { "Granite", "#3b3e39" }, wall = { "StoneFloor", "#4c5049" } },
+	Hatchery = { floor = { "Concrete", "#3b3e39" }, wall = { "StoneFloor", "#4c5049" } },
 }
 local KINDS: { [string]: Pair } = {
 	Room = { floor = { "Parquet", "#946f4e" }, wall = { "Plaster", "#ddd6c8" } },

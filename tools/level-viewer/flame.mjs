@@ -2,13 +2,16 @@
 // (FlameFeel.lua), and the rules Roblox gives for particles. No screen: flame_view.mjs draws it.
 //
 //   const fire = createFlame({ config, feel }, random)     config and feel: from createHold (avatar.mjs)
-//   fire.step(dt, { held, firing, nozzle, pilot }) -> whether there is anything to see
-//       nozzle, pilot: a CF each, whose -z is the way the fire goes
+//   fire.step(dt, { held, firing, nozzle, pilot, velocity }) -> whether there is anything to see
+//       nozzle, pilot: a CF each, whose -z is the way the fire goes; velocity: a Vector3, how fast whoever holds it moves, or none
 //   fire.power, .heat   0 to 1: how far the stream has come up, how hot its nozzle is     fire.time
 //   fire.light(), .nudge(), .shake(), .stray(), .bang   what FlameFeel makes of it now
 //   fire.layers  [{ name, layer, all }], in the order they are drawn; all: the particles now, each { x, y, z, age, life, turn }
 //   at(keys, share) -> the value of { when, value } keys at that share of a life
 import { R } from './luau.mjs'
+import { V } from './roblox.mjs'
+
+const STILL = new V(0, 0, 0)
 
 export const MOST = 400 // particles of one layer at once
 export function at(keys, share) {
@@ -39,7 +42,7 @@ export function createFlame({ config, feel }, random = Math.random) {
     shake: () => run('Shake', config, state),
     stray: () => run('Stray', config, fire.time),
     clear() { for (const l of layers) { l.all.length = 0; l.owed = 0 }; state = run('New'); last = undefined },
-    step(dt, { held, firing, nozzle, pilot }) {
+    step(dt, { held, firing, nozzle, pilot, velocity = STILL }) {
       fire.time += dt
       const turned = run('Step', config, state, firing, dt), reach = run('Reach', config, state, fire.time), now = { nozzle: nozzle.times(run('Sway', config, fire.time)), pilot }
       last ||= now
@@ -56,12 +59,13 @@ export function createFlame({ config, feel }, random = Math.random) {
         const steady = Math.floor(l.owed)
         l.owed -= steady
         const place = when === 'Held' ? 'pilot' : 'nozzle', share = when === 'Firing' ? reach : 1, wide = num('Spread') * Math.PI / 180
+        const carried = run('Carry', config, layer, velocity)
         for (let k = 0; k < steady + burst && l.all.length < MOST; k++) {
           // Those of one frame left all through it, along the way the nozzle came.
           const late = k < steady ? (k + random()) / steady * dt : 0, back = dt ? late / dt : 0
           const from = now[place].Position.Lerp(last[place].Position, back), { x, y, z } = now[place]
           const a = between(-wide, wide), b = between(-wide, wide), speed = between(num('SpeedMin'), num('SpeedMax')) * share
-          const way = x.by(Math.sin(a) * Math.cos(b)).plus(y.by(Math.sin(b))).plus(z.by(-Math.cos(a) * Math.cos(b))).by(speed)
+          const way = carried.plus(x.by(Math.sin(a) * Math.cos(b)).plus(y.by(Math.sin(b))).plus(z.by(-Math.cos(a) * Math.cos(b))).by(speed))
           l.all.push({
             x: from.X + way.X * late, y: from.Y + way.Y * late, z: from.Z + way.Z * late, vx: way.X, vy: way.Y, vz: way.Z,
             age: late, life: Math.max(0.01, between(num('LifeMin'), num('LifeMax'))), turn: random() * 2 * Math.PI, // (not used if Long)

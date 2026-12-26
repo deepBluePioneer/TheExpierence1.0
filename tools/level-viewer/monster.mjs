@@ -273,6 +273,7 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     const root = () => who.props.Character?.find('HumanoidRootPart'), human = () => who.props.Character?.find('Humanoid').props
     const come = () => { inside = undefined; root()?.SetAttribute('HideSpotId', '') }
     return {
+      who,
       join(spot) { this.leave(); at = from = to = floorUnder(v3(spot), 2.5, kept); left = 0; who.props.Character = place(workspace, figure(`Player${k + 1}`, about(new V(0, 1), turn).plus(at))); if (!players.includes(who)) players.push(who) },
       leave() { who.props.Character?.Destroy(); who.props.Character = at = inside = undefined; thrown = false; if (players.includes(who)) players.splice(players.indexOf(who), 1) },
       go([x, y, z], facing, seconds) { if (!at || inside) return; from = at; to = floorUnder(new V(x, y ?? at.Y, z), 2.5, kept); left = long = seconds; if (facing) turn = Math.atan2(-facing[0], -facing[1]) },
@@ -394,6 +395,8 @@ export function createMonster({ data, sources, behavior, at, player: spot, tunin
     unhide: () => out(false),
     torch(on) { lit = on; const body = player.props.Character, tool = body?.find('Flashlight'); if (on && body && !tool) light(body); else if (!on) tool?.Destroy() },
     torchOn: () => lit,
+    // It has caught fire (FireService): it lets go, and runs from whoever did it, for so many seconds at least. k: which of the crew; none: the one who walks here.
+    scorch(seconds, k) { const h = crawler.own('_arm'); if (h?.own('Director')) h.get('Scorch')(h, k === undefined ? player : crew[k].who, seconds) },
     roam(on) { roaming = on; heading = undefined; going = [] }, roaming: () => roaming,
     noise: (at, loudness) => load('ServerStorage/Components/HuntSenses.lua').get('Make')(v3(at), loudness),
     live, // for checks: only the player's part of a step, the brain itself, and the ball put somewhere

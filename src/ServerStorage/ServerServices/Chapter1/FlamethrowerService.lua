@@ -6,8 +6,9 @@
 	when it spawns, after its flashlight; like that one it is put away while
 	carrying or wiping a painting (HandTool). Endless fuel, for now.
 
-	Firing is predicted (Simulation/Flame), the fire is drawn on each client
-	(FlamethrowerController), and it does nothing to anything yet.
+	Firing is predicted (Simulation/Flame) and drawn on each client
+	(FlamethrowerController). What it sets alight is FireService's, the marks it
+	leaves ScorchService's, and the spiders it kills HatchlingService's.
 ]]
 
 local Players = game:GetService("Players")

@@ -349,7 +349,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   const other = rules.game || {}, weakest = other.Weakest ?? numbers.weakest // numbers of the game's that are tried out (GAME)
   const { presets } = numbers, game = { ...numbers.game, flicker: other.Flicker ?? numbers.game.flicker, tiers: numbers.game.tiers.map(t => ({ ...t, fee: other[`Fee.${t.name}`] ?? t.fee })) }, c = { ...presets[rules.preset].hunt, ...rules.tune }
   const feeOf = size => game.tiers.find(t => size < t.below) || game.tiers.at(-1)
-  const art = place.art.map(p => ({ ...p, home: p, stage: 'webbed', by: null, spot: p, tier: feeOf(p.size) })), easels = place.easels.map(e => ({ ...e, by: null }))
+  const art = place.art.map(p => ({ ...p, home: p, stage: 'webbed', by: null, spot: p, tier: feeOf(p.size), lost: 0 })), easels = place.easels.map(e => ({ ...e, by: null }))
   const crew = Array.from({ length: rules.crew }, (_, k) => ({ id: k, space: place.start.space, at: [...place.start.at], doing: 'pick', wait: k * 1.5, way: null, piece: null, easel: null, hide: null, caught: 0, menace: 0, moving: false, busy: {}, warned: 0, found: new Set([place.start.space]), back: -99, done: 0, earned: 0, worth: 0, odd: null, tastes: Object.fromEntries(Object.keys(ODD).map(kind => [kind, 0.1 + whim() ** 2])) })) // tastes: some dare more than others
   // Locked rooms. A key: hidden behind its painting, dropped where someone was caught, held by someone, or used: then every door of its room is open.
   const locks = place.locks.slice(0, rules.locks).map((l, k) => ({ ...l, stage: kept?.locks[k] || 'hidden', by: null, spot: place.art[l.art] }))
@@ -363,10 +363,10 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   const hunter = createHunter(place, { preset: rules.preset, seed: Math.floor(luck() * 1e6) + 1, crew: rules.crew, tune: { TerrorFirst: rules.terror, ...rules.tune }, shut: locks.flatMap((l, k) => l.stage === 'used' ? [] : [k]) })
   const far = den.reduce((a, b) => Math.abs(ways.between(a, place.start)[0] - 120) <= Math.abs(ways.between(b, place.start)[0] - 120) ? a : b)
   const beast = { space: far.space, at: [...far.at], stage: 'Asleep', until: Math.max(game.wake, rules.quiet * 60), chase: null, hunt: null, tried: 0 }
-  const S = { jobs: {}, turns: [], time: 0, fined: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, odd: {}, pays: [], log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
+  const S = { jobs: {}, turns: [], time: 0, fined: 0, art, easels, crew, beast, fees: 0, lost: 0, paid: 0, restored: 0, burnt: 0, locks, opened: 0, trailing: 0, chasing: 0, longest: 0, caught: 0, again: 0, chases: 0, escaped: 0, leaving: false, over: null, odd: {}, pays: [], log: [], history: [0], hunts: [], before: 0 } // before: restored on earlier nights; restored: tonight
   for (const k of kept?.restored || []) { art[k].stage = 'restored'; S.before++ }
   for (const p of crew) for (const k of kept?.found[p.id] || []) p.found.add(k)
-  const finished = () => S.before + S.restored === art.length
+  const finished = () => S.before + S.restored + S.burnt === art.length
   const note = (kind, more) => { S.log.push({ time: S.time, kind, ...more }); if (S.log.length > 200) S.log.splice(0, 100) }
 
   // Along a way: true once it is walked.
@@ -454,7 +454,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
       return
     }
     // What it dropped comes first if it is near: paintings off their walls are done before others.
-    const [best, least = Infinity] = nearest(p, art.filter(a => !a.by && a.stage !== 'restored'), a => a.spot, a => a.spot !== a.home ? 40 : 0)
+    const [best, least = Infinity] = nearest(p, art.filter(a => !a.by && a.stage !== 'restored' && a.stage !== 'burnt'), a => a.spot, a => a.spot !== a.home ? 40 : 0)
     const lying = !S.leaving && locks.find(l => l.stage === 'dropped' && !l.by && ways.between(p, l.spot)[0] - KEY_WORTH < least && safe(p, l.spot)) // a key that someone lost
     if (lying) { lying.by = p; p.doing = 'key'; go(p, lying.spot); return }
     if (!best) { if (p.doing !== 'dodge' || !wary(p)) p.doing = S.leaving || finished() ? 'leave' : 'idle'; p.wait = 1; return }
@@ -622,11 +622,11 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     else if (p.doing === 'wipe') { piece.stage = 'clean'; p.easel.by = null; p.easel = null; p.doing = 'hang'; go(p, piece.home); note('clean') }
     else if (p.doing === 'hang') {
       piece.stage = 'restored'; piece.by = null; piece.spot = piece.home; p.piece = null
-      S.restored++; S.fees += piece.tier.fee
-      p.done++; p.earned += piece.tier.fee
+      S.restored++; S.fees += piece.tier.fee - piece.lost
+      p.done++; p.earned += piece.tier.fee - piece.lost; piece.who = p
       { const most = Math.max(...crew.map(o => o.done)); for (const o of crew) o.worth = o.done / most }
       p.doing = 'pick'; p.wait = rules.fumble / 2
-      note('restored', { fee: piece.tier.fee })
+      note('restored', { fee: piece.tier.fee - piece.lost })
     } else if (p.doing === 'leave') p.doing = 'aboard'
   }
 
@@ -725,7 +725,7 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
   }
   function counts() { // where the paintings are
     const n = { webbed: 0, carried: 0, wiping: 0, clean: 0, restored: S.before + S.restored }
-    for (const a of art) if (a.stage !== 'restored') n[a.stage]++
+    for (const a of art) if (a.stage !== 'restored' && a.stage !== 'burnt') n[a.stage]++
     for (const p of crew) if (p.piece?.stage === 'webbed' && p.doing !== 'fetch') { n.carried++; n.webbed-- }
     return n
   }
@@ -735,7 +735,26 @@ export function createNight(place, rules, numbers, seed = 1, kept = undefined) {
     return { over: S.over, jobs, minutes: S.time / 60, restored: S.restored, total: art.length, fees: S.fees, lost: S.lost, fined: S.fined, paid: S.paid, pays: S.pays, odd: S.odd, caught: S.caught, again: S.again, out: crew.filter(p => p.doing === 'gone').length, locks: locks.length, opened: S.opened, trailing: S.chasing ? S.trailing / S.chasing : 0, longest: S.longest, chases: S.chases, escaped: S.escaped, busy, history: S.history, stays: crew.map(p => (p.left ?? S.time) / 60), hunts: Array.from(S.hunts, n => n || 0), first: S.first, moves: { ...beast.hunt?.times } }
   }
   const keep = () => ({ restored: art.flatMap((a, k) => a.stage === 'restored' ? [k] : []), found: crew.map(p => [...p.found]), locks: locks.map(l => l.stage === 'hidden' || l.stage === 'used' ? l.stage : 'dropped') }) // a key nobody used lies under its painting the next night
-  return { state: S, rules, place, step, counts, built, result, keep, hunter }
+  // Someone who walks inside with the flamethrower (museum_view.mjs) has burnt the painting at a place in L.hung so far: it is worth
+  // less, and at 1 it is gone, with what it was worth (RestorationService). worth: its fee -> what is left of it.
+  const at = hung => art.find(a => a.hung === hung), hangs = hung => { const a = at(hung); return !a || a.stage === 'restored' || a.stage === 'webbed' && a.spot === a.home && !(a.by?.piece === a && !['fetch', 'lift'].includes(a.by.doing)) }
+  function scorch(hung, burn, worth) {
+    const a = at(hung)
+    if (!a || a.stage === 'burnt') return
+    const lost = a.tier.fee - worth(a.tier.fee), more = lost - a.lost
+    a.lost = lost
+    if (a.who) { S.fees -= more; a.who.earned -= more }
+    if (burn < 1) return
+    if (a.who) S.restored--
+    else if (a.stage === 'restored') S.before--
+    else {
+      if (a.by) { const p = a.by; letGo(p); p.doing = 'pick'; p.wait = 0 }
+      for (const l of locks) if (l.stage === 'hidden' && art[l.art] === a) l.stage = 'dropped' // the key behind it falls
+    }
+    a.stage = 'burnt'; a.who = undefined; S.burnt++
+    note('burnt')
+  }
+  return { state: S, rules, place, step, counts, built, result, keep, hunter, hangs, scorch }
 }
 
 export const STEP = 0.1 // seconds: Hunt thinks as often

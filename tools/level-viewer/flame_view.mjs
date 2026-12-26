@@ -42,15 +42,16 @@ function blob() {
 // How much longer and narrower Roblox's Squash makes a particle that lies along its way.
 export const stretch = long => [1 + long, 1 / (1 + long)]
 const pictures = new Map()
-function picture(name) {
+export function picture(name) {
   if (!pictures.has(name)) pictures.set(name, fetch(`/particles/${name}`).then(async res => res.ok && dds(await res.arrayBuffer()) || blob()).catch(blob))
   return pictures.get(name)
 }
 
+// fire.most: how many particles of one layer there can be, if not flame.mjs's
 export async function createFlameView(fire) {
-  const world = new THREE.Scene(), square = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]) // (Roblox draws a particle of Size 4 as 8 studs wide)
+  const MANY = fire.most || MOST, world = new THREE.Scene(), square = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]) // (Roblox draws a particle of Size 4 as 8 studs wide)
   const meshes = await Promise.all(fire.layers.map(async ({ layer }, order) => {
-    const shape = new THREE.InstancedBufferGeometry(), place = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4), tone = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4), turn = new THREE.InstancedBufferAttribute(new Float32Array(MOST), 1), way = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 3), 3)
+    const shape = new THREE.InstancedBufferGeometry(), place = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 4), 4), tone = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 4), 4), turn = new THREE.InstancedBufferAttribute(new Float32Array(MANY), 1), way = new THREE.InstancedBufferAttribute(new Float32Array(MANY * 3), 3)
     shape.setAttribute('position', new THREE.BufferAttribute(square, 3))
     shape.setIndex([0, 1, 2, 0, 2, 3])
     for (const [name, all] of Object.entries({ place, tone, turn, way })) shape.setAttribute(name, all.setUsage(THREE.DynamicDrawUsage))
@@ -99,7 +100,7 @@ export async function createFlameView(fire) {
         material.uniforms.drawn.value.set(...num('Long') > 0 ? stretch(num('Long')) : [0, 0])
         all.forEach((p, k) => {
           const share = p.age / p.life, [r, g, b] = tintAt(tints, share).map((v, c) => v / 255 * bright * (1 + (light[c] - 1) * lit))
-          place.array.set([p.x, p.y, p.z, at(sizes, share) * size], k * 4)
+          place.array.set([p.x, p.y, p.z, at(sizes, share) * size * (p.size || 1)], k * 4)
           tone.array.set([r, g, b, Math.max(0, Math.min(1, at(fades, share) * strong))], k * 4)
           turn.array[k] = p.turn
           way.array.set([p.vx, p.vy, p.vz], k * 3)

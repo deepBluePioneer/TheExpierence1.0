@@ -7,6 +7,7 @@ import { ENDS, FROM, MUSEUMS, ODD, PLANS, RESPAWNS, RULES, STEP, asGame, balance
 import { FILES, lairOf } from './hunter.mjs'
 import { doing } from './hunt_words.mjs'
 import { createRoblox } from './roblox.mjs'
+import { CAST_FILES, createCast } from './cast.mjs'
 import { HATCHERY_FILES, createHatchery } from './hatchery.mjs'
 
 const NS = 'http://www.w3.org/2000/svg'
@@ -45,11 +46,13 @@ const MARKS = {
 // toMonster(): goes to the monster's page
 export async function createNightView({ mapOf, map, box, panel, monster, legend, renew, beside, toMonster }, PROPS, CRAFTS) {
   const get = async url => { const res = await fetch(url); if (!res.ok) throw Error(`${url}: ${res.status}`); return res }
-  const sources = Object.fromEntries(await Promise.all([...new Set([...FROM, ...FILES, ...HATCHERY_FILES])].map(async f => [f, await (await get(`/game/${f}`)).text()])))
+  const sources = Object.fromEntries(await Promise.all([...new Set([...FROM, ...FILES, ...HATCHERY_FILES, ...CAST_FILES])].map(async f => [f, await (await get(`/game/${f}`)).text()])))
   const numbers = numbersOf(sources)
   // The Hatchery's eggs and spiders, on the night's own clock: they hunt the crew, but hurt nobody, so the night's numbers are the same
   // without them, and the hundreds of nights go without.
-  const { load } = createRoblox({ sources }), hatchery = createHatchery(name => load(`ReplicatedStorage/Shared/${name}.lua`), mapOf)
+  const { load } = createRoblox({ sources }), shared = name => load(`ReplicatedStorage/Shared/${name}.lua`), hatchery = createHatchery(shared, mapOf), cast = createCast(shared, mapOf)
+  // Of the crew nobody is worse for a hit; whoever walks inside with them is.
+  cast.onHit = (k, _m, way) => { if (k >= night.state.crew.length) mirror?.struck(way, cast, k); else if (cast.health(k) <= 0) cast.heal(k) }
   const hunted = () => { const at = night.state.crew.map(p => ['out', 'gone', 'aboard'].includes(p.doing) ? undefined : { at: [p.at[0], night.hunter.eyes(p) - 4.5, p.at[1]], hidden: p.doing === 'hidden' }), you = mirror?.walker(); return you ? [...at, you] : at }
   const shut = () => night.state.locks.flatMap((l, k) => l.stage === 'used' ? [] : level.locks[k].doors.map(d => d.opening)) // the locked doors nobody has opened yet
   const rules = { ...defaults(), ...balanced(2, numbers) }, still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -327,7 +330,7 @@ export async function createNightView({ mapOf, map, box, panel, monster, legend,
       ['Egg', g => MARKS.egg(g, 0, 0, 0.5), () => "The Hatchery's eggs. Each bursts soon after a player comes near, and spiders pour out."],
       ['Bursting, empty egg', g => ['Hatching', 'Empty'].forEach((is, k) => MARKS.egg(g, k - 0.5, 0, 0.4).setAttribute('fill', EGG[is])), () => 'Yellow: its spiders are coming out. Pale: they have left it.'],
       ['Spider', g => MARKS.spider(g), () => 'Hunts the nearest player through the whole museum, over floors, walls and ceilings (paler: up there), leaps at their face and holds on for a second: its body is red then. A door that is still locked stops it, and only fire kills it: walk inside with the flamethrower. It hurts nobody, so it does not change the night. Played fast, the swarm skips some of its steps.'],
-      ['Stage cast', g => MARKS.cast(g, 'D'), () => "The Theater's figures, by their first letters: the dodo, the owl usher and the maestro. They play their show, and do nothing to anyone. Pick \"The stage\" beside the map's arrows, with the 3D view on, to watch them."],
+      ['Stage cast', g => MARKS.cast(g, 'D'), () => "The Theater's figures, by their first letters: the dodo, the owl usher and the maestro. Grey: switched off. They perform when someone comes in; later one at a time leaves the stage and attacks whoever it finds (red). The players of this simulation don't run from them, and lose nothing to them: the line above counts the hits. Pick \"The stage\" beside the map's arrows, with the 3D view on, to watch them."],
       ['Webbed painting', disc(STAGE.webbed), () => 'Still covered in web: on its wall, being carried to an easel, or dropped where someone was chased.'],
       ['Painting on an easel', disc(STAGE.wiping), () => 'Its web is being wiped off now. If the player runs, it has to be started again.'],
       ['Clean painting', disc(STAGE.clean), () => 'Wiped, and on its way back to its own spot on the wall. It pays nothing until it hangs there.'],
@@ -433,7 +436,7 @@ export async function createNightView({ mapOf, map, box, panel, monster, legend,
     flicker = svg(layer, 'circle', { r: numbers.game.flicker / T, fill: RED, 'fill-opacity': 0.07, stroke: RED, 'stroke-width': 0.15, 'stroke-dasharray': '.6 .6' })
     shells = hatchery.eggs.map(({ egg }, n) => ({ n, is: 'Shut', el: MARKS.egg(layer, egg.x / T, egg.z / T) }))
     crowd = svg(layer, 'g'); crawlers = [] // a mark for each spider that is out, as many as there have been at once
-    actors = (level.cast || []).map(c => { const g = svg(layer, 'g'); MARKS.cast(g, c.figure[0]); svg(g, 'title', {}, `${c.figure}: plays its show on the stage`); return { el: g, at: `translate(${c.x / T} ${c.z / T})` } })
+    actors = (level.cast || []).map(c => { const g = svg(layer, 'g'); MARKS.cast(g, c.figure[0]); svg(g, 'title', {}, c.figure); return { el: g, name: c.figure, x: c.x, z: c.z } })
     looks = svg(layer, 'g', { 'pointer-events': 'none' })
     mind = svg(layer, 'g', { 'pointer-events': 'none' })
     beast = svg(layer, 'circle', { r: 1.7 * big, fill: RED, stroke: '#fff', 'stroke-width': 0.3 })
@@ -518,7 +521,14 @@ export async function createNightView({ mapOf, map, box, panel, monster, legend,
       body.setAttribute('fill', phase === 'Leap' || phase === 'Hold' ? RED : INK)
       el.style.opacity = phase === 'Dead' ? 0.25 : up > 0.5 ? 1 : 0.55
     })
-    for (const { el, at } of actors) el.setAttribute('transform', `${at} scale(${Math.max(0.35, 0.8 * big * zoom)})`)
+    actors.forEach((a, n) => {
+      const m = cast.members[n], state = m ? m.get('State') : 'Off'
+      a.el.setAttribute('transform', `translate(${(m ? m.get('X') : a.x) / T} ${(m ? m.get('Z') : a.z) / T}) scale(${Math.max(0.35, 0.8 * big * zoom)})`)
+      if (state === a.state) return
+      a.state = state
+      a.el.querySelector('rect').setAttribute('fill', state === 'Hunt' || state === 'Attack' ? RED : state === 'Off' ? INK : CAST_COLOR)
+      a.el.querySelector('title').textContent = `${a.name}: ${state.toLowerCase()}`
+    })
     hatch.disabled = !hatchery.eggs.some(({ state }) => hatchery.phase(state) === 'Shut')
     const scaring = !S.over && S.beast.hunt?.scaring // purple while it is only out to scare, red while it hunts
     beast.setAttribute('fill', scaring ? DREAD : RED)
@@ -538,7 +548,7 @@ export async function createNightView({ mapOf, map, box, panel, monster, legend,
     for (const { el, mood } of moods) el.style.display = rules.moods && mood ? '' : 'none'
     const it = S.beast.hunt ? doing(S.beast.hunt).replace(/\byou\b/g, 'them').replace(/^./, a => a.toLowerCase()) : 'asleep'
     const same = S.over && stays(rules, night.result(), nights), up = `${S.before + S.restored} of ${S.art.length}`
-    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${rules.own ? `paid ${S.pays.map(money).join(', ')}` : `${money(S.paid)} each`}, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · scared them ${times(numbers.moves[0].list.reduce((sum, m) => sum + (S.beast.hunt?.times[m.name] || 0), 0))} · caught ${times(S.caught)}${S.locks.length ? ` · locked rooms opened ${S.locks.filter(l => l.stage === 'used').length} of ${S.locks.length}` : ''}${hatchery.eggs.length ? ` · eggs hatched ${hatchery.seen.hatched} of ${hatchery.eggs.length}, spiders out ${hatchery.spiders.length}, took hold ${times(hatchery.seen.held)}` : ''}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
+    status.textContent = S.over ? `${ENDS[S.over]} after ${clock(S.time)}: ${S.restored} restored, ${rules.own ? `paid ${S.pays.map(money).join(', ')}` : `${money(S.paid)} each`}, caught ${times(S.caught)}. ${same ? `They get this museum again, with ${up} done.` : S.over === 'done' ? 'The museum is finished: next comes a new one.' : `This museum is gone, with ${up} done.`}` : `${rules.museum === 'night' ? '' : `Night ${nights} here · `}${clock(S.time)} · monster ${it}${rules.build && S.beast.stage !== 'Asleep' && night.built() < 1 ? ` (${Math.round(night.built() * 100)}% strength)` : ''} · scared them ${times(numbers.moves[0].list.reduce((sum, m) => sum + (S.beast.hunt?.times[m.name] || 0), 0))} · caught ${times(S.caught)}${S.locks.length ? ` · locked rooms opened ${S.locks.filter(l => l.stage === 'used').length} of ${S.locks.length}` : ''}${hatchery.eggs.length ? ` · eggs hatched ${hatchery.seen.hatched} of ${hatchery.eggs.length}, spiders out ${hatchery.spiders.length}, took hold ${times(hatchery.seen.held)}` : ''}${cast.hits ? ` · hit by the stage's cast ${times(cast.hits)}` : ''}${S.burnt ? ` · burnt ${S.burnt}` : ''}${rules.lives ? ` · lives left ${S.crew.map(p => Math.max(0, rules.lives - p.caught)).join(', ')}` : ''}${S.leaving ? ' · heading home' : ''}`
   }
   function restart() {
     if (!place) return
@@ -546,8 +556,9 @@ export async function createNightView({ mapOf, map, box, panel, monster, legend,
     seen = 0
     owed = 0
     hatchery.level(level)
-    hatchery.follow(night.state.time, hunted(), shut())
-    mirror?.night(night, level, lair, hatchery)
+    cast.level(level)
+    for (const one of [hatchery, cast]) one.follow(night.state.time, hunted(), shut())
+    mirror?.night(night, level, lair, hatchery, cast)
     if (shown) { drawMap(); draw(); setPlaying(playing) }
   }
   async function setMirror(on) {
@@ -560,7 +571,7 @@ export async function createNightView({ mapOf, map, box, panel, monster, legend,
     twin.setAttribute('aria-pressed', on)
     if (!on) return
     fast.value = speed = 1
-    mirror.night(night, level, lair, hatchery)
+    mirror.night(night, level, lair, hatchery, cast)
     mirror.watch(watched, spots[watched])
   }
   function setPlaying(on) {
@@ -582,10 +593,11 @@ export async function createNightView({ mapOf, map, box, panel, monster, legend,
       owed += Math.min(0.1, (now - last) / 1000) * speed
       const lazy = speed > 1
       let went = false
-      for (const from = performance.now(); owed >= STEP && !night.state.over; went = true) { mirror?.before(STEP, lazy); night.step(STEP); hatchery.follow(night.state.time, hunted(), shut()); if (!lazy) mirror?.after(lazy); owed -= STEP; if (performance.now() - from > BUDGET) owed %= STEP }
+      for (const from = performance.now(); owed >= STEP && !night.state.over; went = true) { mirror?.before(STEP, lazy); night.step(STEP); for (const one of [hatchery, cast]) one.follow(night.state.time, hunted(), shut()); if (!lazy) mirror?.after(lazy); owed -= STEP; if (performance.now() - from > BUDGET) owed %= STEP }
       if (lazy && went) mirror?.after(lazy)
       const moment = night.state.over ? night.state.time : night.state.time - STEP + owed
       hatchery.until(moment, BUDGET)
+      cast.until(moment, BUDGET)
       mirror?.time(moment)
       const S = night.state
       for (const e of S.log) if (e.time > seen) {

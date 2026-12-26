@@ -49,6 +49,7 @@ function HuntService:KnitInit()
 	self._trove = Trove.new()
 	self._out = self._trove:Extend() -- the ball that is in, and what goes with it
 	self._ball = nil :: BasePart?
+	self._comeAt = nil :: Vector3?
 	self._since = 0
 	self._pace = nil :: HuntPace.HuntPace?
 	self._temper = nil :: string?
@@ -162,7 +163,9 @@ function HuntService:_enter()
 	out:AddPromise(MonsterModel.Load()
 		:andThen(function()
 			self:_survey()
-			return self:_wayIn()
+			local at = self._comeAt -- a demo wants it there
+			self._comeAt = nil
+			return at or self:_wayIn()
 		end)
 		:andThen(function(at: Vector3?)
 			if at == nil then
@@ -253,6 +256,31 @@ function HuntService:KnitStart()
 	self._balls = Knit.GetService("TentacleBallService")
 	self._rooms = Knit.GetService("RoomService")
 	MonsterModel.Load():catch(warn)
+
+	-- A demo brings it in so many studs before you, awake.
+	Knit.GetService("DemoService"):On("Ball", function(player: Player, far: any)
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			local room = self._rooms:At(root.Position)
+			for studs = far, 10, -2 do
+				local at = root.Position + root.CFrame.LookVector * studs - Vector3.yAxis * 3
+				if self._rooms:At(at + Vector3.yAxis * 2) == room then
+					self._comeAt = at
+					break
+				end
+			end
+			Knit.GetService("GameFlowService"):Command("WakeMonster")
+		end
+	end)
+
+	-- And has it after you at once.
+	Knit.GetService("DemoService"):On("BallHunt", function()
+		local hunt = self._ball and self._balls:HunterOf(self._ball)
+		if hunt then
+			hunt.Director:Return(true)
+		end
+	end)
 
 	local function switched()
 		if Workspace:GetAttribute("TentacleBallEnabled") == true and Workspace:GetAttribute("LevelReady") == true then

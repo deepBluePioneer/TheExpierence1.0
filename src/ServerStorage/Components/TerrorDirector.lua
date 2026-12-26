@@ -673,6 +673,15 @@ function TerrorDirector.Startle(self: TerrorDirector, feet: Vector3, player: Pla
 	self:Scurry(feet)
 end
 
+-- Away from them at once, along the floor, whatever it was up to.
+function TerrorDirector.Bolt(self: TerrorDirector, feet: Vector3, player: Player, roots: { [Player]: BasePart })
+	self._plan += 1 -- whatever it was looking for
+	self._asking = false
+	self.Player, self.Root, self.Others = player, roots[player], roots
+	self:Scurry(feet)
+	self.Aloft = false
+end
+
 -- NavHunt: it is up on the ceiling.
 function TerrorDirector.Risen(self: TerrorDirector, feet: Vector3)
 	SCARES[self.Kind].Risen(self, feet)

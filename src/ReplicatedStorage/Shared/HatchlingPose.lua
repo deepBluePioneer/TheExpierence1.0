@@ -14,7 +14,12 @@
 	  Shared(phase, since, moving, clock, id) -> input  the same, worked out once for all that go in step at that
 	      clock (STEPS of them do not): for drawing a crowd. Good until the next call
 	  Place(x, y, z, nx, ny, nz, fx, fy, fz, out) -> place     Figure's place: at a point of a surface, n out of it, f ahead
+	  Cover(x, y, z, lx, ly, lz, ux, uy, uz, since, settings) -> x, y, z, nx, ny, nz, fx, fy, fz     where one is that holds on to
+	      the face you see through: right before your eyes (x, y, z), l the way you look, u up on your screen; its head leans in to
+	      you (CoverLean), and it writhes (CoverWrithe)
 	  Parts(detail, input, place, size, damage?, out?) -> { Part }     detail: 1 whole to 3 plainest
+	  Skin(detail, settings) -> { Detail } | nil     how fine its Skin is (Machines/Skin), if it has one; settings: HatchlingConfig
+	  Scale(size) -> number                    studs to a metre of the model
 	  Detail(rank, far, settings) -> detail    for the rank-th nearest (from 1), so many studs off
 ]]
 
@@ -40,6 +45,7 @@ local function plainer(k: number): any
 	local def: any = table.clone(Def :: any)
 	local less = (Def :: any).Plainer[k]
 	def.Bones, def.Parts, def.Spans = less.Bones, less.Parts, less.Spans
+	def.Skin, def.SkinToo = less.Skin, less.SkinToo
 	return def
 end
 Pose.Defs = { Def :: any, plainer(1), plainer(2) }
@@ -111,6 +117,37 @@ function Pose.Place(x: number, y: number, z: number, nx: number, ny: number, nz:
 	out[7], out[8], out[9] = nx, ny, nz
 	out[10], out[11], out[12] = fx, fy, fz
 	return out
+end
+
+function Pose.Cover(x: number, y: number, z: number, lx: number, ly: number, lz: number, ux: number, uy: number, uz: number, since: number, settings: any)
+	local ahead, writhe = settings.Cover, math.rad(settings.CoverWrithe)
+	local lean = math.rad(settings.CoverLean) + writhe * math.sin(since * 23)
+	local roll = writhe * math.sin(since * 17 + 1)
+	-- What is to the side on your screen (l x u), and its up and its side turned by the roll.
+	local sx, sy, sz = ly * uz - lz * uy, lz * ux - lx * uz, lx * uy - ly * ux
+	local c, s = math.cos(roll), math.sin(roll)
+	ux, uy, uz = ux * c + sx * s, uy * c + sy * s, uz * c + sz * s
+	c, s = math.cos(lean), math.sin(lean)
+	return x + lx * ahead,
+		y + ly * ahead,
+		z + lz * ahead,
+		lx * c + ux * s,
+		ly * c + uy * s,
+		lz * c + uz * s,
+		ux * c - lx * s,
+		uy * c - ly * s,
+		uz * c - lz * s
+end
+
+function Pose.Skin(detail: number, settings: any): { Detail: number }?
+	if not Pose.Defs[detail].Skin then
+		return nil
+	end
+	return { Detail = if detail == 1 then settings.Skin.Detail else settings.Skin.Simple }
+end
+
+function Pose.Scale(size: number): number
+	return size / Def.Stud
 end
 
 function Pose.Parts(detail: number, input: { number }, place: { number }, size: number, damage: number?, out: { Figure.Part }?): { Figure.Part }

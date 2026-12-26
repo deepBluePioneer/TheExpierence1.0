@@ -14,6 +14,8 @@
 	  Parts(egg, input?, damage?, out?) -> { Part }   where each part is now, in the world
 	      egg: { x, y, z (the floor under its middle), size, turn, lean, leanTo } (Museum/Eggs)
 	      input: what its machine says (EggFeel.Pose); none: shut. damage: 0 whole (Figure)
+	  Place(egg) -> place         Figure's place, for its Skin (Machines/Skin): good until the next call of either
+	  Scale(egg) -> number        studs to a metre of the model
 	  Extent(egg) -> reach, high  studs from its middle to the furthest it gets sideways in any of its tapes,
 	                              and from the floor to the highest
 	  Reach(egg), High(egg)       each alone
@@ -82,6 +84,12 @@ local function stand(egg: Egg): { number }
 		end
 	end
 	return place
+end
+
+EggModel.Place = stand
+
+function EggModel.Scale(egg: Egg): number
+	return SCALE * egg.size
 end
 
 function EggModel.Parts(egg: Egg, input: { number }?, damage: number?, out: { Part }?): { Part }

@@ -15,11 +15,13 @@ import {BODY, HIP_Y, LEGS, PERCH, SPIDER} from './spider-kin.js';
 
 const RAD = Math.PI / 180;
 export const COL = {
-  frame: '#3d4046', steel: '#aab0b6', accent: '#e3562a',
-  shield: '#27303a', // its head shield: blued steel
-  tail: '#7d2f29', // its tail shell: red oxide
-  guard: '#27303a',
-  band: '#b28a3e',
+  frame: '#6b3a36', steel: '#aab0b6', accent: '#e3562a',
+  // flesh over the machine
+  shield: '#c9796b',
+  tail: '#b5534d', // rawer
+  guard: '#cf8577',
+  limb: '#d9968a', // its legs and its belly, where the game draws them smooth
+  band: '#84393a', // sinew
   glow: '#9eff6b', // its eyes: the eggs' own green
 };
 export const DAMAGE = ['WHOLE', 'ITS TAIL SHELL', 'ITS LEG GUARDS', 'ITS HEAD SHIELD'];
@@ -44,7 +46,14 @@ export function buildSpider(THREE, {flat = false} = {}) {
   const DECK = HIP_Y + 0.017;
   const KEEL = HIP_Y - 0.017;
   put(B, box(0.074, 0.003, 0.084), FRAME, v(0, DECK, 0.002));
-  put(B, box(0.07, 0.003, 0.07), FRAME, v(0, KEEL, 0));
+  // where the game draws it smooth, a bar here is a round, tapered limb there, and the keel a belly (plain.js)
+  const smooth = (m, path, radii, side) => (Object.assign(m.userData, {region: 'body', smooth: {path: path.map((p) => p.toArray()), radii, side: side.toArray(), color: COL.limb}}), m);
+  smooth(put(B, box(0.07, 0.003, 0.07), FRAME, v(0, KEEL, 0)), [-0.046, -0.034, -0.012, 0.016, 0.036, 0.046].map((z) => v(0, KEEL - 0.004, z)), [[0.01, 0.002], [0.028, 0.0055], [0.035, 0.0075], [0.035, 0.0075], [0.028, 0.0055], [0.01, 0.002]], v(1, 0, 0));
+  // and ribs under it, which show through the belly
+  for (const z of [-0.02, 0, 0.02]) {
+    const over = [-1, -0.8, -0.4, 0, 0.4, 0.8, 1].map((k) => [0.035 * k, KEEL - 0.004 - 0.0086 * Math.sqrt(1 - k * k), z]);
+    Object.assign(put(B, loft(over, over.map((_p, i) => (i % 6 ? [0.0014, 0.0014] : [0.0006, 0.0006])), [0, 0, 1], 6), M(COL.band, 0.7, 0)).userData, {region: 'body', plain: []});
+  }
   for (const sx of [-1, 1]) for (const z of BODY.posts) axle(B, v(sx * BODY.post, HIP_Y, z), Y, 0.0032, DECK - KEEL);
   bar(B, v(0, DECK, -0.04), v(0, DECK + 0.004, -0.128), 0.01, FRAME, 0.004); // the spine, back over the tail
 
@@ -77,7 +86,8 @@ export function buildSpider(THREE, {flat = false} = {}) {
       gBarAt.add(gBar);
       const mine = LEGS.filter((l) => l.set === set && l.side === side);
       const zs = [...BODY.posts, ...mine.map((l) => BODY.hipZ[l.i])];
-      bar(gBar, v(0, 0, Math.min(...zs) - 0.004), v(0, 0, Math.max(...zs) + 0.004), 0.006, FRAME, 0.004);
+      const must = (m) => (m.userData.must = true, m); // small, and it holds a leg to the body: the game's copy has it (export.mjs)
+      must(bar(gBar, v(0, 0, Math.min(...zs) - 0.004), v(0, 0, Math.max(...zs) + 0.004), 0.006, FRAME, 0.004));
       rig.posed.push((pose) => {
         gLink2.quaternion.copy(gLink.quaternion);
         gBarAt.quaternion.copy(gLink.quaternion).invert();
@@ -91,19 +101,21 @@ export function buildSpider(THREE, {flat = false} = {}) {
         const up = new V3().crossVectors(out, Y); // about this, it rises
         const along = (r, e) => out.clone().multiplyScalar(r * Math.cos(e)).addScaledVector(Y, r * Math.sin(e));
         const hip = v(0, HIP_Y - y, BODY.hipZ[leg.i]);
-        put(gBar, box(0.008, Math.abs(HIP_Y - y) + 0.008, 0.008), FRAME, v(0, (HIP_Y - y) / 2, BODY.hipZ[leg.i]));
+        must(put(gBar, box(0.008, Math.abs(HIP_Y - y) + 0.008, 0.008), FRAME, v(0, (HIP_Y - y) / 2, BODY.hipZ[leg.i])));
         const gLift = mount(J[leg.lift], gBar, hip, up, along(1, 115 * RAD), {key: `lift${leg.name}`, brace: v(0, HIP_Y - y, BODY.hipZ[leg.i])});
         axle(gLift, v(0, 0, 0), up, 0.003, 0.014);
-        put(gLift, box(0.01, 0.012, 0.01), FRAME, along(0.004, 60 * RAD));
+        must(put(gLift, box(0.01, 0.012, 0.01), FRAME, along(0.004, 60 * RAD)));
         const gOpen = mount(J.open, gLift, v(0, 0, 0), up, along(1, (BODY.up + 100) * RAD), {key: `open${leg.name}`, offset: -J.open.theta, brace: along(0.008, 70 * RAD)});
         const knee = along(BODY.femur, BODY.up * RAD);
-        bar(gOpen, v(0, 0, 0), knee, 0.006, FRAME, 0.0035);
+        const between = (a, b, ks) => ks.map((k) => a.clone().lerp(b, k));
+        smooth(must(bar(gOpen, v(0, 0, 0), knee, 0.006, FRAME, 0.0035)), between(v(0, 0, 0), knee, [0, 0.3, 0.7, 1]), [[0.0045, 0.004], [0.0042, 0.0038], [0.0034, 0.0032], [0.0032, 0.0032]], up);
         axle(gOpen, knee, up, 0.0028, 0.012);
         const gKnee = new THREE.Group();
         gKnee.position.copy(knee);
         gOpen.add(gKnee);
         const shin = along(BODY.tibia, (BODY.up - BODY.knee) * RAD);
-        bar(gKnee, along(-0.012, (BODY.up - BODY.knee) * RAD), shin.clone().multiplyScalar(0.93), 0.0045, STEEL, 0.003);
+        const heel = along(-0.012, (BODY.up - BODY.knee) * RAD);
+        smooth(bar(gKnee, heel, shin.clone().multiplyScalar(0.93), 0.0045, STEEL, 0.003), between(heel, shin, [0, 0.12, 0.4, 0.75, 0.97]), [[0.0018, 0.0018], [0.0036, 0.0034], [0.0031, 0.0028], [0.0022, 0.002], [0.0012, 0.0012]], up);
         put(gKnee, rig.ball, DARK, shin.clone().multiplyScalar(0.97)).scale.setScalar(0.0042); // its foot: a rubber tip
         feet.push(mark(gKnee, shin.x, shin.y, shin.z));
         // the tie rod: from a lug at the hip to the horn behind the knee, so the knee folds as the femur comes down
@@ -122,7 +134,7 @@ export function buildSpider(THREE, {flat = false} = {}) {
         const mid = (a, b, k) => a.clone().lerp(b, k).toArray();
         shell('legs', gOpen, loft([mid(v(0, 0, 0), knee, 0.2), mid(v(0, 0, 0), knee, 0.55), mid(v(0, 0, 0), knee, 0.98)].map(([x, yy, z]) => [x, yy + 0.006, z]), [[0.006, 0.0035], [0.0075, 0.004], [0.006, 0.0035]], [0, 1, 0], 8), COL.guard, v(0, 0, 0), along(0.5, 80 * RAD));
         shell('legs', gKnee, loft([mid(v(0, 0, 0), shin, 0.04), mid(v(0, 0, 0), shin, 0.5), mid(v(0, 0, 0), shin, 0.9)].map(([x, yy, z]) => [x + out.x * 0.005, yy, z + out.z * 0.005]), [[0.0055, 0.0035], [0.0045, 0.003], [0.002, 0.002]], [0, 1, 0], 8), COL.guard, v(0, 0, 0), out.clone().multiplyScalar(0.5));
-        shell('legs', gOpen, rig.ball, COL.band, knee.clone(), along(0.5, 60 * RAD), [0.0062, 0.0062, 0.0062]);
+        shell('legs', gOpen, rig.ball, COL.band, knee.clone(), along(0.5, 60 * RAD), [0.0062, 0.0062, 0.0062]).userData.must = true;
         rig.tear(0);
         if (leg.name === 'L1') Object.assign(anchors, {lift: mark(gBar, hip.x + out.x * 0.01, hip.y + 0.016, hip.z + out.z * 0.01), open: mark(gOpen, knee.x * 0.5, knee.y * 0.5 + 0.012, knee.z * 0.5), knee: mark(gOpen, knee.x, knee.y, knee.z), foot: feet.at(-1)});
         if (leg.name === 'R2') anchors.tie = mark(gLift, lug.x, lug.y, lug.z);
@@ -179,7 +191,7 @@ export function buildSpider(THREE, {flat = false} = {}) {
   gFangR.position.set(-0.009, 0.05, 0.05);
   B.add(gFangR);
   for (const [g, sx] of [[gFangL, 1], [gFangR, -1]]) {
-    put(g, loft([[0, 0.004, 0], [sx * 0.002, -0.012, 0.004], [-sx * 0.003, -0.026, 0.008]], [[0.0045, 0.0045], [0.0038, 0.0038], [0.0008, 0.0008]], [1, 0, 0], 8), BRASS);
+    put(g, loft([[0, 0.004, 0], [sx * 0.002, -0.012, 0.004], [-sx * 0.003, -0.026, 0.008]], [[0.0045, 0.0045], [0.0038, 0.0038], [0.0008, 0.0008]], [1, 0, 0], 8), BRASS).userData.region = 'head'; // drawn with its skin (plain.js)
     axle(g, v(0, 0, 0), Z, 0.0025, 0.01);
   }
   const fangTie = put(B, UNIT, STEEL);
@@ -256,24 +268,32 @@ export const PARTS = [
  * four bars from foot to foot, crossed, that scissor as its bars row. data: the full copy's; bones(u): where they are with inputs u
  */
 function plainer(data, bones) {
-  const [JET, OXIDE, STEEL] = [[0.153, 0.188, 0.227], [0.49, 0.184, 0.161], [0.4, 0.42, 0.45]];
+  const [SHIELD, TAIL, LIMB] = [[0.788, 0.475, 0.42], [0.71, 0.325, 0.302], [0.851, 0.588, 0.541]]; // COL's
   const [nJ, FULL, BODY_BONE] = [data.Joints.length, [1, 0, 0, 0, 1, 0], 2];
   const eyes = nJ + data.Channels.findIndex((c) => c[0] === 'eyes') + 1;
   const ball = (size, at, color) => [BODY_BONE, 1, ...size, ...at, ...FULL, ...color, 1, 0, 0];
   const bar = (a, b, r, color) => [...a, ...b, r, 0, 0, ...color, 1, 0];
+  const u = Array(nJ + data.Channels.length + 2).fill(0);
+  u[data.Joints.findIndex((j) => j[0] === 'open')] = SPIDER.J.open.theta;
+  const B = bones(u); // standing
+  // A thigh starts inside the body, beside its hip, so that no gap opens as the bars row.
+  const hip = (knee) => {
+    const d = B[knee[0]].p.clone().sub(B[BODY_BONE].p);
+    return [BODY_BONE, 0.5 * d.dot(B[BODY_BONE].x), d.dot(B[BODY_BONE].y), d.dot(B[BODY_BONE].z)];
+  };
   const legs = LEGS.map((_l, k) => ({foot: data.Contacts[k], knee: data.Contacts[k + 8]}));
   const simple = {
     Parts: [
-      ball([0.074, 0.062, 0.1], [0, 0.004, -0.088], OXIDE),
-      ball([0.08, 0.05, 0.1], [0, 0.012, 0.002], JET),
+      ball([0.074, 0.062, 0.1], [0, 0.004, -0.088], TAIL),
+      ball([0.08, 0.05, 0.1], [0, 0.012, 0.002], SHIELD),
       [BODY_BONE, 1, 0.044, 0.011, 0.014, 0, 0.0235, 0.048, ...FULL, 0.114, 0.165, 0.094, 3, 0, eyes],
     ],
-    Spans: legs.flatMap(({foot, knee}) => [bar([knee[0], 0, 0, 0], knee, 0.0065, JET), bar(knee, foot, 0.0045, STEEL)]),
+    // smooth, its two shells are the whole one's own
+    Skin: data.Skin.filter((s) => s[0] === BODY_BONE),
+    SkinToo: [1, 2],
+    Spans: legs.flatMap(({foot, knee}) => [bar(hip(knee), knee, 0.0065, SHIELD), bar(knee, foot, 0.0045, LIMB)]),
   };
   // where a foot is on the bar that rows it, standing
-  const u = Array(nJ + data.Channels.length + 2).fill(0);
-  u[data.Joints.findIndex((j) => j[0] === 'open')] = SPIDER.J.open.theta;
-  const B = bones(u);
   const onBar = (k) => {
     const [bone, x, y, z] = legs[k].foot;
     const at = B[bone].p.clone().addScaledVector(B[bone].x, x).addScaledVector(B[bone].y, y).addScaledVector(B[bone].z, z);
@@ -283,8 +303,8 @@ function plainer(data, bones) {
     return [row, d.dot(B[row].x), d.dot(B[row].y), d.dot(B[row].z)];
   };
   const far = {
-    Parts: [ball([0.078, 0.066, 0.104], [0, 0.004, -0.088], OXIDE), ball([0.08, 0.054, 0.104], [0, 0.01, 0.002], JET)],
-    Spans: [[0, 7], [1, 6], [2, 5], [3, 4]].map(([a, b]) => bar(onBar(a), onBar(b), 0.006, STEEL)),
+    Parts: [ball([0.078, 0.066, 0.104], [0, 0.004, -0.088], TAIL), ball([0.08, 0.054, 0.104], [0, 0.01, 0.002], SHIELD)],
+    Spans: [[0, 7], [1, 6], [2, 5], [3, 4]].map(([a, b]) => bar(onBar(a), onBar(b), 0.006, LIMB)),
   };
   return [simple, far];
 }

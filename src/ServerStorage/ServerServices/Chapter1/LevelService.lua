@@ -48,6 +48,7 @@ local Promise = require(ReplicatedStorage.Packages.promise)
 local Config = require(ReplicatedStorage.Source.Shared.LevelConfig)
 local LevelAssets = require(ServerStorage.Source.Level.LevelAssets)
 local LevelBuilder = require(ServerStorage.Source.Level.LevelBuilder)
+local DemoConfig = require(ReplicatedStorage.Source.Shared.DemoConfig)
 local GridConfig = require(ReplicatedStorage.Source.Shared.GridConfig)
 local GridLevel = require(ServerStorage.Source.GridLevel.GridLevel)
 local MuseumLevel = require(ServerStorage.Source.Museum.Level)
@@ -201,7 +202,10 @@ function LevelService:_build()
 
 	local ok, err
 	if Config.Builder == "Generated" then
-		ok, err = self:_buildMuseum(Config.Seed, Config.Rooms)
+		-- Studio: Workspace's DemoMuseum, set before Play, asks for the small one the demos run in (DemoService).
+		local demo = RunService:IsStudio() and Workspace:GetAttribute("DemoMuseum") == true
+		local of = if demo then DemoConfig else Config
+		ok, err = self:_buildMuseum(of.Seed, of.Rooms)
 	elseif Config.Builder == "Grid" then
 		ok, err = pcall(function()
 			self.Client.GridReport:Set(GridLevel.Build(self._gridSettings))

@@ -91,7 +91,7 @@ for (let k = 0; k < 400; k++) {
     need(gone < 3, `its fire is still there ${gone.toFixed(1)} s after, ${at}`)
   }
   need(Math.min(...bangs) > 0.85 && Math.max(...bangs) < 1.01, `it catches with a push of ${bangs.map(v => v.toFixed(2))} at 30, 60 and 144 frames`)
-  need(Math.min(...reach) > 15 && Math.max(...reach) < 40 && Math.max(...reach) - Math.min(...reach) < 4, `it reaches ${reach.map(v => v.toFixed(1))} studs at 30, 60 and 144 frames`)
+  need(Math.min(...reach) > 28 && Math.max(...reach) < 50 && Math.max(...reach) - Math.min(...reach) < 4, `it reaches ${reach.map(v => v.toFixed(1))} studs at 30, 60 and 144 frames`)
 }
 if (wrong) process.exit(console.log(`${wrong} wrong`) || 1)
 console.log('ok    it walks, steps, jumps, holds and fires as in Roblox')

@@ -14,17 +14,21 @@
 // Shapes: a box is a Block, a cylinder a Rod (a round bar along its Up), a ball a Ball (an ellipsoid). A loft is cut
 // into a few Balls or Rods along its path, a ring is a flat Rod, a tube a few Rods, anything else the Ball that fills
 // its box, unless the model gives its own (mesh.userData.plain: [{shape, size, at, right, up}], in the mesh's frame).
-// A figure keeps its biggest parts, as many as its budget (GAME) lets: all of a size go in or out together.
+// The shell (GAME: bare or skin) is given as it is as well, piece by piece: the balls, tubes, lofts, turned plates and rings the
+// model makes it of (and what else it marks with a region: rig.js's shell does), for the game to make smooth meshes of in code (Shared/Machines/Skin.lua).
+// One with userData.smooth {path, radii, side, color} is that loft there, in its parent's frame, instead of what it is here.
+// A figure keeps its biggest parts, as many as its budget (GAME) lets: all of a size go in or out together. A small one
+// that holds others together is kept as well (mesh.userData.must).
 import {CAST} from './cast.js';
 import {BROOD} from './hatchery/brood.js';
 
 /** the game's copy of each: its file, how many parts it may have, and what its model is built with */
 export const GAME = {
-  dodo: {file: 'DodoFigure', parts: 150},
-  owl: {file: 'OwlFigure', parts: 150},
-  maestro: {file: 'MaestroFigure', parts: 150},
-  spider: {file: 'SpiderFigure', parts: 64},
-  egg: {file: 'EggFigure', parts: 76, build: {brood: false}},
+  dodo: {file: 'DodoFigure', parts: 150, bare: true},
+  owl: {file: 'OwlFigure', parts: 150, bare: true},
+  maestro: {file: 'MaestroFigure', parts: 150, bare: true},
+  spider: {file: 'SpiderFigure', parts: 64, skin: true},
+  egg: {file: 'EggFigure', parts: 76, build: {brood: false}, skin: true},
 };
 export const FIGURES = [...CAST, ...BROOD];
 export const SHAPE_NAMES = ['', 'Ball', 'Block', 'Rod', 'Wedge'];
@@ -188,6 +192,8 @@ function study(F, opt = GAME[F.id]) {
       mat: lit >= 0 ? MATS.Neon : (m.metalness ?? 0) >= 0.25 ? MATS.Metal : MATS.Plastic,
       stage: mesh.userData.stage ?? 0,
       lit: lit < 0 ? 0 : nJ + lit + 1,
+      must: !!mesh.userData.must,
+      worn: !!mesh.userData.region,
     };
   };
   const perp = (dir, like) => {
@@ -338,6 +344,46 @@ function study(F, opt = GAME[F.id]) {
     }
     left.push([big(), `${mesh.geometry.type} that moves in its group`]);
   }
+  // ---- its shell, as the model shapes it: [bone, kind (1 ball, 2 tube, 3 loft, 4 turned, 5 ring), colour, numbers, whether it stays on
+  // whatever happens (a beak, the shoes)], in the bone's frame
+  const costume = [];
+  for (const mesh of opt.bare || opt.skin ? nodes : []) {
+    if (!mesh.isMesh || !mesh.userData.region || hidden(mesh)) continue;
+    const k = at.get(mesh), g = mesh.geometry, P = g.parameters ?? {};
+    if (!still(k)) throw Error(`${F.id}: a piece of its shell moves in its group`);
+    const [bone, m] = hold(mesh);
+    const around = m.clone();
+    const L = split(m.multiply(Z.local[k]));
+    const frame = [...arr(L.p), ...arr(L.x), ...arr(L.y)];
+    let kind, numbers;
+    if (mesh.userData.smooth) {
+      const {path, radii, side} = mesh.userData.smooth;
+      kind = 3;
+      numbers = [...arr(V(...side).transformDirection(around)), ...path.flatMap((p, i) => [...arr(V(...p).applyMatrix4(around)), ...radii[i]])];
+    } else if (g.userData.loft) {
+      const {path, radii, side} = g.userData.loft;
+      if (Math.max(...L.s) - Math.min(...L.s) > 1e-6) throw Error(`${F.id}: a loft is stretched`);
+      kind = 3;
+      numbers = [...arr(V(...side).transformDirection(m)), ...path.flatMap((p, i) => [...arr(V(...p).applyMatrix4(m)), ...radii[i].map((v) => v * L.s[0])])];
+    } else if (g.type === 'SphereGeometry') {
+      // a point of three's ball at phi is at (-cos, sin) of x and z
+      kind = 1;
+      numbers = [...frame, ...L.s.map((v) => v * P.radius), P.phiStart ?? 0, P.phiLength ?? 2 * Math.PI, P.thetaLength ?? Math.PI];
+    } else if (g.type === 'CylinderGeometry' || g.type === 'ConeGeometry') {
+      kind = 2;
+      numbers = [...frame, L.s[0], L.s[2], P.radiusBottom ?? P.radius, P.radiusTop ?? 0, P.height * L.s[1], P.openEnded ? 1 : 0];
+    } else if (g.userData.turned) {
+      const {outline, t, a, w, shift = [0, 0, 0]} = g.userData.turned;
+      if (Math.max(...L.s) - Math.min(...L.s) > 1e-6) throw Error(`${F.id}: a turned plate is stretched`);
+      kind = 4;
+      numbers = [...arr(V(...shift).applyMatrix4(m)), ...arr(L.x), ...arr(L.y), (a * Math.PI) / 180, (w * Math.PI) / 180, ...outline.flatMap(([r, y]) => [r - t / 2, y].map((v) => v * L.s[0]))];
+    } else if (g.userData.hoop) {
+      const {r, tube, y} = g.userData.hoop;
+      kind = 5;
+      numbers = [...arr(V(0, y, 0).applyMatrix4(m)), ...arr(L.x), ...arr(L.y), r * L.s[0], tube * L.s[0]];
+    } else throw Error(`${F.id}: its shell has a ${g.type}`);
+    costume.push([bone, kind, (mesh.userData.smooth?.color ? [1, 3, 5].map((k) => parseInt(mesh.userData.smooth.color.slice(k, k + 2), 16) / 255) : look(mesh).color).map((c) => Number(c.toFixed(3))), numbers, mesh.userData.stage ? 0 : 1]);
+  }
   // the cylinders: a thin rod from anchor to pin, and the body on it
   for (const c of fig.cyls ?? []) {
     if (hidden(c.parent)) continue;
@@ -369,7 +415,7 @@ function study(F, opt = GAME[F.id]) {
     const d = it.size ? [...it.size].sort((a, b) => b - a) : [it.rest, 2 * it.r, 2 * it.r].sort((a, b) => b - a);
     return Math.sqrt(d[0] * d[1]);
   };
-  const sizes = [...parts.filter((x) => !x.lit).map(size), ...spans.map(size)].sort((a, b) => b - a);
+  const sizes = [...parts.filter((x) => !x.lit && !x.must).map(size), ...spans.map(size)].sort((a, b) => b - a);
   const lit = parts.filter((x) => x.lit).length;
   let least = 0;
   const room = opt.parts - lit;
@@ -377,9 +423,119 @@ function study(F, opt = GAME[F.id]) {
     least = sizes[room - 1];
     while (sizes.filter((v) => v >= least * (1 - 1e-6)).length > room) least = sizes[sizes.findLastIndex((v) => v > least * (1 + 1e-6))];
   }
-  const keep = (it) => it.lit || size(it) >= least * (1 - 1e-6);
-  const dropped = parts.filter((x) => !keep(x)).length + spans.filter((x) => !keep(x)).length;
-  return {F, K, fig, nJ, nC, NI, bones, parts: parts.filter(keep), spans: spans.filter(keep), contacts, left, dropped, least, tries, at, worldOf};
+  const keep = (it) => it.lit || it.must || size(it) >= least * (1 - 1e-6);
+  const mine = new Set([...parts, ...spans].filter(keep));
+  spans.forEach((x, k) => x.kind && mine.has(x) && mine.add(spans[k - 1])); // a cylinder and the rod in it
+  if (opt.bare) settle([...parts, ...spans].filter((x) => !x.stage), mine, [Z, ...all.filter((_S, k) => k % Math.ceil(all.length / 16) === 1)].map((S) => (bone) => worldOf(S, bone)));
+  const dropped = parts.length + spans.length - mine.size;
+  return {F, K, fig, nJ, nC, NI, bones, parts: parts.filter((x) => mine.has(x)), spans: spans.filter((x) => mine.has(x)), costume, contacts, left, dropped, least, tries, at, worldOf};
+}
+
+// ------------------------------------------------------------ nothing hangs in the air
+// With the shell off, a part or two that touch nothing else: what the model joins them by is kept too, small as it is;
+// if no single part does, they go. A larger piece (a head) is always joined, by as many as it takes.
+const TOUCH = 0.008; // m
+function settle(items, mine, worlds) {
+  // each as a solid, in each of a few poses: points all over it, and how far a point is from it
+  const solids = worlds.map(() => new Map());
+  const solid = (it, pose = 0) => {
+    if (solids[pose].has(it)) return solids[pose].get(it);
+    const world = worlds[pose];
+    const m = new THREE.Matrix4();
+    let [half, ball] = [null, it.shape === 'Ball'];
+    if (it.size) {
+      const [x, y] = [it.right, it.up].map((d) => d.clone().normalize());
+      m.makeBasis(x, y, V().crossVectors(x, y)).setPosition(it.at).premultiply(world(it.bone));
+      half = it.size.map((v) => v / 2);
+    } else {
+      const [a, b] = [it.a, it.b].map(([bone, p]) => p.clone().applyMatrix4(world(bone)));
+      if (it.kind === 1 && it.len) b.sub(a).setLength(it.len).add(a); // a cylinder's body, on its anchor
+      const y = b.clone().sub(a);
+      half = [it.r, y.length() / 2, it.r];
+      const x = V().crossVectors(y.normalize(), Math.abs(y.y) < 0.9 ? V(0, 1, 0) : V(1, 0, 0)).normalize();
+      m.makeBasis(x, y, V().crossVectors(x, y)).setPosition(a.lerp(b, 0.5));
+    }
+    const back = m.clone().invert();
+    const round = it.shape === 'Rod' || !it.size;
+    const steps = half.map((h) => Math.max(1, Math.ceil(h / 0.01)));
+    const points = [];
+    for (let i = -steps[0]; i <= steps[0]; i++) for (let j = -steps[1]; j <= steps[1]; j++) for (let k = -steps[2]; k <= steps[2]; k++) {
+      if (Math.abs(i) < steps[0] && Math.abs(j) < steps[1] && Math.abs(k) < steps[2]) continue; // its outside
+      const e = [i / steps[0], j / steps[1], k / steps[2]];
+      const l = ball ? Math.hypot(...e) : 1;
+      const c = round ? Math.max(1, Math.hypot(e[0], e[2])) : l;
+      points.push(V((e[0] * half[0]) / c, (e[1] * half[1]) / (ball ? l : 1), (e[2] * half[2]) / c).applyMatrix4(m));
+    }
+    const off = V();
+    const far = (p) => {
+      off.copy(p).applyMatrix4(back);
+      if (ball) return (Math.hypot(off.x / half[0], off.y / half[1], off.z / half[2]) - 1) * Math.min(...half);
+      const y = Math.abs(off.y) - half[1];
+      if (round) return Math.hypot(Math.max(0, Math.hypot(off.x, off.z) - half[0]), Math.max(0, y));
+      return Math.hypot(Math.max(0, Math.abs(off.x) - half[0]), Math.max(0, y), Math.max(0, Math.abs(off.z) - half[2]));
+    };
+    const made = {points, far, at: V().setFromMatrixPosition(m), r: Math.hypot(...half)};
+    solids[pose].set(it, made);
+    return made;
+  };
+  const points = (it) => solid(it).points;
+  const known = new Map();
+  const gap = (one, two) => {
+    if (!known.has(one)) known.set(one, new Map());
+    const mine = known.get(one);
+    if (!mine.has(two)) {
+      let most = 0;
+      for (let pose = 0; pose < worlds.length && most < 4 * TOUCH; pose++) {
+        const [p, q] = [solid(one, pose), solid(two, pose)];
+        if (p.at.distanceTo(q.at) > p.r + q.r + 4 * TOUCH) most = Infinity;
+        else most = Math.max(most, Math.min(...p.points.map(q.far), ...q.points.map(p.far)));
+      }
+      mine.set(two, most);
+    }
+    return mine.get(two);
+  };
+  const touch = (one, two, wide = 1) => gap(one, two) < wide * TOUCH;
+  // A cylinder hangs on what it touches, and holds nothing up. (Parts come before spans in items.)
+  const has = items.filter((it) => mine.has(it));
+  const spare = items.filter((it) => !mine.has(it) && it.size);
+  const seen = new Set();
+  const islands = [];
+  for (const it of has) {
+    if (seen.has(it)) continue;
+    const island = [it];
+    seen.add(it);
+    for (const one of island) if (one.size) for (const two of has) if (!seen.has(two) && touch(one, two)) island.push(two), seen.add(two);
+    islands.push(island);
+  }
+  islands.sort((a, b) => b.length - a.length);
+  const main = islands.shift();
+  const apart = islands.filter((island) => !island.some((it) => points(it).some((p) => p.y < 0.01))); // (the post it is docked to stands by itself)
+  // the shortest way over parts that were left out, from an island to the rest
+  const way = (island, wide) => {
+    const from = new Map(spare.filter((it) => island.some((one) => (one.size || island.length <= 2) && touch(it, one, wide))).map((it) => [it, null]));
+    for (const it of from.keys()) {
+      if (main.some((one) => one.size && touch(it, one, wide))) {
+        const chain = [];
+        for (let on = it; on; on = from.get(on)) chain.push(on);
+        return chain;
+      }
+      for (const next of spare) if (!from.has(next) && touch(it, next, wide)) from.set(next, it);
+    }
+  };
+  const loose = (island) => island.length <= 2 && island.every((it) => it.mat === MATS.Metal); // not worth more than a part to hold it
+  for (let wide = 1; wide <= 3; wide++) {
+    for (let k = 0; k < apart.length; k++) {
+      const chain = way(apart[k], wide);
+      if (!chain || (loose(apart[k]) && (wide > 1 || chain.length > 1))) continue;
+      for (const it of chain) mine.add(it);
+      main.push(...chain, ...apart.splice(k, 1)[0]);
+      k = -1; // what could not be joined before may be now
+    }
+  }
+  for (const island of apart) {
+    if (!loose(island)) throw Error(`${island.length} parts hang in the air, and nothing in the model joins them`);
+    for (const it of island) mine.delete(it);
+  }
 }
 
 // ------------------------------------------------------------ the data, as the game's file has it
@@ -420,6 +576,9 @@ function dataOf(S) {
     Parts: S.parts.map((x) => [x.bone, SHAPES[x.shape], ...x.size.map(n), ...list(x.at), ...list(x.right), ...list(x.up), ...x.color.map((c) => Number(c.toFixed(3))), x.mat, x.stage, x.lit]),
     // bone and point (3) of each end, radius, kind (0 from end to end, 1 a body at the first end, 2 a body in the middle), the body's length, colour (3), material, stage
     Spans: S.spans.map((x) => [x.a[0], ...list(x.a[1]), x.b[0], ...list(x.b[1]), n(x.r), x.kind, n(x.len), ...x.color.map((c) => Number(c.toFixed(3))), x.mat, x.stage]),
+    // bone, 1 a ball, 2 a tube, 3 a loft, 4 turned or 5 a ring, colour (3), its numbers (Skin.lua says which), 1: it never comes off
+    Skin: S.costume.length ? S.costume.map(([b, kind, color, numbers, stays]) => [b, kind, color, numbers.map(n), stays]) : undefined,
+    SkinToo: S.costume.length ? S.parts.flatMap((x, k) => (x.worn && !x.stage ? [k + 1] : [])) : undefined, // the parts of those that never do
     Contacts: S.contacts?.map(([b, at]) => [b, ...list(at)]),
     ContactBones: S.contacts && [...need].sort((a, b) => a - b),
   });
@@ -427,7 +586,7 @@ function dataOf(S) {
   return data;
 }
 /** plainer bodies on the same machine, for one seen from further off: {Parts, Spans} on only the bones they need */
-function pruned(data, {Parts, Spans}) {
+function pruned(data, {Parts, Spans, Skin, SkinToo}) {
   const need = new Set();
   for (const b of [...Parts.map((p) => p[0]), ...Spans.flatMap((s) => [s[0], s[4]])]) for (let k = b; k; k = data.Bones[k - 1][0]) need.add(k);
   const kept = [...need].sort((a, b) => a - b);
@@ -436,6 +595,8 @@ function pruned(data, {Parts, Spans}) {
     Bones: kept.map((b) => [now(data.Bones[b - 1][0]), ...data.Bones[b - 1].slice(1)]),
     Parts: Parts.map((p) => [now(p[0]), ...p.slice(1)]),
     Spans: Spans.map((s) => [now(s[0]), ...s.slice(1, 4), now(s[4]), ...s.slice(5)]),
+    Skin: Skin?.map((s) => [now(s[0]), ...s.slice(1)]),
+    SkinToo,
   };
 }
 
@@ -470,6 +631,7 @@ function fileOf(S, data = dataOf(S)) {
     `\t2 metal, 3 glows), the stage of damage that takes it off (0: never), the input that lights it (0: none).`,
     `\tA span: bone and point of one end, of the other, radius, kind (0 end to end, 1 a body at the first end, 2 a`,
     `\tbody in the middle), the body's length, colour, material, stage.`,
+    ...(data.Skin ? [`\tSkin: its shell again, as the model shapes it, for Shared/Machines/Skin to make smooth meshes of.`, `\tSkinToo: the parts it draws as well, besides those with a stage.`] : []),
     ...(data.Plainer ? [`\tPlainer: the same machine with fewer parts (${data.Plainer.map((p) => p.Parts.length + p.Spans.length).join(', then ')}), on only the bones they need.`] : []),
     ']]',
     '',

@@ -21,8 +21,8 @@ return table.freeze({
 	SpareFar = 40, -- studs from everyone, and out of their room, before one may be taken away to make place for new ones
 
 	-- How big, times the model's own size (a stud across)
-	SizeLeast = 0.6,
-	SizeMost = 0.8,
+	SizeLeast = 1.1,
+	SizeMost = 1.4,
 
 	-- How they run (a player does 16 studs a second)
 	PaceLeast = 13,
@@ -42,28 +42,40 @@ return table.freeze({
 	MillFor = 6, -- seconds they go on round a place you have hidden in
 
 	-- The leap at a face
-	Grips = 3, -- on one player at once, and on their way there
-	LeapEvery = 0.5, -- seconds between two leaps at the same player
+	Grips = 1, -- on one player at once, and on their way there: one covers all you see
+	LeapEvery = 2.5, -- seconds between two leaps at the same player
 	LeapRest = 5, -- seconds before the same spider leaps again
 	LeapLeast = 2, -- studs from it to the face
-	LeapMost = 8,
-	LeapPace = 17, -- studs a second through the air
+	LeapMost = 10,
+	LeapPace = 20, -- studs a second through the air
 	Catch = 1.6, -- studs a face may have moved from where it aimed and still be caught
-	Hold = 1, -- seconds it holds on
-	Cling = 0.75, -- studs from the middle of a head it holds on
+	Hold = 1.2, -- seconds it holds on
+	Cling = 0.75, -- studs in front of the middle of a head it holds on
+	Cover = 0.85, -- studs in front of your own eyes, on your own screen...
+	CoverGrow = 1.9, -- ...drawn so many times as large, to fill it...
+	CoverLean = 48, -- ...its head leaning in to you by so many degrees, so that you see its eyes and fangs
+	CoverWrithe = 5, -- degrees it writhes
 	DropNear = 7, -- studs to the side of you within which one lets go of the ceiling
 
 	-- Fire
-	Flame = 18, -- studs from the nozzle the flame kills
+	Flame = 28, -- studs from the nozzle the flame kills
 	Fear = 5, -- studs from a flame at which one runs from it
 	FleeFor = 1.4, -- seconds
 	DeadFor = 5, -- seconds a dead one lies there
 
 	-- How they are drawn: parts of a spider by how near it is (the client)
-	Near = 6, -- the nearest ones, drawn whole (61 parts)...
+	Near = 6, -- the nearest ones, drawn whole (98 parts)...
 	NearRange = 25, -- ...within this many studs
 	Middle = 40, -- the next ones, drawn simply (19 parts); any more are 6 parts
 	SendRange = 180, -- studs from a player within which the server tells them of a spider
+
+	-- Their shells as smooth meshes, made in code on each player's machine (Shared/Machines/Skin): the whole ones' and, of
+	-- the simple ones, the body's. Off, or where a machine can't make them, they are balls and rods.
+	Skin = {
+		Smooth = true,
+		Detail = 0.006, -- metres of the model: about how long a triangle's sides are
+		Simple = 0.014, -- the simple ones'
+	},
 
 	-- To look at only (the debug window, the viewer): 1 knocks off its shells, 2 its leg guards, 3 its deck plates.
 	Damage = 0,
@@ -78,7 +90,7 @@ return table.freeze({
 		{ "Still", 0, 1, 0.01 }, { "WanderPace", 1, 16, 0.5 }, { "Turn", 2, 40, 1 },
 		{ "Reach", 20, 400, 10 }, { "Stray", 0, 20, 0.5 }, { "Ring", 4, 40, 1 }, { "MillFor", 0, 30, 0.5 },
 		{ "Grips", 0, 8, 1 }, { "LeapEvery", 0, 5, 0.1 }, { "LeapRest", 0, 20, 0.5 }, { "LeapLeast", 0.5, 6, 0.1 }, { "LeapMost", 3, 14, 0.25 },
-		{ "LeapPace", 6, 40, 1 }, { "Catch", 0.2, 5, 0.1 }, { "Hold", 0, 5, 0.1 }, { "Cling", 0, 2, 0.05 }, { "DropNear", 1, 20, 0.5 },
+		{ "LeapPace", 6, 40, 1 }, { "Catch", 0.2, 5, 0.1 }, { "Hold", 0, 5, 0.1 }, { "Cling", 0, 2, 0.05 }, { "Cover", 0.1, 3, 0.05 }, { "CoverGrow", 1, 4, 0.05 }, { "CoverLean", 0, 90, 1 }, { "CoverWrithe", 0, 30, 1 }, { "DropNear", 1, 20, 0.5 },
 		{ "Flame", 4, 40, 1 }, { "Fear", 0, 20, 0.5 }, { "FleeFor", 0, 6, 0.1 }, { "DeadFor", 0, 30, 0.5 },
 		{ "Near", 0, 40, 1 }, { "NearRange", 5, 80, 1 }, { "Middle", 0, 200, 5 }, { "SendRange", 40, 400, 10 },
 		{ "Damage", 0, 3, 1 },

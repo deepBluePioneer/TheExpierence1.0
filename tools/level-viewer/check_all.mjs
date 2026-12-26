@@ -15,6 +15,8 @@ const MUSEUM = ['src/ServerStorage/Museum/', 'src/ReplicatedStorage/Shared/Grid'
 const MONSTER = ['src/ServerStorage/Components/', 'src/StarterPlayerScripts/Components/TentacleBall', 'src/ReplicatedStorage/Shared/Hunt', 'src/ReplicatedStorage/Shared/Nav', 'src/ReplicatedStorage/Shared/BallState', 'src/ReplicatedStorage/Shared/RouteHolder', 'src/ReplicatedStorage/CustomPackages/BehaviorTree', 'monster.mjs', 'nav.mjs', 'proving', 'hunter.mjs', 'hunt_words.mjs']
 const NIGHT = ['night.mjs', 'sim.mjs', 'src/ReplicatedStorage/Shared/Restoration', 'src/ReplicatedStorage/Shared/Lives', 'src/ReplicatedStorage/Shared/Hatchling', 'src/ReplicatedStorage/Shared/Swarm', 'src/ReplicatedStorage/Shared/Machines/', 'hatchlings.mjs', 'hatchery.mjs', 'eggs.mjs', 'figure_view.mjs', 'things.mjs']
 const MASCOT = ['tools/animatronic/', 'mascot_view.mjs', 'src/ReplicatedStorage/Shared/Mascot', 'src/ReplicatedStorage/Shared/Machines/'] // the Theater's cast: the teardown's models, drawn on the stage, and the game's copies of them
+const CAST = ['cast.mjs', 'hatchery.mjs', 'CastMind', 'Shared/MascotConfig', 'WalkMap', 'CrawlMap', 'MuseumWays'] // what they do
+const FIRE = ['burning.mjs', 'BurnConfig', 'BurnFeel', 'Shared/Scorch', 'FlameConfig', 'SwarmMind', 'night.mjs']
 const ALL = ['luau.mjs', 'roblox.mjs', 'check_all.mjs'] // the Luau runner itself: everything
 
 // Words from the names of the cheaper parts of the two long checks.
@@ -33,8 +35,11 @@ const CHECKS = [
   { name: 'swarm', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(12, 15), full: one() },
   { name: 'wire', reads: [...MUSEUM, ...NIGHT], quick: one(), full: one() },
   { name: 'mascot', reads: [...MUSEUM, ...MASCOT], quick: one(), full: one() },
+  { name: 'cast', reads: [...MUSEUM, ...CAST], quick: one(35, 10), full: [...each([7, 21], 30, (s, r) => [s, r]), ...one(35, 10), ...one(3, 12)] },
+  { name: 'burn', reads: FIRE, quick: one(), full: one() },
   { name: 'hatchery', reads: ['tools/animatronic/'], quick: one(), full: one() },
   { name: 'machines', reads: ['tools/animatronic/', 'src/ReplicatedStorage/Shared/Machines/'], quick: one(), full: one() },
+  { name: 'shells', reads: ['src/ReplicatedStorage/Shared/Machines/', 'MascotConfig', 'Hatchling'], quick: one(), full: one() },
   { name: 'locks', reads: MUSEUM, pool: 8, quick: one(16), full: one(120) },
   { name: 'monster', reads: MONSTER, pool: 4, quick: one(), full: one() },
   { name: 'monster_page', reads: [...MONSTER, ...MUSEUM, 'monster_page.mjs'], quick: one(), full: one() },

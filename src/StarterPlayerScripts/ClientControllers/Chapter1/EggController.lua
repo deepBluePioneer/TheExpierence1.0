@@ -45,6 +45,8 @@ local FEET = Vector3.new(0, 3, 0) -- from the middle of a character down to the 
 local EGG_MIDDLE = Vector3.new(0, 1.5, 0) -- from an egg's foot to its middle
 local EGG_RADIUS = 4 -- studs round its middle that hold all of it, flaps open (for ViewCull)
 
+local DRESS = 3 -- eggs that get their smooth shell in one frame, at most
+
 local function brighter(a: Egg.Egg, b: Egg.Egg): boolean
 	return a.Lit > b.Lit
 end
@@ -90,9 +92,12 @@ function EggController:_step()
 	local far = ViewCull.Tuning.EggFar
 	local glowing = self._glowing
 	table.clear(glowing)
-	local all, stepped = 0, 0
+	local all, stepped, dressed = 0, 0, 0
 	for _, egg in self._eggs do
 		all += 1
+		if dressed < DRESS and egg:Dress() then
+			dressed += 1
+		end
 		-- Only an egg that has burst is asked about: a whole one does nothing anyway.
 		local seen = not egg.Hatch or ViewCull.Sees(egg.At + EGG_MIDDLE, EGG_RADIUS, far)
 		if seen then
@@ -173,6 +178,7 @@ function EggController:_drawPanel()
 		IrisBind.Checkbox(DebugDraw, g[1], g[2])
 	end
 	Iris.SeparatorText({ "Tuning (Range and Wave: server)" })
+	IrisBind.Checkbox(Tuning.Skin, "Smooth", "Smooth shells (off: plain plates)")
 	for _, e in EggConfig.Sliders do
 		if IrisBind.Slider(Tuning, e[1], e[1], e[2], e[3], e[4]) and SERVER[e[1]] then
 			self._service.SetTuning:Fire(e[1], Tuning[e[1]])

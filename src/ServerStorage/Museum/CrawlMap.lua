@@ -47,17 +47,17 @@ local TrimStyles = require(script.Parent.TrimStyles)
 
 local FLOOR, WALL, CEILING = 1, 2, 3
 local HALF = 0.5 -- studs: half a wall
-local BODY = 0.45 -- studs from the middle of what crawls to its furthest foot
+local BODY = 0.65 -- studs from the middle of what crawls to its furthest foot
 local OVER = 0.6 -- studs over a surface that it takes up
 local LEAST = 0.05 -- studs either way of a patch's middle that must be free
-local EASE = 0.8 -- studs over which it climbs on to a moulding
+local EASE = 1.35 -- studs over which it climbs on to a moulding
 local ROW = 4 -- studs up a wall to each patch, about
 local CELL = 8 -- studs: the boxes are looked up by squares this wide
 local STEP = 1.5 -- studs: how finely Field sorts. No link is shorter
-local JAMB = 0.62 -- studs from a doorway's end, the middle of its post, to its side with room to crawl
+local JAMB = 0.82 -- studs from a doorway's end, the middle of its post, to its side with room to crawl
 local BESIDE = 5.6 -- studs over stairs that their skirting and handrail take
 local STEEP = 10 -- studs that half a tile of roof may rise and still be crawled on
-local TUCK = 0.15 -- studs it cuts an inside corner short, so its legs reach both sides
+local TUCK = 0.25 -- studs it cuts an inside corner short, so its legs reach both sides
 local AIR = 0.42 -- studs over a surface that the middle of a way along it is held to be, to look for what is in it
 local TAU = 2 * math.pi
 

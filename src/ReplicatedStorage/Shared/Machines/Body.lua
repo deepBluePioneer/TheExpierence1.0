@@ -40,6 +40,7 @@ export type Body = typeof(setmetatable(
 		_last: { number }, -- where each was put: At, Up and Right, 9 numbers a part
 		_sizes: { number }, -- 3 numbers a part
 		_glow: { number },
+		_shade: { number },
 		_gone: { boolean },
 		_own: Batch,
 		_shown: boolean,
@@ -117,7 +118,7 @@ function Body.new(list: { Figure.Part }, parent: Instance, found: boolean?): Bod
 	end
 	self._last = table.create(#list * 9, math.huge)
 	self._sizes = table.create(#list * 3, math.huge)
-	self._glow, self._gone = {}, {}
+	self._glow, self._shade, self._gone = {}, {}, {}
 	self._own = Body.Batch()
 	self._shown = true
 	for k, p in list do
@@ -182,6 +183,12 @@ function Body.Draw(self: Body, list: { Figure.Part }, glow: { number }?, batch: 
 		then
 			sizes[m + 1], sizes[m + 2], sizes[m + 3] = size[1], size[2], size[3]
 			part.Size = sizeOf(p)
+		end
+		local shade = p.Shade
+		if shade ~= nil and self._shade[k] ~= shade then
+			self._shade[k] = shade
+			part.Color = color(p.Color)
+			part.Material = MATERIALS[p.Mat]
 		end
 		local lit = p.Glow
 		if lit ~= nil and math.abs((self._glow[k] or -1) - lit) > 0.02 then

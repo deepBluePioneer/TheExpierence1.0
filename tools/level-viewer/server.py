@@ -24,7 +24,7 @@ PORT = 8766
 PAGES = {"/": ("index.html", "text/html"), "/scene.js": ("scene.js", "text/javascript"),
          "/proving.mjs": ("proving.mjs", "text/javascript"),
          "/proving_rules.mjs": ("proving_rules.mjs", "text/javascript"), "/proving_grounds.json": ("proving_grounds.json", "application/json"),
-         **{f"/{name}.mjs": (f"{name}.mjs", "text/javascript") for name in ("monster", "monster_view", "nav", "roblox", "luau", "hunt_view", "generator", "looks", "museum", "museum_view", "night", "night_view", "hunter", "hunt_words", "monster_page", "avatar", "walker", "first_person", "flame", "eggs", "hatchlings", "hatchery", "flame_view", "map_view", "mascot_view", "figure_view")},
+         **{f"/{name}.mjs": (f"{name}.mjs", "text/javascript") for name in ("monster", "monster_view", "nav", "roblox", "luau", "hunt_view", "generator", "looks", "museum", "museum_view", "night", "night_view", "hunter", "hunt_words", "monster_page", "avatar", "walker", "first_person", "flame", "eggs", "hatchlings", "hatchery", "flame_view", "map_view", "mascot_view", "cast", "burning", "burn_view", "figure_view")},
          # the Theater's cast: the teardown's own models and show tapes (tools/animatronic), only ever read
          **{f"/animatronic/{name}.js": (f"../animatronic/{name}.js", "text/javascript") for name in ("machine", "rig", "cast", "kin", "dodo", "owl-kin", "owl", "maestro-kin", "maestro", "plain", "hatchery/brood", "hatchery/spider", "hatchery/spider-kin", "hatchery/egg", "hatchery/egg-kin")},
          # the game's copy of each figure beside its teardown model (tools/animatronic/plain.html)

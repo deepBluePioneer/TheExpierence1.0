@@ -8,7 +8,7 @@
 //
 //   const mirror = createMirror(scene)   the night simulator's own night in 3D, beside its map: nothing here runs by itself
 //   mirror.on(yes)   takes the place of the guests, and gives it back
-//   mirror.night(night, L, lair)   another night (night.mjs) is on
+//   mirror.night(night, L, lair, hatchery, cast)   another night (night.mjs) is on
 //   mirror.before(step, lazy)   mirror.after(lazy)   round every step of it: how it looks is kept, at every tick of the monster, or
 //                               (lazy, for high speeds) only after the last step      mirror.time(t)   shows it as it was then
 //   mirror.watch(key)   the camera goes along with 'monster' or a player's number; 'all': it stays put      mirror.near()   close to them again
@@ -105,6 +105,7 @@ export async function createGuests(scene, panel, PROPS, CRAFTS) {
       return at ? { at, yaw: Math.atan2(-chest.z.X, chest.z.Z) } : undefined
     },
     players() { const who = this.person(); return who ? [who] : [] }, // whom the Hatchery's eggs feel (hatchery.mjs)
+    ball: () => here && monster && !paused ? { at: monster.ball.props.CFrame.Position.all, scorch: seconds => monster.scorch(seconds) } : undefined, // for fire (burn_view.mjs)
     tucked: () => here && !!monster?.hidden(),
     holds: () => here && !!monster && !!(monster.held() || monster.hidden() || monster.stunned()), // the monster has whoever walks, or they are in a cabinet
   }
@@ -226,7 +227,7 @@ export function createMirror(scene) {
     const { art, crew, locks } = night.state, front = (p, up, size, color) => { const [a, b] = p.face || [0, 1], y = night.hunter.eyes(p) - 4.5; return { at: [p.at[0] + a * 1.6, y + up, p.at[1] + b * 1.6], along: [-b, a], size, color } }
     const flat = [], solid = []
     for (const a of art) {
-      if (a.stage === 'restored') continue
+      if (a.stage === 'restored' || a.stage === 'burnt') continue
       const { o, u, n, a0, a1, y0, y1, frame } = L.hung[a.hung], mid = (a0 + a1) / 2, deep = (frame?.deep || 0.3) + 0.12, taken = a.by?.piece === a && !['fetch', 'lift'].includes(a.by.doing), home = a.stage === 'webbed' && !taken && a.spot === a.home
       flat.push({ at: [o[0] + u[0] * mid + n[0] * deep / 2, (y0 + y1) / 2, o[1] + u[1] * mid + n[1] * deep / 2], along: u, size: [a1 - a0 + 0.1, y1 - y0 + 0.1, deep], color: home ? WEB : GONE })
       if (taken) solid.push(front(a.by, 3.2, [2.6, 2.2, 0.25], STAGE[a.stage]))
@@ -265,6 +266,9 @@ export function createMirror(scene) {
     lights: () => here && night && awake() && { factor: ({ x, y, z }) => beast().lampAt([x, y, z]), off: LAMP_OFF, deep: beast().lampDark },
     show(place) { [...over.children].forEach((tag, k) => { const at = here && people[k]; tag.hidden = !at || !place(tag, [at[0], at[1] + (k ? 7 : 6), at[2]]) }) },
     players: () => here ? people.slice(1).filter(Boolean) : [],
+    // For fire (burn_view.mjs). Whoever walks inside is nobody of the crew: it runs from the one nearest to it.
+    ball: () => { if (!here || !night || !awake()) return; const at = beast().ball.props.CFrame.Position.all; return { at, scorch(seconds) { const far = beast().crew.map(p => p.at()).map(p => p ? Math.hypot(p[0] - at[0], p[2] - at[2]) : Infinity), k = far.indexOf(Math.min(...far)); if (far[k] < Infinity) beast().scorch(seconds, k) } } },
+    hangs: k => !night || night.hangs(k), scorch: (k, burn, worth) => night?.scorch(k, burn, worth),
     holds: () => false,
   }
   return {
@@ -278,11 +282,14 @@ export function createMirror(scene) {
         if (night) { night.hunter.onTick = undefined; beast().grow(false) }
         night = undefined; frames = []
         scene.hatchlings?.show()
+        scene.mascots?.show()
       }
       scene.redraw()
     },
-    night(next, layout, where, hatchery) { // hatchery: hatchery.mjs's, stepped with the night
+    night(next, layout, where, hatchery, cast) { // hatchery, cast: hatchery.mjs's and cast.mjs's, stepped with the night
       scene.hatchlings?.show(hatchery)
+      scene.mascots?.show(cast)
+      scene.burns?.again()
       if (night && night !== next) { night.hunter.onTick = undefined; beast().grow(false) }
       night = next; L = layout; lair = where; frames = []
       beast().grow()
@@ -298,7 +305,8 @@ export function createMirror(scene) {
     },
     after(lazy) { if (lazy) beast().catchUp(); if (lazy || !awake()) keep(night.state.time) },
     time(t) { shown = t; scene.redraw() },
-    walker: () => here && walking() ? { at: [cam.x, cam.y - EYE, cam.z], hidden: !!guest.tucked?.(), fire: scene.player?.flame() } : undefined, // whoever walks inside: the spiders hunt them too (hatchery.mjs)
+    walker: () => here && walking() ? { at: [cam.x, cam.y - EYE, cam.z], look: [Math.sin(cam.yaw) * Math.cos(cam.pitch), -Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch)], hidden: !!guest.tucked?.(), fire: scene.player?.flame() } : undefined, // whoever walks inside: the spiders hunt them too (hatchery.mjs)
+    struck: (way, cast, k) => { if (here && walking()) scene.player?.struck(way, cast.mind.get('Knock'), { health: () => cast.health(k), heal: () => cast.heal(k) }) }, // one of the Theater's cast hit whoever walks inside
     near() { if (spot) this.at(spot); else if (watched !== 'all') Object.assign(cam, { dist: Math.min(cam.dist, 90), pitch: Math.max(cam.pitch, 1.2) }) },
     room: () => spot?.room, // whoever walks inside starts in the room that is watched
     // At a place: { room: its name, at, wide, far: the camera's distance, pitch, face: the way it is seen from }, the last three if they matter.

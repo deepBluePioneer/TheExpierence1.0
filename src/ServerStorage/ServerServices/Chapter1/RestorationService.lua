@@ -28,7 +28,8 @@
 	room's side of the wall, hangs itself back.
 
 	State (attributes):
-	  painting root     Web "Webbed" | "Clean" | "Restored", WebMask (text, see
+	  painting root     Web "Webbed" | "Clean" | "Restored" | "Burnt" (gone for good:
+	                    FireService), WebMask (text, see
 	                    WebMask), HomeCFrame (root's place on the wall),
 	                    HomeRoom, Fee, EaselId ("" = not on one), Cleaning,
 	                    HidesKey (KeyService: a key is in the wall behind it, so
@@ -36,7 +37,7 @@
 	  Easel part        ArtId (the CarryId on it, "" = empty)
 	  HumanoidRootPart  Restoring = the EaselId this player is cleaning at ("" = none)
 	  Player            Restored (how many they hung back)
-	  Workspace         RestoredCount, RestoreTotal, RestoreFees
+	  Workspace         RestoredCount, RestoreTotal (but for those that burnt), RestoreFees
 	  ReplicatedStorage.RestorationRooms   one attribute per room: paintings left
 	A taken-down painting has a PaintingSpot part at its place (ArtId). Clicking
 	a webbed painting that stands on an easel cleans it instead of lifting it
@@ -63,6 +64,7 @@ local TeleportQueueService = require(ReplicatedStorage.CustomPackages.TeleportQu
 local Tags = require(ReplicatedStorage.Source.Tags)
 local Config = require(ReplicatedStorage.Source.Shared.RestorationConfig)
 local ArtFee = require(ReplicatedStorage.Source.Shared.ArtFee)
+local BurnFeel = require(ReplicatedStorage.Source.Shared.BurnFeel)
 local WebMask = require(ReplicatedStorage.Source.Shared.WebMask)
 local Places = require(ReplicatedStorage.Source.Shared.Places)
 local DevAccess = require(ReplicatedStorage.Source.Shared.DevAccess)
@@ -72,6 +74,7 @@ local Carry = require(ReplicatedStorage.Source.Simulation.Carry)
 
 local STEP = 0.2 -- seconds between checks of who stepped away and what fell out of the world
 local MAX_POINTS = Config.WipeNumbers -- numbers in one Wipe message (12 points)
+local UNDER = 30 -- studs below its place that the root of a burnt one is kept
 local FALL = 60 -- studs below its place on the wall: a lost painting goes back up (still webbed)
 
 type Painting = {
@@ -87,6 +90,7 @@ type Painting = {
 	Mask: buffer,
 	Span: Vector2,
 	Fee: number,
+	Whole: number, -- its fee before it burnt
 	Wipers: { [number]: boolean }, -- UserIds who cleaned some of it
 	Easel: BasePart?,
 	Spot: BasePart?,
@@ -133,6 +137,7 @@ function RestorationService:KnitInit()
 	self._tallies = {} :: { [number]: Tally }
 	self._total = 0
 	self._restored = 0
+	self._burnt = 0 -- gone for good (FireService)
 	self._fees = 0
 	self._startedAt = Workspace:GetServerTimeNow()
 	self._finished = false
@@ -158,7 +163,7 @@ end
 
 function RestorationService:_publish()
 	Workspace:SetAttribute("RestoredCount", self._restored)
-	Workspace:SetAttribute("RestoreTotal", self._total)
+	Workspace:SetAttribute("RestoreTotal", self._total - self._burnt)
 	Workspace:SetAttribute("RestoreFees", self._fees)
 end
 
@@ -211,11 +216,13 @@ function RestorationService:_add(root: Instance)
 		Mask = WebMask.New(),
 		Span = Vector2.new(spanX, spanY),
 		Fee = ArtFee.For(if typeof(size) == "number" then size else 4, self.Tuning.Tiers),
+		Whole = 0,
 		Wipers = {},
 		Easel = nil,
 		Spot = nil,
 		Trove = self._trove:Extend(),
 	}
+	painting.Whole = painting.Fee
 	self._paintings[id] = painting
 	self._total += 1
 	self._left[painting.Room] = (self._left[painting.Room] or 0) + 1
@@ -392,11 +399,85 @@ function RestorationService:_hang(painting: Painting, player: Player?)
 		painting.Fee,
 		painting.Home.Position
 	)
-	if self._restored == self._total then
+	self:_checkDone()
+end
+
+-- Every painting there still is hangs in its place: the crew leaves by itself.
+function RestorationService:_checkDone()
+	if self._restored + self._burnt == self._total then
 		self._trove:AddPromise(Promise.delay(self.Tuning.AllDonePause):andThen(function()
 			Knit.GetService("GameFlowService"):Depart()
 		end))
 	end
+end
+
+---------------------------------------------------------------------------
+-- Fire (FireService says what burns)
+---------------------------------------------------------------------------
+-- Every painting there is, by its CarryId. Only to read.
+function RestorationService:Paintings(): { [string]: Painting }
+	return self._paintings
+end
+
+-- So much of it has burnt (0 to 1): it is worth so much less, back in its place or not.
+function RestorationService:Scorch(painting: Painting, burn: number)
+	local fee = BurnFeel.Worth(painting.Whole, burn)
+	if fee == painting.Fee then
+		return
+	end
+	if painting.Root:GetAttribute("Web") == "Restored" then
+		self._fees += fee - painting.Fee
+	end
+	painting.Fee = fee
+	painting.Root:SetAttribute("Fee", fee)
+	self:_publish()
+end
+
+-- Burnt through: there is no canvas left to carry, clean or hang, and no fee. Its charred frame stays where it is, on
+-- the wall or an easel; out of its place it goes too. Its root is kept under the floor, so a key behind it is found.
+function RestorationService:Ruin(painting: Painting)
+	local root = painting.Root
+	local web = root:GetAttribute("Web")
+	if web == "Burnt" then
+		return
+	end
+	self:Scorch(painting, 1)
+	local stays = root.Anchored
+	if web == "Restored" then
+		self._restored -= 1
+	else
+		self:_leaveEasel(painting)
+		letGo(painting)
+		self:_settle(painting)
+		self._left[painting.Room] -= 1
+		self._rooms:SetAttribute(painting.Room, self._left[painting.Room])
+		removeSpot(painting)
+		painting.Trove:Destroy()
+	end
+	self._burnt += 1
+	root:SetAttribute("Lifted", true)
+	root:SetAttribute("WebMask", nil)
+	root:SetAttribute("Web", "Burnt")
+	CollectionService:RemoveTag(root, Tags.Carryable)
+	for part in painting.Offsets do
+		part.Anchored = true
+		part:SetAttribute("CarryId", "")
+	end
+	for part in painting.Offsets do
+		if part ~= painting.Canvas and stays then
+			continue
+		end
+		part.CFrame = painting.Home * CFrame.new(0, -UNDER, 0)
+		part.Transparency = 1
+		part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+		for _, child in part:GetChildren() do
+			if child:IsA("Decal") then
+				child.Transparency = 1
+			end
+		end
+	end
+	self:_publish()
+	self:_checkDone()
 end
 
 ---------------------------------------------------------------------------

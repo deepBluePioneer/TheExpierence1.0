@@ -477,9 +477,9 @@ local function props(L: any, room: Rooms)
 end
 
 -- The Theater's cast: a root for each figure, at its feet on the stage, looking out. Every client draws
--- the figure on it and plays its show (MascotController); nothing of it is solid.
+-- the figure on it (MascotController); CastService moves it. Nothing of it is solid.
 local function cast(L: any, room: Rooms)
-	for _, c in L.cast or {} do
+	for n, c in L.cast or {} do
 		local root = Solids.Ghost(
 			Solids.Box(
 				group(room(c.room), "Mascot"),
@@ -490,6 +490,8 @@ local function cast(L: any, room: Rooms)
 			)
 		)
 		root:SetAttribute("Figure", c.figure)
+		root:SetAttribute("Home", root.CFrame) -- its mark
+		root:SetAttribute("Cast", n) -- its place in L.cast (CastService)
 		CollectionService:AddTag(root, MASCOT)
 	end
 end

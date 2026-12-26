@@ -37,7 +37,9 @@ return table.freeze({
 	Trailer = "Trailer", -- the place's trailer folder: each child folder is a shot of CutsceneService Helper points (TrailerService)
 	HeldItem = "HeldItem", -- a Tool the arm holds by IK (HoldController); attribute Hold = its pose in HoldConfig.Poses
 	Egg = "Egg", -- a Hatchery egg (the museum's Builder; Shared/EggModel): a Model of its figure's parts (P1, P2, ...: Shared/Machines/EggFigure), which only show, and Collider, which stops walkers and never moves. HatchlingService sets attribute Hatch (the server's time as it began to burst); EggController opens it on each client
-	Mascot = "Mascot", -- invisible anchored root of one of the Theater's cast, at its feet on the stage, facing out (the museum's Builder, from Museum/Cast; attribute Figure: "Dodo", "Owl" or "Maestro"); each client draws the figure on it and plays its show (MascotController)
+	Alight = "Alight", -- what is on fire now (FireService): a painting's root, a Mascot, the TentacleBall; BurnController draws the fire
+	Scorched = "Scorched", -- a painting's root or a Mascot that has burnt a little, or more: attribute Burn, 0 to 1
+	Mascot = "Mascot", -- invisible anchored root of one of the Theater's cast, at its feet on the stage, facing out (the museum's Builder, from Museum/Cast; attribute Figure: "Dodo", "Owl" or "Maestro"); CastService moves it about, and each client draws the figure on it (MascotController)
 	MapTool = "MapTool", -- a Map Tool (MapService gives every character one; also tagged HeldItem). While it is in your own hand MapController shows the minimap. Any MapConfig slider's name on it, as a number, changes that for its holder only
 	Flamethrower = "Flamethrower", -- a flamethrower Tool (FlamethrowerModel): its Handle has Attachments Nozzle and Pilot; FlamethrowerController draws its fire
 	HeadLamp = "HeadLamp", -- the "Lamp" Attachment on a character's torso holding its chest lamp's lights (FlashlightService; name kept from the old head lamp)

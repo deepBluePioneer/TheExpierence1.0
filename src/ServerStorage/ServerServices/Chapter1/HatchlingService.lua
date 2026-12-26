@@ -53,14 +53,11 @@ local SwarmMind = require(ReplicatedStorage.Source.Shared.SwarmMind)
 local SwarmWire = require(ReplicatedStorage.Source.Shared.SwarmWire)
 local CrawlMap = require(ServerStorage.Source.Museum.CrawlMap)
 local MuseumLevel = require(ServerStorage.Source.Museum.Level)
-local Pace = require(ServerStorage.Source.Museum.Pace)
-local Roofs = require(ServerStorage.Source.Museum.Roofs)
+local MuseumWays = require(ServerStorage.Source.Museum.MuseumWays)
 
 local LOOK = 0.15 -- seconds between looks at the doors, and at whether the museum is another
 local FEET = Vector3.new(0, 3, 0) -- from the middle of a character down to the floor
 local SLOW = 0.1 -- seconds a frame counts for, at most
-local BUSY = 0.01 -- seconds of a frame spent on making the CrawlMap
-local EYE_FAR = 8 -- studs the camera a player says they have may be from their body
 local EYE = Vector3.new(0, 1.5, 0) -- from the middle of a character to its eyes
 
 -- What the debug window may change, between what, and whose number it is.
@@ -143,9 +140,7 @@ function HatchlingService:_look()
 	if not (L and ready and L.eggs and #L.eggs > 0) then
 		return
 	end
-	self._making = Pace.Run(function()
-		return CrawlMap.Of(L, Roofs.Of(L, 1)) -- the roofs the game builds
-	end, BUSY)
+	self._making = MuseumWays.Of(L)
 		:andThen(function(map)
 			self._making = nil
 			self._map = map
@@ -171,23 +166,6 @@ end
 ---------------------------------------------------------------------------
 -- The players
 ---------------------------------------------------------------------------
--- The fire somebody makes: from their eyes the way they look, as their own screen draws it. Their camera is what
--- their client says, so it counts only if it is by their head.
-local function fireOf(player: Player, root: BasePart, reach: number): { number }?
-	if root:GetAttribute("Firing") ~= true then
-		return nil
-	end
-	local at, way = root.Position + EYE, root.CFrame.LookVector
-	local fine, state = pcall(function()
-		return (player :: any):GetCameraState()
-	end)
-	local camera = if fine and state then state.CFrame else nil
-	if typeof(camera) == "CFrame" and (camera.Position - root.Position).Magnitude <= EYE_FAR then
-		at, way = camera.Position, camera.LookVector
-	end
-	return { at.X, at.Y, at.Z, way.X, way.Y, way.Z, reach }
-end
-
 function HatchlingService:_people(): { any }
 	local people = {}
 	for _, player in Players:GetPlayers() do
@@ -198,6 +176,8 @@ function HatchlingService:_people(): { any }
 			continue
 		end
 		local feet, head = root.Position - FEET, character:FindFirstChild("Head")
+		local fire = self._fire
+		local _, way = fire:EyesOf(player, root)
 		local face = if head and head:IsA("BasePart") then head.Position else root.Position + EYE
 		table.insert(people, {
 			id = player.UserId,
@@ -207,8 +187,11 @@ function HatchlingService:_people(): { any }
 			hx = face.X,
 			hy = face.Y,
 			hz = face.Z,
+			lx = way.X,
+			ly = way.Y,
+			lz = way.Z,
 			hidden = HidingSpots.StateOf(root) ~= "",
-			fire = fireOf(player, root, self.Tuning.Swarm.Flame),
+			fire = fire:FireOf(player, root),
 		})
 	end
 	return people
@@ -335,6 +318,7 @@ function HatchlingService:_burst(player: Player, all: boolean)
 end
 
 function HatchlingService:KnitStart()
+	self._fire = Knit.GetService("FireService")
 	local trove = self._trove
 	local clock = trove:Add(Timer.new(LOOK))
 	trove:Connect(clock.Tick, function()
@@ -351,6 +335,15 @@ function HatchlingService:KnitStart()
 	end)
 	trove:Connect(Players.PlayerRemoving, function(player: Player)
 		self._sent[player] = nil
+	end)
+
+	-- What a demo can ask for (DemoConfig).
+	local demos = Knit.GetService("DemoService")
+	demos:On("EggsWhole", function()
+		self:_fill()
+	end)
+	demos:On("EggsBurst", function(player: Player, all: any)
+		self:_burst(player, all == true)
 	end)
 
 	-- Dev tools: validate everything, the client may send anything.

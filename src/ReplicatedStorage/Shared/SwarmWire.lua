@@ -59,6 +59,7 @@ export type Seen = {
 	Since: number,
 	Moving: boolean,
 	Size: number,
+	Grown: number?, -- drawn so many times as large: only one on your own eyes (HatchlingController)
 	_samples: { Sample },
 	_late: number, -- seconds it is shown late
 	_apart: number, -- seconds between its packets

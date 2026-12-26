@@ -95,6 +95,27 @@ For the monster in the museum:
 - **The other behaviors in the museum.** Only Hunt runs there now. (2026-12-22)
 - **Check the 7 stud doorways on Roblox's navmesh.** They leave the ball no room to spare; if the navmesh refuses them, two-tile doorways need widening. (2026-12-22)
 
+### A night in acts
+The order to play a night in, so that it has a goal, a build-up, a climax and a reward. Easels in the generated museum come first; nothing below works without them. (All 2026-12-25)
+- **A work order.** Each night asks for a short list of paintings by crew size, not all of the museum. Filling it is winning the night; more is extra pay. Rule: its paintings hang in rooms that can be reached, most of them in open ones.
+- **The ride as the briefing.** The elevator's ride shows tonight's order and the rooms it is in.
+- **A first painting that teaches.** One of the order hangs in or next to the Lobby, with an easel by it, for the quiet start.
+- **A star painting behind a locked door.** The last of the order hangs in a locked room, so that the key matters. Rule: its key is behind a painting of the order.
+- **An escape.** Lifting the star painting sets off the alarm: lights fail, the monster is at full strength and the crew runs for the elevator. Never before the rest of the order is up.
+- **Leave or stay.** Once the order is filled the lever pays in full; staying longer pays more, against a monster that keeps getting bolder.
+- **Tools found, not given.** The flamethrower waits somewhere on the way to the star painting; the first use for it is the Hatchery.
+- **Nights that add up.** The kept museum opens wing by wing over about five nights, each with a new threat or tool, and the last one restores its centrepiece.
+
+### Puzzles
+For all of them: made from the museum's seed and always solvable, about a minute each, can be left and picked up again in a chase, one player is enough, and a mistake makes a noise the monster hears. Nothing may be told by sound or color alone. (All 2026-12-25)
+- **Signs under the webs.** Each painting of the work order shows one symbol once it is clean; together they open the star painting's room. Needs easels. Rule: the symbols hang in rooms that can be reached without that door. (suggested first)
+- **The cast's routine.** The Theater's three figures play a few moves in turn, each with a light; repeat them on three levers by the stage. Uses their show tapes. Rule: the levers stand in sight of all three.
+- **Power to a wing.** A dead wing needs fuses carried to its box, which light it room by room; the hum draws the monster. Rule: the fuses are outside the wing.
+- **The mixed-up gallery.** The labels in one gallery are right and its paintings are not; hang each by its own label. Rule: one room, 3 to 5 paintings of one size, each with a title or artist that can be told from the picture.
+- **A light for the statue.** Turn two or three mirrors so that a spotlight reaches a statue's eyes. Rule: checked for a clear line at one setting, clear of props and lamps.
+- **Trap the swarm.** Something is needed from the Hatchery: wake the eggs, lead the spiders into a side room and shut the door on them. Rule: the Hatchery has a room with a door near it.
+- **Two at once.** Two switches far apart, held together; alone, each stays on for a while. Rule: the way between them can be walked in that time.
+
 ### Simulating a whole night
 After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-notebook-machinations-a-new-way-to-design-game-mechanics): the game as things that flow between pools, played thousands of times at once. In this order:
 - **Fairer nights for one player.** On average they take home $2,110 against $3,668 each for two, and get away from 30% of chases, not 43% (36 nights each). A longer breather (100 s) or a slower build-up (15 min) alone doesn't clearly change that. (2026-12-23)
@@ -160,11 +181,14 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **A brood that leaves the Hatchery.** They keep to the lines between whole tiles of their own room; the doorways and the rooms beyond have no lines yet. (2026-12-25)
 
 ### The Theater's cast
+- **Hits in the night simulator.** The crew there neither runs from the cast nor loses health to them, so its numbers can't say yet how much harder they make a night. (2026-12-25, suggested next)
+- **A sign that one has hit you, or is close:** the edges of the view red, or a tune that comes nearer, in the game as in the viewer. (2026-12-25)
+- **Burning one on the stage makes it come for you,** instead of playing on. (2026-12-25)
+- **They can't reach somebody who stands on the stage or a seat row.** A step up for them, or an attack that reaches. (2026-12-25)
 - **The viewer drawing the game's plain copies of the cast.** It still draws the teardown's detailed models on the stage (at the generator's places); the game draws about 150 plain parts each from the figure files. `figure_view.mjs` could draw those here too, as it does the eggs and spiders, so the two look alike. (2026-12-25)
 - **Colliders round the cast,** and their place in the ball monster's map: players and the monster go through them in the game. (2026-12-25)
 - **The cast's damage as falling pieces in the game.** The debug window's damage stage hides a stage's costume; on the teardown page the pieces are thrown off and fall. (2026-12-25)
 - **A shadow for each figure.** Their 150 parts cast none in the game, to keep the Theater cheap; a few big ones could, as the eggs' ten biggest do. (2026-12-25)
-- **The dodo as an enemy.** After hours its show stops mid-word, its head snaps to the nearest player, and it walks off the stage in stiff steps, one to a valve click, and catches with its beak. (2026-12-25)
 - **It runs out of air.** Every move costs air from its receiver (the show uses 14.8 litres a loop). After a burst of moves it stands still while the compressor fills it again: the players' window to get past, and something to hear. (2026-12-25)
 - **A cast: The Late Greats.** A band of extinct animals on the one stage, the dodo out front, each with its own rows on the tape, such as a great auk, a thylacine and a mammoth. (2026-12-25)
 - **Their names.** "Dodsworth" is only a working name for the dodo; the owl usher and the maestro have none. (2026-12-25)
@@ -175,7 +199,6 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **The page for all three at once:** the teardown page shows one figure at a time; a STAGE view with the whole cast performing together. It is 1015 KB now, 9 KB under the skill's limit. (2026-12-25)
 - **It walks slowly: 1.8 studs a second roaming, 2.5 running.** That is what its cylinders and a 0.3 m thigh give, against a player's 16. The game can scale its stride, give it longer legs, or make it an ambusher that is only dangerous close up and leave the chasing to the ball monster. (2026-12-25)
 - **Balance and sway.** Its walk plants a foot and moves over it, but nothing works out whether it would fall: no weight shift from side to side, no lean into a run. A sway cylinder at the hips would be one more tape row. (2026-12-25)
-- **What damages it.** The flamethrower burning its costume off a stage at a time; whether damage ever stops it, or only makes it worse; and whether it is whole again the next night. (2026-12-25)
 - **Damage that breaks things, not only uncovers them:** a valve that sticks open, a cylinder that leaks its air away, a limp from a knee that no longer straightens. Each is a row forced on or off, or a slower cylinder. (2026-12-25)
 - **Pieces that stay where they fall,** as props on the Theater's floor, instead of vanishing. (2026-12-25)
 - **Its air per tape against its receiver:** the attack from stunned takes 11.7 litres in 3 seconds; a check that every tape fits what its tank holds, once the tank has a size. (2026-12-25)
@@ -223,8 +246,8 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Eggs and the rest of the night:** the monster keeps to the Hatchery when it is sent away, fire shrivels eggs shut, and an opened egg tells the others where someone has been. (2026-12-24)
 - **Sounds for the eggs:** a wet creak as one opens, a low hum in the room. Free, not AI-made files, picked by Aaron. (2026-12-24)
 - **Rumble for the flamethrower** on a gamepad or phone, with Roblox's `HapticEffect`. (2026-12-24)
-- **Fire that does something.** It burns webs off paintings, and the monster shies away from it for a while: a way to buy time, not to win. It would need a wall to stop it first. (2026-12-24)
-- **Fire that meets walls.** It spreads over what it hits and leaves a scorch that fades. (2026-12-24)
+- **Flames that stop at walls.** They burn nothing behind one, but are still drawn through it. (2026-12-25)
+- **Webs that burn off a painting** before the canvas does: quick, but it costs some of its worth. (2026-12-25)
 - **Fuel.** A small tank, with a refill to find, so that it is worth saving. The gauge is on the tool already. (2026-12-24)
 - **Heat shimmer** over the flamethrower's stream. (2026-12-24)
 - **A real flamethrower model, held in two hands,** and its sounds: catching, roaring, stopping, the pilot's hiss. The code plays them once `SoundConfig` has them. (2026-12-24)
@@ -240,6 +263,9 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Others' torches point where they look.** Their arms and beams stay level on your screen; the server would have to share how far up or down each player looks. (2026-12-23)
 
 ## Done
+- **Fire that does something:** paintings char and lose their worth, spiders burn, the ball monster runs, the Theater's cast lose their costume, and walls and floors keep the marks all night. In Chapter 1 and the level viewer, by the same Luau. (2026-12-25)
+- **The Theater's cast as enemies:** off, performing, patrolling the museum and attacking, in Chapter 1, the 3D view and the night simulator's map. (2026-12-25)
+- **Feature clips from Studio:** one command puts the player before a feature and films it (`tools/studio-checks/demo.md`). (2026-12-25)
 - **The swarm:** every egg bursts as you pass and lets out five spiders, up to 200, that hunt you through the whole museum over floors, walls and ceilings, in Chapter 1 and the level viewer. They only frighten. Fire kills them, and a shut door stops them; an unlocked room can be shut from inside. `check_swarm.mjs` and `check_wire.mjs`. (2026-12-25)
 - **The cast, the spider and its egg in the game:** one Luau tape machine for all five figures (`Shared/Machines`), written out of the teardown and checked against it (`check_machines.mjs`); the riveted egg in place of the old one, a brood of three spiders in place of the Hatchling (they spring out, walk the lines between the tiles and leap at a face), and the cast of three on the Theater's stage, in Chapter 1 and the level viewer. Plain parts built by code; nothing uploaded. (2026-12-25)
 - **The Theater's mascot, a pneumatic dodo:** a teardown page that runs its show tape and takes it apart (`tools/animatronic`), and the same figure on every stage in the viewer, with a check of its reach. Not in the game. (2026-12-25)
@@ -343,6 +369,7 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Room lights.** Just enough to light the ways between doors, with a Lighting view in 3D. (2026-12-21)
 - **Roofs.** A style for each kind of room, following any shape. (2026-12-21)
 - **Sightline layer.** Heatmap of how exposed each tile is, used to place cover, cabinets and centrepieces. (2026-12-21)
+- **Real skins for the animatronics.** Built: each costume is smooth meshes made in code (EditableMesh, nothing uploaded) from the teardown models' own shapes, and fire eats ragged holes in them. The spiders and the eggs have them too. A published game needs "Allow Mesh / Image APIs" switched on. (2026-12-25)
 
 ## Turned down
 - **Taking the proving grounds out of the viewer.** It stays, with its checks, but new monster work happens in the museum and the simulator. (2026-12-22)

@@ -12,6 +12,8 @@
 	as an EggConfig slider (this egg only), then the controller's Tuning.
 
 	  Step(seen) -> boolean       every frame. true as it begins to burst (not for one that burst long ago)
+	  Dress() -> boolean          makes its smooth shell (Machines/SkinMesh), if it has none yet: true if it did. Until
+	                              then, or where that can't be made, its shell is the server's plates
 	  Light(on)                   whether its glow lights the room
 	  At, Hatch, Lit, State, Glow   where it stands, when it burst, how bright it is, how far open, its glowing part
 
@@ -25,6 +27,9 @@ local Workspace = game:GetService("Workspace")
 local Trove = require(ReplicatedStorage.Packages.Trove)
 local EggFeel = require(ReplicatedStorage.Source.Shared.EggFeel)
 local EggModel = require(ReplicatedStorage.Source.Shared.EggModel)
+local Shell = require(ReplicatedStorage.Source.Shared.Machines.Shell)
+local Skin = require(ReplicatedStorage.Source.Shared.Machines.Skin)
+local SkinMesh = require(ReplicatedStorage.Source.Shared.Machines.SkinMesh)
 local Body = require(ReplicatedStorage.Source.Shared.Machines.Body)
 
 local LATE = 1 -- seconds after it began to burst that this is still news
@@ -48,6 +53,9 @@ export type Egg = typeof(setmetatable(
 		_damage: number,
 		_light: PointLight?,
 		_shut: boolean, -- its parts are where the server put them
+		_model: Model,
+		_skin: SkinMesh.SkinMesh?,
+		_smooth: boolean, -- that is what is shown
 		_told: number?, -- the Hatch it last said it burst at
 		_trove: any,
 	},
@@ -80,6 +88,7 @@ function Egg.new(model: Model, tuning: any): Egg?
 	self._body = Body.new(self._list, model, true)
 	self._damage = 0
 	self._shut = true
+	self._model, self._smooth = model, false
 	self._trove = Trove.new()
 
 	-- This egg's own numbers, over the controller's.
@@ -118,12 +127,26 @@ function Egg.new(model: Model, tuning: any): Egg?
 	return self
 end
 
+function Egg.Dress(self: Egg): boolean
+	if self._skin or not self._settings.Skin.Smooth then
+		return false
+	end
+	local skin = SkinMesh.new(EggModel.Def, self._settings.Skin, self._model)
+	self._skin = skin
+	if skin then
+		self._trove:Add(skin)
+	end
+	return skin ~= nil
+end
+
 -- seen = false (the camera can't see it, ViewCull): its clock, sounds and glow
 -- go on, its parts aren't moved; they are put right the frame it is seen again.
 function Egg.Step(self: Egg, seen: boolean?): boolean
 	local settings, state, hatch = self._settings, self.State, self.Hatch
 	local damage = math.floor(settings.Damage or 0)
-	if not hatch and self._shut and damage == self._damage then
+	local skin = self._skin
+	local smooth = settings.Skin.Smooth and damage == 0 and skin ~= nil and skin.Ready
+	if not hatch and self._shut and damage == self._damage and smooth == self._smooth then
 		return false
 	end
 	local burst = false
@@ -143,7 +166,23 @@ function Egg.Step(self: Egg, seen: boolean?): boolean
 		self._shut = false -- not drawn as it is now: it can't go to sleep like this
 		return burst
 	end
-	self._list = EggModel.Parts(self._record, self._input, damage, self._list)
+	self._list = EggModel.Parts(self._record, self._input, if smooth then Shell.HIDES else damage, self._list)
+	if smooth then
+		Skin.Bare(EggModel.Def, self._list)
+	end
+	if skin then
+		skin:Show(smooth)
+		if smooth then
+			skin:Draw(self._input, EggModel.Place(self._record), EggModel.Scale(self._record))
+			if not self._smooth then
+				local biggest = skin:Biggest()
+				if biggest then
+					biggest.CastShadow = true
+				end
+			end
+		end
+	end
+	self._smooth = smooth
 	self._body:Draw(self._list, settings.GlowColor)
 	self._damage = damage
 	self._shut = not hatch
@@ -159,7 +198,7 @@ function Egg.Light(self: Egg, on: boolean)
 		light.Enabled = on
 	end
 	if on then
-		local color = settings.GlowColor
+		local color = settings.LightColor
 		light.Color = Color3.new(color[1], color[2], color[3])
 		light.Brightness = settings.LightBrightness * self.Lit
 		light.Range = settings.LightRange

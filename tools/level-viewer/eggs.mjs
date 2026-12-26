@@ -17,19 +17,20 @@
 import * as THREE from '/vendor/three/three.module.js'
 import { Many, R, table } from '/luau.mjs'
 import { createRoblox } from '/roblox.mjs'
-import { createFlock } from '/figure_view.mjs'
+import { createDress } from '/figure_view.mjs'
 
-export const EGG_FILES = ['EggConfig', 'EggModel', 'EggFeel', 'Machines/Machine', 'Machines/Figure', 'Machines/EggFigure'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
+export const EGG_FILES = ['EggConfig', 'EggModel', 'EggFeel', 'Machines/Machine', 'Machines/Figure', 'Machines/EggFigure', 'Machines/Shell', 'Machines/Skin'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
 const KEPT = 'eggs' // the sliders, kept in this browser
 const LIGHTS = 16 // the most the sliders allow
 const NONE = []
 
 // The numbers to try, as the flamethrower's are shown: a list of sliders for each file of numbers (panel.add).
-function createPanel(root, feel, changed) {
+// feel: EggFeel, for the changes as Luau; without it they are copied as plain lines. They stand below each other.
+export function createPanel(root, feel, changed, title = 'Hatchery eggs') {
   const el = document.createElement('details'), rows = [], groups = [], make = (tag, more) => Object.assign(document.createElement(tag), more)
   el.className = 'flame eggs'
   el.hidden = true
-  el.append(make('summary', { textContent: 'Hatchery eggs' }))
+  el.append(make('summary', { textContent: title }))
   function keep() {
     for (const group of groups) localStorage.setItem(group.kept, JSON.stringify(Object.fromEntries(rows.filter(row => row.group === group && row.now() !== row.was).map(row => [row.key, row.now()]))))
     changed()
@@ -37,7 +38,7 @@ function createPanel(root, feel, changed) {
   const tools = make('p'), copy = make('button', { textContent: 'Copy changes' }), reset = make('button', { textContent: 'Reset' })
   copy.onclick = async () => {
     let done = 'Copied'
-    try { await navigator.clipboard.writeText(groups.map(g => `[${g.file}]\n${R.first(feel.get('Changes')(g.defaults, g.config))}`).join('\n')) } catch { done = 'Not copied' }
+    try { await navigator.clipboard.writeText(groups.map(g => `[${g.file}]\n${feel ? R.first(feel.get('Changes')(g.defaults, g.config)) : rows.filter(row => row.group === g && row.now() !== row.was).map(row => `${row.key} = ${+row.now().toFixed(3)}`).join('\n')}`).join('\n')) } catch { done = 'Not copied' }
     copy.textContent = done
     setTimeout(() => { copy.textContent = 'Copy changes' }, 1500)
   }
@@ -62,7 +63,15 @@ function createPanel(root, feel, changed) {
     groups.push(group)
     el.append(list)
   }
-  root.append(el)
+  // A switch: of[key], true or false.
+  el.tick = (label, of, key) => {
+    const row = make('label'), box = make('input', { type: 'checkbox', checked: of.get(key), onchange: () => { of.set(key, box.checked); changed() } })
+    row.append(box, ` ${label}`)
+    el.append(row)
+  }
+  let side = root.querySelector('.tuning')
+  if (!side) { side = make('div', { className: 'tuning' }); root.append(side) }
+  side.append(el)
   return el
 }
 
@@ -88,25 +97,28 @@ export async function createEggs(scene) {
   fade.addColorStop(0, '#fff'); fade.addColorStop(0.35, '#777'); fade.addColorStop(1, '#000')
   pen.fillStyle = fade
   pen.fillRect(0, 0, 64, 64)
-  let flock, pool, list = NONE, kept = [], open = 0
+  const dress = createDress(world, name => file(`Machines/${name}`), model.get('Def'), config.get('Skin'))
+  let pool, list = NONE, kept = [], open = 0
   const panel = createPanel(scene.root, feel, () => scene.redraw()), ruled = new Map()
   panel.add('When and how they open', 'EggConfig', config, defaults, KEPT)
+  panel.tick('Smooth shells', config.get('Skin'), 'Smooth')
   const put = new THREE.Matrix4(), tone = new THREE.Color()
   const rest = all(model.get('Rest')())[0]
 
   // Its parts where its inputs have them now.
   function shape(egg, n, lit) {
-    egg.parts = all(model.get('Parts')(egg.lua, egg.input, Math.floor(num('Damage')), egg.parts))[0]
-    flock.put(n, egg.parts, num('GlowColor').arr)
+    const smooth = config.get('Skin').get('Smooth')
+    egg.parts = dress.put(n, damage => all(model.get('Parts')(egg.lua, egg.input, damage, egg.parts))[0], egg.input, all(model.get('Place')(egg.lua))[0], all(model.get('Scale')(egg.lua))[0], smooth, Math.floor(num('Damage')), num('GlowColor').arr)
+    egg.smooth = smooth
     const wide = lit > 0.01 ? num('LightRange') * 1.5 * egg.lua.get('size') : 0
     put.makeScale(wide, 1, wide).setPosition(egg.at[0], egg.at[1] + 0.07, egg.at[2])
     pool.setMatrixAt(n, put)
-    pool.setColorAt(n, tone.fromArray(num('GlowColor').arr).multiplyScalar(Math.min(1, 0.22 * lit * num('LightBrightness'))))
+    pool.setColorAt(n, tone.fromArray(num('LightColor').arr).multiplyScalar(Math.min(1, 0.22 * lit * num('LightBrightness'))))
     egg.lit = lit
     egg.damage = Math.floor(num('Damage'))
   }
   function level(next) {
-    flock?.dispose()
+    dress.dispose()
     if (pool) { world.remove(pool); pool.dispose() }
     list = next
     ruled.clear()
@@ -115,16 +127,16 @@ export async function createEggs(scene) {
       return { at: [e.x, e.y, e.z], high: e.high, state: all(feel.get('New')())[0], lit: 0, shut: true, lua, input: table([...rest.arr]) }
     })
     open = 0
-    flock = pool = undefined
+    pool = undefined
     panel.hidden = !kept.length
     if (!kept.length) return
     kept[0].parts = all(model.get('Parts')(kept[0].lua))[0]
-    flock = createFlock(world, kept[0].parts, kept.length)
+    dress.fit(kept.length, kept[0].parts)
     pool = new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(spread), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), kept.length)
     pool.frustumCulled = false
     world.add(pool)
     kept.forEach((egg, n) => shape(egg, n, 0))
-    flock.done()
+    dress.done()
     pool.instanceMatrix.needsUpdate = pool.instanceColor.needsUpdate = true
   }
 
@@ -142,20 +154,20 @@ export async function createEggs(scene) {
       open = 0
       kept.forEach((egg, n) => {
         const state = ruled.get(n) || egg.state, shut = !!R.first(asleep(state))
-        if (shut && egg.shut && egg.damage === damage) return
+        if (shut && egg.shut && egg.damage === damage && egg.smooth === config.get('Skin').get('Smooth')) return
         if (!shut) open++
         shape(egg, n, R.first(pose(config, state, egg.input)))
         egg.shut = shut
         moved = true
       })
-      if (moved) { flock.done(); pool.instanceMatrix.needsUpdate = pool.instanceColor.needsUpdate = true }
+      if (moved) { dress.done(); pool.instanceMatrix.needsUpdate = pool.instanceColor.needsUpdate = true }
       // The brightest light the others.
       const lit = kept.filter(e => e.lit > 0.02).sort((a, b) => b.lit - a.lit).slice(0, Math.min(LIGHTS, num('Lights')))
       lights.forEach((light, k) => {
         const egg = lit[k]
         light.intensity = egg ? egg.lit * num('LightBrightness') * 2.2 : 0
         if (!egg) return
-        light.color.fromArray(num('GlowColor').arr)
+        light.color.fromArray(num('LightColor').arr)
         light.distance = num('LightRange')
         light.position.set(egg.at[0], egg.at[1] + egg.high + 0.9, egg.at[2])
       })

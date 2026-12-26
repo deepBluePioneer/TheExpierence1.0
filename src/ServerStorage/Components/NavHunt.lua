@@ -1687,6 +1687,23 @@ function NavHunt.Steer(self: NavHunt, state: any, dt: number): any
 	return nil
 end
 
+-- Set alight by somebody (FireService; the viewer's burning.mjs): it lets go of whatever it has or was after, and runs
+-- from them.
+function NavHunt.Scorch(self: NavHunt, player: Player, rest: number)
+	local state = self._state
+	if state == nil then
+		return
+	end
+	if self.Snatch.Phase ~= "None" then
+		self.Snatch:End(rest)
+		self._grabbing = false
+	end
+	self.Target, self.Contact, self.Stalk, self.Suspect = nil, nil, nil, nil
+	self._flank, self._dart, self._around, self._lostSince, self._pryUntil = nil, nil, nil, nil, nil
+	self.Senses:Forget()
+	self.Director:Scorch(player, state.Feet, state.Center, rest)
+end
+
 -- NavCrawler's other behaviours are stepped with this; Hunt is steered.
 function NavHunt.Step(_self: NavHunt, _feet: Vector3, _center: Vector3) end
 

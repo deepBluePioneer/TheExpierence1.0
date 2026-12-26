@@ -7,7 +7,7 @@
 
 	  Cast.Of(L) -> { Member }    for a layout with .examples (the props)
 	      each { figure, room, x, y, z (its feet: the stage's top), fx, fz (the way it faces), face (that as
-	      radians: Shared/Machines/Figure.Place) }
+	      radians: Shared/Machines/Figure.Place), edge (studs ahead of it to the front of the stage) }
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,9 +21,9 @@ local Cast = {}
 
 function Cast.Of(L: any): { any }
 	local cast = {}
-	local top = 0
+	local top, deep = 0, 0
 	for _, p in PropKinds.Named[STAGE].parts do
-		top = math.max(top, p[4])
+		top, deep = math.max(top, p[4]), math.max(deep, p[2] / 2)
 	end
 	for _, prop in L.examples do
 		if prop.kind == STAGE then
@@ -39,6 +39,7 @@ function Cast.Of(L: any): { any }
 					fx = fx,
 					fz = fz,
 					face = math.atan2(fz, fx),
+					edge = deep - member.Ahead,
 				})
 			end
 		end

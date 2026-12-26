@@ -9,6 +9,7 @@
 	  Rate(settings, layer, state, held, t) -> number   particles a second of a layer right now
 	  Reach(settings, state, t) -> number            share of its speed that the stream has
 	  Sway(settings, t) -> CFrame                    how far the stream points off its way
+	  Carry(settings, layer, velocity) -> Vector3    what its particles take along of the speed of whoever holds it
 	  Light(settings, state, t) -> number            times its light, 0 when there is none
 	  Stray(settings, t) -> Vector3                  how far the light in the stream has wandered
 	  Nudge(settings, state, t) -> CFrame            how the tool moves in the hand, seen from the eye
@@ -84,6 +85,18 @@ end
 function FlameFeel.Sway(settings: any, t: number): CFrame
 	local n, turn = settings.SurgeSpeed, math.rad(settings.Sway)
 	return CFrame.Angles(wobble(t, n, 9) * turn, wobble(t, n, 10) * turn, 0)
+end
+
+-- The air slows a particle and not whoever fires, so it leaves with more than their speed: as much as keeps it as far
+-- ahead of them at the end of its life as if they stood still. Smoke off a nozzle that cools is left behind.
+function FlameFeel.Carry(settings: any, layer: any, velocity: Vector3): Vector3
+	if layer.When == "Cooling" then
+		return Vector3.zero
+	end
+	local slowed = layer.Drag * math.log(2) * (layer.LifeMin + layer.LifeMax) / 2
+	local times = if slowed > 0.01 then slowed / (1 - math.exp(-slowed)) else 1
+	times = math.min(times, settings.CarryMost) * settings.Carry
+	return Vector3.new(velocity.X * times, 0, velocity.Z * times)
 end
 
 function FlameFeel.Light(settings: any, state: State, t: number): number

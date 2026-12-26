@@ -18,7 +18,7 @@ import { things } from './things.mjs'
 import { R, table } from './luau.mjs'
 
 const MUSEUMS = [[12, 15, 0], [7, 30, 1], [21, 30, 0], [38, 15, 1], [1, 31, 0], [3, 8, 1]]
-const DEEP = 0.14 // studs into a thing that counts as in it
+const DEEP = 0.2 // studs into a thing that counts as in it: a seventh of the largest spider
 const HEAD = 4.5
 const DT = 1 / 20
 const one = v => R.first(v)

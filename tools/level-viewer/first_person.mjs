@@ -153,6 +153,9 @@ export async function createFirstPerson(scene, luaOf) {
   edge.hidden = true
   edge.style.setProperty('--tone', `rgb(${hot('LightColor').join(' ')})`)
   canvas.after(edge)
+  const ouch = Object.assign(document.createElement('div'), { className: 'edge', hidden: true })
+  ouch.style.setProperty('--tone', '#b3120c')
+  canvas.after(ouch)
   const WALL = 1.5 // studs: the light in the stream stays this far off a wall (FlameEmitters)
   // Where the tool is in the museum: in the hand you see, or in the hand of the body you look at.
   function gunAt(eye, from) {
@@ -160,6 +163,13 @@ export async function createFirstPerson(scene, luaOf) {
     if (from) return new CF(new V(me.x, me.y, me.z), side, new V(0, 1, 0), new V(-s, 0, c)).times(from)
     const back = new V(...ahead()).by(-1), half = Math.tan(35 * Math.PI / 180) * canvas.clientWidth / Math.max(1, canvas.clientHeight)
     return new CF(new V(...eye), side, back.Cross(side), back).times(hold.arm(FLAME, half, LIFT * (1 - raised) ** 2, fire.nudge()).item)
+  }
+  // How fast whoever walks goes. Being put somewhere else is not going.
+  let before
+  function pace(dt, eye) {
+    const gone = before && dt ? eye.map((v, k) => (v - before[k]) / dt) : [0, 0, 0]
+    before = [...eye]
+    return new V(...Math.hypot(...gone) < 80 ? gone : [0, 0, 0])
   }
   function burn(dt, eye, way, third) {
     const out = held === FLAME && !tucked(), firing = out && (pressed || panel.trying())
@@ -174,7 +184,7 @@ export async function createFirstPerson(scene, luaOf) {
         jet = new CF(jet.Position, side, back.Cross(side), back)
       }
     }
-    const seen = fire.step(dt, { held: out, firing, nozzle: jet, pilot }), { at, glow: strong } = scene.fire, from = jet.Position.all
+    const seen = fire.step(dt, { held: out, firing, nozzle: jet, pilot, velocity: pace(dt, eye) }), { at, glow: strong } = scene.fire, from = jet.Position.all
     // Straight from the nozzle to where the light has wandered, so that it never gets behind a wall. (It weaves with the stream in the game: too little to see.)
     const to = jet.z.by(-hot('FarAhead')).plus(fire.stray()), ahead = to.Magnitude, along = to.Unit.all
     const much = fire.light(), tone = hot('LightColor').map(v => v / 255), clear = much ? Math.max(0, Math.min(ahead, walker.clear(from, along, ahead + WALL) - WALL)) : 0
@@ -257,7 +267,17 @@ export async function createFirstPerson(scene, luaOf) {
     lit, light, level, fire, beam: () => beam,
     flame() {
       if (!inside || held !== FLAME || tucked() || fire.power < 0.3) return
-      return [...jet.Position.all, ...jet.z.by(-1).Unit.all, (scene.hatchlings?.config.get('Flame') ?? 18) * fire.power]
+      return [...jet.Position.all, ...jet.z.by(-1).Unit.all, (scene.hatchlings?.config.get('Flame') ?? 28) * fire.power]
+    },
+    // One of the Theater's cast has hit them: thrown that way, the view flushes red, and at no health they come to at the start (LivesService).
+    struck([x, z], much, cast) {
+      me.vx += x * much; me.vz += z * much; me.vy = much * 0.3; me.on = false
+      ouch.hidden = false
+      ouch.getAnimations().forEach(a => a.cancel())
+      ouch.animate([{ opacity: 0.75 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' }).onfinish = () => { ouch.hidden = true }
+      if (cast.health(0) > 0) return
+      cast.heal(0)
+      scene.walk('Elevator')
     },
     enter() { raised = 0; look = Infinity; take_mouse(); scene.redraw() },
     step(dt, wish) {

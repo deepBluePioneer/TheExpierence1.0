@@ -23,7 +23,7 @@ function measure(detail, phase, since, moving, clock, id, look, size) {
   const input = table(Array(inputs).fill(0)), place = table(Array(12).fill(0)), [x, y, z, ...ways] = look, n = ways.slice(0, 3), f = ways.slice(3)
   pose.get('Fill')(phase, since, moving, clock, id, input)
   pose.get('Place')(...look, place)
-  const list = R.first(pose.get('Parts')(detail, input, place, size)).arr, m = { low: Infinity, wide: 0, high: 0, count: list.length, place: place.arr, mid: [0, 0, 0] }
+  const list = R.first(pose.get('Parts')(detail, input, place, size)).arr, m = { low: Infinity, wide: 0, high: 0, count: list.length, place: place.arr, mid: [0, 0, 0], feet: 0 }, shin = Math.max(...list.map(p => p.get('Shape') === 'Block' ? p.get('Size').arr[1] : 0))
   let sum = 0
   for (const p of list) {
     const [s, at, r, u] = ['Size', 'At', 'Right', 'Up'].map(k => p.get(k).arr), b = cross(r, u), off = at.map((v, k) => v - [x, y, z][k]), up = dot(off, n), axes = [r, u, b]
@@ -32,6 +32,7 @@ function measure(detail, phase, since, moving, clock, id, look, size) {
     const flat = off.map((v, k) => v - n[k] * up), bulk = s[0] * s[1] * s[2]
     m.low = Math.min(m.low, up - reach(n)); m.high = Math.max(m.high, up + reach(n)); m.wide = Math.max(m.wide, Math.hypot(...flat))
     m.mid = m.mid.map((v, k) => v + off[k] * bulk); sum += bulk
+    if (detail === 1 && s[1] > shin * 0.99 && p.get('Shape') === 'Block') { const foot = off.map((v, k) => v + u[k] * s[1] / 2), h = dot(foot, n); m.feet = Math.max(m.feet, Math.hypot(...foot.map((v, k) => v - n[k] * h))) } // a shin points down at its foot
     say([...at, ...r, ...u, ...s].some(v => !Number.isFinite(v)), `a part of a ${phase} one is nowhere`)
   }
   m.mid = m.mid.map(v => v / sum)
@@ -58,8 +59,8 @@ for (const [name, ways] of Object.entries(SURFACES)) {
   }
 }
 const floor = [0, 0, 0, ...SURFACES.floor], stands = measure(1, 'Hunt', 0, false, 0, 1, floor, 1), air = measure(1, 'Leap', 0.3, false, 0, 1, floor, 1), held = measure(1, 'Hold', 0.8, false, 0, 1, floor, 1), dead = measure(1, 'Dead', 4, false, 0, 1, floor, 1)
-say(air.wide < 0.8 * stands.wide, `in the air its legs reach ${air.wide.toFixed(2)} studs, standing ${stands.wide.toFixed(2)}`)
-say(held.wide > air.wide - 0.03, `on a face its legs reach ${held.wide.toFixed(2)} studs, in the air ${air.wide.toFixed(2)}: not drawn in`)
+say(air.feet < 0.8 * stands.feet, `in the air its feet reach ${air.feet.toFixed(2)} studs, standing ${stands.feet.toFixed(2)}`)
+say(held.feet > air.feet - 0.1, `on a face its feet reach ${held.feet.toFixed(2)} studs, in the air ${air.feet.toFixed(2)}: not drawn in`)
 say(dead.low < -0.06 || dead.low > 0.12, `a dead one lies ${dead.low.toFixed(2)} studs off the floor`)
 const [upright, over] = ['Hunt', 'Dead'].map(phase => { const input = table(Array(inputs).fill(0)); pose.get('Fill')(phase, 4, false, 0, 1, input); return input.arr[inputs - 1] })
 say(upright !== 0 || Math.abs(over - Math.PI) > 0.02, `it stands turned ${upright}, and lies dead turned ${over}`)

@@ -107,7 +107,7 @@ export function createGenerator(sources) {
       const Plan = world.load('ReplicatedStorage/Shared/MapPlan.lua'), plan = Plan.get('Of')(twins.get(L))
       return Plan.get('Labels')(plan, 1, least, most).arr.map(l => ({ name: l.get('Name'), lines: l.get('Lines').arr, x: l.get('X') + plan.get('I'), z: l.get('Z') + plan.get('J'), size: l.get('Size') }))
     },
-    ways: load('CrawlMap'), shared: name => world.load(`ReplicatedStorage/Shared/${name}.lua`),
+    ways: load('CrawlMap'), walks: load('WalkMap'), walkMap: (L, map) => call(load('WalkMap'), 'Of', twins.get(L), load('CrawlMap'), map), shared: name => world.load(`ReplicatedStorage/Shared/${name}.lua`),
     roofs: (L, grain) => plain(call(load('Roofs'), 'Of', twins.get(L), grain), new Map()),
     luaMap: (L, coarse) => coarse ? call(load('CrawlMap'), 'Of', twins.get(L), call(load('Roofs'), 'Of', twins.get(L), 1)) : call(load('CrawlMap'), 'Of', twins.get(L)),
     crawlMap(L) {

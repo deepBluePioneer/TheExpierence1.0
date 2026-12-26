@@ -28,9 +28,17 @@ return table.freeze({
 	-- The glow inside
 	Glow = 1, -- how bright its lamp is, lit
 	GlowColor = { 0.62, 1, 0.42 },
+	LightColor = { 1, 0.95, 0.72 }, -- what it casts on the room and on the eggs: paler, so that flesh looks like flesh in it
 	LightRange = 11, -- studs the glow lights the room
 	LightBrightness = 0.9,
 	Lights = 6, -- eggs that light the room at once, the brightest first (the game)
+
+	-- Its shell as smooth meshes, made in code on each player's machine (Shared/Machines/Skin). Off, or where a machine
+	-- can't make them, it is flat plates.
+	Skin = {
+		Smooth = true,
+		Detail = 0.065, -- metres of the model: about how long a triangle's sides are
+	},
 
 	-- To look at only (the debug window, the viewer): 1 knocks off its petal plates, 2 its staves, 3 its foot's skirt.
 	Damage = 0,

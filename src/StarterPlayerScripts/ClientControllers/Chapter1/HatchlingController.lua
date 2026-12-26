@@ -7,7 +7,8 @@
 	Shared/SwarmWire makes a smooth way of that. Each frame the ones the camera
 	sees get a body from a pool (Components/Hatchling): the nearest whole, the
 	next simple, the rest plainest (HatchlingConfig Near, NearRange, Middle). One
-	that holds on to a face is drawn on that head, wherever this screen has it.
+	that holds on to a face is drawn on that head, wherever this screen has it; on
+	your own, right before your eyes.
 
 	Sounds, each from the spiders themselves (SoundConfig; silent until picked):
 	Hatchling.Skitter from the few nearest places the swarm is at, Hatchling.Leap,
@@ -41,20 +42,22 @@ local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local EggFeel = require(ReplicatedStorage.Source.Shared.EggFeel)
 local HatchlingConfig = require(ReplicatedStorage.Source.Shared.HatchlingConfig)
 local Body = require(ReplicatedStorage.Source.Shared.Machines.Body)
+local SkinMesh = require(ReplicatedStorage.Source.Shared.Machines.SkinMesh)
 local HatchlingPose = require(ReplicatedStorage.Source.Shared.HatchlingPose)
 local SwarmWire = require(ReplicatedStorage.Source.Shared.SwarmWire)
 local Hatchling = require(script.Parent.Parent.Parent.Components.Hatchling)
 local ViewCull = require(script.Parent.Parent.Parent.Components.ViewCull)
 
 local FEET = Vector3.new(0, 3, 0) -- from the middle of a character down to the floor
-local RADIUS = 1 -- studs round one that hold all of it (for ViewCull)
+local RADIUS = 1.6 -- studs round one that hold all of it (for ViewCull)
 local SLOW = 28 -- studs off beyond which one is moved every other frame
 local NEW = 12 -- bodies made in a frame, at most: the others come in the next ones
+local OWN_EYES = 2.5 -- studs from the middle of your own head within which the camera is your eyes
 local HEAD_NEAR = 9 -- studs from where the server has one that holds on to the head it is on
 local SKITTERS, APART, HEARD = 3, 12, 45 -- places the swarm is heard from, studs between them, and to the furthest
 local CROWD = 15 -- spiders about such a place for it to be as loud as it gets
 local SOUNDS = { Leap = "Hatchling.Leap", Hold = "Hatchling.Hold", Dead = "Hatchling.Burn" } -- by the phase it turns to
-local LOCAL = { Damage = true, Near = true, NearRange = true, Middle = true } -- the sliders that are for this screen only
+local LOCAL = { Damage = true, Near = true, NearRange = true, Middle = true, Cover = true, CoverGrow = true, CoverLean = true, CoverWrithe = true } -- the sliders that are for this screen only
 local DETAILS = { "whole", "simple", "plainest" }
 
 local Tuning = TableUtil.Copy(HatchlingConfig, true) :: any
@@ -82,6 +85,7 @@ function HatchlingController:KnitInit()
 	self._batch = Body.Batch() -- all that moves in a frame moves at once
 	self._skitters = {} :: { { At: Attachment, Handle: any } }
 	self._spent, self._frames, self._cost = 0, 0, 0
+	self._dead = {} :: { Near } -- those that burn, nearest first
 end
 
 -- The head nearest to where the server has one that holds on.
@@ -143,9 +147,16 @@ function HatchlingController:_step()
 	local list, entries = self._near, self._entries
 	table.clear(list)
 	for _, seen in mirror.Seen do
+		seen.Grown = nil
 		if seen.Phase == "Hold" then
 			local head = headBy(seen.X, seen.Y, seen.Z)
-			if head then
+			local mine = Players.LocalPlayer.Character
+			if head and camera and mine and head:IsDescendantOf(mine) and (head.Position - eye).Magnitude < OWN_EYES then
+				local look, up = camera.CFrame.LookVector, camera.CFrame.UpVector
+				seen.Grown = Tuning.CoverGrow
+				seen.X, seen.Y, seen.Z, seen.NX, seen.NY, seen.NZ, seen.FX, seen.FY, seen.FZ =
+					HatchlingPose.Cover(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, up.X, up.Y, up.Z, seen.Since, Tuning)
+			elseif head then
 				local cling = Tuning.Cling
 				seen.X, seen.Y, seen.Z = head.Position.X + seen.NX * cling, head.Position.Y + seen.NY * cling, head.Position.Z + seen.NZ * cling
 			end
@@ -215,9 +226,28 @@ function HatchlingController:_step()
 		end
 	end
 	table.clear(self._leaving)
+	self:_burning(eye)
 	Body.Move(self._batch)
 	ViewCull.Count("Hatchlings", #list, mirror.Count)
 	self:_skitter()
+end
+
+-- Those the fire has got lie there and burn: the nearest of them (BurnController draws it).
+function HatchlingController:_burning(eye: Vector3)
+	local burn, dead = self._burn, self._dead
+	table.clear(dead)
+	for _, entry in self._near do
+		if entry.Seen.Phase == "Dead" and entry.Seen.Since < burn.Tuning.SpiderFor then
+			table.insert(dead, entry) -- nearest first, as the list is
+			if #dead >= burn.Tuning.Spiders then
+				break
+			end
+		end
+	end
+	for _, entry in dead do
+		local seen = entry.Seen
+		burn:Spider(seen.Id, Vector3.new(seen.X, seen.Y, seen.Z))
+	end
 end
 
 -- The sound of the swarm, from the few nearest places it is at.
@@ -347,6 +377,7 @@ function HatchlingController:_drawPanel()
 		IrisBind.Checkbox(DebugDraw, g[1], g[2])
 	end
 	Iris.SeparatorText({ "Tuning (Near, NearRange, Middle and Damage: your screen; the rest: the server)" })
+	IrisBind.Checkbox(Tuning.Skin, "Smooth", "Smooth shells (off: plain parts)")
 	for _, e in HatchlingConfig.Sliders do
 		if IrisBind.Slider(Tuning, e[1], e[1], e[2], e[3], e[4]) and not LOCAL[e[1]] then
 			self._service.SetTuning:Fire(e[1], Tuning[e[1]])
@@ -371,10 +402,17 @@ function HatchlingController:KnitStart()
 	local trove = self._trove
 	self._audio = Knit.GetController("AudioController")
 	self._service = Knit.GetService("HatchlingService")
+	self._burn = Knit.GetController("BurnController")
 	local folder = trove:Add(Instance.new("Folder"))
 	folder.Name = "Hatchlings"
 	folder.Parent = Workspace
 	self._folder = folder
+	for detail, def in HatchlingPose.Defs do -- before the first of them comes
+		local fine = HatchlingPose.Skin(detail, Tuning)
+		if fine and Tuning.Skin.Smooth then
+			SkinMesh.Warm(def, fine)
+		end
+	end
 
 	trove:Connect(self._service.Swarm, function(packet: buffer)
 		SwarmWire.Take(self._mirror, packet, os.clock())
