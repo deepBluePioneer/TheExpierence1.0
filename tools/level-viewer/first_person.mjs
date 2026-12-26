@@ -172,7 +172,7 @@ export async function createFirstPerson(scene, luaOf) {
     return new V(...Math.hypot(...gone) < 80 ? gone : [0, 0, 0])
   }
   function burn(dt, eye, way, third) {
-    const out = held === FLAME && !tucked(), firing = out && (pressed || panel.trying())
+    const out = held === FLAME && !tucked(), firing = out && (pressed || panel.trying()) && !scene.hatchlings?.stuck
     let pilot = jet
     panel.el.hidden = !out
     if (out) {
@@ -305,7 +305,7 @@ export async function createFirstPerson(scene, luaOf) {
       let moved = false
       if (!scene.guests?.holds()) {
         const from = [me.x, me.z]
-        moved = walker.step(me, wish, dt)
+        moved = walker.step(me, scene.hatchlings?.stuck ? { x: 0, z: 0 } : wish, dt) // stuck: wrapped in web
         animate(dt, me.on ? Math.hypot(me.x - from[0], me.z - from[1]) : 0, me.on, me.vy)
         const y = me.y + EYE
         Object.assign(cam, { x: me.x, z: me.z, y: me.on && Math.abs(y - cam.y) < 3 ? cam.y + (y - cam.y) * (1 - Math.exp(-30 * dt)) : y }) // smooth over a step

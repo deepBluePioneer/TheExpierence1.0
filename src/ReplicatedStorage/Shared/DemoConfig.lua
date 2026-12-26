@@ -74,6 +74,18 @@ local List: { Demo } = {
 		Setup = { WHOLE, EMPTY }, Steps = { { 0, "EggsBurst", true } },
 	},
 	{
+		Name = "FaceWeb", Title = "Shake them off", Room = "Hatchery", View = "Eyes", Seconds = 20,
+		Stand = { Door = 8 }, Look = { Door = 26, Up = 2 },
+		Setup = { WHOLE, EMPTY, { 0, "Shake" } },
+		Steps = { { 0, "EggsBurst", true }, { 8, "Shake", 2.6, "left and right, up and down" }, { 19.8, "Shake" } },
+	},
+	{
+		Name = "FaceWrap", Title = "Wrapped in web", Room = "Hatchery", View = "Eyes", Seconds = 24,
+		Stand = { Door = 8 }, Look = { Door = 26, Up = 2 },
+		Setup = { WHOLE, EMPTY, { 0, "Shake" } },
+		Steps = { { 0, "EggsBurst", true } },
+	},
+	{
 		Name = "Flame", Title = "Flamethrower on the spiders", Room = "Hatchery", View = "Eyes", Seconds = 12,
 		Stand = { Door = -14 }, Look = { Door = 4, Up = 1 },
 		Setup = { WHOLE, { 0, "Hold", "Flamethrower" } },

@@ -162,6 +162,15 @@ function HidingSpots.Flush(spot: BasePart)
 	spot:SetAttribute("FlushAt", time())
 end
 
+-- They can't walk until then (time()'s clock); the Hiding group lets them go again.
+function HidingSpots.Stun(root: BasePart, humanoid: Humanoid, untilWhen: number)
+	root:SetAttribute("StunUntil", untilWhen)
+	if humanoid.WalkSpeed > 0 then
+		root:SetAttribute("HideWalkSpeed", humanoid.WalkSpeed)
+	end
+	humanoid.WalkSpeed = 0
+end
+
 -- A character's hiding state (from its HumanoidRootPart).
 function HidingSpots.StateOf(root: Instance): (string, HideType?, number)
 	local id = root:GetAttribute("HideSpotId")

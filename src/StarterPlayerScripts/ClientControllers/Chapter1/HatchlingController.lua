@@ -7,8 +7,9 @@
 	Shared/SwarmWire makes a smooth way of that. Each frame the ones the camera
 	sees get a body from a pool (Components/Hatchling): the nearest whole, the
 	next simple, the rest plainest (HatchlingConfig Near, NearRange, Middle). One
-	that holds on to a face is drawn on that head, wherever this screen has it; on
-	your own, right before your eyes.
+	that is on a face crawls about on that head, wherever this screen has it; on
+	your own, right before your eyes. FaceWebController draws the web they spin
+	there and takes the shaking (Face: where those on your own are).
 
 	Sounds, each from the spiders themselves (SoundConfig; silent until picked):
 	Hatchling.Skitter from the few nearest places the swarm is at, Hatchling.Leap,
@@ -57,7 +58,7 @@ local HEAD_NEAR = 9 -- studs from where the server has one that holds on to the 
 local SKITTERS, APART, HEARD = 3, 12, 45 -- places the swarm is heard from, studs between them, and to the furthest
 local CROWD = 15 -- spiders about such a place for it to be as loud as it gets
 local SOUNDS = { Leap = "Hatchling.Leap", Hold = "Hatchling.Hold", Dead = "Hatchling.Burn" } -- by the phase it turns to
-local LOCAL = { Damage = true, Near = true, NearRange = true, Middle = true, Cover = true, CoverGrow = true, CoverLean = true, CoverWrithe = true } -- the sliders that are for this screen only
+local LOCAL = { Damage = true, Near = true, NearRange = true, Middle = true, Cover = true, CoverGrow = true, CoverLean = true, CoverWrithe = true, FaceGrow = true, FaceSide = true, FaceUp = true } -- the sliders that are for this screen only
 local DETAILS = { "whole", "simple", "plainest" }
 
 local Tuning = TableUtil.Copy(HatchlingConfig, true) :: any
@@ -74,6 +75,8 @@ local HatchlingController = Knit.CreateController({ Name = "HatchlingController"
 function HatchlingController:KnitInit()
 	self._trove = Trove.new()
 	self._mirror = SwarmWire.New()
+	self.Tuning = Tuning
+	self.Face = {} :: { Vector3 }
 	self._bodies = {} :: { [number]: Hatchling.Hatchling } -- lent, by whom to
 	self._free = { {}, {}, {} } :: { { Hatchling.Hatchling } } -- by detail
 	self._leaving = {} :: { Hatchling.Hatchling } -- given back this frame
@@ -132,6 +135,7 @@ end
 
 function HatchlingController:_step()
 	local mirror = self._mirror
+	table.clear(self.Face)
 	SwarmWire.Step(mirror, os.clock())
 	if mirror.Count == 0 and next(self._bodies) == nil then
 		self._drawn[1], self._drawn[2], self._drawn[3] = 0, 0, 0
@@ -153,12 +157,13 @@ function HatchlingController:_step()
 			local mine = Players.LocalPlayer.Character
 			if head and camera and mine and head:IsDescendantOf(mine) and (head.Position - eye).Magnitude < OWN_EYES then
 				local look, up = camera.CFrame.LookVector, camera.CFrame.UpVector
-				seen.Grown = Tuning.CoverGrow
-				seen.X, seen.Y, seen.Z, seen.NX, seen.NY, seen.NZ, seen.FX, seen.FY, seen.FZ =
-					HatchlingPose.Cover(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, up.X, up.Y, up.Z, seen.Since, Tuning)
+				seen.X, seen.Y, seen.Z, seen.NX, seen.NY, seen.NZ, seen.FX, seen.FY, seen.FZ, seen.Grown =
+					HatchlingPose.Cover(eye.X, eye.Y, eye.Z, look.X, look.Y, look.Z, up.X, up.Y, up.Z, seen.Since, Tuning, mirror.Clock, seen.Id)
+				table.insert(self.Face, Vector3.new(seen.X, seen.Y, seen.Z))
 			elseif head then
-				local cling = Tuning.Cling
-				seen.X, seen.Y, seen.Z = head.Position.X + seen.NX * cling, head.Position.Y + seen.NY * cling, head.Position.Z + seen.NZ * cling
+				local at = head.Position
+				seen.X, seen.Y, seen.Z, seen.NX, seen.NY, seen.NZ, seen.FX, seen.FY, seen.FZ =
+					HatchlingPose.Round(at.X, at.Y, at.Z, seen.NX, seen.NY, seen.NZ, seen.Since, Tuning, mirror.Clock, seen.Id)
 			end
 		end
 		self:_hear(seen)

@@ -17,7 +17,7 @@
 	           all sides
 	  Circle   round someone it has reached, over whatever is round them
 	  Leap     at their face; Grips at once at most
-	  Hold     on it, for a second. It does no harm
+	  Hold     on it, crawling about and spinning a web over it, until it is shaken off or they are wrapped (WebStruggle)
 	  Drop     off a ceiling or a wall beside them, or off a face, to the floor
 	  Flee     from fire
 	  Mill     about a shut door with somebody behind it, or where someone has hidden
@@ -41,15 +41,19 @@
 	      people { id, x, y, z (their feet), hx, hy, hz (the middle of their head), lx, ly, lz? (which way they look), hidden, fire { x, y, z (nozzle),
 	      dx, dy, dz (its way), reach } }: only those alive. swarm.Closed[k]: opening k is shut (whoever runs it
 	      sets that). swarm.Events: what happened since the last Step, { what ("Burst", "Out", "Leap", "Hold",
-	      "Burn"), x, y, z, id }
+	      "Burn"), x, y, z, id }, and { "Off", "Wrapped" or "Loose", x, y, z, the person's id }: one was shaken off, they are
+	      stuck in web, it comes off again
+	  Swarm.Web(swarm, id) -> WebStruggle.State?     how it is with somebody's face; nil: nobody hunts them
+	  Swarm.Shake(swarm, settings, id, ask) -> boolean     they shook their head as that ask wants; whether it counts
 	  Swarm.Look(swarm, spider) -> x, y, z, nx, ny, nz, fx, fy, fz   where it is now: on the surface, out of it, ahead
-	  Swarm.Burst(swarm, nest), Swarm.Kill(swarm, spider), Swarm.Clear(swarm)     for the debug window
+	  Swarm.Burst(swarm, nest), Swarm.Kill(swarm, settings, spider), Swarm.Clear(swarm)     for the debug window
 	  Swarm.Phases    their names, in the order of the numbers they are sent as
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EggFeel = require(ReplicatedStorage.Source.Shared.EggFeel)
+local WebStruggle = require(ReplicatedStorage.Source.Shared.WebStruggle)
 
 local TICK = 1 / 20 -- seconds
 local CROWD = 5 -- spiders that make for the same patch at once; for a small one, FEW
@@ -118,7 +122,8 @@ type Track = {
 	ghostFor: number,
 	hiddenFor: number,
 	leapAt: number,
-	grips: number,
+	grips: number, -- on the face, and on their way there
+	web: WebStruggle.State,
 	x: number,
 	z: number,
 	vx: number,
@@ -142,6 +147,7 @@ export type Swarm = {
 	_doorsKey: string,
 	_next: number,
 	_turn: number,
+	_shaken: { { any } }, -- events since the last Step
 }
 
 local Swarm = {}
@@ -167,6 +173,7 @@ function Swarm.New(ways: any, map: any, eggs: { any }, seed: number): Swarm
 		_doorsKey = "",
 		_next = 1,
 		_turn = 0,
+		_shaken = {},
 	}
 	for n, egg in eggs do
 		table.insert(swarm.Nests, { Egg = egg, Index = n, Feel = EggFeel.New(), Out = 0, Brood = 0 })
@@ -609,7 +616,7 @@ local function strike(swarm: Swarm, settings: any, spider: Spider): boolean
 	local person, random = track.person, swarm._random
 	local x, y, z = spider.X + spider.NX * LIFT, spider.Y + spider.NY * LIFT, spider.Z + spider.NZ * LIFT
 	local flat = math.sqrt((person.x - x) ^ 2 + (person.z - z) ^ 2)
-	if swarm.Clock >= spider.LeapAt and swarm.Clock >= track.leapAt and track.grips < settings.Grips and random:NextNumber() < 0.25 then
+	if swarm.Clock >= spider.LeapAt and swarm.Clock >= track.leapAt and WebStruggle.Room(track.web, settings, track.grips) and random:NextNumber() < 0.25 then
 		local far = math.sqrt((person.hx - x) ^ 2 + (person.hy - y) ^ 2 + (person.hz - z) ^ 2)
 		if far >= settings.LeapLeast and far <= settings.LeapMost then
 			-- At where the face will be, onto the front of it; from behind, over their head.
@@ -645,10 +652,13 @@ local function strike(swarm: Swarm, settings: any, spider: Spider): boolean
 end
 
 -- Off a face, or past it: down to the floor beside them.
-local function letGo(swarm: Swarm, spider: Spider)
+local function letGo(swarm: Swarm, settings: any, spider: Spider)
 	local track = trackOf(swarm, spider.Who)
 	if track then
 		track.grips = math.max(0, track.grips - 1)
+		if spider.Phase == "Hold" then
+			WebStruggle.Leave(track.web, settings)
+		end
 	end
 	if drop(swarm, spider) then
 		turnTo(spider, "Drop")
@@ -690,9 +700,10 @@ local function step(swarm: Swarm, settings: any, spider: Spider)
 				else math.huge
 			if off <= settings.Catch + settings.Cling then
 				turnTo(spider, "Hold")
+				WebStruggle.Land((track :: Track).web)
 				table.insert(swarm.Events, { "Hold", spider.X, spider.Y, spider.Z, spider.Id })
 			else
-				letGo(swarm, spider)
+				letGo(swarm, settings, spider)
 			end
 			return
 		end
@@ -712,8 +723,8 @@ local function step(swarm: Swarm, settings: any, spider: Spider)
 	end
 	if spider.Phase == "Hold" then
 		local track = trackOf(swarm, spider.Who)
-		if not track or track.hiddenFor > 0 or spider.Since >= settings.Hold then
-			letGo(swarm, spider)
+		if not track or track.hiddenFor > 0 or track.web.Phase == "Wrapped" then
+			letGo(swarm, settings, spider)
 			return
 		end
 		local person, cling = track.person, settings.Cling
@@ -801,7 +812,7 @@ local function gone(swarm: Swarm, spider: Spider)
 	end
 end
 
-function Swarm.Kill(swarm: Swarm, spider: Spider)
+function Swarm.Kill(swarm: Swarm, settings: any, spider: Spider)
 	if spider.Phase == "Dead" then
 		return
 	end
@@ -809,6 +820,9 @@ function Swarm.Kill(swarm: Swarm, spider: Spider)
 		local track = trackOf(swarm, spider.Who)
 		if track then
 			track.grips = math.max(0, track.grips - 1)
+			if spider.Phase == "Hold" then
+				WebStruggle.Leave(track.web, settings)
+			end
 		end
 	end
 	swarm.Alive -= 1
@@ -830,7 +844,33 @@ function Swarm.Clear(swarm: Swarm)
 	swarm.Alive = 0
 	for _, track in swarm._tracks do
 		track.grips = 0
+		track.web = WebStruggle.New(track.web.Ask)
 	end
+end
+
+-- ---------------------------------------------------------------- Shaking them off
+function Swarm.Web(swarm: Swarm, id: number): WebStruggle.State?
+	local track = trackOf(swarm, id)
+	return if track then track.web else nil
+end
+
+function Swarm.Shake(swarm: Swarm, settings: any, id: number, ask: number): boolean
+	local track = trackOf(swarm, id)
+	local how = if track then WebStruggle.Hit(track.web, settings, ask) else nil
+	if track and how == "Off" then
+		local first: Spider? = nil -- the one that has been there longest
+		for _, spider in swarm.Spiders do
+			if spider.Phase == "Hold" and spider.Who == id and (not first or spider.Since > first.Since) then
+				first = spider
+			end
+		end
+		if first then
+			first.LeapAt = swarm.Clock + settings.LeapRest
+			table.insert(swarm._shaken, { "Off", first.X, first.Y, first.Z, id })
+			letGo(swarm, settings, first)
+		end
+	end
+	return how ~= nil
 end
 
 -- Those in a flame die; those near it run.
@@ -850,7 +890,7 @@ local function burn(swarm: Swarm, settings: any, fire: { number })
 			continue
 		end
 		if off <= wide and swarm.Ways.Clear(swarm.Map, swarm.Closed, x, y, z, x + px * 0.96, y + py * 0.96, z + pz * 0.96, 0) then
-			Swarm.Kill(swarm, spider)
+			Swarm.Kill(swarm, settings, spider)
 		else
 			spider.FleeTo = swarm.Clock + settings.FleeFor
 		end
@@ -1054,6 +1094,7 @@ local function follow(swarm: Swarm, settings: any, people: { any })
 				hiddenFor = 0,
 				leapAt = 0,
 				grips = 0,
+				web = WebStruggle.New(swarm._next),
 				x = person.x,
 				z = person.z,
 				vx = 0,
@@ -1132,11 +1173,20 @@ end
 
 function Swarm.Step(swarm: Swarm, settings: any, eggSettings: any, people: { any }, dt: number)
 	table.clear(swarm.Events)
+	table.move(swarm._shaken, 1, #swarm._shaken, 1, swarm.Events)
+	table.clear(swarm._shaken)
 	swarm.Left += dt
 	while swarm.Left >= TICK - 1e-9 do
 		swarm.Left -= TICK
 		swarm.Clock += TICK
 		follow(swarm, settings, people)
+		for _, track in swarm._tracks do
+			local what = WebStruggle.Step(track.web, settings, TICK)
+			if what then
+				local person = track.person
+				table.insert(swarm.Events, { what, person.hx, person.hy, person.hz, track.id })
+			end
+		end
 		hatch(swarm, settings, eggSettings)
 		for _, spider in swarm.Spiders do
 			local was = spider.Was

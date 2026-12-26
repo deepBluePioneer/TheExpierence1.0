@@ -14,7 +14,11 @@
 //   hatchery.eggs      [{ n, egg, state }]     egg: of L.eggs, n its place there; state: EggFeel's
 //   hatchery.spiders   SwarmMind's, those out now     hatchery.look(spider) -> its nine numbers (Swarm.Look)
 //   hatchery.phase(state)            'Shut', 'Hatching' or 'Empty'
-//   hatchery.seen      { hatched, held, burnt }       how many eggs, how often one took hold of somebody, how many died
+//                                    me: true on whoever is at the controls; shakes: how often a second one of a night, who has none, shakes their head
+//   hatchery.web             how it is with my own face (WebStruggle's State), or nothing; hatchery.shake(ask): I shook my head
+//   hatchery.webs()          [{ at, web }]   everybody with web on them: where they stand, and how much (0..1)
+//   hatchery.seen      { hatched, held, burnt, off, wrapped }     how many eggs, how often one took hold of somebody, how many died,
+//                                    were shaken off, and how often somebody was wrapped in web
 //   hatchery.clock     seconds the swarm has gone
 //   hatchery.hatch(n), hatchery.kill(k), hatchery.clear()     that egg bursts now -> whether it was shut; that spider dies; none left
 //   hatchery.config, hatchery.eggConfig         its numbers: tables, that another's can take the place of
@@ -22,7 +26,7 @@
 // Where the spiders can crawl takes a second to work out for a big museum, so that is left until somebody is about.
 import { R, table } from './luau.mjs'
 
-export const HATCHERY_FILES = ['EggConfig', 'EggModel', 'EggFeel', 'Machines/Machine', 'Machines/Figure', 'Machines/EggFigure', 'HatchlingConfig', 'SwarmMind', 'HatchlingPose', 'Machines/SpiderFigure', 'Machines/Shell', 'Machines/Skin'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
+export const HATCHERY_FILES = ['EggConfig', 'EggModel', 'EggFeel', 'Machines/Machine', 'Machines/Figure', 'Machines/EggFigure', 'HatchlingConfig', 'SwarmMind', 'WebStruggle', 'WebVeil', 'HatchlingPose', 'Machines/SpiderFigure', 'Machines/Shell', 'Machines/Skin'].map(name => `ReplicatedStorage/Shared/${name}.lua`)
 const STEP = 0.05 // seconds in one go: SwarmMind's own step
 export const HEAD = 4.5 // studs from someone's feet to the middle of their head
 const JUMP = 8 // studs: further than this in one step of the night, someone was put there and didn't walk
@@ -56,7 +60,10 @@ export function createFollower(STEP, one) {
 export function createHatchery(load, mapOf) {
   const mind = load('SwarmMind'), feel = load('EggFeel'), config = load('HatchlingConfig'), eggConfig = load('EggConfig')
   const asleep = state => !!R.first(feel.get('Asleep')(state))
-  let L, swarm, closed = ''
+  let L, swarm, closed = '', mine, about = NONE
+  const owed = new Map() // person -> shakes they still have to make
+  const fresh = () => ({ hatched: 0, held: 0, burnt: 0, off: 0, wrapped: 0 }), webOf = k => R.first(mind.get('Web')(swarm, k + 1))
+  const COUNTS = { Burst: 'hatched', Hold: 'held', Burn: 'burnt', Off: 'off', Wrapped: 'wrapped' }
   // The swarm, once there is somebody for it.
   function wake() {
     if (swarm || !L?.eggs?.length) return !!swarm
@@ -69,12 +76,15 @@ export function createHatchery(load, mapOf) {
     return true
   }
   const made = {
-    mind, feel, config, eggConfig, asleep, eggs: NONE, seen: { hatched: 0, held: 0, burnt: 0 },
+    mind, feel, config, eggConfig, asleep, eggs: NONE, seen: fresh(),
     get spiders() { return swarm ? swarm.get('Spiders').arr : NONE },
     get clock() { return swarm ? swarm.get('Clock') + swarm.get('Left') : 0 },
+    get web() { return swarm && mine !== undefined ? webOf(mine) : undefined },
+    shake(ask) { return !!(swarm && mine !== undefined && R.first(mind.get('Shake')(swarm, made.config, mine + 1, ask))) },
+    webs() { return swarm ? about.flatMap((p, k) => { const web = p && webOf(k)?.get('Web'); return web ? [{ at: p.at, web, me: !!p.me }] : [] }) : NONE },
     level(next) {
-      L = next; swarm = undefined; path.clear()
-      made.seen = { hatched: 0, held: 0, burnt: 0 }
+      L = next; swarm = undefined; mine = undefined; about = NONE; owed.clear(); path.clear()
+      made.seen = fresh()
       made.eggs = (L?.eggs || NONE).map((egg, n) => ({ n, egg, state: R.first(feel.get('New')()) }))
     },
     step(dt, people = NONE, shut = NONE) {
@@ -86,8 +96,18 @@ export function createHatchery(load, mapOf) {
         const [x, y, z] = p.at
         return [lua({ id: k + 1, x, y, z, hx: x, hy: y + HEAD, hz: z, lx: p.look?.[0], ly: p.look?.[1], lz: p.look?.[2], hidden: !!p.hidden, fire: p.fire ? table([...p.fire]) : undefined })]
       }))
+      about = people
+      const me = people.findIndex(p => p?.me)
+      mine = me < 0 ? undefined : me
+      people.forEach((p, k) => {
+        const web = p?.shakes && webOf(k)
+        if (!web || web.get('Phase') !== 'On') return owed.delete(k)
+        const due = (owed.get(k) ?? 0) + dt * p.shakes
+        owed.set(k, due % 1)
+        if (due >= 1) mind.get('Shake')(swarm, made.config, k + 1, web.get('Ask'))
+      })
       mind.get('Step')(swarm, made.config, made.eggConfig, who, dt)
-      for (const { arr: [what] } of swarm.get('Events').arr) if (what === 'Burst') made.seen.hatched++; else if (what === 'Hold') made.seen.held++; else if (what === 'Burn') made.seen.burnt++
+      for (const { arr: [what] } of swarm.get('Events').arr) if (COUNTS[what]) made.seen[COUNTS[what]]++
     },
     look: spider => R.all(mind.get('Look')(swarm, spider)),
     phase(state) { return asleep(state) ? 'Shut' : state.get('Phase') === 'Empty' ? 'Empty' : 'Hatching' },
@@ -97,7 +117,7 @@ export function createHatchery(load, mapOf) {
       made.seen.hatched++ // its event is wiped as the next step begins
       return true
     },
-    kill(k) { const one = made.spiders[k]; if (one && one.get('Phase') !== 'Dead') { mind.get('Kill')(swarm, one); made.seen.burnt++ } },
+    kill(k) { const one = made.spiders[k]; if (one && one.get('Phase') !== 'Dead') { mind.get('Kill')(swarm, made.config, one); made.seen.burnt++ } },
     clear() { if (swarm) mind.get('Clear')(swarm) },
   }
   const path = createFollower(STEP, made)

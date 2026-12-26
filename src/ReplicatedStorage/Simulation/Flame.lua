@@ -44,6 +44,7 @@ function group.SimulatePlayer(_player: Player, humanoid: Humanoid, root: BasePar
 	local firing = pressed
 		and humanoid.Health > 0
 		and group.Held(root.Parent)
+		and (tonumber(root:GetAttribute("StunUntil")) or 0) <= time() -- stuck in web, or just pulled out of a hiding spot
 		and not (busy(root, "HideSpotId") or busy(root, "CarryId") or busy(root, "Restoring"))
 	if (root:GetAttribute("Firing") == true) ~= firing then
 		root:SetAttribute("Firing", firing)

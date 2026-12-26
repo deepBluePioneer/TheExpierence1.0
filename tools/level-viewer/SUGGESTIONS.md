@@ -262,6 +262,11 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Night in the generated museum.** It sets no lighting, so it plays in the place's default afternoon (14:30, full sun), not in the old level's night. (2026-12-23, suggested next)
 - **Others' torches point where they look.** Their arms and beams stay level on your screen; the server would have to share how far up or down each player looks. (2026-12-23)
 
+### The web on a face
+- **Pull it off a friend.** Someone beside you holds a key to tear the web off your face, faster than you can alone, so a group has a reason to stay together. (2026-12-25)
+- **Burn it off, at a price.** A teammate's flamethrower clears your face at once but chars the paintings nearby. (2026-12-25)
+- **The night's crew get stuck too.** In the simulator they are never held up when wrapped, so it can't yet say how much harder this makes a night. (2026-12-25)
+
 ## Done
 - **Fire that does something:** paintings char and lose their worth, spiders burn, the ball monster runs, the Theater's cast lose their costume, and walls and floors keep the marks all night. In Chapter 1 and the level viewer, by the same Luau. (2026-12-25)
 - **The Theater's cast as enemies:** off, performing, patrolling the museum and attacking, in Chapter 1, the 3D view and the night simulator's map. (2026-12-25)

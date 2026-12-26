@@ -20,6 +20,7 @@
 	  pad:Play(script) -> number?, string?   how long it takes, or what it can't read
 	  pad:Playing() -> boolean
 	  pad:Turned() -> boolean      whether its script has the view (a look)
+	  pad:Look(right, up)          turn by so many radians this frame, whatever its script does
 	  pad:Walk(way?)               walk this way in the world, until told otherwise (nil: stop)
 	  pad:Step(dt)                 every frame, after the real keys
 	  pad:Turn(camera)             every frame, just before the camera moves
@@ -270,6 +271,11 @@ function DemoPad:Step(dt: number)
 		way = Vector2.new(self._way:Dot(ahead:Cross(Vector3.yAxis)), self._way:Dot(ahead))
 	end
 	self:_move(if way.Magnitude > 1 then way.Unit else way)
+end
+
+function DemoPad:Look(right: number, up: number)
+	self._look += Vector2.new(right, up)
+	self._turned = true
 end
 
 function DemoPad:Turn(camera: Camera)

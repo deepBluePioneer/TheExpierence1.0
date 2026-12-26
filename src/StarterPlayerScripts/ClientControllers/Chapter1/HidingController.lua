@@ -411,8 +411,9 @@ function HidingController:_renderView(now: number)
 	local stunned = root ~= nil and (tonumber(root:GetAttribute("StunUntil")) or 0) > now
 	ui.Hidden:set(false)
 	self:_updatePrompts("", stunned or root == nil)
-	ui.Label:set(if stunned then "Pulled out!" else "")
-	ui.Enabled:set(stunned)
+	local webbed = Players.LocalPlayer:GetAttribute("WebWrapped") == true -- stuck in web instead: FaceWebController says so
+	ui.Label:set(if stunned and not webbed then "Pulled out!" else "")
+	ui.Enabled:set(stunned and not webbed)
 end
 
 ---------------------------------------------------------------------------

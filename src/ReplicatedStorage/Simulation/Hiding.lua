@@ -63,11 +63,7 @@ local function eject(root: BasePart, humanoid: Humanoid, spot: BasePart, now: nu
 	leave(root, spot)
 	local out = HidingSpots.Exit(spot).LookVector
 	root.AssemblyLinearVelocity = Vector3.new(out.X, 0, out.Z) * t.FlushPush + Vector3.new(0, t.FlushLift, 0)
-	root:SetAttribute("StunUntil", now + t.StunTime)
-	if humanoid.WalkSpeed > 0 then
-		root:SetAttribute("HideWalkSpeed", humanoid.WalkSpeed)
-	end
-	humanoid.WalkSpeed = 0
+	HidingSpots.Stun(root, humanoid, now + t.StunTime)
 end
 
 function group.Start()

@@ -53,7 +53,8 @@ export async function createNightView({ mapOf, map, box, panel, monster, legend,
   const { load } = createRoblox({ sources }), shared = name => load(`ReplicatedStorage/Shared/${name}.lua`), hatchery = createHatchery(shared, mapOf), cast = createCast(shared, mapOf)
   // Of the crew nobody is worse for a hit; whoever walks inside with them is.
   cast.onHit = (k, _m, way) => { if (k >= night.state.crew.length) mirror?.struck(way, cast, k); else if (cast.health(k) <= 0) cast.heal(k) }
-  const hunted = () => { const at = night.state.crew.map(p => ['out', 'gone', 'aboard'].includes(p.doing) ? undefined : { at: [p.at[0], night.hunter.eyes(p) - 4.5, p.at[1]], hidden: p.doing === 'hidden' }), you = mirror?.walker(); return you ? [...at, you] : at }
+  const SHAKES = 2.5 // how often a second somebody of the night shakes their head with a spider on it
+  const hunted = () => { const at = night.state.crew.map(p => ['out', 'gone', 'aboard'].includes(p.doing) ? undefined : { at: [p.at[0], night.hunter.eyes(p) - 4.5, p.at[1]], hidden: p.doing === 'hidden', shakes: SHAKES }), you = mirror?.walker(); return you ? [...at, you] : at }
   const shut = () => night.state.locks.flatMap((l, k) => l.stage === 'used' ? [] : level.locks[k].doors.map(d => d.opening)) // the locked doors nobody has opened yet
   const rules = { ...defaults(), ...balanced(2, numbers) }, still = matchMedia('(prefers-reduced-motion: reduce)').matches
   let place, night, shown = false, playing = false, speed = 20, seed = 1, last = 0, owed = 0, results, before, level, T = 4

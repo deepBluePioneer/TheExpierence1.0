@@ -1248,7 +1248,7 @@ export function createScene(root, onPick, G) {
     pane.uniforms.opacity.value = night ? 0.25 : 0.35
     for (const thing of overhead) thing.visible = roofed
     for (const { lit: [thing], ends } of shone) thing.geometry.setDrawRange(ends[0], ends[roofed ? 3 : 2] - ends[0])
-    const walked = made.player?.step(dt, wish()), own = walking() ? seeing() : undefined, people = [own ? { at: [cam.x, cam.y - EYE, cam.z], look: own.look, hidden: !!made.guests?.tucked?.(), fire: made.player?.flame() } : undefined, ...made.guests?.players?.() || []]
+    const walked = made.player?.step(dt, wish()), own = walking() ? seeing() : undefined, people = [own ? { me: true, at: [cam.x, cam.y - EYE, cam.z], look: own.look, hidden: !!made.guests?.tucked?.(), fire: made.player?.flame() } : undefined, ...made.guests?.players?.() || []]
     const crawled = made.hatchlings?.frame(dt, hatched && L, people, locks ? L.locks.flatMap(l => l.doors.map(d => d.opening)) : [], eye.position.toArray(), own && Math.hypot(eye.position.x - cam.x, eye.position.y - cam.y, eye.position.z - cam.z) < 2.5 ? own : undefined), stirred = made.eggs?.frame(night, hatched) // the Hatchlings first: their swarm steps the eggs, and is drawn with them
     const performed = made.mascots?.frame(dt, night, staged, L, people, locks ? L.locks.flatMap(l => l.doors.map(d => d.opening)) : [])
     const moved = made.guests?.frame(dt, night), burnt = made.burns?.frame(dt, L, people), moving = moved || walked || stirred || crawled || performed || burnt, lights = made.guests?.lights()
@@ -1285,6 +1285,8 @@ export function createScene(root, onPick, G) {
   const made = {
     // For those who move about in it (museum_view.mjs): .guests has their own .world, drawn with this one; frame(dt, night), true while they move; lights(), what they do to its lights (flicker), if anything; show(place); holds(), whether the camera may not walk; tucked(), whether they are in a cabinet; person(), who is there when nobody walks inside: { at, yaw }.
     // .player: whoever walks inside (first_person.mjs), if that is loaded. ground: what they walk on and into; lamps(): the lights as they burn now; torch, fire: their flashlight's light, and their flamethrower's.
+    // onScreen(at): where a point is on screen, in screen heights from its middle, y down; undefined behind you.
+    onScreen(at) { const p = new THREE.Vector3(...at).applyMatrix4(eye.matrixWorldInverse); if (p.z < 0) { p.applyMatrix4(eye.projectionMatrix); return [p.x / 2 * eye.aspect, -p.y / 2] } },
     ground: { walls: () => solids, blocks: () => blocks, floor: (x, z) => heightAt(x, z) }, torch, fire, night: () => lighting && shone.length > 0,
     lamps: () => [...L.lights, ...L.spots].map((light, n) => dimmed.has(n) ? { ...light, brightness: light.brightness * dimmed.get(n) } : light),
     hit, char(k, dark, through) { charred.set(k, [dark, through]); blacken(k, dark, through) }, // for fire: what is solid that way (burning.mjs), and how burnt a painting is

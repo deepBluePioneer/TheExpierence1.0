@@ -6,8 +6,9 @@
 	server), CrawlMap where they can, and the level viewer (tools/level-viewer)
 	runs the same files, so a number changed here changes both.
 
-	They only frighten: they do no harm and take no lives. Fire kills them, and a
-	shut door stops them.
+	They take no health and no lives, but they get on your face and spin a web
+	over it (WebStruggle): shake them off in time, or you are wrapped in it and
+	stuck for a while. Fire kills them, and a shut door stops them.
 
 	The spider itself is a machine (Shared/Machines/SpiderFigure, made from its
 	teardown model in tools/animatronic): how its legs move is its tapes, not
@@ -42,20 +43,31 @@ return table.freeze({
 	MillFor = 6, -- seconds they go on round a place you have hidden in
 
 	-- The leap at a face
-	Grips = 1, -- on one player at once, and on their way there: one covers all you see
-	LeapEvery = 2.5, -- seconds between two leaps at the same player
+	Grips = 4, -- on one player at once, and in one struggle
+	LeapEvery = 0.8, -- seconds between two leaps at the same player
 	LeapRest = 5, -- seconds before the same spider leaps again
 	LeapLeast = 2, -- studs from it to the face
 	LeapMost = 10,
 	LeapPace = 20, -- studs a second through the air
 	Catch = 1.6, -- studs a face may have moved from where it aimed and still be caught
-	Hold = 1.2, -- seconds it holds on
 	Cling = 0.75, -- studs in front of the middle of a head it holds on
 	Cover = 0.85, -- studs in front of your own eyes, on your own screen...
 	CoverGrow = 1.9, -- ...drawn so many times as large, to fill it...
 	CoverLean = 48, -- ...its head leaning in to you by so many degrees, so that you see its eyes and fangs
 	CoverWrithe = 5, -- degrees it writhes
+	FaceGrow = 0.5, -- then it crawls about over what you see, drawn so many times as large...
+	FaceSide = 0.7, -- ...so many studs to either side at most...
+	FaceUp = 0.34, -- ...and so many up and down
 	DropNear = 7, -- studs to the side of you within which one lets go of the ceiling
+
+	-- The web they spin over a face, and shaking them off (WebStruggle)
+	WebFor = 36, -- seconds one spider takes to wrap a head; four take a quarter of that
+	WebTear = 0.08, -- of the web that tears away with each one thrown off
+	WebClear = 1.6, -- seconds in which it all comes off once you are free
+	WebRest = 15, -- seconds after a struggle in which none leaps at you
+	WrapFor = 6, -- seconds you are stuck, wrapped in it
+	ShakeHits = 4, -- shakes from one end of the bar to the other that throw one off
+	ShakeWide = 17, -- degrees your head turns from the middle of the bar to an end
 
 	-- Fire
 	Flame = 28, -- studs from the nozzle the flame kills
@@ -90,7 +102,10 @@ return table.freeze({
 		{ "Still", 0, 1, 0.01 }, { "WanderPace", 1, 16, 0.5 }, { "Turn", 2, 40, 1 },
 		{ "Reach", 20, 400, 10 }, { "Stray", 0, 20, 0.5 }, { "Ring", 4, 40, 1 }, { "MillFor", 0, 30, 0.5 },
 		{ "Grips", 0, 8, 1 }, { "LeapEvery", 0, 5, 0.1 }, { "LeapRest", 0, 20, 0.5 }, { "LeapLeast", 0.5, 6, 0.1 }, { "LeapMost", 3, 14, 0.25 },
-		{ "LeapPace", 6, 40, 1 }, { "Catch", 0.2, 5, 0.1 }, { "Hold", 0, 5, 0.1 }, { "Cling", 0, 2, 0.05 }, { "Cover", 0.1, 3, 0.05 }, { "CoverGrow", 1, 4, 0.05 }, { "CoverLean", 0, 90, 1 }, { "CoverWrithe", 0, 30, 1 }, { "DropNear", 1, 20, 0.5 },
+		{ "LeapPace", 6, 40, 1 }, { "Catch", 0.2, 5, 0.1 }, { "Cling", 0, 2, 0.05 }, { "Cover", 0.1, 3, 0.05 }, { "CoverGrow", 1, 4, 0.05 }, { "CoverLean", 0, 90, 1 }, { "CoverWrithe", 0, 30, 1 }, { "DropNear", 1, 20, 0.5 },
+		{ "FaceGrow", 0.2, 2, 0.05 }, { "FaceSide", 0, 1.5, 0.05 }, { "FaceUp", 0, 1, 0.02 },
+		{ "WebFor", 4, 90, 1 }, { "WebTear", 0, 0.5, 0.01 }, { "WebClear", 0.2, 6, 0.1 }, { "WebRest", 0, 60, 1 }, { "WrapFor", 0, 20, 0.5 },
+		{ "ShakeHits", 1, 12, 1 }, { "ShakeWide", 5, 45, 1 },
 		{ "Flame", 4, 40, 1 }, { "Fear", 0, 20, 0.5 }, { "FleeFor", 0, 6, 0.1 }, { "DeadFor", 0, 30, 0.5 },
 		{ "Near", 0, 40, 1 }, { "NearRange", 5, 80, 1 }, { "Middle", 0, 200, 5 }, { "SendRange", 40, 400, 10 },
 		{ "Damage", 0, 3, 1 },

@@ -10,6 +10,7 @@
 
 	  DemoController:On(step, fn)   a feature's own step on this screen:
 	                                fn(value), called when a demo comes to it
+	  DemoController:Look(right, up)  turns your head so far this frame (radians)
 
 	Keys and mouse for tests, at any time, in a demo or not (Components/DemoPad
 	has the words): on this client,
@@ -70,6 +71,13 @@ end
 
 function DemoController:On(step: string, fn: (any) -> ())
 	self._steps[step] = fn
+end
+
+-- A feature that plays a demo itself turns your head: radians, this frame.
+function DemoController:Look(right: number, up: number)
+	if self._pad then
+		self._pad:Look(right, up)
+	end
 end
 
 local function body(): BasePart?
@@ -308,8 +316,8 @@ function DemoController:KnitStart()
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 		[Children] = GiltStyle.Label({
 			Name = "Caption",
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -90),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 110), -- the bottom is the features' own
 			Size = UDim2.fromOffset(900, 50),
 			FontFace = GiltStyle.Fonts.Title,
 			TextSize = 40,

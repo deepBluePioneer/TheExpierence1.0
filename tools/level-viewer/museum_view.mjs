@@ -305,7 +305,7 @@ export function createMirror(scene) {
     },
     after(lazy) { if (lazy) beast().catchUp(); if (lazy || !awake()) keep(night.state.time) },
     time(t) { shown = t; scene.redraw() },
-    walker: () => here && walking() ? { at: [cam.x, cam.y - EYE, cam.z], look: [Math.sin(cam.yaw) * Math.cos(cam.pitch), -Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch)], hidden: !!guest.tucked?.(), fire: scene.player?.flame() } : undefined, // whoever walks inside: the spiders hunt them too (hatchery.mjs)
+    walker: () => here && walking() ? { me: true, at: [cam.x, cam.y - EYE, cam.z], look: [Math.sin(cam.yaw) * Math.cos(cam.pitch), -Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch)], hidden: !!guest.tucked?.(), fire: scene.player?.flame() } : undefined, // whoever walks inside: the spiders hunt them too (hatchery.mjs)
     struck: (way, cast, k) => { if (here && walking()) scene.player?.struck(way, cast.mind.get('Knock'), { health: () => cast.health(k), heal: () => cast.heal(k) }) }, // one of the Theater's cast hit whoever walks inside
     near() { if (spot) this.at(spot); else if (watched !== 'all') Object.assign(cam, { dist: Math.min(cam.dist, 90), pitch: Math.max(cam.pitch, 1.2) }) },
     room: () => spot?.room, // whoever walks inside starts in the room that is watched

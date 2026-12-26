@@ -278,7 +278,7 @@ function check([seed, rooms, coarse, art]) {
     // Every door of the room somebody is in, shut: none comes in. Whoever was in there is burnt first.
     const room = Room[a.node - 1]
     for (const o of openings) if (o.a === room || o.b === room) { closed.add(o.n); swarm.get('Closed').set(o.n, true) }
-    for (const s of [...swarm.get('Spiders').arr]) if (Room[s.get('At') - 1] === room || s.get('Fly') || Room[s.get('To') - 1] === room) mind.get('Kill')(swarm, s)
+    for (const s of [...swarm.get('Spiders').arr]) if (Room[s.get('At') - 1] === room || s.get('Fly') || Room[s.get('To') - 1] === room) mind.get('Kill')(swarm, config, s)
     go(swarm, [a], 8)
     const at = swarm.get('Spiders').arr.filter(s => s.get('Phase') !== 'Dead' && Room[s.get('At') - 1] === room && Kind[s.get('At') - 1] === 1).length
     say(at > 0, 'some get into a room whose doors are shut', `${at} in ${room}`)
