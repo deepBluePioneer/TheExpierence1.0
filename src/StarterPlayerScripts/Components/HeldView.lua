@@ -10,6 +10,9 @@
 
 	The world's lights don't reach a ViewportFrame: SetLight passes on what
 	ViewLight finds. Hidden behind every other ScreenGui (DisplayOrder).
+
+	Through a helmet (SetOpening) only what is within its round opening and over its
+	neck ring shows.
 ]]
 
 local Players = game:GetService("Players")
@@ -28,6 +31,10 @@ local LIFT = 1.2 -- studs a Tool comes up from below as it is taken out
 local HeldView = {}
 HeldView.__index = HeldView
 
+-- The helmet's: all in screen heights. Middle: from the screen's, y down. Wide, High: its half sizes; its ends are
+-- round. Low: how far below its middle the ring begins.
+export type Opening = { Middle: Vector2, Wide: number, High: number, Low: number }
+
 export type HeldView = typeof(setmetatable(
 	{} :: {
 		_held: HeldItem.HeldItem,
@@ -37,6 +44,11 @@ export type HeldView = typeof(setmetatable(
 		_light: any,
 		_falls: any,
 		_camera: Camera,
+		_over: any,
+		_group: any,
+		_corner: any,
+		_frame: any,
+		_open: boolean,
 		_hand: BasePart,
 		_fore: BasePart,
 		_items: { [BasePart]: BasePart }, -- the Tool's own part -> its copy
@@ -87,6 +99,18 @@ function HeldView.new(held: HeldItem.HeldItem): HeldView
 	local ambient, light, falls = Value(Color3.new()), Value(Color3.new()), Value(-Vector3.yAxis)
 	local camera = trove:Add(Instance.new("Camera"))
 	camera.CFrame = CFrame.new(0, 0, BEHIND)
+	local frame = New("ViewportFrame")({
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		CurrentCamera = camera,
+		Ambient = ambient,
+		LightColor = light,
+		LightDirection = falls,
+		[Children] = { body, camera },
+	})
+	local corner = New("UICorner")({ CornerRadius = UDim.new(0.5, 0) })
+	local group = trove:Add(New("CanvasGroup")({ BackgroundTransparency = 1, [Children] = corner }))
+	local over = New("Frame")({ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, [Children] = frame })
 	trove:Add(New("ScreenGui")({
 		Name = "HeldView",
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
@@ -94,15 +118,7 @@ function HeldView.new(held: HeldItem.HeldItem): HeldView
 		DisplayOrder = -10,
 		ScreenInsets = Enum.ScreenInsets.None,
 		Enabled = on,
-		[Children] = New("ViewportFrame")({
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			CurrentCamera = camera,
-			Ambient = ambient,
-			LightColor = light,
-			LightDirection = falls,
-			[Children] = { body, camera },
-		}),
+		[Children] = over,
 	}))
 	return setmetatable({
 		_held = held,
@@ -112,6 +128,11 @@ function HeldView.new(held: HeldItem.HeldItem): HeldView
 		_light = light,
 		_falls = falls,
 		_camera = camera,
+		_over = over,
+		_group = group,
+		_corner = corner,
+		_frame = frame,
+		_open = false,
 		_hand = hand,
 		_fore = fore,
 		_items = items,
@@ -184,6 +205,30 @@ function HeldView.Update(
 	self._fore.Transparency = arm
 	self._camera.FieldOfView = fieldOfView
 	self:_show(true)
+end
+
+-- What of it shows: nil: all of it.
+function HeldView.SetOpening(self: HeldView, opening: Opening?, screen: Vector2)
+	local over, group, frame = self._over, self._group, self._frame
+	if (opening ~= nil) ~= self._open then
+		self._open = opening ~= nil
+		frame.Parent = if opening then group else over
+		group.Parent = if opening then over else nil
+		over.ClipsDescendants = opening ~= nil
+		over.Size = UDim2.fromScale(1, 1)
+		frame.Position, frame.Size = UDim2.new(), UDim2.fromScale(1, 1)
+	end
+	if not opening then
+		return
+	end
+	local tall = screen.Y
+	local middle = Vector2.new(screen.X / 2, tall / 2) + opening.Middle * tall
+	local corner = middle - Vector2.new(opening.Wide, opening.High) * tall
+	over.Size = UDim2.new(1, 0, 0, middle.Y + opening.Low * tall)
+	group.Position = UDim2.fromOffset(corner.X, corner.Y)
+	group.Size = UDim2.fromOffset(opening.Wide * 2 * tall, opening.High * 2 * tall)
+	frame.Position = UDim2.fromOffset(-corner.X, -corner.Y)
+	frame.Size = UDim2.fromOffset(screen.X, tall)
 end
 
 -- Where the Handle is drawn, seen from the eye; nil while nothing is. (What can't be drawn in a ViewportFrame,

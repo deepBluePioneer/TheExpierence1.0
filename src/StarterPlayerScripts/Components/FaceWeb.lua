@@ -6,10 +6,12 @@
 
 	  FaceWeb.new(seed)
 	  web:Fit(high)                the screen is so many pixels high
+	  web:Strands()                its threads, as WebVeil has them
 	  web:Grow(count)              makes up to so many threads of it -> whether that was the last
-	  web:Draw(share, wrapped, nudge, spiders)     share 0..1 of the web; wrapped 0..1; nudge: how far it hangs back
+	  web:Draw(share, wrapped, nudge, spiders, onGlass)     share 0..1 of the web; wrapped 0..1; nudge: how far it hangs back
 	                               as the head turns; spiders: where those on the face are, both in screen heights
-	                               from the middle: each has a thread to where the web is being spun
+	                               from the middle: each has a thread to where the web is being spun;
+	                               onGlass: the web itself is on your helmet (HelmetController), and not drawn here
 	  web.Bar     Value: { Sideways, Mark, End } or nil. The mark goes from end to end of the bar, sideways or up
 	              and down; the end it is to reach next (End) is lit
 	  web.Hits, web.Need           shakes done and wanted for this spider
@@ -57,6 +59,7 @@ function FaceWeb.new(seed: number)
 		Share = Value(0),
 		_fit = Value(1),
 		Wrapped = Value(nil :: number?),
+		_onGlass = Value(false),
 		_strands = WebVeil.Make(seed),
 		_lines = {} :: { Frame },
 		_parts = {} :: { number }, -- how much of each is drawn
@@ -223,8 +226,12 @@ function FaceWeb:_build()
 				self:_barFrame(false),
 				New("Frame")({
 					Name = "Panel",
-					AnchorPoint = Vector2.new(0.5, 1),
-					Position = UDim2.new(0.5, 0, 1, -96),
+					AnchorPoint = Computed(function()
+						return Vector2.new(0.5, if self._onGlass:get() then 0 else 1)
+					end),
+					Position = Computed(function() -- (your helmet has its instruments below)
+						return if self._onGlass:get() then UDim2.new(0.5, 0, 0, 44) else UDim2.new(0.5, 0, 1, -96)
+					end),
 					Size = UDim2.new(1, -24, 0, 124),
 					BackgroundColor3 = INK,
 					BackgroundTransparency = 0.25,
@@ -334,6 +341,11 @@ function FaceWeb:_build()
 	}) :: ScreenGui
 end
 
+-- Its threads (WebVeil's).
+function FaceWeb:Strands(): { any }
+	return self._strands
+end
+
 -- The screen is so many pixels high.
 function FaceWeb:Fit(high: number)
 	self._fit:set(math.clamp(high / TALL, 0.4, 1.8))
@@ -350,7 +362,8 @@ function FaceWeb:Grow(count: number): boolean
 	return #lines == #strands
 end
 
-function FaceWeb:Draw(share: number, wrapped: number, nudge: Vector2, spiders: { Vector2 })
+function FaceWeb:Draw(share: number, wrapped: number, nudge: Vector2, spiders: { Vector2 }, onGlass: boolean)
+	self._onGlass:set(onGlass)
 	local veil, film, frame = self._veil :: ScreenGui, self._film :: Frame, self._frame :: Frame
 	local on = share > 0 or wrapped > 0 or #spiders > 0
 	if veil.Enabled ~= on then
@@ -360,12 +373,12 @@ function FaceWeb:Draw(share: number, wrapped: number, nudge: Vector2, spiders: {
 		return
 	end
 	self._none = not on
-	film.BackgroundTransparency = 1 - WebVeil.Film(share, wrapped)
+	film.BackgroundTransparency = if onGlass then 1 else 1 - WebVeil.Film(share, wrapped)
 	frame.Position = UDim2.new(0.5, 0, 0.5, 0) + UDim2.fromScale(nudge.X, nudge.Y)
 	local strands, parts = self._strands, self._parts
 	for k, one in self._lines do
 		local s = strands[k]
-		local part = WebVeil.Part(s, share)
+		local part = if onGlass then 0 else WebVeil.Part(s, share)
 		if part ~= parts[k] then
 			parts[k] = part
 			one.Visible = part > 0
@@ -379,6 +392,7 @@ function FaceWeb:Draw(share: number, wrapped: number, nudge: Vector2, spiders: {
 		local at = spiders[k]
 		local tip = if #tips > 0 then (k - 1) % (#tips // 2) * 2 + 1 else 0
 		tied.Visible = at ~= nil and tip > 0
+		tied.BackgroundTransparency = if onGlass then 0.72 else 0.1 -- (the room's light isn't on these)
 		if at and tip > 0 then
 			lay(tied, at.X - nudge.X, at.Y - nudge.Y, tips[tip], tips[tip + 1], 0.003)
 		end

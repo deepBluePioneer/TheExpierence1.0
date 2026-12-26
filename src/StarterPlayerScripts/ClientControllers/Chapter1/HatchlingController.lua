@@ -116,6 +116,17 @@ function HatchlingController:_giveBack(id: number)
 	end
 end
 
+-- How far off the nearest one is that does one of these ({ [phase]: true }), in studs; nil: none.
+function HatchlingController:Nearest(from: Vector3, phases: { [string]: boolean }): number?
+	local least = math.huge
+	for _, seen in self._mirror.Seen do
+		if phases[seen.Phase] then
+			least = math.min(least, (Vector3.new(seen.X, seen.Y, seen.Z) - from).Magnitude)
+		end
+	end
+	return if least < math.huge then least else nil
+end
+
 -- What is heard of it as it turns to something else.
 function HatchlingController:_hear(seen: SwarmWire.Seen)
 	local was = self._phases[seen.Id]

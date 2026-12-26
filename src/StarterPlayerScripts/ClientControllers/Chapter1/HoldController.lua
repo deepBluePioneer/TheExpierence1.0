@@ -75,6 +75,7 @@ function HoldController:KnitInit()
 	self._seen, self._seenFalls = Vector3.zero, -Vector3.yAxis -- the light where you are, at the last look
 	self._lit, self._falls = Vector3.zero, -Vector3.yAxis -- the same, smoothed
 	self._nudge = CFrame.identity -- how your hand trembles, seen from your eye
+	self._opening = nil :: HeldView.Opening?
 	self._glow = Vector3.zero -- light that what you hold throws on your arm
 end
 
@@ -138,6 +139,7 @@ function HoldController:_step(dt: number)
 					self:_closeView()
 					self._view, self._viewed = HeldView.new(held), held
 				end
+				self._view:SetOpening(self._opening, camera.ViewportSize)
 				self._view:Update(Tuning, eye, halfWidth, camera.FieldOfView, self._nudge)
 				if eye then
 					self:_light(dt, tool, eye)
@@ -185,6 +187,11 @@ end
 -- Whoever draws the Tool in your hand: how it trembles (seen from your eye) and the light it throws on your arm.
 function HoldController:SetFeel(nudge: CFrame, glow: Vector3)
 	self._nudge, self._glow = nudge, glow
+end
+
+-- What you see your arm through (HelmetController), or nil: nothing is before it. HeldView has its fields.
+function HoldController:SetOpening(opening: HeldView.Opening?)
+	self._opening = opening
 end
 
 -- Your eye and where the Handle in your hand is drawn, both in the world; nil when you don't look out of your own head.

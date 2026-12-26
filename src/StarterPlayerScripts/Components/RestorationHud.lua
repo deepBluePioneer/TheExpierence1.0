@@ -49,6 +49,7 @@ function RestorationHud.new(fadeTime: number)
 		State = Value("Gathering"),
 		Restored = Value(0),
 		Total = Value(0),
+		OnGlass = Value(false), -- the counter shows in your helmet (HelmetController), and not here
 		Hover = Value(nil :: Hover?),
 		Cleaning = Value(nil :: string?),
 		Pointer = Value(nil :: Vector2?),
@@ -106,7 +107,9 @@ function RestorationHud:_build()
 				Position = UDim2.new(0.5, 0, 0, 14),
 				Size = UDim2.fromOffset(300, 30),
 				BackgroundTransparency = 1,
-				Visible = playing,
+				Visible = Computed(function()
+					return playing:get() and not self.OnGlass:get()
+				end),
 				[Children] = {
 					giltLabel({
 						Name = "Figures",

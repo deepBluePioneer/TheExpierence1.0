@@ -38,6 +38,7 @@ const FACE_STYLE = `
   .facebar .bar b.lit { color: #d6b262; }
   .facebar .bar u { position: absolute; top: 50%; width: 10px; height: 38px; transform: translate(-50%, -50%); background: #ece4d2; outline: 1px solid #0e0c0a; }
   .facebar .panel { position: absolute; left: 50%; bottom: 96px; width: min(440px, 100% - 24px); height: 124px; box-sizing: border-box; padding: 8px 20px; transform: translateX(-50%); background: #0e0c0abf; outline: 1px solid #d6b262b3; text-align: center; }
+  .facebar.glass .panel { bottom: auto; top: 44px; } /* the helmet has its instruments below */
   .facebar strong { display: block; font: 28px/30px 'Bodoni 72', 'Bodoni MT', Didot, serif; color: #d6b262; }
   .facebar .pips { display: flex; gap: 12px; justify-content: center; align-items: center; height: 24px; margin-top: 4px; }
   .facebar .pips s { width: 11px; height: 11px; transform: rotate(45deg); outline: 1px solid #d6b262; }
@@ -126,26 +127,29 @@ function createFace(scene, world, struggle, veil, config) {
   root.append(hud)
   const strandList = R.first(veil.get('Make')(7)), strands = strandList.arr.map(s => Object.fromEntries(['X0', 'Y0', 'X1', 'Y1', 'Thick', 'Alpha', 'From', 'To', 'Band'].map(k => [k, s.get(k)])))
   const tone = name => veil.get('Colors').get(name).arr, silk = tone('Silk'), thread = tone('Thread'), head = R.first(struggle.get('Head')()), balls = []
-  let share = 0, wrap = 0, was, nudge = [0, 0]
+  let share = 0, wrap = 0, was, swung = [0, 0]
   const paint = (color, alpha) => `rgb(${color.join(' ')} / ${alpha})`
   function draw(on, web) {
     sheet.hidden = !on
-    if (!on) return
+    if (!on) { scene.player?.helmet?.web([], 0, 0); return }
     const w = view.clientWidth, h = view.clientHeight, ratio = devicePixelRatio || 1
     if (sheet.width !== Math.round(w * ratio) || sheet.height !== Math.round(h * ratio)) { sheet.width = Math.round(w * ratio); sheet.height = Math.round(h * ratio) }
     pen.setTransform(1, 0, 0, 1, 0, 0)
     pen.clearRect(0, 0, sheet.width, sheet.height)
     const line = (x0, y0, x1, y1, thick, color) => { pen.lineWidth = thick; pen.strokeStyle = color; pen.beginPath(); pen.moveTo(x0, y0); pen.lineTo(x1, y1); pen.stroke() }
-    pen.fillStyle = paint(silk, R.first(veil.get('Film')(share, wrap)))
-    pen.fillRect(0, 0, sheet.width, sheet.height)
+    const film = R.first(veil.get('Film')(share, wrap)), glass = scene.player?.helmet, onGlass = !!glass?.on
+    if (onGlass) glass.web(strandList.arr, share, film)
+    else { pen.fillStyle = paint(silk, film); pen.fillRect(0, 0, sheet.width, sheet.height) }
+    hud.classList.toggle('glass', onGlass)
+    const nudge = onGlass ? glass.hang : swung
     pen.setTransform(sheet.height, 0, 0, sheet.height, sheet.width / 2 + nudge[0] * sheet.height, sheet.height / 2 + nudge[1] * sheet.height)
-    for (const s of strands) {
+    if (!onGlass) for (const s of strands) {
       if (s.From >= share) break
       const part = Math.min(1, (share - s.From) / (s.To - s.From)) // WebVeil.Part
       line(s.X0, s.Y0, s.X0 + (s.X1 - s.X0) * part, s.Y0 + (s.Y1 - s.Y0) * part, s.Thick, paint(s.Band ? silk : thread, s.Alpha))
     }
     const tips = made.spiders.length && web !== 'Wrapped' ? R.first(veil.get('Tips')(strandList, share)).arr : []
-    if (tips.length) made.spiders.forEach(([x, y], k) => { const n = k % (tips.length / 2) * 2; line(x - nudge[0], y - nudge[1], tips[n], tips[n + 1], 0.003, paint(thread, 0.9)) })
+    if (tips.length) made.spiders.forEach(([x, y], k) => { const n = k % (tips.length / 2) * 2; line(x - nudge[0], y - nudge[1], tips[n], tips[n + 1], 0.003, paint(thread, onGlass ? 0.28 : 0.9)) })
   }
   const made = {
     spiders: [],
@@ -161,7 +165,7 @@ function createFace(scene, world, struggle, veil, config) {
       if (Math.abs(want - share) < 0.002) share = want
       wrap = Math.max(0, Math.min(1, wrap + (stuck ? dt : -dt) / WRAPS))
       const ease = 1 - Math.exp(-18 * dt), hang = v => Math.max(-8, Math.min(8, v)) / 8 * SWING
-      nudge = [nudge[0] + (hang(-turn[0]) - nudge[0]) * ease, nudge[1] + (hang(turn[1]) - nudge[1]) * ease]
+      swung = [swung[0] + (hang(-turn[0]) - swung[0]) * ease, swung[1] + (hang(turn[1]) - swung[1]) * ease]
       made.spiders = own ? made.spiders.map(at => { const p = scene.onScreen(at); return p && [p[0], p[1]] }).filter(Boolean) : []
       draw(!!own && (share > 0 || wrap > 0 || on), phase)
       const still_on = on && web.get('Phase') === 'On' // the last shake may have freed them

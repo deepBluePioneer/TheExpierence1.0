@@ -40,7 +40,7 @@ local GiltStyle = require(ReplicatedStorage.Source.Shared.GiltStyle)
 local IrisBind = require(ReplicatedStorage.Source.Shared.IrisBind)
 local DemoPad = require(script.Parent.Parent.Parent.Components.DemoPad)
 
-local New, Children, Value = Fusion.New, Fusion.Children, Fusion.Value
+local New, Children, Value, Computed = Fusion.New, Fusion.Children, Fusion.Value, Fusion.Computed
 
 local WALK_NAME, VIEW_NAME = "DemoWalk", "DemoView"
 local PAD_NAME, TURN_NAME = "DemoPad", "DemoTurn"
@@ -65,6 +65,7 @@ function DemoController:KnitInit()
 	self._steps = {} :: { [string]: (any) -> () }
 	self._run = nil :: any -- the Trove of the demo that is on
 	self._caption = Value("")
+	self._low = Value(false) -- the caption
 	self._any = { Room = "Atrium", Tag = "", Keys = "W 2 & look 90 0 1" }
 	self._pad = nil :: any -- the emulated keys and mouse
 end
@@ -166,6 +167,7 @@ function DemoController:_start(demo: DemoConfig.Demo, look: Vector3?, points: { 
 		end
 	end)
 	self._caption:set(demo.Title)
+	self._low:set(demo.View == "Eyes") -- on your helmet's neck ring, clear of what else is written
 
 	local root = body()
 	local first = points[math.min(#points, 2)]
@@ -317,7 +319,9 @@ function DemoController:KnitStart()
 		[Children] = GiltStyle.Label({
 			Name = "Caption",
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 110), -- the bottom is the features' own
+			Position = Computed(function()
+				return if self._low:get() then UDim2.new(0.5, 0, 1, -54) else UDim2.new(0.5, 0, 0, 110)
+			end),
 			Size = UDim2.fromOffset(900, 50),
 			FontFace = GiltStyle.Fonts.Title,
 			TextSize = 40,

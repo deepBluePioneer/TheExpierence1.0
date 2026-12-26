@@ -183,6 +183,15 @@ local List: { Demo } = {
 		Setup = { EMPTY }, Steps = attacks,
 	},
 	{
+		Name = "Helmet", Title = "Inside the helmet", Room = "Atrium", View = "Eyes", Seconds = 25,
+		Walk = { Room = "", After = 0.5 },
+		Setup = { { 0, "Hold", "Flashlight" }, { 0, "Helmet", { Lives = 3 } } },
+		Steps = {
+			{ 9, "Helmet", { Lives = 2 }, "a life lost" }, { 13.5, "Helmet", { Lives = 2, Near = 0.5 }, "something is after you" },
+			{ 18, "Helmet", { Lives = 1, Near = 1 }, "the last life" }, { 24.9, "Helmet" },
+		},
+	},
+	{
 		Name = "Map", Title = "The map", Room = "Atrium", View = "Eyes", Seconds = 8,
 		Walk = { Room = "" },
 		Setup = { { 0, "Hold", "Map" } }, Steps = {},

@@ -95,6 +95,11 @@ For the monster in the museum:
 - **The other behaviors in the museum.** Only Hunt runs there now. (2026-12-22)
 - **Check the 7 stud doorways on Roblox's navmesh.** They leave the ball no room to spare; if the navmesh refuses them, two-tile doorways need widening. (2026-12-22)
 
+### The helmet
+- **The suit on everyone else.** You only see your own helmet from inside; the other players still look like themselves. A suit and helmet on every body would match it. (2026-12-26)
+- **Your tools on the neck ring.** Small lit marks for what you carry, in place of the tool bar at the bottom of the screen. (2026-12-26)
+- **Wipe the glass.** Webs, breath and soot stay on it until you wipe it with your arm, which takes your light off the room for a moment. (2026-12-26)
+
 ### A night in acts
 The order to play a night in, so that it has a goal, a build-up, a climax and a reward. Easels in the generated museum come first; nothing below works without them. (All 2026-12-25)
 - **A work order.** Each night asks for a short list of paintings by crew size, not all of the museum. Filling it is winning the night; more is extra pay. Rule: its paintings hang in rooms that can be reached, most of them in open ones.
@@ -271,6 +276,7 @@ After [Machinations](https://www.gamedeveloper.com/design/the-designer-s-noteboo
 - **Fire that does something:** paintings char and lose their worth, spiders burn, the ball monster runs, the Theater's cast lose their costume, and walls and floors keep the marks all night. In Chapter 1 and the level viewer, by the same Luau. (2026-12-25)
 - **The Theater's cast as enemies:** off, performing, patrolling the museum and attacking, in Chapter 1, the 3D view and the night simulator's map. (2026-12-25)
 - **Feature clips from Studio:** one command puts the player before a feature and films it (`tools/studio-checks/demo.md`). (2026-12-25)
+- **The space suit's helmet:** you look out of a glass sphere in a worn frame that sways with your head, with a heart, a compass and a warning lamp on its neck ring; the web is spun on its glass, and lost lives crack it. In Chapter 1 and the level viewer, by the same Luau (`check_helmet.mjs`). (2026-12-26)
 - **The swarm:** every egg bursts as you pass and lets out five spiders, up to 200, that hunt you through the whole museum over floors, walls and ceilings, in Chapter 1 and the level viewer. They only frighten. Fire kills them, and a shut door stops them; an unlocked room can be shut from inside. `check_swarm.mjs` and `check_wire.mjs`. (2026-12-25)
 - **The cast, the spider and its egg in the game:** one Luau tape machine for all five figures (`Shared/Machines`), written out of the teardown and checked against it (`check_machines.mjs`); the riveted egg in place of the old one, a brood of three spiders in place of the Hatchling (they spring out, walk the lines between the tiles and leap at a face), and the cast of three on the Theater's stage, in Chapter 1 and the level viewer. Plain parts built by code; nothing uploaded. (2026-12-25)
 - **The Theater's mascot, a pneumatic dodo:** a teardown page that runs its show tape and takes it apart (`tools/animatronic`), and the same figure on every stage in the viewer, with a check of its reach. Not in the game. (2026-12-25)

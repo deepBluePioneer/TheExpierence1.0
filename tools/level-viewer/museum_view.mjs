@@ -24,6 +24,7 @@ import { createHunt, createNavMap, readCode, EYE, ring, clear, add, ask } from '
 
 const APART = 120 // studs it starts from the player, or as near to that as there is a room
 const TICK = 1 / 60
+const HUNTS = new Set(['Chase', 'Strike', 'Lunge']) // what the helmet warns of (HelmetController)
 
 export async function createGuests(scene, panel, PROPS, CRAFTS) {
   let { sources } = await readCode()
@@ -105,8 +106,9 @@ export async function createGuests(scene, panel, PROPS, CRAFTS) {
       return at ? { at, yaw: Math.atan2(-chest.z.X, chest.z.Z) } : undefined
     },
     players() { const who = this.person(); return who ? [who] : [] }, // whom the Hatchery's eggs feel (hatchery.mjs)
-    ball: () => here && monster && !paused ? { at: monster.ball.props.CFrame.Position.all, scorch: seconds => monster.scorch(seconds) } : undefined, // for fire (burn_view.mjs)
+    ball: () => here && monster && !paused ? { at: monster.ball.props.CFrame.Position.all, hunts: HUNTS.has(monster.ball.attributes.Behavior), scorch: seconds => monster.scorch(seconds) } : undefined, // for fire (burn_view.mjs)
     tucked: () => here && !!monster?.hidden(),
+    health: () => here && monster ? monster.health() : undefined,
     holds: () => here && !!monster && !!(monster.held() || monster.hidden() || monster.stunned()), // the monster has whoever walks, or they are in a cabinet
   }
 

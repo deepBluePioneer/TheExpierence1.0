@@ -1286,6 +1286,7 @@ export function createScene(root, onPick, G) {
     // For those who move about in it (museum_view.mjs): .guests has their own .world, drawn with this one; frame(dt, night), true while they move; lights(), what they do to its lights (flicker), if anything; show(place); holds(), whether the camera may not walk; tucked(), whether they are in a cabinet; person(), who is there when nobody walks inside: { at, yaw }.
     // .player: whoever walks inside (first_person.mjs), if that is loaded. ground: what they walk on and into; lamps(): the lights as they burn now; torch, fire: their flashlight's light, and their flamethrower's.
     // onScreen(at): where a point is on screen, in screen heights from its middle, y down; undefined behind you.
+    room: () => walls.owner.get(`${Math.floor(cam.x / T)},${Math.floor(cam.z / T)}`), // the one the camera is in
     onScreen(at) { const p = new THREE.Vector3(...at).applyMatrix4(eye.matrixWorldInverse); if (p.z < 0) { p.applyMatrix4(eye.projectionMatrix); return [p.x / 2 * eye.aspect, -p.y / 2] } },
     ground: { walls: () => solids, blocks: () => blocks, floor: (x, z) => heightAt(x, z) }, torch, fire, night: () => lighting && shone.length > 0,
     lamps: () => [...L.lights, ...L.spots].map((light, n) => dimmed.has(n) ? { ...light, brightness: light.brightness * dimmed.get(n) } : light),

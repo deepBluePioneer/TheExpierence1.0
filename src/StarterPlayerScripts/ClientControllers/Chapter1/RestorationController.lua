@@ -119,6 +119,11 @@ local function text(instance: Instance, key: string, otherwise: string): string
 	return if typeof(value) == "string" and value ~= "" then value else otherwise
 end
 
+-- What is written on the screen (HelmetController takes the counter over).
+function RestorationController:Hud(): any
+	return self._hud
+end
+
 ---------------------------------------------------------------------------
 -- Covers
 ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@
 	anything.
 
 	  Shown     whether the night is on
+	  OnGlass   your own lives show in your helmet (HelmetController), and not here
 	  Crew      { { Name, Lives, State, Mine } }, you first: a row under the counter
 	  Lives     what a full set of lives is (the empty diamonds)
 	  Notice    { Title, Detail } over a darkened screen ("Caught"); nil: none
@@ -35,6 +36,7 @@ LivesHud.__index = LivesHud
 function LivesHud.new()
 	local self = setmetatable({
 		Shown = Value(false),
+		OnGlass = Value(false),
 		Crew = Value({} :: { Member }),
 		Lives = Value(3),
 		Notice = Value(nil :: { Title: string, Detail: string }?),
@@ -165,7 +167,11 @@ function LivesHud:_build()
 					}),
 					Computed(function()
 						local rows = {}
+						local onGlass = self.OnGlass:get()
 						for k, member in self.Crew:get() do
+							if member.Mine and onGlass then
+								continue
+							end
 							table.insert(rows, self:_member(k, member, self.Lives:get()))
 						end
 						return rows

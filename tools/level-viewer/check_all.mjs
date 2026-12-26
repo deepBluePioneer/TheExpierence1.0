@@ -34,6 +34,7 @@ const CHECKS = [
   { name: 'hatchlings', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(1, 2, 31), full: one() },
   { name: 'swarm', reads: [...MUSEUM, ...NIGHT], pool: 6, quick: one(12, 15), full: one() },
   { name: 'web', reads: [...NIGHT, 'WebStruggle', 'WebVeil', 'hatchery.mjs'], quick: one(), full: one() },
+  { name: 'helmet', reads: ['Shared/Helmet', 'first_person.mjs'], quick: one(), full: one() },
   { name: 'wire', reads: [...MUSEUM, ...NIGHT], quick: one(), full: one() },
   { name: 'mascot', reads: [...MUSEUM, ...MASCOT], quick: one(), full: one() },
   { name: 'cast', reads: [...MUSEUM, ...CAST], quick: one(35, 10), full: [...each([7, 21], 30, (s, r) => [s, r]), ...one(35, 10), ...one(3, 12)] },

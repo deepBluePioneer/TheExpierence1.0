@@ -2,7 +2,8 @@
 --[[
 	FaceWebController (client): the web the Hatchlings spin over your face, and
 	shaking them off. The server keeps it (HatchlingService: the Web attributes on
-	your Player); this draws it (Components/FaceWeb), reads how your head turns
+	your Player); this draws it (Components/FaceWeb, or on your helmet's glass while
+	you wear it: HelmetController), reads how your head turns
 	and tells the server of each shake (WebStruggle.Turn). It is the camera's own
 	turning that counts, so a mouse, a stick and a finger all do.
 
@@ -158,7 +159,12 @@ function FaceWebController:_step(dt: number)
 		end
 	end
 	web:Fit(size.Y)
-	web:Draw(self._share, self._wrap, self._nudge, spiders)
+	local helmet = self._helmet
+	local onGlass = helmet:On()
+	if onGlass then
+		helmet:Web(web:Strands(), self._share, WebVeil.Film(self._share, self._wrap))
+	end
+	web:Draw(self._share, self._wrap, if onGlass then helmet:Hang() else self._nudge, spiders, onGlass)
 	self:_others()
 	if self._debug.Enabled and Ceive.Enabled ~= false and bar then
 		local at = camera.CFrame * CFrame.new(0, -0.6, -3)
@@ -232,6 +238,7 @@ function FaceWebController:KnitStart()
 	self._service = Knit.GetService("HatchlingService")
 	self._hatchlings = Knit.GetController("HatchlingController")
 	self._demos = Knit.GetController("DemoController")
+	self._helmet = Knit.GetController("HelmetController")
 	self._web = trove:Add(FaceWeb.new(Players.LocalPlayer.UserId % 1000))
 	local folder = trove:Add(Instance.new("Folder"))
 	folder.Name = "FaceWebs"
